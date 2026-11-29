@@ -1,0 +1,131 @@
+# Epic 6.2 – World and Game Engine Upgrade
+
+| Status | Release | Depends on | Branch |
+|---|---|---|---|
+| ready | Living-world pilot | 6.1 | `feature/epic-6.2-world-game-engine-upgrade` |
+
+[Roadmap](../roadmap.md) · [How we work on epics](../README.md)
+
+## Refinement
+
+Added 2026-11-29 at the project owner's request. The world project's package for the event cannot be imported today: it uses features that world format version 3 does not have. This epic closes the must-have gaps that the world project listed in its upstream proposals (a document of the world project, in the local `world/` folder, not in the repository). It extends the format, the validator, the engine, the game preview and the app. Numbered 6.2 so that the pilot can run with the event's world and the later epics keep their numbers.
+
+### Analysis (2026-11-29)
+
+The world project checked its package by hand against a copy of the version-3 rules taken from the branch of epic 6.1 (2026-11-20). For this refinement, the package built on 2026-11-29 was checked with the platform's validator (`npm run cli -- validate --json`). Findings by rule:
+
+| Rule | Severity | Count | What | Who fixes it |
+|---|---|---|---|---|
+| `map.guides` | error | 85 | Tile guides that are individually hidden in Tiled (most are `occlusion` polylines, a few `collision` polygons). Not in the proposals. | Platform (decision 1, story 6.2a) |
+| `figure.list` | error | 1 | 51 figures; the limit is 50 (proposal 2.3). | Platform (story 6.2a) |
+| `layout.extra` | error | 3 | `collectibles.json` and `collectibles/` are not in the layout (proposal 2.2). | Platform (story 6.2d) |
+| `map.objects` | error | 2 | Object type `collectible` (proposal 2.2). | Platform (story 6.2d) |
+| `map.objects` | error | 3 | Three ellipses of size 0 × 0 without a type on one map, probably stray clicks in Tiled. | World project |
+| `property.unknown` | warning | 25 | `specialAnimation` on decorations (proposal 2.4). | Platform (story 6.2c) |
+
+What the analysis shows beyond the proposals:
+- **E1 (sheet-tile animation) is no contradiction on `main`.** Version 3 ignores the animation of a sheet tile (`map.animation`); it does not refuse it. The package is not refused for it, but the river would be still. Proposal 2.1 is therefore a feature, not a fix.
+- **C1 (`Props`):** the layer name is only an example. Neither the validator nor the engine reads it; the only layer name that means something is `collision`. The depth-sorted object layer may have any name.
+- **C2 (`decoration`):** an object type of version 3 (14.4, object types table). A tile class `decoration` is fine.
+- **C3 (clickable `hidden`):** defined in version 3 (14.4: an easter egg that does not sparkle, GAME-08). Nothing to propose.
+- **C4 (old copy of the spec):** the world project fetches the format documents again from `main` once this epic is merged.
+- **E2, E3, W1, W2** are fixed in the world project, and the validator confirms it.
+- **Ring hunt and treasure hunt:** the treasure hunt of epic 8 (HUNT-01 – HUNT-07) uses QR codes hidden at the real venue and items created by the admin. The collectibles of proposal 2.2 are found in the world and come with the package. The two meet in epic 8 (decision 3).
+
+**Decisions** (2026-11-29, with the project owner; the numbers are those of the open questions of the first sketch):
+1. **Format version:** the changes go into **world format version 3**, not into a version 4. Version 3 has not been released: the newest tag is `v2.0.0`, which reads version 2 only. Like the `tier` of version 2 before its release (14.4), version 3 is extended until it is released. Version 2 does not change.
+2. **Hidden tile guides (Q1):** accepted, and applied like visible ones, as the gameplay data of a hidden leaf layer applies (14.4). The three empty, typeless ellipses stay an error and are fixed in the world project.
+3. **Scope (Q2, Q7, Q8):** only the must-haves of chapter 2 of the proposals (animated sheet tiles, collectibles, 100 figures, `specialAnimation`, sound) and the validator findings. Chapter 3 is not part of this epic, falling petals and several NPC greetings included.
+4. **Collectibles (Q3, Q4):**
+   - Progress is stored on the server per **user account**, keyed by map id and object name, with the time of the find. It survives reloads, devices and a new package while the key exists.
+   - An item is picked up by walking onto it or by a tap, which walks the player to it first. It then disappears for this guest for good. The **pickup animation is designed in story 6.2e**.
+   - A collectible has **no edge indicator**, no label in sight, and no sparkle or shine; its art makes it stand out (a tile animation or `specialAnimation: ring`).
+   - The game shows **no counter**, no leaderboard and no reward for a complete set. The collectibles are joined with the treasure hunt in epic 8 (story 8d), which shows the progress and rewards a complete set with a treasure (achievement) of the hunt.
+5. **Actions (Q5):** the item's `action` is a preset from the package, and the admin can change it in Erlebniswelt like that of a clickable object (MAP-15). **A set has no `reward` in the package** (decided 2026-11-29): the reward is a treasure-hunt achievement assigned in the platform (epic 8), so the format needs no change after its release.
+6. **Sound (Q6):** MP3 only (OGG does not play reliably in Safari on iOS), at most 2 MB per file and 15 MB in total. A `sound` is a point object with `file`, `radius` (32 – 2048 pixels) and `loop` (default `true`); the map property `music` loops under the whole map; the volume falls linearly from the point to the radius. Sound is off by default; a speaker button in the game bar turns it on, and the choice is remembered on the device. Sound stops in the background (PWA-07) and while an overlay is open. With `loop: false` a sound plays once each time the guest comes into range.
+7. **`specialAnimation` (Q9):** read from the **object** only (the world project's builder copies it from the tile onto each placed object, and 14.2 ignores the properties of tiles). Allowed on `decoration` and `collectible`; on other types, and with an unknown value, it is a warning and the object stands still.
+   - `cloud`: the object drifts slowly from left to right (the direction of the cloud shadows), wraps round at the map's bounds, is drawn above figures and props like the atmosphere, does not block and has no guides. It follows the map switch `clouds` (off: not drawn).
+   - `ring`: the object bobs gently (a few pixels) and glints now and then (a band of light like the shine of GAME-15, masked by its picture).
+   - With `prefers-reduced-motion` both stand still. A `ring` plays together with a tile animation; a `cloud` with a tile animation is a warning, and only the tile animation plays.
+8. **Release (Q10):** epic 6.2 is built before the Living-world pilot, so that the pilot runs with the event's world.
+
+**Requirements** (decided 2026-11-29). Added to the spec and listed as "not yet implemented": MAP-22 (100 figures, hidden guides), MAP-23 (sheet-tile animation, format), MAP-24 (`specialAnimation`, format), MAP-25 (collectibles, format), MAP-26 (collectibles in the admin area), MAP-27 (sound, format), GAME-45 (sheet-tile animation, playing), GAME-46 (special animations), GAME-47 (picking up collectibles), GAME-48 (sound, playing).
+
+**Before the epic starts:** the open questions are answered (done 2026-11-29). Preconditions of single stories, which do not block the epic:
+- 6.2g: at least one licensed MP3 sound and one piece of music for the check on the device (the test world uses a short generated tone).
+- 6.2i: the world project removes the three empty ellipses and builds the package with its collectibles and special animations.
+- 6.2b, 6.2c, 6.2g: the iPhone for the checks on the device, as in epic 6.1.
+
+**Status ready (2026-11-29):** the questions are answered, epic 6.1 is done, and the remaining preconditions belong to single stories.
+
+## Stories
+
+Each format story updates the declaration in `shared/src/packages/world-v3.ts`, the validator, the JSON Schemas (`npm run schemas`, MAP-17), section 14.4 and the test world (`npm run build:test-world`), so that spec, schema, validator and test world agree after every commit. The game preview (MAP-18) shows every new feature, since it uses the same engine.
+
+### Story 6.2a – The event's package passes the validator
+
+- The figure limit rises from 50 to 100 (version 3 only; version 2 stays at 50). The guests' choice does not grow, since the extra figures are `npc`.
+- Hidden tile guides are accepted and apply (decision 2).
+- The answers to C1 – C3 go into 14.1 and 14.4 (the layer name `Props` is an example; `collision` is the only reserved layer name).
+- Check: the event's package passes `zappaloo validate` except for the findings of the later stories and the empty ellipses.
+Requirements: MAP-22.
+
+### Story 6.2b – Animated sheet tiles
+
+- Version 3 accepts Tiled's `animation` on a sheet tile: 1 to 32 frames, each a tile of the same tileset, 20 to 10 000 ms each, checked by `map.animation` (the rule "the animation of a sheet tile is ignored" is replaced). Version 2 still ignores it.
+- The engine plays it in every tile layer where the tile is used, in step, from the moment the map is entered; with `prefers-reduced-motion` the first frame stands.
+- Frame rate measured on the iPhone with a map full of animated ground (GAME-27). If swapping tiles in Phaser's layer costs too much, the animated cells get their own sprites; the story reports what it measured.
+Requirements: MAP-23, GAME-45.
+Re-verified: GAME-35, GAME-27.
+
+### Story 6.2c – Special animations `cloud` and `ring`
+
+- The object property `specialAnimation` with the values `cloud` and `ring` (decision 7); validator rules and warnings.
+- The engine's effects for both, in the app and the preview; checked on the iPhone.
+Requirements: MAP-24, GAME-46.
+
+### Story 6.2d – Collectibles in the package
+
+- Format: the object type `collectible` (tile object, unique name among spawns, portals, clickables, NPCs and collectibles, `set`, optional `label`, `approach` and preset `action`), the optional root file `collectibles.json` (sets with `id`, `kind: items`, `label`, `icon`; no `reward`, decision 5) and the folder `collectibles/` (PNG icons). Validator rules: the set exists and has an item; an item is not inside collision; an unused set or icon is a warning; `kind: stamps` is refused.
+- The engine draws collectibles without indicator, label, sparkle or shine (decision 4). In the game preview an item can be picked up for the session only (not stored), so that the world maker can test the placement.
+Requirements: MAP-25.
+
+### Story 6.2e – Collecting in the game
+
+Mock screens: game (pickup).
+- Server: the found items per user account (table and migration, `POST /api/world/collectibles/<map>/<object>`, the guest's finds in `GET /api/world`); finds of objects that are no longer in the active world are kept but not served.
+- Game: picking up by walking onto the item or by a tap (decision 4); the item disappears with a pickup animation designed in this story (proposal in the mock first); the item's action runs after the pickup. No counter, no reward.
+Requirements: GAME-47.
+
+### Story 6.2f – Collectibles in the admin area
+
+Mock screens: admin Erlebniswelt (Objekte & Portale, Sammelobjekte).
+- Collectibles are listed like clickable objects, and the admin changes the action of an item (decision 5); stored per map and object name, surviving a new package, audited.
+- Per guest: the found items of each set, with a reset per guest (audited).
+Requirements: MAP-26.
+Re-verified: MAP-15, ROLE-07.
+
+### Story 6.2g – Ambient sound and music
+
+Mock screens: game (sound button in the game bar).
+- Format: folder `audio/` (MP3), object type `sound` (point, `file`, `radius`, `loop`), map property `music`; validator rules (the file exists and is an MP3, the radius is in range, a sound has a unique name within its map, an unused file is a warning) and the limits of decision 6.
+- Engine: volume by distance, music per map, off by default, the speaker button, the choice remembered on the device, stopped in the background and under overlays (decision 6). The preview has its own sound switch.
+- Check on the iPhone: the first sound plays after the tap on the button (autoplay rules), and nothing plays when the app goes to the background.
+Requirements: MAP-27, GAME-48.
+Re-verified: PWA-07.
+
+### Story 6.2h – Falling petals (dropped)
+
+Dropped in the refinement (2026-11-29, decision 3): chapter 3 of the proposals is not part of this epic.
+Requirements: none.
+
+### Story 6.2i – The event's world in the platform
+
+- The event's package (with collectibles, special animations and, if there is one, sound) passes `zappaloo validate` without errors and is imported on staging; checked on the iPhone.
+- Hand-over to the world project: the answers to C1 – C4, the empty ellipses, and the format documents to fetch again from `main`.
+Requirements: none new.
+Re-verified: MAP-06, MAP-16, MAP-20.
+
+## Report
+
+<Added when the epic is complete, from the template in README.md.>

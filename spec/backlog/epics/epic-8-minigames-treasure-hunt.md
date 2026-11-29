@@ -35,3 +35,4 @@ Requirements: MG-12, MG-13.
 Hunt items with printable QR codes, collecting, collected items in profile and game, unlock condition, ranking, time window.
 Requirements: HUNT-01, HUNT-02, HUNT-03, HUNT-04, HUNT-05, HUNT-06, HUNT-07.
 Follow-up from stage 2: the treasure-hunt leaf of the access conditions, with `[ACS-05]` tests.
+Follow-up from epic 6.2 (decided 2026-11-29): the in-world collectibles (MAP-25, GAME-47) join the treasure hunt. The guest's progress per set is shown (the game shows no counter until then), and a complete set rewards a treasure (achievement) of the hunt, which the admin assigns in the platform (the package's sets carry no reward).
