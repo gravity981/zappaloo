@@ -227,7 +227,7 @@ function groupLayer(id: number, name: string, layers: unknown[]) {
 }
 
 /** An embedded sheet tileset of one image in `tilesets/`. */
-function sheet(firstgid: number, name: string, columns: number, rows: number) {
+function sheet(firstgid: number, name: string, columns: number, rows: number, tiles?: unknown[]) {
   return {
     firstgid,
     name,
@@ -241,8 +241,12 @@ function sheet(firstgid: number, name: string, columns: number, rows: number) {
     tileheight: TILE_HEIGHT,
     tilecount: columns * rows,
     columns,
+    ...(tiles === undefined ? {} : { tiles }),
   };
 }
+
+/** How long a frame of the animated ground of the garden shows in the test world, in milliseconds (MAP-23). */
+export const GROUND_FRAME_MS = 300;
 
 /** How long a frame of the fountain shows in the test world, in milliseconds. */
 export const FOUNTAIN_FRAME_MS = 150;
@@ -486,7 +490,26 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
   const garten = tiledMap(
     14,
     10,
-    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), collection(30, version), portals()],
+    [
+      // In format version 3 the first ground tile of the garden is animated: it plays the tiles 0, 1 and 2 (MAP-23).
+      sheet(
+        1,
+        "boden",
+        4,
+        4,
+        version >= 3
+          ? [
+              {
+                id: 0,
+                animation: [0, 1, 2].map((tileid) => ({ tileid, duration: GROUND_FRAME_MS })),
+              },
+            ]
+          : undefined,
+      ),
+      sheet(17, "dekor", 4, 2),
+      collection(30, version),
+      portals(),
+    ],
     [
       tiledLayer(
         1,

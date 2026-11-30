@@ -8,7 +8,7 @@ import { walkable, cellOf, playerCollisionEllipse } from "./collision.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { atmospherePlan, prefersReducedMotion } from "./atmosphere-plan.ts";
-import { TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
+import { sheetAnimationSource, TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
 import { BubbleBoard, type BubbleParticipant } from "./bubble-board.ts";
 import { GREETING_BUBBLE_CLOSE_TILES, GREETING_BUBBLE_OPEN_TILES } from "./bubble.ts";
 import { ObjectLabelLayer, measureObjectLabelText } from "./object-label-layer.ts";
@@ -263,6 +263,8 @@ export class WorldScene extends Phaser.Scene {
   /** The fog, the cloud shadows and the birds of the map (GAME-31 – GAME-34). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
+  /** The sheet tiles of the map that play an animation in the tile layers (MAP-23). */
+  #sheetTiles = 0;
   #guests: readonly GuestFigure[] = [];
   /** The height of what the app covers the top of the view with (the game bar), read each frame. */
   #topInset: () => number = () => 0;
@@ -334,6 +336,7 @@ export class WorldScene extends Phaser.Scene {
     this.#npcGlows = new Map();
     this.#atmosphere = undefined;
     this.#tileAnimations = undefined;
+    this.#sheetTiles = 0;
     this.#guests = options.guests ?? [];
     this.#topInset = options.topInset ?? (() => 0);
     this.#indicatorLayer?.destroy();
@@ -502,6 +505,7 @@ export class WorldScene extends Phaser.Scene {
         tileAnimation: {
           objects: this.#tileAnimations?.count ?? 0,
           frames: [...(this.#tileAnimations?.shown ?? [])],
+          sheetTiles: this.#sheetTiles,
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {
@@ -1196,9 +1200,12 @@ export class WorldScene extends Phaser.Scene {
 
     const cacheKey = `world-map:${map.id}`;
     this.cache.tilemap.remove(cacheKey);
+    // Phaser plays the animation of sheet tiles itself; with reduced motion it is taken out (GAME-45).
+    const sheet = sheetAnimationSource(map.source, prefersReducedMotion());
+    this.#sheetTiles = sheet.tiles;
     this.cache.tilemap.add(cacheKey, {
       format: Phaser.Tilemaps.Formats.TILED_JSON,
-      data: map.source,
+      data: sheet.source,
     });
 
     try {

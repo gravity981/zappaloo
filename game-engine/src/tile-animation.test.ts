@@ -1,7 +1,7 @@
 // The animation of tile objects (GAME-35): which frame shows when, in step for all objects, and nothing moving with
 // reduced motion.
 import { describe, expect, it } from "vitest";
-import { frameAt, TileAnimations } from "./tile-animation.ts";
+import { frameAt, sheetAnimationSource, TileAnimations } from "./tile-animation.ts";
 
 const frames = [
   { key: "a", duration: 100 },
@@ -52,5 +52,30 @@ describe("the animated objects of a map", () => {
     animations.update(1_000);
     expect(animations.count).toBe(0);
     expect(shown).toEqual([]);
+  });
+});
+
+describe("the animation of sheet tiles", () => {
+  const frame = { tileid: 1, duration: 100 };
+  const source = {
+    tilesets: [
+      { image: "../tilesets/boden.png", tiles: [{ id: 0, animation: [frame] }, { id: 3 }] },
+      { tiles: [{ id: 0, animation: [frame] }] },
+      { image: "../tilesets/dekor.png" },
+    ],
+  };
+
+  it("[GAME-45] leaves the animation of a sheet to the tile layers and counts the animated tiles", () => {
+    const result = sheetAnimationSource(source, false);
+    expect(result.tiles).toBe(1);
+    expect(result.source).toEqual(source);
+  });
+
+  it("[GAME-45] takes the animation of the sheets out with reduced motion, and only theirs", () => {
+    const result = sheetAnimationSource(source, true);
+    expect(result.tiles).toBe(0);
+    expect(result.source.tilesets[0]?.tiles).toEqual([{ id: 0 }, { id: 3 }]);
+    // The animation of an image-collection tile belongs to the objects, which handle reduced motion themselves.
+    expect(result.source.tilesets[1]).toBe(source.tilesets[1]);
   });
 });

@@ -110,6 +110,18 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   const findings: WorldFinding[] = [];
   const files = new Map<string, Buffer>();
   for (const entry of entries) {
+    // Until story 6.2d, the collectibles of a version 3 package are a warning and are left out, so that a package
+    // that has them can be tried in the game preview.
+    if (version >= 3 && /^collectibles(\.json|\/|$)/.test(entry.path)) {
+      findings.push(
+        warningFinding(
+          entry.path,
+          "file_not_in_layout",
+          "collectibles are not supported yet; ignored",
+        ),
+      );
+      continue;
+    }
     if (entry.kind === "directory") {
       if (!inWorldLayout(entry.path, "folder", version)) {
         findings.push(errorFinding(entry.path, "file_not_in_layout", "not part of the layout"));

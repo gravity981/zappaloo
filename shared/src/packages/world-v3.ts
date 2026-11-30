@@ -32,7 +32,7 @@ const CHANGED: Record<string, Partial<RuleDefinition<WorldFindingCode>>> = {
     text: "The guides in the object group of an image-collection tile are polygons or rectangles named `collision` or `trigger` (the trigger area of a portal, at most one per tile), or one polyline named `occlusion` with at least two points. A guide that is hidden in Tiled applies like a visible one, as the gameplay data of a hidden leaf layer does. The occlusion polyline places a figure behind or in front of the intact tile object at its authored edge; use a foreground tile layer for canopy and other artwork that always covers figures.",
   },
   "map.tileset": {
-    text: "Tilesets are embedded. A sheet tileset has the tile width and height of the world and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile is checked by `map.animation`.",
+    text: "Tilesets are embedded. A sheet tileset has the tile width and height of the world and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile or of a sheet tile is checked by `map.animation`.",
   },
   "figure.list": {
     text: "`avatar/figures.json` lists 1 to 100 figures (version 2: 50), each with an id that is unique and 1–40 characters of `a–z`, `0–9` and `-`, an optional label of 1–30 characters, a mandatory `type` (`male`, `female`, `child` or `other`; `other` is a kind of its own), a mandatory `tier` (`tier1`, `tier2`, `tier3` or `npc`, the tier of the figures only NPCs use), an optional `wave` (the name of an animation of its metadata) and the path of its metadata. At least one figure is `tier1`, so that every guest has a figure to choose.",
@@ -83,8 +83,8 @@ const ANIMATION_RULES: RuleDefinition<WorldFindingCode>[] = [
     id: "map.animation",
     scope: "validator",
     severity: "error",
-    requirements: ["MAP-20", "GAME-35"],
-    text: `The animation of an image-collection tile has ${range(WORLD_LIMITS.tileAnimationFrames.min, WORLD_LIMITS.tileAnimationFrames.max)} frames, each the id of a tile of the same tileset with a picture of exactly the size of the animated tile's own picture, and a duration of ${range(WORLD_LIMITS.tileAnimationDuration.min, WORLD_LIMITS.tileAnimationDuration.max)} milliseconds. The animation of a sheet tile is ignored.`,
+    requirements: ["MAP-20", "MAP-23", "GAME-35", "GAME-45"],
+    text: `The animation of an image-collection tile has ${range(WORLD_LIMITS.tileAnimationFrames.min, WORLD_LIMITS.tileAnimationFrames.max)} frames, each the id of a tile of the same tileset with a picture of exactly the size of the animated tile's own picture, and a duration of ${range(WORLD_LIMITS.tileAnimationDuration.min, WORLD_LIMITS.tileAnimationDuration.max)} milliseconds. The animation of a sheet tile has ${range(WORLD_LIMITS.tileAnimationFrames.min, WORLD_LIMITS.tileAnimationFrames.max)} frames, each the id of a tile of the same sheet, and a duration in the same range; the tile layers play it (MAP-23).`,
     codes: ["map_animation"],
   },
 ];

@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { buildTestWorld } from "../backend/src/world/build.ts";
 
-const PREVIEW_PORT = process.env.ZAPPALOO_GAME_PREVIEW_PORT ?? "5175";
+const PREVIEW_PORT = process.env.ZAPPALOO_GAME_PREVIEW_PORT ?? "5185";
 const PREVIEW_URL = `http://localhost:${PREVIEW_PORT}`;
 
 test("[MAP-18][MAP-06][MAP-16] the standalone preview loads validated packages without the application API", async ({

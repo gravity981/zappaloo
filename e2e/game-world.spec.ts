@@ -920,7 +920,7 @@ test("[GAME-32] now and then a flock of the world's bird flies through the view"
   await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds === 0, 40_000, 500);
 });
 
-test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with reduced motion it stands on its first frame", async ({
+test("[GAME-35][GAME-45][MAP-20][MAP-23] the fountain of the garden plays its animation, and with reduced motion it stands on its first frame", async ({
   page,
   context,
 }, testInfo) => {
@@ -932,6 +932,8 @@ test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   expect((await gameState(page)).tileAnimation.objects).toBe(1);
+  // The ground of the garden has an animated sheet tile, which Phaser plays in the tile layer (MAP-23, GAME-45).
+  expect((await gameState(page)).tileAnimation.sheetTiles).toBe(1);
   const seen = new Set<number>();
   await expect
     .poll(
@@ -949,7 +951,11 @@ test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with
   await page.goto("/game");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
-  expect((await gameState(page)).tileAnimation).toEqual({ objects: 0, frames: [] });
+  expect((await gameState(page)).tileAnimation).toEqual({
+    objects: 0,
+    frames: [],
+    sheetTiles: 0,
+  });
 });
 
 test("[GAME-36][MAP-20] the gardener walks his path to the end, waits there and walks back; the sexton stands and waves now and then", async ({

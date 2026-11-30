@@ -1616,11 +1616,77 @@ describe("format version 3: tile animations (MAP-20, GAME-35)", () => {
     }
   });
 
-  it("[GAME-35][MAP-20] ignores the animation of a sheet tile, like the other data of a sheet tile", () => {
-    const files = edit(world(), "maps/garten.json", (m) => {
-      tilesetNamed(m, "boden").tiles = [{ id: 0, animation: [{ tileid: 1, duration: 100 }] }];
+  it("[GAME-35][MAP-23] version 2 ignores the animation of a sheet tile, like the other data of a sheet tile", () => {
+    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
+      tilesetNamed(m, "boden").tiles = [{ id: 0, animation: [{ tileid: 99, duration: 1 }] }];
     });
     expectAccepted(files);
+  });
+});
+
+describe("format version 3: animated sheet tiles (MAP-23, GAME-45)", () => {
+  const changeGround = (change: (tile: Json) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      const tile = (tilesetNamed(m, "boden").tiles as Json[])[0];
+      if (tile === undefined) throw new Error("no animated ground tile");
+      change(tile);
+    });
+
+  it("[MAP-23] accepts the animated ground tile of the test world", () => {
+    const tile = (tilesetNamed(read(world(), "maps/garten.json"), "boden").tiles as Json[])[0];
+    expect((tile?.animation as Json[]).map((frame) => frame.tileid)).toEqual([0, 1, 2]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-23] refuses an animation without frames or with more than 32", () => {
+    expectRefused(
+      changeGround((tile) => {
+        tile.animation = [];
+      }),
+      "map_animation",
+    );
+    expectRefused(
+      changeGround((tile) => {
+        tile.animation = Array.from({ length: 33 }, () => ({ tileid: 1, duration: 100 }));
+      }),
+      "map_animation",
+    );
+  });
+
+  it("[MAP-23] accepts 32 frames", () => {
+    expectAccepted(
+      changeGround((tile) => {
+        tile.animation = Array.from({ length: 32 }, (_, index) => ({
+          tileid: index % 16,
+          duration: 100,
+        }));
+      }),
+    );
+  });
+
+  it("[MAP-23] refuses a frame that is no tile of the sheet", () => {
+    const files = changeGround((tile) => {
+      tile.animation = [
+        { tileid: 1, duration: 100 },
+        { tileid: 16, duration: 100 },
+      ];
+    });
+    const findings = expectRefused(files, "map_animation");
+    expect(findings.some((finding) => finding.detail.includes("16"))).toBe(true);
+  });
+
+  it("[MAP-23] refuses a frame shorter than 20 or longer than 10 000 milliseconds", () => {
+    for (const duration of [10, 10_001]) {
+      expectRefused(
+        changeGround((tile) => {
+          tile.animation = [
+            { tileid: 0, duration },
+            { tileid: 1, duration: 100 },
+          ];
+        }),
+        "map_animation",
+      );
+    }
   });
 });
 
@@ -1757,5 +1823,37 @@ describe("format version 3: NPCs, paths and the wave (MAP-20, GAME-36)", () => {
     const wrong = world();
     wrong["avatar/herold/Idle/animations/waving/south/frame_001.png"] = encodePng(8, 8, [0, 0, 0]);
     expectRefused(wrong, "figure_frame");
+  });
+});
+
+describe("format version 3: collectibles are a warning until story 6.2d (MAP-25)", () => {
+  it("[MAP-25] accepts collectibles.json, a collectibles/ folder and a collectible object with warnings", () => {
+    const files = edit(world(), "maps/garten.json", (m) => {
+      const layer = (m.layers as Json[]).find((item) => item.type === "objectgroup");
+      (layer?.objects as Json[]).push({
+        id: 500,
+        name: "ring-1",
+        type: "collectible",
+        x: 64,
+        y: 96,
+        width: 0,
+        height: 0,
+        point: true,
+        visible: true,
+        rotation: 0,
+      });
+    });
+    files["collectibles.json"] = Buffer.from('{"sets":[]}');
+    files["collectibles/ring.png"] = encodePng(16, 16, [1, 2, 3]);
+    const findings = expectAccepted(files);
+    const warnings = findings.filter((finding) => finding.severity === "warning");
+    expect(warnings.map((finding) => finding.code)).toContain("file_not_in_layout");
+    expect(warnings.some((finding) => finding.code === "map_object")).toBe(true);
+  });
+
+  it("[MAP-25] still refuses collectible files in format version 2", () => {
+    const files = testWorldFiles(2);
+    files["collectibles.json"] = Buffer.from("{}");
+    expectRefused(files, "file_not_in_layout");
   });
 });

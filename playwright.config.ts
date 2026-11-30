@@ -13,7 +13,8 @@ const FLAKY = /@flaky/;
 const PORT = 4173;
 /** The game world tests; they run in the project "game" only. */
 const GAME_SPEC = /game-world\.spec\.ts$/;
-const PREVIEW_PORT = Number(process.env.ZAPPALOO_GAME_PREVIEW_PORT ?? 5175);
+/** The e2e preview server has its own port, so it never meets the dev server of the game preview (5175). */
+const PREVIEW_PORT = Number(process.env.ZAPPALOO_GAME_PREVIEW_PORT ?? 5185);
 if (!Number.isInteger(PREVIEW_PORT) || PREVIEW_PORT < 1 || PREVIEW_PORT > 65535) {
   throw new Error("ZAPPALOO_GAME_PREVIEW_PORT must be a valid TCP port.");
 }

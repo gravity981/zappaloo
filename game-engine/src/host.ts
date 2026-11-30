@@ -56,7 +56,7 @@ export interface GameState {
   /** The silhouettes that show behind objects: the player's, how many figures' in all, the target marker's (test hook, GAME-42). */
   silhouettes: { player: boolean; figures: number; marker: boolean };
   /** The animated tile objects of this map and the frame each shows now (test hook, GAME-35). */
-  tileAnimation: { objects: number; frames: number[] };
+  tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
 }
 
 export type GameStateReader = () => GameState;

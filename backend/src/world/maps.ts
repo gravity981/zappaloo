@@ -409,9 +409,14 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   const tileGuides = new Map<number, TileGuides>();
   for (const tileset of map.tilesets) {
     for (const tile of tileset.tiles ?? []) {
-      // A sheet's tiles carry only properties, class, probability and animation (14.2): those are ignored.
-      // Guides are read from image-collection tiles only, so a guide on a sheet tile is refused.
+      // A sheet's tiles carry only properties, class, probability and animation (14.2): those are ignored, except
+      // the animation in format version 3 (MAP-23). Guides are read from image-collection tiles only, so a guide on a
+      // sheet tile is refused.
       if (tileset.image !== undefined) {
+        if (tile.animation !== undefined && (context.formatVersion ?? 2) >= 3) {
+          const range = ranges.find((item) => item.name === tileset.name);
+          checkSheetAnimation(tile, tileset, range, file, findings);
+        }
         if ((tile.objectgroup?.objects ?? []).length > 0) {
           findings.push(
             errorFinding(
@@ -863,6 +868,56 @@ function checkTileAnimation(
   }
 }
 
+/**
+ * The animation of a sheet tile (format version 3, MAP-23, GAME-45): 1 to 32 frames, each a tile of the same sheet
+ * (an id from 0 to the last tile of the image), and a duration per frame. Frames share the tile size by definition.
+ */
+function checkSheetAnimation(
+  tile: TiledTile,
+  tileset: TiledTileset,
+  range: TileRange | undefined,
+  file: string,
+  findings: WorldFinding[],
+): void {
+  const frames = tile.animation ?? [];
+  const where = `${tileset.name} tile ${String(tile.id)}`;
+  const { tileAnimationFrames: count, tileAnimationDuration: duration } = WORLD_LIMITS;
+  if (frames.length < count.min || frames.length > count.max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_animation",
+        `a tile animation has ${String(count.min)} to ${String(count.max)} frames, not ${String(frames.length)}`,
+        where,
+      ),
+    );
+    return;
+  }
+  const tiles = range === undefined ? undefined : range.last - range.first + 1;
+  for (const frame of frames) {
+    if (frame.duration < duration.min || frame.duration > duration.max) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_animation",
+          `a frame lasts ${String(duration.min)} to ${String(duration.max)} milliseconds, not ${String(frame.duration)}`,
+          where,
+        ),
+      );
+    }
+    if (tiles !== undefined && frame.tileid >= tiles) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_animation",
+          `the frame ${String(frame.tileid)} is no tile of the sheet, which has ${String(tiles)} tiles`,
+          where,
+        ),
+      );
+    }
+  }
+}
+
 function checkTileGuides(
   tile: TiledTile,
   tileset: TiledTileset,
@@ -1119,6 +1174,13 @@ function checkObject(
   // Format version 3 does not read the type `seat` any more: the seating plan lives in the platform (14.4).
   // The types `npc` and `path` exist in format version 3 only.
   const v3 = (context.formatVersion ?? 2) >= 3;
+  // Collectibles come with story 6.2d; until then the object is a warning and is ignored (MAP-25).
+  if (type === "collectible" && v3) {
+    findings.push(
+      warningFinding(file, "map_object", "collectibles are not supported yet; ignored", label),
+    );
+    return;
+  }
   if (!(type in SHAPES) || (type === "seat" && v3) || (V3_TYPES.includes(type) && !v3)) {
     findings.push(errorFinding(file, "map_object", `the type ${type} is not allowed`, label));
     return;
