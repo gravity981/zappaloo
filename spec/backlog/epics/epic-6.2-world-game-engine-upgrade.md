@@ -62,19 +62,21 @@ What the analysis shows beyond the proposals:
 
 Each format story updates the declaration in `shared/src/packages/world-v3.ts`, the validator, the JSON Schemas (`npm run schemas`, MAP-17), section 14.4 and the test world (`npm run build:test-world`), so that spec, schema, validator and test world agree after every commit. The game preview (MAP-18) shows every new feature, since it uses the same engine.
 
-### Story 6.2a – The event's package passes the validator
+### Story 6.2a – The event's package passes the validator — Done (2026-11-30)
 
 - The figure limit rises from 50 to 100 (version 3 only; version 2 stays at 50). The guests' choice does not grow, since the extra figures are `npc`.
 - Hidden tile guides are accepted and apply (decision 2).
 - The answers to C1 – C3 go into 14.1 and 14.4 (the layer name `Props` is an example; `collision` is the only reserved layer name).
 - Check: the event's package passes `zappaloo validate` except for the findings of the later stories and the empty ellipses.
+- Built: the version-3 figure limit is 100 and hidden tile guides apply like visible ones; C1 – C3 are answered in 14.1 and 14.4.
 Requirements: MAP-22.
 
-### Story 6.2b – Animated sheet tiles
+### Story 6.2b – Animated sheet tiles — Done (2026-11-30), iPhone check open
 
 - Version 3 accepts Tiled's `animation` on a sheet tile: 1 to 32 frames, each a tile of the same tileset, 20 to 10 000 ms each, checked by `map.animation` (the rule "the animation of a sheet tile is ignored" is replaced). Version 2 still ignores it.
 - The engine plays it in every tile layer where the tile is used, in step, from the moment the map is entered; with `prefers-reduced-motion` the first frame stands.
 - Frame rate measured on the iPhone with a map full of animated ground (GAME-27). If swapping tiles in Phaser's layer costs too much, the animated cells get their own sprites; the story reports what it measured.
+- Built: `map.animation` checks the animation of a sheet tile in version 3 (frames 1 – 32, 20 – 10 000 ms, every frame a tile of the sheet); Phaser 4's tile layers play it from the tileset data, so no sprites were needed (the fallback was not used). With `prefers-reduced-motion` the engine takes the animation out of the map data (`sheetAnimationSource`). The test world animates the first ground tile of the garden in version 3. Open: the frame rate on the iPhone with a map full of animated ground (GAME-27), and the version-2 case (the engine plays a sheet animation whatever the version; MAP-23 says version 2 ignores it).
 Requirements: MAP-23, GAME-45.
 Re-verified: GAME-35, GAME-27.
 
