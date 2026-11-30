@@ -4,7 +4,7 @@
 // ground, the objects and figures, the cloud shadows over them, the fog over everything, the birds above it all.
 import Phaser from "phaser";
 import { type AtmospherePlan } from "./atmosphere-plan.ts";
-import { BIRD_FRAMES_PER_SECOND, FlockSchedule, birdPosition } from "./birds.ts";
+import { BIRD_FRAMES_PER_SECOND, FlockSchedule } from "./birds.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
 import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
@@ -66,24 +66,16 @@ function cloudCanvas(shape: number): HTMLCanvasElement {
 export class Atmosphere {
   readonly #scene: Phaser.Scene;
   readonly #world: LoadedWorld;
-  readonly #ratio: () => number;
   readonly #fog: Phaser.GameObjects.Image | undefined;
   readonly #field: CloudField | undefined;
   readonly #cloudSprites: Phaser.GameObjects.Image[] = [];
   readonly #schedule: FlockSchedule | undefined;
-  readonly #birdSprites: Phaser.GameObjects.Sprite[] = [];
+  #birdSprite: Phaser.GameObjects.Sprite | undefined;
   #clock = 0;
 
-  constructor(
-    scene: Phaser.Scene,
-    map: ParsedMap,
-    world: LoadedWorld,
-    plan: AtmospherePlan,
-    ratio: () => number,
-  ) {
+  constructor(scene: Phaser.Scene, map: ParsedMap, world: LoadedWorld, plan: AtmospherePlan) {
     this.#scene = scene;
     this.#world = world;
-    this.#ratio = ratio;
     const bounds = mapBounds(map.columns, map.rows, map.size);
     if (plan.fog) this.#fog = this.#makeFog(map, bounds);
     if (plan.clouds) {
@@ -154,7 +146,7 @@ export class Atmosphere {
     return {
       fog: this.#fog !== undefined,
       clouds: this.#cloudSprites.length,
-      birds: this.#birdSprites.filter((sprite) => sprite.visible).length,
+      birds: this.#birdSprite?.visible === true ? 1 : 0,
     };
   }
 
@@ -168,47 +160,37 @@ export class Atmosphere {
     if (this.#schedule !== undefined) this.#flyBirds(dt);
   }
 
-  /** The birds: their flight is worked out in the view (CSS pixels) and put where the camera sees it. */
+  /** The birds: one sprite of a flock that flies through the world, at its own place in it. */
   #flyBirds(delta: number): void {
     const bird = this.#world.bird;
     const schedule = this.#schedule;
     if (bird === undefined || schedule === undefined) return;
     const camera = this.#scene.cameras.main;
-    const ratio = this.#ratio();
-    const view = { width: camera.width / ratio, height: camera.height / ratio };
-    const margin = (bird.size.width * (camera.zoom / ratio)) / 2 + 8;
+    const view = camera.worldView;
+    // Half the sprite and a little more, so that it is wholly outside the view when it comes in and when it is gone.
+    const margin = bird.size.width / 2 + 8;
     schedule.update(delta, view, margin);
     const flock = schedule.flock;
-    if (flock === undefined) {
-      for (const sprite of this.#birdSprites) sprite.setVisible(false);
+    const frames = flock === undefined ? [] : bird.flying[flock.direction];
+    const first = bird.flying.east[0] ?? bird.flying.west[0];
+    if (flock === undefined || frames.length === 0 || first === undefined) {
+      this.#birdSprite?.setVisible(false);
       return;
     }
-    while (this.#birdSprites.length < flock.birds.length) {
-      const first = bird.flying.east[0] ?? bird.flying.west[0];
-      if (first === undefined) return;
-      this.#birdSprites.push(this.#scene.add.sprite(0, 0, first).setDepth(BIRD_DEPTH));
+    this.#birdSprite ??= this.#scene.add.sprite(0, 0, first).setDepth(BIRD_DEPTH);
+    const texture =
+      frames[Math.floor((this.#clock / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length];
+    if (texture !== undefined && this.#birdSprite.texture.key !== texture) {
+      this.#birdSprite.setTexture(texture);
     }
-    const frames = bird.flying[flock.direction];
-    this.#birdSprites.forEach((sprite, index) => {
-      const member = flock.birds[index];
-      if (member === undefined || frames.length === 0) {
-        sprite.setVisible(false);
-        return;
-      }
-      const at = birdPosition(flock, member, view, margin);
-      const world = camera.getWorldPoint(at.x * ratio, at.y * ratio);
-      const time = this.#clock + (member.phase * 1000) / (BIRD_FRAMES_PER_SECOND * 4);
-      const texture = frames[Math.floor((time / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length];
-      if (texture !== undefined && sprite.texture.key !== texture) sprite.setTexture(texture);
-      sprite.setPosition(world.x, world.y).setVisible(true);
-    });
+    this.#birdSprite.setPosition(flock.x, flock.y).setVisible(true);
   }
 
   destroy(): void {
     this.#fog?.destroy();
     for (const sprite of this.#cloudSprites) sprite.destroy();
-    for (const sprite of this.#birdSprites) sprite.destroy();
+    this.#birdSprite?.destroy();
+    this.#birdSprite = undefined;
     this.#cloudSprites.length = 0;
-    this.#birdSprites.length = 0;
   }
 }

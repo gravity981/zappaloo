@@ -458,7 +458,6 @@ export class WorldScene extends Phaser.Scene {
           map,
           this.#world,
           atmospherePlan(map, this.#world, prefersReducedMotion()),
-          () => this.#pixelRatio(),
         );
       }
       this.#createMarker(map);

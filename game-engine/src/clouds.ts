@@ -10,9 +10,14 @@ export const CLOUD_OPACITY = 0.13;
 export const CLOUD_SPEED = { min: 10, max: 18 } as const;
 /** The width of a shadow, in map pixels; its height is half of it, the 2 : 1 of the ground plane. */
 export const CLOUD_WIDTH = { min: 260, max: 520 } as const;
-/** One shadow per this many map pixels of width, and at least this many. */
-export const CLOUD_PER_WIDTH = 1400;
+/**
+ * One shadow per this many square map pixels of the map's bounds, at least this many and at most so many. A map is
+ * much larger than the screen (a world of 100 × 100 tiles is 6400 × 3200 pixels), so a count by width left the shadows
+ * far apart and none was ever in view (found 2026-11-30 in the event's world); by area about one is in view.
+ */
+export const CLOUD_PER_AREA = 300_000;
 export const CLOUD_MIN_COUNT = 2;
+export const CLOUD_MAX_COUNT = 80;
 
 export interface Cloud {
   /** The centre, in map pixels. */
@@ -27,7 +32,8 @@ export interface Cloud {
 
 /** How many shadows are over a map at a time. */
 export function cloudCount(bounds: Rectangle): number {
-  return Math.max(CLOUD_MIN_COUNT, Math.ceil(bounds.width / CLOUD_PER_WIDTH));
+  const byArea = Math.ceil((bounds.width * bounds.height) / CLOUD_PER_AREA);
+  return Math.min(CLOUD_MAX_COUNT, Math.max(CLOUD_MIN_COUNT, byArea));
 }
 
 /**

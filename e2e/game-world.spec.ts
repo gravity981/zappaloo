@@ -914,7 +914,7 @@ test("[GAME-32] now and then a flock of the world's bird flies through the view"
   await enterGame(page, "?random=0.01");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   expect((await gameState(page)).atmosphere.birds).toBe(0);
-  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds >= 3, 40_000, 500);
+  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds >= 1, 40_000, 500);
   await page.screenshot({ path: testInfo.outputPath("game-birds.png") });
   // The flock leaves the view on the other side, and then there are none until the next one.
   await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds === 0, 40_000, 500);
