@@ -76,7 +76,13 @@ import { startsPaused } from "./pause.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
-import { hideLoadingOverlay, preloadLoadingArt, showLoadingOverlay } from "./loading-overlay.ts";
+import {
+  afterPaint,
+  hideLoadingOverlay,
+  loadingOverlayWait,
+  preloadLoadingArt,
+  showLoadingOverlay,
+} from "./loading-overlay.ts";
 import { hideWhiteout, showWhiteout } from "./whiteout.ts";
 import {
   hideStartScreen,
@@ -953,6 +959,20 @@ export class WorldScene extends Phaser.Scene {
    * change of zoom in the preview restarts the scene too, but is no entry of a map.
    */
   #enterMap(): void {
+    // A veil with the loading animation stays for its minimum time, so that the animation is seen (GAME-50); the map
+    // is ready and waits under it.
+    const wait = loadingOverlayWait(this.game);
+    if (wait > 0) {
+      this.time.delayedCall(wait, () => {
+        this.#revealMap();
+      });
+      return;
+    }
+    this.#revealMap();
+  }
+
+  /** The veil comes down and the map is entered with its flash (see `#enterMap`). */
+  #revealMap(): void {
     hideLoadingOverlay(this.game);
     hideStartScreen(this.game);
     // The white of the portal stays until the flash below has begun from white (GAME-30).
@@ -2193,7 +2213,12 @@ export class WorldScene extends Phaser.Scene {
         if (progress < 1) return;
         showWhiteout(this.game);
         showLoadingOverlay(this.game, options.texts?.loading, this.#world?.loading);
-        this.scene.restart({ mapId, spawn: spawn ?? "start" });
+        // The restart builds the map in one block that keeps the browser from painting, so the veil must be on the
+        // screen first (GAME-30); without this, a large map shows nothing but the white.
+        afterPaint(() => {
+          if (!this.sys.isActive()) return;
+          this.scene.restart({ mapId, spawn: spawn ?? "start" });
+        });
       },
     );
   }

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ANIMATION_DELAY_MS,
+  afterPaint,
   chooseLoadingArt,
   hideLoadingOverlay,
+  loadingOverlayWait,
+  MIN_SHOWN_MS,
   showLoadingOverlay,
 } from "./loading-overlay.ts";
 
@@ -66,60 +68,112 @@ describe("the loading overlay (GAME-30)", () => {
 });
 
 describe("the loading animation of the world on the veil (GAME-50)", () => {
-  it("[GAME-50] it appears only when the loading has lasted longer than one second, so a quick load shows no flicker", () => {
-    vi.useFakeTimers();
+  it("[GAME-50] it is on the veil from the start, however quickly the map may be ready", () => {
     reduceMotion(false);
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
-    // The veil and its text are there at once; the animation is not.
-    expect(parent.querySelector('[data-testid="map-loading"]')?.textContent).toBe("Lädt …");
-    expect(animationOf(parent)).toBeNull();
-    vi.advanceTimersByTime(ANIMATION_DELAY_MS - 1);
-    expect(animationOf(parent)).toBeNull();
-    vi.advanceTimersByTime(1);
     const picture = animationOf(parent);
     expect(picture?.getAttribute("src")).toBe(ART.animation);
     // It is decoration: the text is the status.
     expect(picture?.getAttribute("alt")).toBe("");
+    expect(parent.querySelector('[data-testid="map-loading"]')?.textContent).toBe("Lädt …");
   });
 
-  it("[GAME-50] a map that is ready within the second never shows it", () => {
+  it("[GAME-50] the veil with the animation stays for at least two seconds, then the map may be shown", () => {
     vi.useFakeTimers();
     reduceMotion(false);
-    const { game, parent } = fakeGame();
+    const { game } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
+    expect(loadingOverlayWait(game)).toBe(MIN_SHOWN_MS);
     vi.advanceTimersByTime(600);
-    hideLoadingOverlay(game);
-    vi.advanceTimersByTime(5_000);
-    expect(animationOf(parent)).toBeNull();
-    expect(parent.querySelector('[data-testid="map-loading"]')).toBeNull();
+    expect(loadingOverlayWait(game)).toBe(MIN_SHOWN_MS - 600);
+    vi.advanceTimersByTime(MIN_SHOWN_MS);
+    expect(loadingOverlayWait(game)).toBe(0);
+    expect(MIN_SHOWN_MS).toBe(2000);
   });
 
   it("[GAME-50] with prefers-reduced-motion the still image takes its place, and without one the veil keeps the text alone", () => {
-    vi.useFakeTimers();
     reduceMotion(true);
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
-    vi.advanceTimersByTime(ANIMATION_DELAY_MS);
     expect(animationOf(parent)?.getAttribute("src")).toBe(ART.still);
+    expect(loadingOverlayWait(game)).toBeGreaterThan(0);
     hideLoadingOverlay(game);
 
     showLoadingOverlay(game, "Lädt …", { animation: ART.animation });
-    vi.advanceTimersByTime(ANIMATION_DELAY_MS);
     expect(animationOf(parent)).toBeNull();
+    // A veil without a picture goes as soon as the map is ready.
+    expect(loadingOverlayWait(game)).toBe(0);
   });
 
-  it("[GAME-50] a world without the animation shows the text alone, even when it has a still image", () => {
-    vi.useFakeTimers();
+  it("[GAME-50] a world without the animation shows the text alone and waits for nothing, even with a still image", () => {
     reduceMotion(false);
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", {});
-    showLoadingOverlay(game, "Lädt …", { still: ART.still });
-    vi.advanceTimersByTime(ANIMATION_DELAY_MS * 2);
     expect(animationOf(parent)).toBeNull();
+    expect(loadingOverlayWait(game)).toBe(0);
+    hideLoadingOverlay(game);
+    showLoadingOverlay(game, "Lädt …", { still: ART.still });
+    expect(animationOf(parent)).toBeNull();
+    expect(loadingOverlayWait(game)).toBe(0);
+    expect(loadingOverlayWait({ canvas: document.createElement("canvas") } as never)).toBe(0);
     expect(chooseLoadingArt(undefined, false)).toBeUndefined();
     expect(chooseLoadingArt({ still: ART.still }, true)).toBeUndefined();
     expect(chooseLoadingArt(ART, false)).toBe(ART.animation);
     expect(chooseLoadingArt(ART, true)).toBe(ART.still);
+  });
+});
+
+describe("painting the veil before a slow map build (GAME-30, GAME-50)", () => {
+  it("[GAME-30] the veil is at full strength at once, with nothing left to fade in", () => {
+    const { game, parent } = fakeGame();
+    showLoadingOverlay(game, "Lädt …", ART);
+    const veil = parent.querySelector<HTMLElement>('[data-testid="map-loading"]');
+    expect(veil?.style.opacity).toBe("");
+    expect(veil?.style.transition).toBe("");
+  });
+
+  it("[GAME-30] the veil has no colour of its own: the white screen shows through, with the pill and the picture on it", () => {
+    const { game, parent } = fakeGame();
+    showLoadingOverlay(game, "Lädt …", ART);
+    const veil = parent.querySelector<HTMLElement>('[data-testid="map-loading"]');
+    expect(veil?.style.background).toBe("");
+    expect(veil?.style.backgroundColor).toBe("");
+    expect(veil?.style.backdropFilter).toBe("");
+    expect(veil?.textContent).toBe("Lädt …");
+  });
+
+  it("[GAME-50] the picture is never scaled: it keeps its own size, one image pixel per CSS pixel", () => {
+    const { game, parent } = fakeGame();
+    showLoadingOverlay(game, "Lädt …", ART);
+    const picture = animationOf(parent);
+    expect(picture?.style.maxWidth).toBe("none");
+    expect(picture?.style.width).toBe("");
+    expect(picture?.style.height).toBe("");
+    expect(picture?.style.imageRendering).toBe("pixelated");
+  });
+
+  it("[GAME-30] the callback runs once, after two frames", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (frame: () => void) => setTimeout(frame, 16));
+    const callback = vi.fn();
+    afterPaint(callback);
+    vi.advanceTimersByTime(20);
+    expect(callback).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(20);
+    expect(callback).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1_000);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it("[GAME-30] a page that gets no frames (a hidden tab) goes on after a quarter of a second", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    const callback = vi.fn();
+    afterPaint(callback);
+    vi.advanceTimersByTime(249);
+    expect(callback).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 });

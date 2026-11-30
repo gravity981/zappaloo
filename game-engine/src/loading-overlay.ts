@@ -1,7 +1,9 @@
-// The grey "loading" overlay over the game while another map is built after a portal (GAME-30). The scene restarts
+// The "loading" overlay over the game while another map is built after a portal (GAME-30): the white screen of the
+// portal stays, and on it sit the world's loading animation and the word for loading in a dark pill. The scene restarts
 // for the new map, so the overlay belongs to the game, not to the scene: it is put up before the restart and taken
-// down by the new scene when it is ready. The world's loading animation (MAP-29, GAME-50) fades in over the veil, but
-// only when the loading has lasted longer than a second, so that a quick load leaves no flicker.
+// down by the new scene when it is ready. The world's loading animation (MAP-29, GAME-50) is on the veil from the start
+// and stays for at least two seconds, however quickly the map is ready: a map is built in one block that keeps the
+// browser from running any timer, so the animation cannot wait for a slow load to show itself.
 import type Phaser from "phaser";
 import { prefersReducedMotion } from "./atmosphere-plan.ts";
 
@@ -11,12 +13,12 @@ export interface LoadingArt {
   still?: string;
 }
 
-/** The animation appears only when the loading has lasted this long (GAME-50). */
-export const ANIMATION_DELAY_MS = 1000;
+/** The veil with the loading animation stays up at least this long, so that the animation is seen (GAME-50). */
+export const MIN_SHOWN_MS = 2000;
 
 const overlays = new WeakMap<
   Phaser.Game,
-  { element: HTMLElement; timer: number; delay: number | undefined }
+  { element: HTMLElement; timer: number; shownAt: number; hasArt: boolean }
 >();
 
 /**
@@ -46,8 +48,9 @@ export function preloadLoadingArt(art: LoadingArt | undefined): void {
 const GIVE_UP_MS = 20_000;
 
 /**
- * Puts the overlay up over the game's canvas: a grey, desaturated veil with the host's word for loading, if it has
- * one. It fades in, so that a map that is ready within a frame or two leaves no flicker.
+ * Puts the overlay up over the game's canvas: the host's word for loading, if it has one, in a dark pill, and the
+ * world's loading animation above it, on the white screen of the portal (GAME-30). It has no background of its own. It
+ * is there at once, because a map that is built in one slow block gives the browser no frame to fade it in.
  */
 export function showLoadingOverlay(
   game: Phaser.Game,
@@ -61,8 +64,7 @@ export function showLoadingOverlay(
   element.setAttribute("data-testid", "map-loading");
   element.setAttribute("role", "status");
   element.style.cssText =
-    "position:absolute;inset:0;z-index:6;display:grid;place-items:center;opacity:0;transition:opacity 150ms;" +
-    "background:rgba(96,96,96,.7);-webkit-backdrop-filter:grayscale(1);backdrop-filter:grayscale(1);" +
+    "position:absolute;inset:0;z-index:6;display:grid;place-items:center;" +
     "color:#fff;font:600 14px system-ui,sans-serif";
   const column = document.createElement("div");
   column.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:12px";
@@ -75,32 +77,53 @@ export function showLoadingOverlay(
   }
   parent.append(element);
   const url = chooseLoadingArt(art, prefersReducedMotion());
-  const delay =
-    url === undefined
-      ? undefined
-      : window.setTimeout(() => {
-          // The picture is decoration; the loading text is the status for assistive technology.
-          const picture = document.createElement("img");
-          picture.src = url;
-          picture.alt = "";
-          picture.setAttribute("data-testid", "map-loading-animation");
-          picture.style.cssText =
-            "max-width:min(300px,80%);height:auto;image-rendering:pixelated;opacity:0;transition:opacity 300ms";
-          column.prepend(picture);
-          requestAnimationFrame(() => {
-            picture.style.opacity = "1";
-          });
-        }, ANIMATION_DELAY_MS);
-  requestAnimationFrame(() => {
-    element.style.opacity = "1";
-  });
+  if (url !== undefined) {
+    // The picture is decoration; the loading text is the status for assistive technology.
+    const picture = document.createElement("img");
+    picture.src = url;
+    picture.alt = "";
+    picture.setAttribute("data-testid", "map-loading-animation");
+    // One pixel of the image is one CSS pixel: the picture is never scaled.
+    picture.style.cssText = "max-width:none;image-rendering:pixelated";
+    column.prepend(picture);
+  }
   overlays.set(game, {
     element,
-    delay,
+    shownAt: Date.now(),
+    hasArt: url !== undefined,
     timer: window.setTimeout(() => {
       hideLoadingOverlay(game);
     }, GIVE_UP_MS),
   });
+}
+
+/**
+ * How long the veil still has to stay up before the map may be shown: the rest of the two seconds when it carries the
+ * loading animation, nothing otherwise (a veil without a picture goes as soon as the map is ready, as GAME-30 says).
+ */
+export function loadingOverlayWait(game: Phaser.Game): number {
+  const overlay = overlays.get(game);
+  if (!overlay?.hasArt) return 0;
+  return Math.max(0, MIN_SHOWN_MS - (Date.now() - overlay.shownAt));
+}
+
+/**
+ * Runs the callback once the browser has painted what was changed before the call. A map is built in one block that
+ * keeps the browser from painting, so the veil has to be on the screen before that block starts (GAME-30, GAME-50):
+ * the callback runs after two frames, or after a quarter of a second in a page that is not drawn (a hidden tab gets no
+ * frames), whichever comes first.
+ */
+export function afterPaint(callback: () => void): void {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    callback();
+  };
+  requestAnimationFrame(() => {
+    requestAnimationFrame(run);
+  });
+  window.setTimeout(run, 250);
 }
 
 /** Takes the overlay down, if it is up. */
@@ -108,7 +131,6 @@ export function hideLoadingOverlay(game: Phaser.Game): void {
   const overlay = overlays.get(game);
   if (overlay === undefined) return;
   window.clearTimeout(overlay.timer);
-  if (overlay.delay !== undefined) window.clearTimeout(overlay.delay);
   overlay.element.remove();
   overlays.delete(game);
 }

@@ -4,8 +4,10 @@ import { defineConfig } from "vitest/config";
 // results feed the requirement report (spec/test-strategy.md, section 3).
 // The deployment test (Docker) is its own project, run by `npm run test:deploy`
 // with its own result file (VITEST_JSON).
-// The default of 5 s is too tight when the machine is busy (parallel Playwright workers, Docker).
-const testTimeout = 10_000;
+// The default of 5 s is too tight when the machine is busy (parallel Playwright workers, Docker,
+// the precommit hook running every test file at once). Tests that start a Node process (the CLI,
+// the theme package export) take 5 s alone and more under that load.
+const testTimeout = 30_000;
 
 export default defineConfig({
   test: {

@@ -147,7 +147,7 @@ const LOADING_LAYOUT: LayoutEntry[] = [
     required: false,
     many: false,
     purpose:
-      "The endless animation the game shows after one second of loading, above the loading text (GAME-50). Without it the veil shows the text alone.",
+      "The endless animation the game shows above the loading text for at least two seconds whenever a portal is taken (GAME-50). Without it the veil shows the text alone.",
     sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels, ${String(WORLD_LIMITS.loading.bytes / 1024)} KB and ${String(WORLD_LIMITS.loading.frames)} frames`,
   },
   {
