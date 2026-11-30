@@ -1,8 +1,8 @@
 // Tap-to-move (GAME-10): a path over the cells of the map, around everything that blocks (sw-architecture.md
-// 3.5). A* with eight neighbours on the tile grid: the four of them along a row or a column are the diagonals of
-// the screen, the four diagonal ones are the screen's horizontals and verticals (GAME-22). A diagonal step costs
-// √2 and is taken only when both cells beside it are free, so a path never cuts the corner of an obstacle. The
-// goal cell is always allowed, so a portal or a point next to an obstacle can be reached.
+// 3.5). A* with eight neighbours on a grid of square cells (the navigation grid, `navigation.ts`): a diagonal step
+// costs √2 and is taken only when both cells beside it are free, so a path never cuts the corner of an obstacle.
+// The goal cell is always allowed, so a portal or a point next to an obstacle can be reached. The grid of a map has
+// tens of thousands of cells, so the search works on cell numbers (row by row) and typed arrays, not on objects.
 
 export interface Cell {
   column: number;
@@ -30,69 +30,65 @@ const STEPS: readonly (readonly [number, number])[] = [
   [-1, -1],
 ];
 
-function key(cell: Cell): string {
-  return `${String(cell.column)},${String(cell.row)}`;
-}
+/** The cost of a diagonal step between two cells, where a straight step costs 1. */
+const DIAGONAL = Math.SQRT2;
 
-/** A minimal binary heap of cells, the lowest score first. */
+/** A minimal binary heap of cell numbers, the lowest score first. */
 class Heap {
-  readonly #items: { cell: Cell; score: number }[] = [];
+  readonly #cells: number[] = [];
+  readonly #scores: number[] = [];
 
   get size(): number {
-    return this.#items.length;
+    return this.#cells.length;
   }
 
-  push(cell: Cell, score: number): void {
-    const items = this.#items;
-    items.push({ cell, score });
-    let index = items.length - 1;
+  push(cell: number, score: number): void {
+    const cells = this.#cells;
+    const scores = this.#scores;
+    let index = cells.length;
+    cells.push(cell);
+    scores.push(score);
     while (index > 0) {
-      const parent = Math.floor((index - 1) / 2);
-      const up = items[parent];
-      const down = items[index];
-      if (up === undefined || down === undefined || up.score <= down.score) break;
-      items[parent] = down;
-      items[index] = up;
+      const parent = (index - 1) >> 1;
+      if ((scores[parent] ?? 0) <= score) break;
+      cells[index] = cells[parent] ?? 0;
+      scores[index] = scores[parent] ?? 0;
       index = parent;
     }
+    cells[index] = cell;
+    scores[index] = score;
   }
 
-  pop(): Cell | undefined {
-    const items = this.#items;
-    const top = items[0];
-    const last = items.pop();
-    if (top === undefined || last === undefined) return undefined;
-    if (items.length > 0) {
-      items[0] = last;
+  /** Removes the cell with the lowest score and returns it (-1 when the heap is empty). */
+  pop(): number {
+    const cells = this.#cells;
+    const scores = this.#scores;
+    const top = cells[0] ?? -1;
+    const lastCell = cells.pop();
+    const lastScore = scores.pop();
+    const length = cells.length;
+    if (length > 0 && lastCell !== undefined && lastScore !== undefined) {
       let index = 0;
       for (;;) {
         const left = index * 2 + 1;
+        if (left >= length) break;
         const right = left + 1;
-        let smallest = index;
-        const current = items[smallest];
-        const leftItem = items[left];
-        const rightItem = items[right];
-        if (current !== undefined && leftItem !== undefined && leftItem.score < current.score)
-          smallest = left;
-        const best = items[smallest];
-        if (best !== undefined && rightItem !== undefined && rightItem.score < best.score)
-          smallest = right;
-        if (smallest === index) break;
-        const swapA = items[index];
-        const swapB = items[smallest];
-        if (swapA === undefined || swapB === undefined) break;
-        items[index] = swapB;
-        items[smallest] = swapA;
-        index = smallest;
+        const child = right < length && (scores[right] ?? 0) < (scores[left] ?? 0) ? right : left;
+        if ((scores[child] ?? 0) >= lastScore) break;
+        cells[index] = cells[child] ?? 0;
+        scores[index] = scores[child] ?? 0;
+        index = child;
       }
+      cells[index] = lastCell;
+      scores[index] = lastScore;
     }
-    return top.cell;
+    return top;
   }
 }
 
 /** The cell's key in sets and maps. */
 export function cellKey(cell: Cell): string {
-  return key(cell);
+  return `${String(cell.column)},${String(cell.row)}`;
 }
 
 function insideGrid(grid: Grid, cell: Cell): boolean {
@@ -100,57 +96,74 @@ function insideGrid(grid: Grid, cell: Cell): boolean {
 }
 
 /**
- * The steps from a cell: to each of the eight neighbours that is inside the map, not already `seen` (keys), walkable
- * (the `goal` is exempt) and passable, and, for a diagonal step, with both cells beside it free. Both the search and
- * the set of reachable cells use it, so a cell is reachable exactly when a path leads to it.
+ * The steps from the cell with the number `index`, passed to `visit` as the number of the neighbour and the cost of
+ * the step: to each of the eight neighbours that is inside the map, not already `seen`, walkable (the `goal` number
+ * is exempt) and passable, and, for a diagonal step, with both cells beside it free. Both the search and the set of
+ * reachable cells use it, so a cell is reachable exactly when a path leads to it.
  */
-function stepsFrom(
+function forEachStep(
   grid: Grid,
-  current: Cell,
-  goal: Cell | undefined,
-  seen: ReadonlySet<string>,
-): { cell: Cell; cost: number }[] {
-  const steps: { cell: Cell; cost: number }[] = [];
+  index: number,
+  goal: number,
+  seen: Uint8Array,
+  visit: (next: number, cost: number) => void,
+): void {
+  const { columns, rows } = grid;
+  const column = index % columns;
+  const row = (index - column) / columns;
+  const current = { column, row };
   for (const [stepColumn, stepRow] of STEPS) {
-    const next = { column: current.column + stepColumn, row: current.row + stepRow };
-    if (!insideGrid(grid, next) || seen.has(key(next))) continue;
+    const nextColumn = column + stepColumn;
+    const nextRow = row + stepRow;
+    if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+    const next = nextRow * columns + nextColumn;
+    if (seen[next] !== 0) continue;
     const diagonal = stepColumn !== 0 && stepRow !== 0;
-    if (diagonal) {
-      // No cutting a corner: both cells beside the step must be free.
-      const beside = [
-        { column: current.column + stepColumn, row: current.row },
-        { column: current.column, row: current.row + stepRow },
-      ];
-      if (beside.some((cell) => !insideGrid(grid, cell) || !grid.walkable(cell))) continue;
+    // No cutting a corner: both cells beside the step must be free (they are inside the map, as the step is).
+    if (
+      diagonal &&
+      (!grid.walkable({ column: nextColumn, row }) || !grid.walkable({ column, row: nextRow }))
+    ) {
+      continue;
     }
-    const isGoal = goal !== undefined && key(next) === key(goal);
-    if (!isGoal && !grid.walkable(next)) continue;
-    if (grid.passable !== undefined && !grid.passable(current, next)) continue;
-    steps.push({ cell: next, cost: diagonal ? DIAGONAL : 1 });
+    const target = { column: nextColumn, row: nextRow };
+    if (next !== goal && !grid.walkable(target)) continue;
+    if (grid.passable !== undefined && !grid.passable(current, target)) continue;
+    visit(next, diagonal ? DIAGONAL : 1);
   }
-  return steps;
 }
-
-/** The keys of all cells that a path leads to from `start` (one cell or several), the start included (a flood fill with the steps of the search). */
-export function reachableCells(grid: Grid, start: Cell | readonly Cell[]): ReadonlySet<string> {
-  const queue: Cell[] = [...startList(start)];
-  const reached = new Set<string>(queue.map(key));
-  // The queue grows while it is walked through, which a for-of loop over an array allows.
-  for (const current of queue) {
-    for (const { cell } of stepsFrom(grid, current, undefined, reached)) {
-      reached.add(key(cell));
-      queue.push(cell);
-    }
-  }
-  return reached;
-}
-
-/** The cost of a diagonal step between two cells, where a straight step costs 1. */
-const DIAGONAL = Math.SQRT2;
 
 /** One start cell, or several (every one of them costs nothing to start from). */
 function startList(start: Cell | readonly Cell[]): readonly Cell[] {
   return "column" in start ? [start] : start;
+}
+
+/** The keys of all cells that a path leads to from `start` (one cell or several), the start included (a flood fill with the steps of the search). */
+export function reachableCells(grid: Grid, start: Cell | readonly Cell[]): ReadonlySet<string> {
+  const { columns } = grid;
+  const seen = new Uint8Array(columns * grid.rows);
+  const queue: number[] = [];
+  for (const cell of startList(start)) {
+    if (!insideGrid(grid, cell)) continue;
+    const index = cell.row * columns + cell.column;
+    if (seen[index] === 0) {
+      seen[index] = 1;
+      queue.push(index);
+    }
+  }
+  // The queue grows while it is walked through, which a for-of loop over an array allows.
+  for (const current of queue) {
+    forEachStep(grid, current, -1, seen, (next) => {
+      seen[next] = 1;
+      queue.push(next);
+    });
+  }
+  const reached = new Set<string>();
+  for (const index of queue) {
+    const column = index % columns;
+    reached.add(cellKey({ column, row: (index - column) / columns }));
+  }
+  return reached;
 }
 
 /**
@@ -163,45 +176,50 @@ export function findPath(
   goal: Cell,
 ): Cell[] | undefined {
   if (!insideGrid(grid, goal)) return undefined;
-  const starts = startList(start);
-  const standing = starts.find((cell) => key(cell) === key(goal));
+  const { columns } = grid;
+  const starts = startList(start).filter((cell) => insideGrid(grid, cell));
+  const standing = starts.find((cell) => cell.column === goal.column && cell.row === goal.row);
   if (standing !== undefined) return [standing];
+  const goalIndex = goal.row * columns + goal.column;
   // The octile distance: the cost of the best path on open ground, so it never overestimates.
-  const heuristic = (cell: Cell) => {
-    const columns = Math.abs(cell.column - goal.column);
-    const rows = Math.abs(cell.row - goal.row);
-    return Math.max(columns, rows) + (DIAGONAL - 1) * Math.min(columns, rows);
+  const heuristic = (index: number) => {
+    const column = index % columns;
+    const row = (index - column) / columns;
+    const dColumns = Math.abs(column - goal.column);
+    const dRows = Math.abs(row - goal.row);
+    return Math.max(dColumns, dRows) + (DIAGONAL - 1) * Math.min(dColumns, dRows);
   };
-  const cost = new Map<string, number>(starts.map((cell) => [key(cell), 0]));
-  const came = new Map<string, Cell>();
+  const count = columns * grid.rows;
+  const cost = new Float64Array(count).fill(Number.POSITIVE_INFINITY);
+  const came = new Int32Array(count).fill(-1);
+  const closed = new Uint8Array(count);
   const open = new Heap();
-  for (const cell of starts) open.push(cell, heuristic(cell));
-  const closed = new Set<string>();
+  for (const cell of starts) {
+    const index = cell.row * columns + cell.column;
+    cost[index] = 0;
+    open.push(index, heuristic(index));
+  }
   while (open.size > 0) {
     const current = open.pop();
-    if (current === undefined) break;
-    const currentKey = key(current);
-    if (closed.has(currentKey)) continue;
-    if (currentKey === key(goal)) {
-      const path: Cell[] = [current];
-      let previous = came.get(currentKey);
-      while (previous !== undefined) {
-        path.unshift(previous);
-        previous = came.get(key(previous));
+    if (closed[current] !== 0) continue;
+    if (current === goalIndex) {
+      const path: Cell[] = [];
+      for (let at = current; at >= 0; at = came[at] ?? -1) {
+        const column = at % columns;
+        path.push({ column, row: (at - column) / columns });
       }
-      return path;
+      return path.reverse();
     }
-    closed.add(currentKey);
-    const base = cost.get(currentKey) ?? 0;
-    for (const { cell: next, cost: step } of stepsFrom(grid, current, goal, closed)) {
-      const nextKey = key(next);
+    closed[current] = 1;
+    const base = cost[current] ?? 0;
+    forEachStep(grid, current, goalIndex, closed, (next, step) => {
       const nextCost = base + step;
-      if (nextCost < (cost.get(nextKey) ?? Number.POSITIVE_INFINITY)) {
-        cost.set(nextKey, nextCost);
-        came.set(nextKey, current);
+      if (nextCost < (cost[next] ?? Number.POSITIVE_INFINITY)) {
+        cost[next] = nextCost;
+        came[next] = current;
         open.push(next, nextCost + heuristic(next));
       }
-    }
+    });
   }
   return undefined;
 }

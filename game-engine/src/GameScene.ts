@@ -4,7 +4,7 @@
 // modules next to it; this scene only wires them to Phaser.
 import { gameRandom } from "./random.ts";
 import Phaser from "phaser";
-import { walkable, cellOf, playerCollisionEllipse } from "./collision.ts";
+import { walkable, playerCollisionEllipse } from "./collision.ts";
 import { MARKER_RED, proximityAlpha, wallMarker } from "./wall-marker.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
@@ -33,9 +33,10 @@ import {
   polygonCentre,
   tileToPixel,
 } from "./geometry.ts";
-import { cellKey, findPath, reachableCells, type Cell, type Grid } from "./pathfinding.ts";
+import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
 import {
   navigationGrid,
+  type NavigationGrid,
   nearestReachablePoint,
   routeToPoint,
   startCells,
@@ -178,7 +179,7 @@ const DEFAULT_GUIDES: GameGuides = {
 /** The navigation grid of a map and the cells reachable from each start cell worked out so far (GAME-23). */
 interface MapNavigation {
   map: ParsedMap;
-  grid: Grid;
+  grid: NavigationGrid;
   reachable: Map<string, ReadonlySet<string>>;
 }
 
@@ -1999,34 +2000,34 @@ export class WorldScene extends Phaser.Scene {
     const start = startCells(map, grid, this.#position);
     if (portal !== undefined) {
       const goal = interiorPoint(portal.polygon);
-      const cells = findPath(grid, start, cellOf(goal, size));
+      const cells = findPath(grid, start, grid.cellAt(goal));
       if (cells === undefined) return;
-      const route = walkRoute(map, this.#position, cells, goal);
+      const route = walkRoute(map, grid, this.#position, cells, goal);
       if (route !== undefined) {
         this.#path = route;
         this.#beginFeedback(portal.objectId);
       }
       return;
     }
-    const goal = cellOf(point, size);
+    const goal = grid.cellAt(point);
     const free = walkable(map.obstacles, playerCollisionEllipse(point, size.width));
     // A free point in a cell the avatar fits: the walk of old. The set of reachable cells is worked out only when
     // this fails (a blocked or cut-off tap), not on every tap (story 6.2f.1a).
     const cells = free && grid.walkable(goal) ? findPath(grid, start, goal) : undefined;
     if (cells !== undefined) {
       // The walk ends where the player tapped, not at the centre of that cell.
-      this.#path = routeToPoint(map, this.#position, cells, point);
+      this.#path = routeToPoint(map, grid, this.#position, cells, point);
       this.#beginFeedback();
       return;
     }
     // A blocked point, or one that cannot be reached: the nearest reachable point nearby, or nothing (GAME-23). The
     // path leads to the reachable cell the point was found from; the point itself may lie in a cell whose centre is
     // blocked, which no path leads to.
-    const target = nearestReachablePoint(map, this.#reachableFrom(map, start), point);
+    const target = nearestReachablePoint(map, grid, this.#reachableFrom(map, start), point);
     if (target === undefined) return;
     const toCell = findPath(grid, start, target.cell);
     if (toCell === undefined) return;
-    const route = walkRoute(map, this.#position, toCell, target.point);
+    const route = walkRoute(map, grid, this.#position, toCell, target.point);
     if (route !== undefined) {
       this.#path = route;
       this.#beginFeedback();
@@ -2071,19 +2072,23 @@ export class WorldScene extends Phaser.Scene {
       this.#activate(area);
       return;
     }
-    const size = map.size;
     const grid = this.#navigationOf(map).grid;
     const start = startCells(map, grid, this.#position);
-    const cells = findPath(grid, start, cellOf(area.approach, size));
+    const cells = findPath(grid, start, grid.cellAt(area.approach));
     let route =
-      cells === undefined ? undefined : walkRoute(map, this.#position, cells, area.approach);
+      cells === undefined ? undefined : walkRoute(map, grid, this.#position, cells, area.approach);
     if (route === undefined) {
       // The approach point is blocked or cannot be reached (the default one lies under the object, which may stand
       // against a wall): the nearest point the avatar can reach beside it takes its place (story 6.2c.2, GAME-23).
-      const target = nearestReachablePoint(map, this.#reachableFrom(map, start), area.approach);
+      const target = nearestReachablePoint(
+        map,
+        grid,
+        this.#reachableFrom(map, start),
+        area.approach,
+      );
       const toCell = target === undefined ? undefined : findPath(grid, start, target.cell);
       if (target === undefined || toCell === undefined) return;
-      route = walkRoute(map, this.#position, toCell, target.point);
+      route = walkRoute(map, grid, this.#position, toCell, target.point);
     }
     if (route === undefined) return;
     this.#path = route;

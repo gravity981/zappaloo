@@ -1,11 +1,10 @@
 // The wandering guest figures (PRES-01, PRES-02, PRES-08; sw-architecture.md 3.6): which map a guest walks on, where
 // a figure may go, and the figure's own walk: to a random point in a wander area, a wait of 3 to 8 seconds, and on.
 // Each device simulates only the figures of the current map, so nothing here has to match across devices.
-import { cellCentre } from "./collision.ts";
 import { pointInPolygon, type Point } from "./geometry.ts";
 import { directionOf, stepPosition, type Direction } from "./movement.ts";
 import { cellKey, reachableCells, type Cell, type Grid } from "./pathfinding.ts";
-import type { NavigableMap } from "./navigation.ts";
+import type { NavigableMap, NavigationGrid } from "./navigation.ts";
 import type { GuestFigure } from "@zappaloo/shared";
 import type { LoadedWorld } from "./world-data.ts";
 
@@ -42,13 +41,19 @@ export interface WanderMap extends NavigableMap {
   wanders: readonly (readonly Point[])[];
 }
 
-/** The cells a figure may walk to: the walkable cells whose centre lies in a wander area. */
-export function wanderCells(map: WanderMap, grid: Grid): Cell[] {
+/** Wander goals lie on every this many cells of the navigation grid, in both directions (32 px at 8 px a cell). */
+export const WANDER_SPACING = 4;
+
+/**
+ * The cells a figure may walk to: the walkable cells of a coarse lattice (every {@link WANDER_SPACING}th cell, so a
+ * figure stops about as far apart as it did on the grid of tiles) whose centre lies in a wander area.
+ */
+export function wanderCells(map: WanderMap, grid: NavigationGrid): Cell[] {
   const cells: Cell[] = [];
-  for (let row = 0; row < map.rows; row++) {
-    for (let column = 0; column < map.columns; column++) {
+  for (let row = 0; row < grid.rows; row += WANDER_SPACING) {
+    for (let column = 0; column < grid.columns; column += WANDER_SPACING) {
       const cell = { column, row };
-      const centre = cellCentre(column, row, map.size);
+      const centre = grid.centreOf(cell);
       if (map.wanders.some((area) => pointInPolygon(centre, area)) && grid.walkable(cell)) {
         cells.push(cell);
       }

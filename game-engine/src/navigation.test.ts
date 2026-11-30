@@ -10,6 +10,7 @@ import {
 import type { Point } from "./geometry.ts";
 import { cellKey, findPath, reachableCells } from "./pathfinding.ts";
 import {
+  NAVIGATION_CELL,
   NEAREST_RADIUS_TILES,
   navigationGrid,
   nearestReachablePoint,
@@ -67,14 +68,96 @@ function everyStepPasses(
   });
 }
 
+const gridOf = (navigable: NavigableMap) => navigationGrid(navigable);
+
+/** The centre of the navigation cell that a point lies in. */
+function snapped(navigable: NavigableMap, point: Point): Point {
+  const grid = gridOf(navigable);
+  return grid.centreOf(grid.cellAt(point));
+}
+
+/** A cell `columns` to the east of the cell of `point`, with the point snapped to its cell's centre. */
+function eastOf(navigable: NavigableMap, point: Point, columns: number) {
+  const grid = gridOf(navigable);
+  const own = grid.cellAt(point);
+  const east = { column: own.column + columns, row: own.row };
+  return { own, east, from: grid.centreOf(own), to: grid.centreOf(east) };
+}
+
+describe("the grid of cells (story 6.2f.1b, GAME-10)", () => {
+  it("[GAME-10] a cell is a small square of the screen: points and cells convert in both directions", () => {
+    const grid = gridOf(map());
+    expect(grid.cellSize).toBe(NAVIGATION_CELL);
+    const cell = { column: 120, row: 40 };
+    const middle = grid.centreOf(cell);
+    expect(grid.cellAt(middle)).toEqual(cell);
+    expect(grid.cellAt({ x: middle.x + 3.9, y: middle.y - 3.9 })).toEqual(cell);
+    expect(grid.cellAt({ x: middle.x + 4.1, y: middle.y })).toEqual({ column: 121, row: 40 });
+  });
+
+  it("[GAME-10] a passage the avatar fits, between two walls, is walkable, and the avatar walks through it", () => {
+    const middle = centre(4, 4);
+    // A wall of 8 px thickness across the way, with a gap of 20 px (the avatar is 12.8 px wide; the tile grid never walked such a gap, as no cell centre lay in it).
+    const above: Point[] = [
+      { x: middle.x - 4, y: middle.y - 200 },
+      { x: middle.x + 4, y: middle.y - 200 },
+      { x: middle.x + 4, y: middle.y - 10 },
+      { x: middle.x - 4, y: middle.y - 10 },
+    ];
+    const below: Point[] = [
+      { x: middle.x - 4, y: middle.y + 10 },
+      { x: middle.x + 4, y: middle.y + 10 },
+      { x: middle.x + 4, y: middle.y + 200 },
+      { x: middle.x - 4, y: middle.y + 200 },
+    ];
+    const navigable = map({ solids: [above, below] });
+    const grid = gridOf(navigable);
+    const west = grid.centreOf(grid.cellAt({ x: middle.x - 40, y: middle.y }));
+    const east = grid.centreOf(grid.cellAt({ x: middle.x + 40, y: middle.y }));
+    const cells = findPath(grid, grid.cellAt(west), grid.cellAt(east));
+    expect(cells).toBeDefined();
+    // The path runs through the gap, in a straight line.
+    const route = walkRoute(navigable, grid, west, cells ?? [], east);
+    expect(route).toEqual([east]);
+    expect(everyStepPasses(navigable, cells ?? [])).toBe(true);
+  });
+
+  it("[GAME-10] a passage narrower than the avatar is not walkable", () => {
+    const middle = centre(4, 4);
+    // A gap of 8 px between two walls: the avatar (12.8 px wide) does not fit.
+    const above: Point[] = [
+      { x: middle.x - 4, y: middle.y - 200 },
+      { x: middle.x + 4, y: middle.y - 200 },
+      { x: middle.x + 4, y: middle.y - 4 },
+      { x: middle.x - 4, y: middle.y - 4 },
+    ];
+    const below: Point[] = [
+      { x: middle.x - 4, y: middle.y + 4 },
+      { x: middle.x + 4, y: middle.y + 4 },
+      { x: middle.x + 4, y: middle.y + 200 },
+      { x: middle.x - 4, y: middle.y + 200 },
+    ];
+    const navigable = map({ solids: [above, below] });
+    const grid = gridOf(navigable);
+    const west = grid.cellAt({ x: middle.x - 40, y: middle.y });
+    const east = grid.cellAt({ x: middle.x + 40, y: middle.y });
+    const through = findPath(grid, west, east);
+    // Either no path, or one that goes round the walls (they are 200 px long): never straight through the gap.
+    expect(through === undefined || through.length > 40 / 8 + 40 / 8 + 10).toBe(true);
+  });
+});
+
 describe("the way of a walk (GAME-10)", () => {
   it("[GAME-10] a border along the edge between two cells is never crossed; the path goes round it", () => {
     const a = centre(2, 2);
     const b = centre(3, 2);
+    const open = gridOf(map());
+    const straight = findPath(open, open.cellAt(a), open.cellAt(b));
     const navigable = map({ borders: [across(a, b, 40)] });
-    const path = findPath(navigationGrid(navigable), { column: 2, row: 2 }, { column: 3, row: 2 });
+    const grid = gridOf(navigable);
+    const path = findPath(grid, grid.cellAt(a), grid.cellAt(b));
     expect(path).toBeDefined();
-    expect(path?.length ?? 0).toBeGreaterThan(2);
+    expect(path?.length ?? 0).toBeGreaterThan((straight?.length ?? 0) + 4);
     expect(everyStepPasses(navigable, path ?? [])).toBe(true);
     expect(clearLine(navigable.obstacles, a, b, size.width, 2)).toBe(false);
   });
@@ -92,43 +175,34 @@ describe("the way of a walk (GAME-10)", () => {
       { x: p.x - 1, y: p.y - 1 },
     ];
     const navigable = map({ solids: [thin] });
-    const path = findPath(navigationGrid(navigable), { column: 2, row: 2 }, { column: 3, row: 2 });
+    const grid = gridOf(navigable);
+    const path = findPath(grid, grid.cellAt(a), grid.cellAt(b));
     expect(path).toBeDefined();
     expect(everyStepPasses(navigable, path ?? [])).toBe(true);
   });
 
   it("[GAME-10] the first stretch of a walk that a clear line cannot take goes through the start cell's centre", () => {
-    const a = centre(2, 2);
-    const b = centre(3, 2);
-    const navigable = map({ borders: [across(a, b, 40)] });
-    const route = walkRoute(navigable, a, [
-      { column: 2, row: 2 },
-      { column: 3, row: 2 },
-    ]);
-    expect(route).toEqual([a, b]);
+    const navigable = map();
+    const { own, east, from, to } = eastOf(navigable, centre(3, 3), 3);
+    const walled = map({ borders: [across(from, to, 40)] });
+    const route = walkRoute(walled, gridOf(walled), from, [own, east]);
+    expect(route).toEqual([from, to]);
   });
 
   it("[GAME-10] a walk to an end whose last stretch is blocked does not start", () => {
-    const a = centre(2, 2);
-    const b = centre(3, 2);
-    const navigable = map({ borders: [across(a, b, 40)] });
-    expect(walkRoute(navigable, a, [{ column: 2, row: 2 }], b)).toBeUndefined();
+    const navigable = map();
+    const { own, from, to } = eastOf(navigable, centre(3, 3), 3);
+    const walled = map({ borders: [across(from, to, 40)] });
+    expect(walkRoute(walled, gridOf(walled), from, [own], to)).toBeUndefined();
   });
 
   it("[GAME-10][GAME-22] on open ground the route ends with the end point, with no waypoint in between", () => {
     const navigable = map();
-    const a = centre(2, 2);
-    const c = centre(4, 2);
-    const route = walkRoute(
-      navigable,
-      a,
-      [
-        { column: 2, row: 2 },
-        { column: 3, row: 2 },
-      ],
-      c,
-    );
-    expect(route).toEqual([c]);
+    const grid = gridOf(navigable);
+    const { own, east, from, to } = eastOf(navigable, centre(2, 2), 4);
+    const cells = findPath(grid, own, east);
+    expect(cells?.length).toBe(5);
+    expect(walkRoute(navigable, grid, from, cells ?? [], to)).toEqual([to]);
   });
 });
 
@@ -149,11 +223,12 @@ function everyStretchClear(
 describe("straight paths (GAME-22)", () => {
   it("[GAME-22] on an open map the route to a far point is a single straight segment", () => {
     const navigable = map();
-    const start = centre(1, 1);
-    const end = centre(6, 5);
-    const cells = findPath(navigationGrid(navigable), { column: 1, row: 1 }, { column: 6, row: 5 });
+    const grid = gridOf(navigable);
+    const start = snapped(navigable, centre(1, 1));
+    const end = snapped(navigable, centre(6, 5));
+    const cells = findPath(grid, grid.cellAt(start), grid.cellAt(end));
     expect(cells).toBeDefined();
-    expect(walkRoute(navigable, start, cells ?? [], end)).toEqual([end]);
+    expect(walkRoute(navigable, grid, start, cells ?? [], end)).toEqual([end]);
   });
 
   it("[GAME-22] round one obstacle the route turns only where it has to", () => {
@@ -161,15 +236,16 @@ describe("straight paths (GAME-22)", () => {
     const blocked = new Set<string>();
     for (let row = 1; row <= 6; row++) blocked.add(`4,${String(row)}`);
     const navigable = map({ blockedCells: blocked });
-    const start = centre(1, 3);
-    const end = centre(6, 3);
-    const cells = findPath(navigationGrid(navigable), { column: 1, row: 3 }, { column: 6, row: 3 });
+    const grid = gridOf(navigable);
+    const start = snapped(navigable, centre(1, 3));
+    const end = snapped(navigable, centre(6, 3));
+    const cells = findPath(grid, grid.cellAt(start), grid.cellAt(end));
     expect(cells).toBeDefined();
-    const route = walkRoute(navigable, start, cells ?? [], end);
+    const route = walkRoute(navigable, grid, start, cells ?? [], end);
     expect(route).toBeDefined();
     // The cell path has many cells; the route keeps the turning points round the wall and the end.
-    expect((cells ?? []).length).toBeGreaterThan(6);
-    expect(route?.length ?? 0).toBeLessThanOrEqual(3);
+    expect((cells ?? []).length).toBeGreaterThan(20);
+    expect(route?.length ?? 0).toBeLessThanOrEqual(4);
     expect(route?.[route.length - 1]).toEqual(end);
     expect(everyStretchClear(navigable, start, route ?? [])).toBe(true);
   });
@@ -187,16 +263,14 @@ describe("straight paths (GAME-22)", () => {
     ];
     for (const extra of [{ borders: [across(a, b, 40)] }, { solids: [thin] }]) {
       const navigable = map(extra);
-      const end = centre(5, 2);
-      const cells = findPath(
-        navigationGrid(navigable),
-        { column: 2, row: 2 },
-        { column: 5, row: 2 },
-      );
+      const grid = gridOf(navigable);
+      const start = snapped(navigable, a);
+      const end = snapped(navigable, centre(5, 2));
+      const cells = findPath(grid, grid.cellAt(start), grid.cellAt(end));
       expect(cells).toBeDefined();
-      const route = walkRoute(navigable, a, cells ?? [], end);
+      const route = walkRoute(navigable, grid, start, cells ?? [], end);
       expect(route).toBeDefined();
-      expect(everyStretchClear(navigable, a, route ?? [])).toBe(true);
+      expect(everyStretchClear(navigable, start, route ?? [])).toBe(true);
       // It does not run straight through: there is a turn before the end.
       expect(route?.length ?? 0).toBeGreaterThan(1);
     }
@@ -229,22 +303,32 @@ function cells(columns: number[], rows: number[]): string[] {
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** A post of 6 × 6 px whose middle is where the avatar's collision ellipse is centred when it stands at `feet`. */
+function postAt(feet: Point): Point[] {
+  const x = feet.x - 2;
+  return [
+    { x: x - 3, y: feet.y - 3 },
+    { x: x + 3, y: feet.y - 3 },
+    { x: x + 3, y: feet.y + 3 },
+    { x: x - 3, y: feet.y + 3 },
+  ];
+}
+
 describe("the nearest reachable point (GAME-23)", () => {
   const radius = NEAREST_RADIUS_TILES * size.width;
 
   it("[GAME-23] a tap inside a building leads to the ground next to it", () => {
     // A building of 3 × 3 blocked cells in the middle of an open 12 × 12 map.
     const navigable = mapWithBlocked(12, 12, cells([5, 6, 7], [5, 6, 7]));
-    const start = { column: 1, row: 1 };
-    const reachable = reachableCells(navigationGrid(navigable), start);
+    const grid = gridOf(navigable);
+    const reachable = reachableCells(grid, grid.cellAt(centre(1, 1)));
     const tapped = centre(6, 6);
-    const target = nearestReachablePoint(navigable, reachable, tapped);
+    const target = nearestReachablePoint(navigable, grid, reachable, tapped);
     expect(target).toBeDefined();
     if (target === undefined) return;
     const point = target.point;
     expect(reachable.has(cellKey(target.cell))).toBe(true);
     expect(walkable(navigable.obstacles, playerCollisionEllipse(point, size.width))).toBe(true);
-    expect(reachable.has(cellKey(cellOf(point, size)))).toBe(true);
     // The ground right in front of the building, not far away.
     expect(distance(point, tapped)).toBeLessThanOrEqual(radius);
     expect(distance(point, tapped)).toBeLessThan(120);
@@ -253,11 +337,11 @@ describe("the nearest reachable point (GAME-23)", () => {
   it("[GAME-23] a tap behind a wall leads to the reachable side, not to the far side", () => {
     // A wall of blocked cells that splits the 12 × 12 map: the avatar is left of it.
     const navigable = mapWithBlocked(12, 12, cells([5], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
-    const start = { column: 2, row: 6 };
-    const reachable = reachableCells(navigationGrid(navigable), start);
+    const grid = gridOf(navigable);
+    const reachable = reachableCells(grid, grid.cellAt(centre(2, 6)));
     const tapped = centre(7, 6); // free ground, but on the far side of the wall
-    expect(reachable.has(cellKey({ column: 7, row: 6 }))).toBe(false);
-    const target = nearestReachablePoint(navigable, reachable, tapped);
+    expect(reachable.has(cellKey(grid.cellAt(tapped)))).toBe(false);
+    const target = nearestReachablePoint(navigable, grid, reachable, tapped);
     expect(target).toBeDefined();
     if (target === undefined) return;
     expect(cellOf(target.point, size).column).toBeLessThanOrEqual(4);
@@ -276,136 +360,129 @@ describe("the nearest reachable point (GAME-23)", () => {
       }
     }
     const navigable = mapWithBlocked(20, 20, blocked);
-    const reachable = reachableCells(navigationGrid(navigable), { column: 1, row: 1 });
-    expect(reachable.size).toBe(4);
-    expect(nearestReachablePoint(navigable, reachable, centre(12, 12))).toBeUndefined();
+    const grid = gridOf(navigable);
+    const reachable = reachableCells(grid, grid.cellAt(centre(1, 1)));
+    // The pocket is four tiles of 1,024 px² each: at most 64 cells of 8 × 8 px.
+    expect(reachable.size).toBeGreaterThan(0);
+    expect(reachable.size).toBeLessThanOrEqual(64);
+    expect(nearestReachablePoint(navigable, grid, reachable, centre(12, 12))).toBeUndefined();
   });
 
-  it("[GAME-23] a tap on free ground in a cell whose centre is blocked leads there through a reachable cell", () => {
-    // A small post stands exactly at the centre of cell (4, 4): the avatar cannot stand on that centre, so no path
-    // leads to the cell, but the ground 14 px beside the post is free.
-    const c = centre(4, 4);
-    const post: Point[] = [
-      { x: c.x - 3, y: c.y - 3 },
-      { x: c.x + 3, y: c.y - 3 },
-      { x: c.x + 3, y: c.y + 3 },
-      { x: c.x - 3, y: c.y + 3 },
-    ];
-    const navigable = map({ solids: [post] });
-    const grid = navigationGrid(navigable);
-    const start = { column: 1, row: 1 };
-    const tapped = { x: c.x + 14, y: c.y };
-    expect(walkable(navigable.obstacles, playerCollisionEllipse(tapped, size.width))).toBe(true);
-    // No path leads to the tapped point's own cell ...
-    expect(findPath(grid, start, cellOf(tapped, size))).toBeUndefined();
-    // ... but the point is reached through the reachable cell it was found from.
-    const target = nearestReachablePoint(navigable, reachableCells(grid, start), tapped);
+  it("[GAME-23] a tap on a post leads to the ground beside it, through a reachable cell", () => {
+    // A small post stands on open ground: the avatar cannot stand on it, but the ground 14 px beside it is free.
+    const c = snapped(map(), centre(4, 4));
+    const navigable = map({ solids: [postAt(c)] });
+    const grid = gridOf(navigable);
+    const start = grid.cellAt(centre(1, 1));
+    const tapped = { x: c.x - 2, y: c.y };
+    expect(walkable(navigable.obstacles, playerCollisionEllipse(tapped, size.width))).toBe(false);
+    const reachable = reachableCells(grid, start);
+    const target = nearestReachablePoint(navigable, grid, reachable, tapped);
     expect(target).toBeDefined();
     if (target === undefined) return;
-    expect(target.point).toEqual(tapped);
-    expect(findPath(grid, start, target.cell)).toBeDefined();
+    expect(distance(target.point, tapped)).toBeLessThan(20);
+    expect(walkable(navigable.obstacles, playerCollisionEllipse(target.point, size.width))).toBe(
+      true,
+    );
     const cellPath = findPath(grid, start, target.cell) ?? [];
-    const route = walkRoute(navigable, centre(1, 1), cellPath, target.point);
-    expect(route?.[route.length - 1]).toEqual(tapped);
+    expect(cellPath.length).toBeGreaterThan(0);
+    const route = walkRoute(navigable, grid, centre(1, 1), cellPath, target.point);
+    expect(route?.[route.length - 1]).toEqual(target.point);
   });
 
   it("[GAME-23] an avatar standing beside a post, in a cell whose centre is blocked, can still start a walk", () => {
-    // The avatar stopped 14 px beside a post that stands on the centre of its cell, as it does after walking to the
-    // edge of an obstacle. From the cell's centre no step is possible, from where the avatar stands it is.
-    const c = centre(4, 4);
-    const post: Point[] = [
-      { x: c.x - 3, y: c.y - 3 },
-      { x: c.x + 3, y: c.y - 3 },
-      { x: c.x + 3, y: c.y + 3 },
-      { x: c.x - 3, y: c.y + 3 },
-    ];
-    const navigable = map({ solids: [post] });
-    const grid = navigationGrid(navigable);
-    const position = { x: c.x + 14, y: c.y };
-    const own = cellOf(position, size);
-    expect(own).toEqual({ column: 4, row: 4 });
-    expect(reachableCells(grid, own).size).toBe(1);
+    // The avatar stopped close beside a post, as it does after walking to the edge of an obstacle: where it stands it
+    // fits, but the centre of its own cell (up to 5.7 px away) does not. From that centre no step is possible.
+    const c = snapped(map(), centre(4, 4));
+    const navigable = map({ solids: [postAt(c)] });
+    const grid = gridOf(navigable);
+    let position: Point | undefined;
+    for (let offset = 9; offset < 18 && position === undefined; offset += 0.25) {
+      const candidate = { x: c.x + offset, y: c.y };
+      const fits = walkable(navigable.obstacles, playerCollisionEllipse(candidate, size.width));
+      if (fits && !grid.walkable(grid.cellAt(candidate))) position = candidate;
+    }
+    expect(position).toBeDefined();
+    if (position === undefined) return;
+    const own = grid.cellAt(position);
     const starts = startCells(navigable, grid, position);
-    expect(starts.length).toBeGreaterThan(1);
-    expect(starts.some((cell) => cell.column === 4 && cell.row === 4)).toBe(false);
-    expect(reachableCells(grid, starts).size).toBeGreaterThan(30);
+    expect(starts.length).toBeGreaterThan(0);
+    expect(starts.some((cell) => cell.column === own.column && cell.row === own.row)).toBe(false);
+    expect(reachableCells(grid, starts).size).toBeGreaterThan(300);
     // A walk from there leads to a far goal, round the post, as a straight line of waypoints.
-    const goal = { column: 7, row: 6 };
-    const cellPath = findPath(grid, starts, goal);
+    const goal = snapped(navigable, centre(7, 6));
+    const cellPath = findPath(grid, starts, grid.cellAt(goal));
     expect(cellPath).toBeDefined();
-    const route = walkRoute(navigable, position, cellPath ?? [], centre(7, 6));
+    const route = walkRoute(navigable, grid, position, cellPath ?? [], goal);
     expect(route).toBeDefined();
     expect(everyStretchClear(navigable, position, route ?? [])).toBe(true);
-    expect(route?.[route.length - 1]).toEqual(centre(7, 6));
+    expect(route?.[route.length - 1]).toEqual(goal);
   });
 
   it("[GAME-23] a tap in a cell next to the avatar's walks to that cell's centre", () => {
     const navigable = map();
-    const grid = navigationGrid(navigable);
-    const position = centre(3, 3);
-    const goal = { column: 4, row: 3 };
+    const grid = gridOf(navigable);
+    const position = snapped(navigable, centre(3, 3));
+    const goal = { column: grid.cellAt(position).column + 1, row: grid.cellAt(position).row };
     const starts = startCells(navigable, grid, position);
     expect(starts).toContainEqual(goal);
     const cellPath = findPath(grid, starts, goal);
     expect(cellPath).toEqual([goal]);
-    expect(walkRoute(navigable, position, cellPath ?? [])).toEqual([centre(4, 3)]);
+    expect(walkRoute(navigable, grid, position, cellPath ?? [])).toEqual([grid.centreOf(goal)]);
   });
 
   it("[GAME-23] a walk to a free point ends at that very point, not at the centre of its cell", () => {
     const navigable = map();
-    const grid = navigationGrid(navigable);
-    const position = centre(1, 1);
-    const tapped = { x: centre(5, 4).x + 11, y: centre(5, 4).y - 5 };
-    const cellPath = findPath(grid, startCells(navigable, grid, position), cellOf(tapped, size));
+    const grid = gridOf(navigable);
+    const position = snapped(navigable, centre(1, 1));
+    const tapped = { x: centre(5, 4).x + 3, y: centre(5, 4).y - 2 };
+    const cellPath = findPath(grid, startCells(navigable, grid, position), grid.cellAt(tapped));
     expect(cellPath).toBeDefined();
-    expect(routeToPoint(navigable, position, cellPath ?? [], tapped)).toEqual([tapped]);
+    expect(routeToPoint(navigable, grid, position, cellPath ?? [], tapped)).toEqual([tapped]);
   });
 
   it("[GAME-23] a tap inside the avatar's own cell walks to the tapped point", () => {
     const navigable = map();
-    const position = centre(3, 3);
-    const tapped = { x: position.x + 9, y: position.y + 4 };
-    expect(routeToPoint(navigable, position, [cellOf(position, size)], tapped)).toEqual([tapped]);
+    const grid = gridOf(navigable);
+    const position = snapped(navigable, centre(3, 3));
+    const tapped = { x: position.x + 3, y: position.y + 2 };
+    expect(grid.cellAt(tapped)).toEqual(grid.cellAt(position));
+    expect(routeToPoint(navigable, grid, position, [grid.cellAt(position)], tapped)).toEqual([
+      tapped,
+    ]);
   });
 
   it("[GAME-23] when the last stretch to the tapped point is blocked, the walk ends at the cell's centre", () => {
-    // A wall of 2 px across the cell, between its centre and the tapped point.
-    const c = centre(4, 4);
+    // A wall of 2 px across the way, between the last cell's centre and the tapped point.
+    const navigable = map();
+    const { own, east, from, to: c } = eastOf(navigable, centre(4, 4), 3);
     const wall: Point[] = [
       { x: c.x + 6, y: c.y - 14 },
       { x: c.x + 8, y: c.y - 14 },
       { x: c.x + 8, y: c.y + 14 },
       { x: c.x + 6, y: c.y + 14 },
     ];
-    const navigable = map({ solids: [wall] });
+    const walled = map({ solids: [wall] });
     const tapped = { x: c.x + 20, y: c.y };
-    const position = centre(3, 4);
-    const route = routeToPoint(
-      navigable,
-      position,
-      [
-        { column: 3, row: 4 },
-        { column: 4, row: 4 },
-      ],
-      tapped,
-    );
+    const route = routeToPoint(walled, gridOf(walled), from, [own, east], tapped);
     expect(route).toEqual([c]);
   });
 
   it("[GAME-23] an avatar on open ground starts from its own cell among the cells around it", () => {
     const navigable = map();
-    const grid = navigationGrid(navigable);
-    const position = centre(3, 3);
+    const grid = gridOf(navigable);
+    const position = snapped(navigable, centre(3, 3));
     const starts = startCells(navigable, grid, position);
-    expect(starts).toContainEqual({ column: 3, row: 3 });
-    expect(starts.length).toBeLessThanOrEqual(9);
+    expect(starts).toContainEqual(grid.cellAt(position));
+    expect(starts.length).toBeLessThanOrEqual(25);
   });
 
   it("[GAME-23] a tap on a free, reachable point leads to that very point", () => {
     const navigable = map();
-    const reachable = reachableCells(navigationGrid(navigable), { column: 1, row: 1 });
+    const grid = gridOf(navigable);
+    const reachable = reachableCells(grid, grid.cellAt(centre(1, 1)));
     const tapped = { x: centre(4, 4).x + 7, y: centre(4, 4).y - 3 };
-    expect(nearestReachablePoint(navigable, reachable, tapped)?.point).toEqual(tapped);
+    expect(nearestReachablePoint(navigable, grid, reachable, tapped)?.point).toEqual(tapped);
   });
 });
 
@@ -440,10 +517,14 @@ describe("a tap on a map with many collision polygons (story 6.2f.1a, GAME-10)",
     };
     const grid = navigationGrid(big);
     const started = performance.now();
-    const path = findPath(grid, [{ column: 1, row: 1 }], { column: 55, row: 55 });
+    const path = findPath(
+      grid,
+      [grid.cellAt(cellCentre(1, 1, size))],
+      grid.cellAt(cellCentre(55, 55, size)),
+    );
     const took = performance.now() - started;
     expect(path).toBeDefined();
-    // About 0.1 s here; the linear test of every polygon needed many seconds. The bound leaves room for a busy machine.
-    expect(took).toBeLessThan(3000);
+    // The linear test of every polygon needed many seconds. The bound leaves room for a busy machine.
+    expect(took).toBeLessThan(5000);
   });
 });

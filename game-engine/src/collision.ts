@@ -40,10 +40,12 @@ export function playerCollisionEllipse(feet: Point, tileWidth: number): PlayerCo
 
 /** The sample points of the player's collision ellipse. */
 const ELLIPSE_SAMPLES = 16;
-
-function cellKey(column: number, row: number): string {
-  return `${String(column)},${String(row)}`;
-}
+const SAMPLE_COS = Array.from({ length: ELLIPSE_SAMPLES }, (_, i) =>
+  Math.cos((i / ELLIPSE_SAMPLES) * Math.PI * 2),
+);
+const SAMPLE_SIN = Array.from({ length: ELLIPSE_SAMPLES }, (_, i) =>
+  Math.sin((i / ELLIPSE_SAMPLES) * Math.PI * 2),
+);
 
 function distanceToEllipseOutline(
   ellipse: PlayerCollisionEllipse,
@@ -114,20 +116,46 @@ function buildIndex(polygons: readonly (readonly Point[])[]): PolygonIndex {
   return { polygons, boxes, buckets, stamps: new Uint32Array(polygons.length), query: 0 };
 }
 
-const indexes = new WeakMap<Obstacles, { solids: PolygonIndex; borders: PolygonIndex }>();
+interface ObstacleIndex {
+  solids: PolygonIndex;
+  borders: PolygonIndex;
+  /** The tile layer's blocked cells as a bitmap, row by row, for a lookup without building a text key. */
+  blockedCells: ReadonlySet<string>;
+  bitmap: Uint8Array;
+}
+
+const indexes = new WeakMap<Obstacles, ObstacleIndex>();
+
+function buildBitmap(obstacles: Obstacles): Uint8Array {
+  const bitmap = new Uint8Array(obstacles.columns * obstacles.rows);
+  for (const key of obstacles.blockedCells) {
+    const [column, row] = key.split(",").map(Number);
+    if (column === undefined || row === undefined) continue;
+    if (column < 0 || row < 0 || column >= obstacles.columns || row >= obstacles.rows) continue;
+    bitmap[row * obstacles.columns + column] = 1;
+  }
+  return bitmap;
+}
 
 /** The polygon index of a map's obstacles, built on first use; rebuilt when the lists have changed. */
-function indexOf(obstacles: Obstacles): { solids: PolygonIndex; borders: PolygonIndex } {
+function indexOf(obstacles: Obstacles): ObstacleIndex {
   const known = indexes.get(obstacles);
   if (
     known?.solids.polygons === obstacles.solids &&
     known.borders.polygons === obstacles.borders &&
     known.solids.stamps.length === obstacles.solids.length &&
-    known.borders.stamps.length === obstacles.borders.length
+    known.borders.stamps.length === obstacles.borders.length &&
+    known.blockedCells === obstacles.blockedCells &&
+    known.bitmap.length === obstacles.columns * obstacles.rows
   ) {
     return known;
   }
-  const built = { solids: buildIndex(obstacles.solids), borders: buildIndex(obstacles.borders) };
+  const built: ObstacleIndex = {
+    solids: buildIndex(obstacles.solids),
+    borders: buildIndex(obstacles.borders),
+    blockedCells: obstacles.blockedCells,
+    bitmap: buildBitmap(obstacles),
+  };
   indexes.set(obstacles, built);
   return built;
 }
@@ -174,20 +202,20 @@ function nearHit(
 /** Whether the player's collision ellipse touches a blocked shape. */
 export function blocked(obstacles: Obstacles, ellipse: PlayerCollisionEllipse): boolean {
   const { center, radiusX, radiusY } = ellipse;
-  const samples: Point[] = [center];
-  for (let i = 0; i < ELLIPSE_SAMPLES; i++) {
-    const angle = (i / ELLIPSE_SAMPLES) * Math.PI * 2;
-    samples.push({
-      x: center.x + Math.cos(angle) * radiusX,
-      y: center.y + Math.sin(angle) * radiusY,
-    });
-  }
-  for (const sample of samples) {
-    const { column, row } = cellOf(sample, obstacles.size);
+  const { solids, borders, bitmap } = indexOf(obstacles);
+  // The tile layer and the map's edge: the centre and 16 points on the ellipse's outline.
+  for (let i = -1; i < ELLIPSE_SAMPLES; i++) {
+    const point =
+      i < 0
+        ? center
+        : {
+            x: center.x + (SAMPLE_COS[i] ?? 0) * radiusX,
+            y: center.y + (SAMPLE_SIN[i] ?? 0) * radiusY,
+          };
+    const { column, row } = cellOf(point, obstacles.size);
     if (column < 0 || row < 0 || column >= obstacles.columns || row >= obstacles.rows) return true;
-    if (obstacles.blockedCells.has(cellKey(column, row))) return true;
+    if (bitmap[row * obstacles.columns + column] === 1) return true;
   }
-  const { solids, borders } = indexOf(obstacles);
   return (
     nearHit(
       solids,
