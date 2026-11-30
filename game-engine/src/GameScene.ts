@@ -592,6 +592,7 @@ export class WorldScene extends Phaser.Scene {
       };
     });
     this.#host?.onReady?.();
+    this.#warmNavigation(map);
     this.#enterMap();
     // Phaser sets the scene to running after create() returns, so a pause the page asked for earlier is applied then.
     this.events.once(Phaser.Scenes.Events.CREATE, () => {
@@ -2007,12 +2008,11 @@ export class WorldScene extends Phaser.Scene {
       }
       return;
     }
-    const reachable = this.#reachableFrom(map, start);
     const goal = cellOf(point, size);
     const free = walkable(map.obstacles, playerCollisionEllipse(point, size.width));
-    // A free point in a reachable cell: the walk of old. (The set of reachable cells spares a search that cannot
-    // succeed, which would take the longest.)
-    const cells = free && reachable.has(cellKey(goal)) ? findPath(grid, start, goal) : undefined;
+    // A free point in a cell the avatar fits: the walk of old. The set of reachable cells is worked out only when
+    // this fails (a blocked or cut-off tap), not on every tap (story 6.2f.1a).
+    const cells = free && grid.walkable(goal) ? findPath(grid, start, goal) : undefined;
     if (cells !== undefined) {
       // The walk ends where the player tapped, not at the centre of that cell.
       this.#path = routeToPoint(map, this.#position, cells, point);
@@ -2022,7 +2022,7 @@ export class WorldScene extends Phaser.Scene {
     // A blocked point, or one that cannot be reached: the nearest reachable point nearby, or nothing (GAME-23). The
     // path leads to the reachable cell the point was found from; the point itself may lie in a cell whose centre is
     // blocked, which no path leads to.
-    const target = nearestReachablePoint(map, reachable, point);
+    const target = nearestReachablePoint(map, this.#reachableFrom(map, start), point);
     if (target === undefined) return;
     const toCell = findPath(grid, start, target.cell);
     if (toCell === undefined) return;
@@ -2031,6 +2031,17 @@ export class WorldScene extends Phaser.Scene {
       this.#path = route;
       this.#beginFeedback();
     }
+  }
+
+  /**
+   * Works out the navigation of the map while its loading screen is still up (story 6.2f.1a): the steps that a walk
+   * checks are cached in the grid, so the first tap does not have to pay for them. The cells reachable from where
+   * the avatar stands are the largest part of the work.
+   */
+  #warmNavigation(map: ParsedMap): void {
+    if (this.#artworkOnly) return;
+    const { grid } = this.#navigationOf(map);
+    this.#reachableFrom(map, startCells(map, grid, this.#position));
   }
 
   /** The navigation grid of a map, built once while the player taps on it. */

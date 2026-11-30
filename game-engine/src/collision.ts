@@ -68,6 +68,109 @@ function distanceToEllipseOutline(
   return minimum;
 }
 
+/** The side of a bucket of the polygon index, in pixels (about two tile widths). */
+const BUCKET = 128;
+
+/** The polygons of one kind, sorted into buckets by their bounding boxes, so a test looks only at the ones nearby. */
+interface PolygonIndex {
+  polygons: readonly (readonly Point[])[];
+  boxes: { left: number; top: number; right: number; bottom: number }[];
+  buckets: Map<number, number[]>;
+  /** The last query that visited a polygon, so that one that lies in several buckets is tested once. */
+  stamps: Uint32Array;
+  query: number;
+}
+
+/** The key of a bucket; the coordinates are far inside the range of 2^15 buckets. */
+function bucketKey(column: number, row: number): number {
+  return (column + 32768) * 65536 + (row + 32768);
+}
+
+function buildIndex(polygons: readonly (readonly Point[])[]): PolygonIndex {
+  const boxes: PolygonIndex["boxes"] = [];
+  const buckets = new Map<number, number[]>();
+  polygons.forEach((polygon, index) => {
+    let left = Number.POSITIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const point of polygon) {
+      left = Math.min(left, point.x);
+      top = Math.min(top, point.y);
+      right = Math.max(right, point.x);
+      bottom = Math.max(bottom, point.y);
+    }
+    boxes[index] = { left, top, right, bottom };
+    if (polygon.length === 0) return;
+    for (let column = Math.floor(left / BUCKET); column <= Math.floor(right / BUCKET); column++) {
+      for (let row = Math.floor(top / BUCKET); row <= Math.floor(bottom / BUCKET); row++) {
+        const key = bucketKey(column, row);
+        const list = buckets.get(key);
+        if (list === undefined) buckets.set(key, [index]);
+        else list.push(index);
+      }
+    }
+  });
+  return { polygons, boxes, buckets, stamps: new Uint32Array(polygons.length), query: 0 };
+}
+
+const indexes = new WeakMap<Obstacles, { solids: PolygonIndex; borders: PolygonIndex }>();
+
+/** The polygon index of a map's obstacles, built on first use; rebuilt when the lists have changed. */
+function indexOf(obstacles: Obstacles): { solids: PolygonIndex; borders: PolygonIndex } {
+  const known = indexes.get(obstacles);
+  if (
+    known?.solids.polygons === obstacles.solids &&
+    known.borders.polygons === obstacles.borders &&
+    known.solids.stamps.length === obstacles.solids.length &&
+    known.borders.stamps.length === obstacles.borders.length
+  ) {
+    return known;
+  }
+  const built = { solids: buildIndex(obstacles.solids), borders: buildIndex(obstacles.borders) };
+  indexes.set(obstacles, built);
+  return built;
+}
+
+/** Whether some polygon of the index near the ellipse satisfies `hit`. A polygon only matters when its box meets the ellipse's. */
+function nearHit(
+  index: PolygonIndex,
+  ellipse: PlayerCollisionEllipse,
+  hit: (polygon: readonly Point[]) => boolean,
+): boolean {
+  if (index.polygons.length === 0) return false;
+  const { center, radiusX, radiusY } = ellipse;
+  // One pixel more than the ellipse: a polygon is hit when its outline is closer than 1 (in the ellipse's units).
+  const left = center.x - radiusX - 1;
+  const right = center.x + radiusX + 1;
+  const top = center.y - radiusY - 1;
+  const bottom = center.y + radiusY + 1;
+  const stamp = ++index.query;
+  for (let column = Math.floor(left / BUCKET); column <= Math.floor(right / BUCKET); column++) {
+    for (let row = Math.floor(top / BUCKET); row <= Math.floor(bottom / BUCKET); row++) {
+      const list = index.buckets.get(bucketKey(column, row));
+      if (list === undefined) continue;
+      for (const polygon of list) {
+        if (index.stamps[polygon] === stamp) continue;
+        index.stamps[polygon] = stamp;
+        const box = index.boxes[polygon];
+        if (
+          box === undefined ||
+          box.left > right ||
+          box.right < left ||
+          box.top > bottom ||
+          box.bottom < top
+        ) {
+          continue;
+        }
+        const shape = index.polygons[polygon];
+        if (shape !== undefined && hit(shape)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Whether the player's collision ellipse touches a blocked shape. */
 export function blocked(obstacles: Obstacles, ellipse: PlayerCollisionEllipse): boolean {
   const { center, radiusX, radiusY } = ellipse;
@@ -84,13 +187,14 @@ export function blocked(obstacles: Obstacles, ellipse: PlayerCollisionEllipse): 
     if (column < 0 || row < 0 || column >= obstacles.columns || row >= obstacles.rows) return true;
     if (obstacles.blockedCells.has(cellKey(column, row))) return true;
   }
-  for (const solid of obstacles.solids) {
-    if (pointInPolygon(center, solid) || distanceToEllipseOutline(ellipse, solid) < 1) return true;
-  }
-  for (const border of obstacles.borders) {
-    if (distanceToEllipseOutline(ellipse, border) < 1) return true;
-  }
-  return false;
+  const { solids, borders } = indexOf(obstacles);
+  return (
+    nearHit(
+      solids,
+      ellipse,
+      (solid) => pointInPolygon(center, solid) || distanceToEllipseOutline(ellipse, solid) < 1,
+    ) || nearHit(borders, ellipse, (border) => distanceToEllipseOutline(ellipse, border) < 1)
+  );
 }
 
 /** Whether the player may stand at the feet position described by this collision ellipse. */

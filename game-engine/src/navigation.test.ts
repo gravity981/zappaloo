@@ -408,3 +408,42 @@ describe("the nearest reachable point (GAME-23)", () => {
     expect(nearestReachablePoint(navigable, reachable, tapped)?.point).toEqual(tapped);
   });
 });
+
+describe("a tap on a map with many collision polygons (story 6.2f.1a, GAME-10)", () => {
+  it("[GAME-10] finds a path across a map with hundreds of polygons in a fraction of the time it took (it froze the page for 30 s)", () => {
+    // A 60 × 60 map with 500 small pillars in a lattice: many polygons, a clear way between them.
+    const pillars: Point[][] = [];
+    for (let row = 2; row < 58; row += 3) {
+      for (let column = 2; column < 58; column += 6) {
+        const centre = cellCentre(column, row, size);
+        pillars.push([
+          { x: centre.x - 6, y: centre.y - 4 },
+          { x: centre.x + 6, y: centre.y - 4 },
+          { x: centre.x + 6, y: centre.y + 4 },
+          { x: centre.x - 6, y: centre.y + 4 },
+        ]);
+      }
+    }
+    expect(pillars.length).toBeGreaterThan(150);
+    const big: NavigableMap = {
+      size,
+      columns: 60,
+      rows: 60,
+      obstacles: {
+        size,
+        columns: 60,
+        rows: 60,
+        blockedCells: new Set(),
+        solids: pillars,
+        borders: [],
+      },
+    };
+    const grid = navigationGrid(big);
+    const started = performance.now();
+    const path = findPath(grid, [{ column: 1, row: 1 }], { column: 55, row: 55 });
+    const took = performance.now() - started;
+    expect(path).toBeDefined();
+    // About 0.1 s here; the linear test of every polygon needed many seconds. The bound leaves room for a busy machine.
+    expect(took).toBeLessThan(3000);
+  });
+});
