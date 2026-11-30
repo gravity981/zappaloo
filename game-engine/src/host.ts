@@ -85,6 +85,11 @@ export interface GameHost {
   rememberMap?: (mapId: string) => void;
   onStateChange?: (reader: GameStateReader | null) => void;
   onReady?: () => void;
+  /**
+   * The player has entered a map: its loading screens are gone and the flash of the entry (GAME-30) has played, or the
+   * entry has none. The host holds back what would pause the game, like the welcome dialogue (GAME-17), until then.
+   */
+  onEntered?: () => void;
   /** The player activated a clickable object; the host runs the action (overlay, reading panel, dialogue). */
   onActivate?: (activation: GameActivation) => void;
   /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */

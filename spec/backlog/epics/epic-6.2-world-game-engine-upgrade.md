@@ -177,6 +177,18 @@ Mock screens: profile (section "Erfolge"), game (card "Erfolg freigeschaltet" af
 Requirements: ACH-01, ACH-02, ACH-03, ACH-04, ACH-05.
 Re-verified: GAME-47, MAP-26.
 
+### Story 6.2k – Figure frames load on demand
+
+Added 2026-11-30 at the project owner's request. The dev world (51 figures, about 1,800 PNG files, 1,350 of them walking frames) needs about five minutes to load: the engine fetches every frame of every figure as its own request before the first map shows (`prepareWorld` and `GameScene.preload`). The server answers each request in a few milliseconds; the time goes into the number of requests (HTTP/1.1 in the dev server, six connections per host, port forwarding of the dev container). Built before 6.2i, so that the event's world is checked with a load that is fast.
+
+- Engine: the first map shows once its tiles, objects and the frames of the figures that stand in it are loaded: the player's own figure, the NPCs and the guest figures that are placed at the start. The frames of every other figure load in the background after the map is drawn (second loader pass, a limited number of requests at a time), and a figure whose frames have not arrived yet is not drawn: it appears when they are there, without an error and without a gap in its wander cycle.
+- A change of map keeps the frames already loaded; the standing frames of a figure load before its walking frames, so a figure is seen early even if it does not move yet.
+- The start-screen bar (GAME-43) follows the first pass only; it does not wait for the background pass.
+- Check: the first load of the dev world with 51 figures shows the map after the first pass and the guests appear one after the other; a second load with a warm cache is fast (the files are served `immutable`, MAP-10). To decide at the start of the story: the size of the first pass and the number of parallel requests of the background pass, and whether one atlas per figure, built at import (one request per figure, a change of the format contract in 14.4), is still needed after that; measure on the iPhone over mobile data first.
+- Open from the report: whether the dev server, not the engine, should get a faster path (HTTP/2) as well.
+Requirements: none new (the game's loading is not a requirement of its own; a requirement for the time to the first map can be proposed at the start of the story).
+Re-verified: GAME-30, GAME-43, MAP-10.
+
 ## Report
 
 <Added when the epic is complete, from the template in README.md.>

@@ -79,6 +79,8 @@ export default function GamePage() {
   const [dialogue, setDialogue] = useState<string>();
   /** The welcome dialogue (GAME-17) waits here from the end of the first entry until nothing else is open. */
   const [welcomePending, setWelcomePending] = useState(false);
+  /** The game is entered: its loading screens are gone and the flash of the entry has played (GAME-17, GAME-30). */
+  const [entered, setEntered] = useState(false);
   const rsvpOpen = useRsvpOpen(rsvpEnabled, overlay);
   /** The second step of the first entry, "Sag hallo": the profile of a guest (GAME-13, PRES-09). */
   const [hello, setHello] = useState(false);
@@ -87,7 +89,7 @@ export default function GamePage() {
   const welcome = worldEntry?.welcomeDialogue ?? null;
   // The welcome opens once, after the guided steps: the RSVP overlay of the first entry closes first (GAME-13, GAME-17).
   const welcomeOpen =
-    welcomePending && firstEntry === false && overlay === undefined && welcome !== null;
+    welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
   useHoldUpdate(overlay !== undefined || shownDialogue !== undefined || firstEntry !== false);
@@ -161,6 +163,9 @@ export default function GamePage() {
           <Suspense fallback={<GameLoading />}>
             <GameCanvas
               paused={overlay !== undefined || shownDialogue !== undefined}
+              onEntered={() => {
+                setEntered(true);
+              }}
               onActivate={(activation) => {
                 // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
                 if (activation.action.kind === "dialog") {

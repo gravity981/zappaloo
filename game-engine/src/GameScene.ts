@@ -1028,6 +1028,12 @@ export class WorldScene extends Phaser.Scene {
     if (this.#flash) {
       this.game.registry.set(ENTRIES_REGISTRY_KEY, entries + 1);
       this.cameras.main.flash(FLASH_MS, 255, 255, 255);
+      // Told when the flash is over: a pause before that would stop it at white (GAME-17).
+      this.time.delayedCall(FLASH_MS, () => {
+        this.#host?.onEntered?.();
+      });
+    } else {
+      this.#host?.onEntered?.();
     }
   }
 

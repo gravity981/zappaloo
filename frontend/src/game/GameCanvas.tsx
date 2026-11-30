@@ -75,9 +75,12 @@ function silhouetteOption(element: Element): { silhouetteColor?: number } {
 export default function GameCanvas({
   paused,
   onActivate,
+  onEntered,
 }: {
   paused: boolean;
   onActivate: (activation: GameActivation) => void;
+  /** The game is entered: the loading screens are gone and the flash has played (GAME-17). */
+  onEntered?: () => void;
 }) {
   const { t } = useTranslation();
   const { csrfToken } = useSession();
@@ -86,10 +89,12 @@ export default function GameCanvas({
   const game = useRef<GameInstance>(null);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
+  const entered = useRef(onEntered);
   const translate = useRef(t);
   const csrf = useRef(csrfToken);
   useEffect(() => {
     activate.current = onActivate;
+    entered.current = onEntered;
     translate.current = t;
     csrf.current = csrfToken;
   });
@@ -154,6 +159,9 @@ export default function GameCanvas({
           rememberMap(mapId, storage);
         },
         onStateChange: exposeState,
+        onEntered: () => {
+          entered.current?.();
+        },
         onCollect: (collection) => {
           finds.add({ mapId: collection.mapId, object: collection.object });
         },
