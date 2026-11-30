@@ -9,9 +9,24 @@
       "description": "Delete all development data (database, uploads, maps, images) and load the example event? Stop \"dev: backend\" first.",
       "options": ["Cancel", "Clear and seed"],
       "default": "Cancel"
+    },
+    {
+      "id": "tailscalePort",
+      "type": "pickString",
+      "description": "Which dev server should the tailnet reach over HTTPS?",
+      "options": ["5173", "5175", "none"],
+      "default": "5173"
     }
   ],
   "tasks": [
+    {
+      "label": "tailscale: start",
+      "detail": "Starts tailscaled (userspace mode) if needed, logs in, and serves a dev server (5173 app, 5175 game preview) to your tailnet only over HTTPS. Never uses funnel.",
+      "type": "shell",
+      "command": "pgrep -x tailscaled >/dev/null || { sudo setsid nohup tailscaled --tun=userspace-networking --state=/var/lib/tailscale/tailscaled.state > /tmp/tailscaled.log 2>&1 & sleep 3; }; sudo tailscale up --hostname=zappaloo-dev && if [ '${input:tailscalePort}' != 'none' ]; then sudo tailscale serve --bg ${input:tailscalePort}; fi; tailscale serve status",
+      "presentation": { "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
     {
       "label": "db: clear and seed (dev)",
       "detail": "Deletes the development database and uploads, then loads the example event and the admin account admin (password admin; asks first; dev only). Stop \"dev: backend\" before.",
