@@ -9,7 +9,7 @@ export interface LayoutEntry {
   path: string;
   /** Matches the real paths of the archive (a file, or a folder without its trailing slash). */
   match: RegExp;
-  kind: "folder" | "json" | "png" | "woff2" | "tiled-map";
+  kind: "folder" | "json" | "png" | "gif" | "woff2" | "tiled-map";
   /** Whether the entry must be in the package (a single file, or at least one for `many`). */
   required: boolean;
   /** Whether the entry may appear more than once, e.g. one file per map. */

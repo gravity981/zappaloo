@@ -21,12 +21,16 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
     const codes = ruleCodes(worldV3);
     expect([...new Set(codes)].length).toBe(codes.length);
     expect([...codes].sort()).toEqual([...WORLD_FINDING_CODES].sort());
-    // Format version 2 has no bird, tile animation or path, so no rule for their codes.
+    // Format version 2 has no bird, tile animation, path or loading animation, so no rule for their codes.
     const v2 = ruleCodes(worldV2);
     expect([...new Set(v2)].length).toBe(v2.length);
     expect([...v2].sort()).toEqual(
       WORLD_FINDING_CODES.filter(
-        (code) => !code.startsWith("bird_") && code !== "map_animation" && code !== "path_unused",
+        (code) =>
+          !code.startsWith("bird_") &&
+          !code.startsWith("loading_") &&
+          code !== "map_animation" &&
+          code !== "path_unused",
       ).sort(),
     );
   });
@@ -98,6 +102,19 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       ["ambient/metadata.json", false],
       ["ambient/bird/Idle/notes.txt", false],
     ] as const;
+    // The loading animation of format version 3 (MAP-29): two files in `loading/`.
+    const loadingPaths = [
+      ["loading/loading.gif", true],
+      ["loading/still.png", true],
+      ["loading/loading.png", false],
+      ["loading/notes.txt", false],
+    ] as const;
+    for (const [path, expected] of loadingPaths) {
+      const v3 = worldV3.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
+      const v2 = worldV2.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
+      expect(v3, path).toBe(expected);
+      expect(v2, path).toBe(false);
+    }
     for (const [path, expected] of birdPaths) {
       const v3 = worldV3.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
       const v2 = worldV2.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));

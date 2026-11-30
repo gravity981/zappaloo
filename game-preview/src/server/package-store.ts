@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { isSafePath } from "../../../backend/src/packages/archive.ts";
 import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
-import { WORLD_BIRD_METADATA, type PublicWorld } from "@zappaloo/shared";
+import {
+  WORLD_BIRD_METADATA,
+  WORLD_LOADING_GIF,
+  WORLD_LOADING_STILL,
+  type PublicWorld,
+} from "@zappaloo/shared";
 
 const PACKAGE_TTL_MS = 30 * 60 * 1000;
 
@@ -56,6 +61,10 @@ export class PreviewPackageStore {
           maps: result.package.mapIds,
           figures: result.package.figures,
           bird: result.package.files.has(WORLD_BIRD_METADATA),
+          loading: {
+            animation: result.package.files.has(WORLD_LOADING_GIF),
+            still: result.package.files.has(WORLD_LOADING_STILL),
+          },
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],
           // ... and no dialogues: the NPCs show no speech bubble (GAME-37, CNT-09), and no dialogue names an object.

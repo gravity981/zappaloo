@@ -1,7 +1,12 @@
 // The validator of the world package (sw-architecture.md 14.4, MAP-06, MAP-17). It checks the whole
 // package before anything changes and returns every finding with its file and reason. A package with
 // an error is refused; warnings are listed with it. Nothing is imported from here.
-import { WORLD_FORMAT_VERSIONS, WORLD_LIMITS, worldManifestSchema } from "@zappaloo/shared";
+import {
+  WORLD_FORMAT_VERSIONS,
+  WORLD_LIMITS,
+  WORLD_LOADING_GIF,
+  worldManifestSchema,
+} from "@zappaloo/shared";
 import type { DoorSheet, WorldFigure, WorldManifest } from "@zappaloo/shared";
 import { pngSize } from "../packages/png.ts";
 import type { PngSize } from "../packages/png.ts";
@@ -12,6 +17,7 @@ import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 import { worldV2, worldV3 } from "@zappaloo/shared";
 import { checkBird } from "./bird.ts";
+import { checkLoading } from "./loading.ts";
 import { checkMap, checkMapReferences } from "./maps.ts";
 import type { MapInfo } from "./maps.ts";
 
@@ -150,6 +156,8 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       }
       continue;
     }
+    // The loading animation is a GIF; `checkLoading` reads it.
+    if (path === WORLD_LOADING_GIF) continue;
     if (data.length > WORLD_LIMITS.imageBytes) {
       findings.push(
         errorFinding(
@@ -240,6 +248,8 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
 
   // The bird belongs to format version 3; in version 2 the folder `ambient/` is not part of the layout.
   if (version >= 3) findings.push(...checkBird(files, images).findings);
+  // The loading animation belongs to format version 3 as well (MAP-29).
+  if (version >= 3) findings.push(...checkLoading(files, images).findings);
 
   const door = checkDoor(files, images);
   findings.push(...door.findings);

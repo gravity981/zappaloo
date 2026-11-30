@@ -76,7 +76,7 @@ import { startsPaused } from "./pause.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
-import { hideLoadingOverlay, showLoadingOverlay } from "./loading-overlay.ts";
+import { hideLoadingOverlay, preloadLoadingArt, showLoadingOverlay } from "./loading-overlay.ts";
 import { hideWhiteout, showWhiteout } from "./whiteout.ts";
 import {
   hideStartScreen,
@@ -388,6 +388,8 @@ export class WorldScene extends Phaser.Scene {
   preload(): void {
     const world = this.#world;
     if (world === undefined) return;
+    // The loading animation of a map change is fetched now, so that it plays at once when a portal is slow (GAME-50).
+    preloadLoadingArt(world.loading);
     // The bar of the start screen follows the loader (GAME-43); after a portal the screen is gone.
     if (startScreenIsUp(this.game)) {
       this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
@@ -2190,7 +2192,7 @@ export class WorldScene extends Phaser.Scene {
       (_camera: unknown, progress: number) => {
         if (progress < 1) return;
         showWhiteout(this.game);
-        showLoadingOverlay(this.game, options.texts?.loading);
+        showLoadingOverlay(this.game, options.texts?.loading, this.#world?.loading);
         this.scene.restart({ mapId, spawn: spawn ?? "start" });
       },
     );

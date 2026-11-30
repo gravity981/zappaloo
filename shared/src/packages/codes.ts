@@ -44,12 +44,15 @@ export const WORLD_FINDING_CODES = [
   "bird_frame",
   // The tile animations of format version 3
   "map_animation",
+  // The loading animation of format version 3
+  "loading_animation",
   // Warnings of the package
   "property_unknown",
   "map_collision",
   "portal_no_target",
   "tileset_unused",
   "path_unused",
+  "loading_unused",
   // Checked at import, against the installation (MAP-08)
   "preset_missing",
   "preset_minigame",

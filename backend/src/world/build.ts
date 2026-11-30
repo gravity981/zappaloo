@@ -881,11 +881,118 @@ export function testWorldFiles(version: TestWorldVersion = 3): Record<string, Bu
     ...(version >= 3 ? figure("herold", [0xd0, 0x90, 0x20], "waving") : {}),
     // The bird belongs to format version 3.
     ...(version === 3 ? bird() : {}),
+    // The loading animation belongs to format version 3 (MAP-29).
+    ...(version === 3 ? loading() : {}),
   };
   for (const [id, map] of Object.entries(maps(version))) {
     files[`maps/${id}.json`] = json(map);
   }
   return files;
+}
+
+/** GIF's LZW compression of palette indices (minimum code size 2), enough for the small test pictures. */
+function lzw(pixels: number[]): Buffer {
+  const clear = 4;
+  const end = 5;
+  const codes: [code: number, bits: number][] = [];
+  let size = 3;
+  const table = new Map<string, number>();
+  let next = 6;
+  codes.push([clear, size]);
+  let current = "";
+  for (const pixel of pixels) {
+    const extended = `${current}${String(pixel)},`;
+    if (current === "" || table.has(extended)) {
+      current = extended;
+      continue;
+    }
+    const code =
+      current.split(",").length === 2 ? Number(current.slice(0, -1)) : table.get(current);
+    codes.push([code ?? 0, size]);
+    table.set(extended, next);
+    next += 1;
+    if (next - 1 === 2 ** size) size += 1;
+    current = `${String(pixel)},`;
+  }
+  const last = current.split(",").length === 2 ? Number(current.slice(0, -1)) : table.get(current);
+  codes.push([last ?? 0, size]);
+  codes.push([end, size]);
+  const bytes: number[] = [];
+  let buffer = 0;
+  let held = 0;
+  for (const [code, bits] of codes) {
+    buffer |= code << held;
+    held += bits;
+    while (held >= 8) {
+      bytes.push(buffer & 0xff);
+      buffer >>= 8;
+      held -= 8;
+    }
+  }
+  if (held > 0) bytes.push(buffer & 0xff);
+  return Buffer.from(bytes);
+}
+
+/** An animated GIF (default two frames), a dot that moves across a dark square (the loading animation, MAP-29). */
+export function loadingGif(side = 16, frames = 2): Buffer {
+  const header = Buffer.from([
+    ...Buffer.from("GIF89a", "latin1"),
+    side & 0xff,
+    side >> 8,
+    side & 0xff,
+    side >> 8,
+    0x80, // a global colour table of 2 colours
+    0,
+    0,
+    0x20,
+    0x20,
+    0x20, // 0: dark
+    0xf2,
+    0xd3,
+    0x8a, // 1: warm
+    // The Netscape extension: loop forever.
+    0x21,
+    0xff,
+    0x0b,
+    ...Buffer.from("NETSCAPE2.0", "latin1"),
+    0x03,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+  ]);
+  const frame = (dot: number): Buffer => {
+    const pixels = Array.from({ length: side * side }, (_, index) =>
+      index % side === dot && Math.floor(index / side) === side / 2 ? 1 : 0,
+    );
+    const data = lzw(pixels);
+    return Buffer.concat([
+      // A 300 ms frame.
+      Buffer.from([0x21, 0xf9, 0x04, 0x00, 0x1e, 0x00, 0x00, 0x00]),
+      Buffer.from([0x2c, 0, 0, 0, 0, side & 0xff, side >> 8, side & 0xff, side >> 8, 0x00, 0x02]),
+      // The data goes in sub-blocks of at most 255 bytes.
+      ...Array.from({ length: Math.ceil(data.length / 255) }, (_, index) =>
+        Buffer.concat([
+          Buffer.from([Math.min(255, data.length - index * 255)]),
+          data.subarray(index * 255, (index + 1) * 255),
+        ]),
+      ),
+      Buffer.from([0x00]),
+    ]);
+  };
+  return Buffer.concat([
+    header,
+    ...Array.from({ length: frames }, (_, index) => frame(2 + ((index * 7) % (side - 4)))),
+    Buffer.from([0x3b]),
+  ]);
+}
+
+/** The loading animation of format version 3 and its still image. */
+function loading(): Record<string, Buffer> {
+  return {
+    "loading/loading.gif": loadingGif(),
+    "loading/still.png": encodePng(16, 16, [0xf2, 0xd3, 0x8a]),
+  };
 }
 
 /** The test world as a `tar.gz` package. The same bytes on every run. */

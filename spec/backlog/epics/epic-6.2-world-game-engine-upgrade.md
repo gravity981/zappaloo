@@ -89,7 +89,7 @@ Re-verified: GAME-35, GAME-27.
 - Built (2026-11-30): MAP-28 in the validator (`visible` must be boolean, v3), `ParsedMap.wallMarks`, `wall-marker.ts` and `GameScene.#updateWalls`; the test world has a marked low wall near the church's start and marked house walls. Open: the exact values (visible from 1.5 tiles, full within 0.25, stretch of one tile each side, line width, band size, fade steps are first values to be tuned) and the iPhone check.
 Requirements: MAP-24, GAME-46, MAP-28, GAME-49.
 
-### Story 6.2c.1 – Loading animation on map changes
+### Story 6.2c.1 – Loading animation on map changes — Done (2026-11-30), iPhone check open
 
 Inserted 2026-11-30 at the project owner's request: the maps are getting bigger and the load after a portal longer. The number keeps the letters of 6.2d – 6.2i, which the spec refers to. The contract is in 14.4 ("Loading animation", MAP-29).
 
@@ -97,6 +97,7 @@ Inserted 2026-11-30 at the project owner's request: the maps are getting bigger 
 - Engine: the grey veil of GAME-30 shows the GIF, endless, centred above the loading text, at its own pixel size and without smoothing; the veil is a DOM element above the canvas, so the scene's restart does not touch it. The files are preloaded with the world's other files. With `prefers-reduced-motion` the still image takes its place; without the files the veil shows the text alone. The preview shows it too.
 - The animation must keep moving while the map is built: measured on a large map and on the iPhone; if it freezes, the engine yields a frame before the heavy work.
 - Open for the story: the art (the test world's GIF is a placeholder until the project owner delivers one). Decided 2026-11-30: the animation appears only when the loading has lasted longer than one second, to prevent a flicker (the veil and text stay immediate; GAME-50).
+- Built (2026-11-30): `loading/loading.gif` and `loading/still.png` in `world-v3.ts` (layout kind `gif`, rules `loading.animation` and `loading.unused`), `checkLoading` in the validator with a GIF reader (`backend/src/packages/gif.ts`: logical screen and frames from the blocks), the files served by the world file route and named in `GET /api/world` (`loading`), the preview store likewise. The engine preloads the picture with the first scene and `showLoadingOverlay` fades it in over the veil after 1000 ms (`ANIMATION_DELAY_MS`), the still image with `prefers-reduced-motion`. The test world has a two-frame GIF (drawn by a small encoder in `build.ts`, checked to decode in Chromium) and a still image. Open: the check on the iPhone with a large map (does the GIF keep moving while the map is built? If it freezes, the engine has to yield a frame before the heavy work; not needed so far on desktop), the final art, and the size and look of the picture on the veil (max 300 px wide, first values).
 Requirements: GAME-50, MAP-29.
 Re-verified: GAME-30.
 

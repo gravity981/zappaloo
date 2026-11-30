@@ -252,6 +252,51 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(frame.headers["content-type"]).toBe("image/png");
   });
 
+  it("[MAP-29] the loading animation of the world is served as a GIF and named in the public world", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const world = await ctx.app.inject({ url: "/api/world", headers: player });
+    expect(world.json<PublicWorld>().loading).toEqual({ animation: true, still: true });
+    const gif = await ctx.app.inject({
+      url: `/api/world/${id}/loading/loading.gif`,
+      headers: player,
+    });
+    expect(gif.statusCode).toBe(200);
+    expect(gif.headers["content-type"]).toBe("image/gif");
+    expect(gif.rawPayload.subarray(0, 6).toString("latin1")).toBe("GIF89a");
+    const still = await ctx.app.inject({
+      url: `/api/world/${id}/loading/still.png`,
+      headers: player,
+    });
+    expect(still.headers["content-type"]).toBe("image/png");
+    // Nothing else of the folder is served.
+    const other = await ctx.app.inject({
+      url: `/api/world/${id}/loading/other.gif`,
+      headers: player,
+    });
+    expect(other.statusCode).toBe(404);
+  });
+
+  it("[MAP-29] a world without the loading files says so in the public world", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const files = Object.fromEntries(
+      Object.entries(testWorldFiles()).filter(([path]) => !path.startsWith("loading/")),
+    );
+    await upload(ctx, admin, buildArchive(files));
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const world = await ctx.app.inject({ url: "/api/world", headers: player });
+    expect(world.json<PublicWorld>().loading).toEqual({ animation: false, still: false });
+  });
+
   it("[MAP-10] nothing else of a world is served: the door folder, the manifest, other import ids", async () => {
     context = await createTestApp();
     const ctx = context;

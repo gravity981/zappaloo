@@ -215,4 +215,31 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     });
     expect(world.showIndicator).toEqual(new Map([["courtyard/altar", false]]));
   });
+
+  it("[GAME-50] names the URLs of the loading animation and its still image, as far as the world has them", () => {
+    const base = {
+      version: "import-1",
+      name: "Test world",
+      startMap: "courtyard",
+      tileWidth: 64,
+      tileHeight: 32,
+      maps: [],
+      figures: [],
+    };
+    const prepare = (loading?: { animation: boolean; still: boolean }) =>
+      prepareWorld({
+        summary: { ...base, ...(loading === undefined ? {} : { loading }) },
+        maps: new Map(),
+        figureMetadata: new Map(),
+        resolveAsset: (path) => `/world/${path}`,
+      }).loading;
+    expect(prepare({ animation: true, still: true })).toEqual({
+      animation: "/world/loading/loading.gif",
+      still: "/world/loading/still.png",
+    });
+    expect(prepare({ animation: true, still: false })).toEqual({
+      animation: "/world/loading/loading.gif",
+    });
+    expect(prepare()).toEqual({});
+  });
 });

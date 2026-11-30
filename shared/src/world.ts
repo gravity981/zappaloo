@@ -39,6 +39,14 @@ export const WORLD_LIMITS = {
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
+  /** The loading animation of a map change (format version 3, MAP-29): a GIF and a still PNG, 300 × 300 px at most. */
+  loading: {
+    side: 300,
+    bytes: 300 * 1024,
+    /** A GIF over this size is a warning: the game loads it before the first portal is taken. */
+    warnBytes: 150 * 1024,
+    frames: 60,
+  },
   /** Length of the names: the id of a map, an object, a figure; the label of a figure. */
   idLength: 40,
   labelLength: 30,
@@ -259,6 +267,10 @@ export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
 /** The folder and the metadata of the bird in a package of format version 3 (14.4). */
 export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
+
+/** The loading animation and its still image in a package of format version 3 (14.4, MAP-29). */
+export const WORLD_LOADING_GIF = "loading/loading.gif";
+export const WORLD_LOADING_STILL = "loading/still.png";
 
 /**
  * The stored choice of a guest's figure (AVA-02, 7.3): `{ "figure": "<id>" }`. An id that the active
@@ -692,6 +704,10 @@ export const publicWorldSchema = z.object({
   welcomeDialogue: z.string().nullable().default(null),
   /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
   bird: z.boolean().default(false),
+  /** The loading animation of the world (`loading/`, format version 3, MAP-29): which of the two files it has. */
+  loading: z
+    .object({ animation: z.boolean(), still: z.boolean() })
+    .default({ animation: false, still: false }),
 });
 export type PublicWorld = z.infer<typeof publicWorldSchema>;
 

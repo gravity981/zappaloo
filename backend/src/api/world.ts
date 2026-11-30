@@ -29,6 +29,7 @@ export const WORLD_MEDIA_TYPE = "application/vnd.zappaloo.world";
 const CONTENT_TYPES: Record<string, string> = {
   json: "application/json; charset=utf-8",
   png: "image/png",
+  gif: "image/gif",
 };
 
 interface WorldOptions {

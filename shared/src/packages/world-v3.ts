@@ -131,6 +131,56 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
   },
 ];
 
+const LOADING_LAYOUT: LayoutEntry[] = [
+  {
+    path: "loading",
+    match: /^loading$/,
+    kind: "folder",
+    required: false,
+    many: false,
+    purpose: "The loading animation of a map change (MAP-29).",
+  },
+  {
+    path: "loading/loading.gif",
+    match: /^loading\/loading\.gif$/,
+    kind: "gif",
+    required: false,
+    many: false,
+    purpose:
+      "The endless animation the game shows after one second of loading, above the loading text (GAME-50). Without it the veil shows the text alone.",
+    sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels, ${String(WORLD_LIMITS.loading.bytes / 1024)} KB and ${String(WORLD_LIMITS.loading.frames)} frames`,
+  },
+  {
+    path: "loading/still.png",
+    match: /^loading\/still\.png$/,
+    kind: "png",
+    required: false,
+    many: false,
+    purpose:
+      "The still image shown instead of the animation when the guest has `prefers-reduced-motion` set.",
+    sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels and ${String(WORLD_LIMITS.loading.bytes / 1024)} KB`,
+  },
+];
+
+const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
+  {
+    id: "loading.animation",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-29", "GAME-50"],
+    text: `\`loading/loading.gif\`, which is optional, is a GIF (\`GIF87a\` or \`GIF89a\`) of at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels (its logical screen), ${String(WORLD_LIMITS.loading.bytes / 1024)} KB and ${String(WORLD_LIMITS.loading.frames)} frames; \`loading/still.png\`, which is optional too, is a PNG of at most the same size and ${String(WORLD_LIMITS.loading.bytes / 1024)} KB. A file of another type, over a limit or unreadable is an error; a GIF of more than ${String(WORLD_LIMITS.loading.warnBytes / 1024)} KB is a warning.`,
+    codes: ["loading_animation"],
+  },
+  {
+    id: "loading.unused",
+    scope: "validator",
+    severity: "warning",
+    requirements: ["MAP-29", "GAME-50"],
+    text: "A still image without an animation is reported: the game shows it only in place of the animation.",
+    codes: ["loading_unused"],
+  },
+];
+
 export const worldV3: PackageDefinition<WorldFindingCode> = {
   ...worldV2,
   formatVersion: 3,
@@ -152,18 +202,23 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       requirement: "MAP-20",
     },
   ],
-  layout: [...worldV2.layout.map(forV3), ...AMBIENT_LAYOUT],
+  layout: [...worldV2.layout.map(forV3), ...AMBIENT_LAYOUT, ...LOADING_LAYOUT],
   rules: [
     ...worldV2.rules.map((rule) => ({ ...rule, ...CHANGED[rule.id] })),
     ...BIRD_RULES,
     ...ANIMATION_RULES,
     ...NPC_RULES,
+    ...LOADING_RULES,
   ],
   changes: [
     ...worldV2.changes,
     {
       date: "2026-11-18",
       text: "Format version 3 (epic 6) adds to version 2: the map properties `clouds`, `birds` and `fog` and the bird in `ambient/bird/` (story 6e), tile animations (6f), NPCs with their paths, the figure tier `npc` and the wave animation (6g). It drops the object type `seat`. The platform reads versions 2 and 3.",
+    },
+    {
+      date: "2026-11-30",
+      text: "Format version 3 gets the optional loading animation `loading/loading.gif` and its still image `loading/still.png` (epic 6.2, story 6.2c.1, MAP-29).",
     },
   ],
 };

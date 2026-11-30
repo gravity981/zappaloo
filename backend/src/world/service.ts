@@ -19,6 +19,8 @@ import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import {
   WORLD_BIRD_METADATA,
+  WORLD_LOADING_GIF,
+  WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
   worldActionSchema,
@@ -93,11 +95,11 @@ export interface StoredWorld {
 
 /**
  * The files a player's browser may load from a world: maps, tileset images, the metadata and frames of the figures
- * (in their folders under avatar/) and of the bird (under ambient/bird/). The manifest and the door scene are not served.
+ * (in their folders under avatar/), of the bird (under ambient/bird/) and the loading animation (under loading/). The manifest and the door scene are not served.
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json))$`,
+  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:loading\\.gif|still\\.png))$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -284,6 +286,11 @@ export class WorldService {
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
+      // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
+      loading: {
+        animation: existsSync(join(this.directory, active.importId, WORLD_LOADING_GIF)),
+        still: existsSync(join(this.directory, active.importId, WORLD_LOADING_STILL)),
+      },
     };
   }
 
