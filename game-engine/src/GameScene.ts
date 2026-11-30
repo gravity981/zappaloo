@@ -272,6 +272,8 @@ export class WorldScene extends Phaser.Scene {
   readonly #walkWatch = new WalkWatch();
   /** The navigation grid of the map and the cells reachable from a start cell, kept while the player taps (GAME-23). */
   #navigation: MapNavigation | undefined;
+  /** Counts the starts of the scene, so that a step still waiting from an earlier start does nothing (see `#afterPaint`). */
+  #starts = 0;
   /** The marker at the target of a tap walk and the glow of the object it leads to (GAME-24, GAME-25). */
   #feedback: WalkFeedback = NO_FEEDBACK;
   /** The ring of the marker, and the tween that makes it pulse. */
@@ -434,6 +436,7 @@ export class WorldScene extends Phaser.Scene {
   create(): void {
     const map = this.#map;
     if (map === undefined) return;
+    this.#starts++;
     this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : "#2d6a4f");
     this.#applyZoom();
     // The canvas has device pixels (GAME-27), so its size changes the zoom's share of the view, and a new pixel
@@ -554,7 +557,7 @@ export class WorldScene extends Phaser.Scene {
       this.#host?.rememberMap?.(map.id);
     }
 
-    this.#host?.onStateChange?.(() => {
+    const readState = () => {
       const camera = this.cameras.main;
       return {
         mapId: map.id,
@@ -592,10 +595,18 @@ export class WorldScene extends Phaser.Scene {
           height: camera.height / this.#pixelRatio(),
         },
       };
+    };
+    // The page paints the bar only when this block has ended, so the navigation is warmed (the longest step of the
+    // start) and the map entered after a paint each: the bar then shows the build as done, then full.
+    this.#afterPaint(() => {
+      this.#warmNavigation(map);
+      setStartProgress(this.game, 1);
+      this.#afterPaint(() => {
+        this.#enterMap();
+        this.#host?.onStateChange?.(readState);
+        this.#host?.onReady?.();
+      });
     });
-    this.#host?.onReady?.();
-    this.#warmNavigation(map);
-    this.#enterMap();
     // Phaser sets the scene to running after create() returns, so a pause the page asked for earlier is applied then.
     this.events.once(Phaser.Scenes.Events.CREATE, () => {
       if (startsPaused(this.registry)) this.setPaused(true);
@@ -1000,6 +1011,19 @@ export class WorldScene extends Phaser.Scene {
       duration: PULSE_MS,
       repeat: -1,
       paused: true,
+    });
+  }
+
+  /** Runs `work` after the browser has painted what the scene has changed so far (not when the scene has ended or started again). */
+  #afterPaint(work: () => void): void {
+    const start = this.#starts;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const status = this.sys.settings.status;
+        // The scene object is started again for a portal: only the start that asked for this step may run it.
+        if (start !== this.#starts) return;
+        if (status !== Phaser.Scenes.SHUTDOWN && status !== Phaser.Scenes.DESTROYED) work();
+      }, 0);
     });
   }
 
