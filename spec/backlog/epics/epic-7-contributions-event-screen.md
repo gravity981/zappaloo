@@ -23,6 +23,7 @@ Requirements: PHO-03, PHO-06, PHO-07, PHO-09, PHO-13, PERF-03.
 Composer with "Upload snapshot" and "Upload keepsake"; QR codes per location; anonymous upload links with optional name; rate limits; upload switches for the admin.
 Requirements: PHO-01, PHO-02, PHO-05, PHO-08, PHO-14, PHO-15, PHO-18, ACS-04.
 Follow-up from stage 2: contribution upload checked on the server, with `[ACS-07]` tests.
+Follow-up from epic 6.2 (decided 2026-11-30): achievement triggers for the first snapshot and the first keepsake uploaded (sw-architecture.md 3.9); decided and added as requirements in the refinement of this epic.
 
 ### Story 7c – Moderation
 

@@ -40,16 +40,17 @@ What the analysis shows beyond the proposals:
    - Progress is stored on the server per **user account**, keyed by map id and object name, with the time of the find. It survives reloads, devices and a new package while the key exists.
    - An item is picked up by walking onto it or by a tap, which walks the player to it first. It then disappears for this guest for good. The **pickup animation is designed in story 6.2e**.
    - A collectible has **no edge indicator**, no label in sight, and no sparkle or shine; its art makes it stand out (a tile animation or `specialAnimation: ring`).
-   - The game shows **no counter**, no leaderboard and no reward for a complete set. The collectibles are joined with the treasure hunt in epic 8 (story 8d), which shows the progress and rewards a complete set with a treasure (achievement) of the hunt.
-5. **Actions (Q5):** the item's `action` is a preset from the package, and the admin can change it in Erlebniswelt like that of a clickable object (MAP-15). **A set has no `reward` in the package** (decided 2026-11-29): the reward is a treasure-hunt achievement assigned in the platform (epic 8), so the format needs no change after its release.
+   - The game shows **no counter** and no leaderboard. ~~The collectibles are joined with the treasure hunt in epic 8 (story 8d), which shows the progress and rewards a complete set with a treasure (achievement) of the hunt.~~ Changed 2026-11-30 (decision 9): a complete set unlocks an achievement in this epic (story 6.2j), and the collectibles stay separate from the treasure hunt.
+5. **Actions (Q5):** ~~the item's `action` is a preset from the package, and the admin can change it in Erlebniswelt like that of a clickable object (MAP-15).~~ Changed 2026-11-30 (with the project owner, at the start of story 6.2f): **a collectible has no action**, neither from the package nor assigned by the admin; picking it up shows the pickup animation and, for the last item of a set, the achievement card (decision 9). The `action` property built in 6.2d and 6.2e is removed in story 6.2f (version 3 is not released). **A set has no `reward` in the package** (decided 2026-11-29): the reward is an achievement defined in the platform (decision 9), so the format needs no change after its release.
 6. **Sound (Q6):** MP3 only (OGG does not play reliably in Safari on iOS), at most 2 MB per file and 15 MB in total. A `sound` is a point object with `file`, `radius` (32 – 2048 pixels) and `loop` (default `true`); the map property `music` loops under the whole map; the volume falls linearly from the point to the radius. Sound is off by default; a speaker button in the game bar turns it on, and the choice is remembered on the device. Sound stops in the background (PWA-07) and while an overlay is open. With `loop: false` a sound plays once each time the guest comes into range.
 7. **`specialAnimation` (Q9):** read from the **object** only (the world project's builder copies it from the tile onto each placed object, and 14.2 ignores the properties of tiles). Allowed on `decoration` and `collectible`; on other types, and with an unknown value, it is a warning and the object stands still. **Corrected 2026-11-30** (the first version of story 6.2c drifted `cloud` like a cloud shadow; the project owner clarified that these are tile objects for a special effect, not clouds of the sky):
    - `cloud`: the object bobs smoothly up and down a couple of pixels (2 px each way, 3 s) and casts no shadow. It is an ordinary tile object.
    - `ring`: the object hovers and bobs like a portal's arrow, over a shadow on the ground, with a glow that breathes with the bob and much more sparkle and shine than a clickable object.
    - With `prefers-reduced-motion` the cloud object stands still; the ring stays at its hover without sparkles and shines. A `ring` plays together with a tile animation.
 8. **Release (Q10):** epic 6.2 is built before the Living-world pilot, so that the pilot runs with the event's world.
+9. **Achievements (decided 2026-11-30, with the project owner, at the start of story 6.2f):** achievements are their own topic (sw-architecture.md 3.9, ACH-01 – ACH-05), separate from the treasure hunt. Every collectible set is an achievement, unlocked when all its items are found. The guest's profile gets a section "Erfolge", with the locked achievements greyed out with a hint; a card "Erfolg freigeschaltet" appears in the game after the pickup of the last item; achievements are private (only the guest sees their own). Title and picture default to the set's label and icon, and the admin can change title, text and hint in Erlebniswelt. A reset of a guest's finds locks the set's achievement again. Later features add their own triggers (first minigame played and treasures of the hunt found in epic 8, first snapshot or keepsake uploaded in epic 7). New story 6.2j.
 
-**Requirements** (decided 2026-11-29). Added to the spec and listed as "not yet implemented": MAP-22 (100 figures, hidden guides), MAP-23 (sheet-tile animation, format), MAP-24 (`specialAnimation`, format), MAP-25 (collectibles, format), MAP-26 (collectibles in the admin area), MAP-27 (sound, format), GAME-45 (sheet-tile animation, playing), GAME-46 (special animations), GAME-47 (picking up collectibles), GAME-48 (sound, playing).
+**Requirements** (decided 2026-11-29). Added to the spec and listed as "not yet implemented": MAP-22 (100 figures, hidden guides), MAP-23 (sheet-tile animation, format), MAP-24 (`specialAnimation`, format), MAP-25 (collectibles, format), MAP-26 (collectibles in the admin area), MAP-27 (sound, format), GAME-45 (sheet-tile animation, playing), GAME-46 (special animations), GAME-47 (picking up collectibles), GAME-48 (sound, playing). Added 2026-11-30 (decision 9): ACH-01 – ACH-05 (achievements).
 
 **Before the epic starts:** the open questions are answered (done 2026-11-29). Preconditions of single stories, which do not block the epic:
 - 6.2g: at least one licensed MP3 sound and one piece of music for the check on the device (the test world uses a short generated tone).
@@ -134,11 +135,12 @@ Requirements: GAME-47.
 
 ### Story 6.2f – Collectibles in the admin area
 
-Mock screens: admin Erlebniswelt (Objekte & Portale, Sammelobjekte).
-- Collectibles are listed like clickable objects, and the admin changes the action of an item (decision 5); stored per map and object name, surviving a new package, audited.
+Mock screens: admin Erlebniswelt (Sammelobjekte).
+- ~~Collectibles are listed like clickable objects, and the admin changes the action of an item (decision 5); stored per map and object name, surviving a new package, audited.~~ Dropped 2026-11-30: collectibles have no action (decision 5).
+- A collectible has no action: the preset `action` (`page`, `contentId`, `minigameId`) is removed from the format (`world-v3.ts`, validator, JSON Schema, 14.4), the engine and the test world; on a collectible these properties become unknown (a warning).
 - Per guest: the found items of each set, with a reset per guest (audited).
 Requirements: MAP-26.
-Re-verified: MAP-15, ROLE-07.
+Re-verified: MAP-25, GAME-47, ROLE-07.
 
 ### Story 6.2g – Ambient sound and music
 
@@ -160,6 +162,18 @@ Requirements: none.
 - Hand-over to the world project: the answers to C1 – C4, the empty ellipses, and the format documents to fetch again from `main`.
 Requirements: none new.
 Re-verified: MAP-06, MAP-16, MAP-20.
+
+### Story 6.2j – Achievements for collectible sets
+
+Added 2026-11-30 at the project owner's request (decision 9). Built right after 6.2f, which brings the admin's reset of a guest's finds, and before 6.2i, so that the event's world is checked with its achievements.
+
+Mock screens: profile (section "Erfolge"), game (card "Erfolg freigeschaltet" after the pickup), admin Erlebniswelt (Sammelobjekte: title, text and hint of a set's achievement).
+- Server: the achievements of the active world (one per collectible set), the guest's unlocked achievements with the time they were unlocked, the admin's texts per set id (surviving a new package, audited); a reset of the finds locks the set's achievement again.
+- Profile: the section "Erfolge" with unlocked and locked (greyed, with hint) achievements, only for the guest themselves.
+- Game: the card after the burst animation of the last item of a set (GAME-47), closed with a tap, with a link to the profile section.
+- To decide at the start of the story: whether an unlocked set achievement stays unlocked when a new package adds items to the set; the standard hint text; whether the unlock is stored or derived from the finds.
+Requirements: ACH-01, ACH-02, ACH-03, ACH-04, ACH-05.
+Re-verified: GAME-47, MAP-26.
 
 ## Report
 

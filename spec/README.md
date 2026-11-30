@@ -55,6 +55,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | GAME | Game world: entry, guided start, controls, movement, objects and rendering fidelity, NPCs and atmosphere | 3 | 44 | 5, 5.1, 6, 6.1 | in progress |
 | PRES | Guest presence (wandering figures, speech bubble with profile) and seating | 3.6 | 13 (2 withdrawn) | 6 | specified |
 | HUNT | Treasure hunt | 3.7 | 7 | 8 | specified |
+| ACH | Achievements (unlocked by triggers of the features, shown in the profile) | 3.9 | 5 | 6.2 | specified |
 | MG | Minigames, results, highscores | 4 | 13 | 8 | specified |
 | WEB | Classic website | 5 | 12 | 4, 5, 5.3, 7, 8 | specified |
 | LANG | Language and i18n | 5.3 | 3 | 1, 4, 5.4 | in progress |
@@ -152,6 +153,7 @@ Sections with no requirement table describe architecture and technology choices:
 | 2026-11-17 | **Clickable objects: assigned actions and the page overlay** (sw-architecture.md 14.4 "Decisions of step 5f"; GAME-06, GAME-11, GAME-16, MAP-15). The admin's action per object is stored by map id and object name and survives a new import (rows of vanished objects are dropped with a warning); `GET /api/world` carries them. A page opens as an overlay rendered in the application with a router of its own, not as an `iframe`. |
 | 2026-11-17 | **No template world; guest access can be disabled** (sw-architecture.md 14.5, MAP-12 – MAP-14 withdrawn, MAP-19). The platform ships no template world. Admins control guest access in Erlebniswelt › Welt & Import; it is enabled on the first successful world import. Disabling it removes guest entry/navigation and blocks guest world-serving routes without removing the active package or admin management. |
 | 2026-11-19 | **Epic 6.1 and the Living-world pilot** (backlog/roadmap.md, sw-architecture.md 19.5; GAME-42 – GAME-44, CNT-09, PWA-06, PWA-07 added). The release after epic 6 is a further pilot, not the Opening; epic 6.1 polishes the living world before it. The installed app checks for a new release and reloads itself; there is still no service worker, and on iOS a changed home-screen icon needs the app to be added again. |
+| 2026-11-30 | **Achievements as their own topic** (sw-architecture.md 3.9; ACH-01 – ACH-05 added, GAME-47 changed). A complete collectible set of the game world unlocks an achievement, shown in a section "Erfolge" of the guest's profile (private; locked ones greyed out with a hint; a card in the game when one is unlocked). Achievements are separate from the treasure hunt (3.7): the hunt, minigames and uploads add their own triggers later. Built in epic 6.2, story 6.2j; it replaces "the reward of a complete set comes with the treasure hunt (epic 8)". |
 
 ## Open points
 
