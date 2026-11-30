@@ -32,4 +32,10 @@ describe("the game before the engine starts (GAME-43)", () => {
     expect(de.game.loadingSteps.every((text) => text.trim() !== "")).toBe(true);
     expect(new Set(de.game.loadingSteps).size).toBe(de.game.loadingSteps.length);
   });
+
+  it("[GAME-30] the veil of a map change has a pool of train noises, none empty and none twice", () => {
+    expect(de.game.mapLoadingSteps.length).toBeGreaterThanOrEqual(10);
+    expect(de.game.mapLoadingSteps.every((text) => text.trim() !== "")).toBe(true);
+    expect(new Set(de.game.mapLoadingSteps).size).toBe(de.game.mapLoadingSteps.length);
+  });
 });

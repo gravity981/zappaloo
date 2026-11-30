@@ -845,6 +845,22 @@
     "loadFailed": "Die digitale Erlebniswelt konnte nicht geladen werden.",
     "noWorld": "Die digitale Erlebniswelt ist noch nicht eingerichtet.",
     "mapLoading": "Wird geladen …",
+    "mapLoadingSteps": [
+      "Tschuff, tschuff, tschuff",
+      "Tschu-tschu!",
+      "Ratatam, ratatam, ratatam",
+      "Klack-klack, klack-klack",
+      "Düüüt-düüt!",
+      "Pffffff …",
+      "Rumpel, rumpel, rumpel",
+      "Ding-dong, bitte einsteigen",
+      "Quiiietsch …",
+      "Zisch …",
+      "Schnauf, schnauf, schnauf",
+      "Tuut-tuuut!",
+      "Kling-kling-kling",
+      "Tack-tack, tack-tack"
+    ],
     "loadingSteps": [
       "Bäume werden gepflanzt",
       "Strassen werden gewischt",

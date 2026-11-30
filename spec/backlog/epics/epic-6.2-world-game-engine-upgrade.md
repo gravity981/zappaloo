@@ -101,15 +101,18 @@ Inserted 2026-11-30 at the project owner's request: the maps are getting bigger 
 Requirements: GAME-50, MAP-29.
 Re-verified: GAME-30.
 
-### Story 6.2c.2 – Clickable portals and NPC pauses at every node
+### Story 6.2c.2 – Clickable portals and NPC pauses at every node — Done (2026-11-30), iPhone check open
 
 Inserted 2026-11-30 at the project owner's request. The number keeps the letters of 6.2d – 6.2i. Decided with the project owner (2026-11-30): a portal is clicked like a clickable object (no walking in), its edge indicator keeps the arrow, the change is for format version 3 only, and NPCs wait at every node with the same 3 – 8 s. The contract is in 14.2 ("Portals in format version 3") and 14.4 (NPCs).
 
 - Format (version 3 only; version 2 keeps arrow and trigger): a `portal` needs no `trigger` guide (one that is present is ignored, no finding) and may carry `approach` like a clickable object. The declaration in `world-v3.ts`, the validator, `npm run schemas`, section 14.4 and the test world (`npm run build:test-world`: the portals become a tile like the world project's train, without trigger) follow the spec.
 - Engine: a version-3 portal draws without the floating arrow's float, bob and shadow, sparkles and shines like a clickable object, glows while the player walks to it, and is taken only by a click, tap or Enter/Space after the walk to its approach point; walking over it does nothing. The edge indicator keeps its arrow icon and the label of the target map. The portal animation (arrow float and shadow) goes for version 3. In the app and in the preview.
 - NPCs: on a path an NPC waits 3 – 8 s (random each time) at every point it reaches, not only at the last one, then walks on; at the last point it turns back as before. Waves while standing stay.
+- Loading text (added 2026-11-30 at the project owner's request): the veil of a map change shows one of 14 German words for train noises (`game.mapLoadingSteps`, passed to the engine as `texts.mapLoadingSteps`), picked at random and never the same twice in a row; without the pool `game.mapLoading` shows (GAME-30).
 - Check: the world project's train works as a portal; an NPC with a path of several points stops at each.
+- Built (2026-11-30): `GET /api/world` and the preview's summary carry the package's `formatVersion` (`PublicWorld`), so the engine reads a version-3 portal in `parseMap` (option `clickablePortals`) as a `ClickableArea` with a `portal` target: the existing sparkle, shine, glow, tap-to-approach, Enter/Space and silhouette code apply, `#activate` takes the portal, and walking over it does nothing (`map.portals`, the arrow and the walk-in stay for version 2). The edge indicator keeps its arrow and the name of the target map. The validator accepts a version-3 portal without `trigger` and with `approach` (a version-2 portal still needs its `trigger`); the test world's portal tile has no guide in version 3. `NpcWalker.#arrive` waits 3 – 8 s at every point. Fixed the same day: the world project's trains (both maps) have a default approach point on blocked ground, so no walk started; `#walkToObject` now falls back to the nearest reachable point (GAME-23) for every object, which the spec records in GAME-16. Open: the check on the iPhone, and whether the shine/sparkle of a portal should differ from a clickable's (none now).
 Requirements: GAME-15, GAME-16, GAME-25, GAME-26, GAME-36.
+Re-verified: GAME-30.
 
 ### Story 6.2d – Collectibles in the package
 

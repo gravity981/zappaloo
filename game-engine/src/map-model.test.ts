@@ -208,6 +208,28 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.ground.every((draw) => draw.image.key === "tileset:boden")).toBe(true);
   });
 
+  it("[GAME-16][GAME-15] a portal of format version 3 is a clickable object with a target, not a walk-in trigger area with an arrow", () => {
+    const map = parseMap("kirche", tiledMap(), { clickablePortals: true });
+    expect(map.portals).toHaveLength(0);
+    const portal = map.clickables.find((area) => area.name === "zum-garten");
+    expect(portal).toMatchObject({
+      hidden: false,
+      objectId: 11,
+      portal: { targetMap: "garten", targetSpawn: "start" },
+    });
+    // Its shape is the picture's rectangle (64 × 32 here), and it has an approach point like any clickable object.
+    expect(portal?.polygon).toHaveLength(4);
+    expect(portal?.approach).toBeDefined();
+    // The picture is still drawn.
+    expect(map.objects.map((draw) => draw.objectId)).toContain(11);
+  });
+
+  it("[GAME-16] a portal of format version 2 keeps its trigger area and is no clickable object", () => {
+    const map = parseMap("kirche", tiledMap());
+    expect(map.portals).toHaveLength(1);
+    expect(map.clickables.find((area) => area.name === "zum-garten")).toBeUndefined();
+  });
+
   it("[MAP-02] the spawn points, the portals and the border are read from the objects", () => {
     const map = parseMap("kirche", tiledMap());
     // The point lies half a tile width to the right of the projected tile corner, as Tiled shows it.

@@ -86,6 +86,11 @@ export interface GameHost {
 export interface GameTexts {
   /** Shown over the game while the map behind a portal is built (GAME-30). Without it, the overlay has no text. */
   loading?: string;
+  /**
+   * Playful texts for that overlay, one picked at random each time (never the same twice in a row), instead of
+   * `loading` (story 6.2c.2); without them `loading` shows.
+   */
+  mapLoadingSteps?: readonly string[];
   /** The playful texts of the start screen (GAME-43), one per step of the loading; without them only the bar shows. */
   loadingSteps?: readonly string[];
   /** The name of the cross of a pinned speech bubble, for screen readers (PRES-10). */

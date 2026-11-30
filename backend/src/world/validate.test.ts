@@ -812,15 +812,34 @@ describe("the objects (MAP-02, MAP-06)", () => {
     expectRefused(files, "map_object");
   });
 
-  it("[MAP-06] refuses a portal whose tile has no trigger polygon", () => {
-    const files = edit(world(), "maps/kirche.json", (m) => {
+  it("[MAP-06] refuses a portal whose tile has no trigger polygon (format version 2)", () => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       objectNamed(m, "zum-garten").gid = 25;
     });
     expectRefused(files, "map_object");
   });
 
-  it("[MAP-06] accepts a trigger area that is a rectangle, as well as a polygon", () => {
+  it("[MAP-06] a portal of format version 3 needs no trigger polygon: it is clicked like a clickable object (story 6.2c.2)", () => {
     const files = edit(world(), "maps/kirche.json", (m) => {
+      const portals = tilesetNamed(m, "portale");
+      expect(tileAt(portals, 0).objectgroup).toBeUndefined();
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-06] a portal of format version 3 may name an approach point, which a portal of version 2 may not", () => {
+    const v3 = edit(world(), "maps/kirche.json", (m) => {
+      setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
+    });
+    expect(codes(expectAccepted(v3), "warning")).not.toContain("property_unknown");
+    const v2 = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
+      setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
+    });
+    expect(codes(expectAccepted(v2), "warning")).toContain("property_unknown");
+  });
+
+  it("[MAP-06] accepts a trigger area that is a rectangle, as well as a polygon", () => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
       const group = (tileAt(portals, 0).objectgroup as Json).objects as Json[];
       group[0] = { id: 1, name: "trigger", x: 0, y: 0, width: 64, height: 32 };
@@ -829,7 +848,7 @@ describe("the objects (MAP-02, MAP-06)", () => {
   });
 
   it("[MAP-06] refuses a tile with two trigger polygons", () => {
-    const files = edit(world(), "maps/kirche.json", (m) => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
       const tile = tileAt(portals, 0);
       const group = (tile.objectgroup as Json).objects as Json[];

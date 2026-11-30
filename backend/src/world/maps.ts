@@ -1200,6 +1200,8 @@ function checkObject(
     if (key === "specialAnimation" && v3) continue;
     // The property `visible` of a collision polygon makes it show a marker when hit (format version 3, MAP-28).
     if (key === "visible" && type === "collision" && v3) continue;
+    // A portal of format version 3 is clicked like a clickable object and may name an approach point (6.2c.2).
+    if (key === "approach" && type === "portal" && v3) continue;
     if (!(PROPERTIES[type] ?? []).includes(key)) {
       findings.push(
         warningFinding(file, "property_unknown", `property ${key} is not used by a ${type}`, label),
@@ -1254,7 +1256,7 @@ function checkObject(
   if (type === "spawn") {
     result.spawns.add(name);
   } else if (type === "portal") {
-    checkPortal(object, label, file, findings, result, properties, tileGuides);
+    checkPortal(object, label, file, findings, result, properties, tileGuides, v3);
   } else if (type === "clickable") {
     checkClickable(label, file, findings, properties);
   } else if (type === "npc") {
@@ -1348,6 +1350,7 @@ function checkPortal(
   result: ObjectsResult,
   properties: Map<string, unknown>,
   tileGuides: Map<number, TileGuides>,
+  v3: boolean,
 ): void {
   const targetMap = stringProperty(properties.get("targetMap"));
   const targetSpawn = stringProperty(properties.get("targetSpawn"));
@@ -1373,10 +1376,11 @@ function checkPortal(
       );
     }
   }
-  // The arrow is the tile itself; its trigger area is the tile's trigger guide (14.2).
+  // Version 2: the arrow is the tile itself; its trigger area is the tile's trigger guide (14.2). Version 3: the
+  // portal is clicked like a clickable object and needs no trigger area (story 6.2c.2).
   const trigger =
     object.gid !== undefined && tileGuides.get(object.gid & TILE_ID_MASK)?.trigger === true;
-  if (!trigger) {
+  if (!trigger && !v3) {
     findings.push(
       errorFinding(
         file,

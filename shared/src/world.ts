@@ -702,6 +702,8 @@ export const publicWorldSchema = z.object({
   indicators: z.array(worldIndicatorSettingSchema).default([]),
   /** The id of the welcome dialogue that opens once on the first entry (GAME-17); null: nothing opens. */
   welcomeDialogue: z.string().nullable().default(null),
+  /** The format version of the package: version 3 portals are clicked like clickable objects (story 6.2c.2, 14.2). */
+  formatVersion: z.number().int().default(2),
   /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
   bird: z.boolean().default(false),
   /** The loading animation of the world (`loading/`, format version 3, MAP-29): which of the two files it has. */

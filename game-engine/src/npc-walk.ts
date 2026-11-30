@@ -1,5 +1,5 @@
-// The way an NPC behaves (GAME-36, sw-architecture.md 14.2): on a path it walks from point to point to the end, waits
-// 3 to 8 seconds there, and walks back, again and again; without a path it stands. While it stands it plays its wave
+// The way an NPC behaves (GAME-36, sw-architecture.md 14.2): on a path it walks from point to point, waits 3 to 8
+// seconds at every point it reaches, turns back at the end, and so on, again and again; without a path it stands. While it stands it plays its wave
 // now and then, every 8 to 20 seconds, if its figure has one. The walk and the wave never overlap. Pure: the scene
 // draws what this says.
 import { WALK_FRAMES_PER_SECOND } from "./figures.ts";
@@ -123,13 +123,13 @@ export class NpcWalker {
     this.moving = true;
   }
 
-  /** At a path point: on to the next, or, at an end, a wait and then back. */
+  /** At a path point: a wait (story 6.2c.2, at every point), then on to the next, or, at an end, back. */
   #arrive(): void {
     const last = this.#path.length - 1;
+    this.#wait = waitDuration(this.#random);
     if (this.#forward ? this.#target >= last : this.#target <= 0) {
       this.#forward = !this.#forward;
       this.#target = this.#forward ? 1 : last - 1;
-      this.#wait = waitDuration(this.#random);
       return;
     }
     this.#target += this.#forward ? 1 : -1;

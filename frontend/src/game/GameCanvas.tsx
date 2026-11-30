@@ -152,6 +152,7 @@ export default function GameCanvas({
       // The words the engine shows come from the app, in the guest's language.
       texts: {
         loading: translate.current("game.mapLoading"),
+        mapLoadingSteps: translate.current("game.mapLoadingSteps", { returnObjects: true }),
         loadingSteps: translate.current("game.loadingSteps", { returnObjects: true }),
         closeBubble: translate.current("game.bubbleClose"),
         defaultGreeting: translate.current("game.defaultGreeting"),

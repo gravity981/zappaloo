@@ -93,7 +93,10 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
   const maps = new Map<string, ParsedMap>();
   for (const id of summary.maps) {
     if (!source.maps.has(id)) throw new Error(`Missing map ${id}`);
-    maps.set(id, parseMap(id, source.maps.get(id)));
+    maps.set(
+      id,
+      parseMap(id, source.maps.get(id), { clickablePortals: summary.formatVersion >= 3 }),
+    );
   }
 
   // The folder of the frames of each figure and of the bird, as the path in the package.

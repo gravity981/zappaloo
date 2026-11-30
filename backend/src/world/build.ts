@@ -59,8 +59,11 @@ function base64(width: number, height: number, tile: (x: number, y: number) => n
 /** The gid of the portal tile: an arrow of 64 × 32 whose trigger area is its diamond (14.2, changed 2026-11-16). */
 const PORTAL = 80;
 
-/** The image-collection tileset `portale`: the portal tile, with its `trigger` polygon. */
-function portals() {
+/**
+ * The image-collection tileset `portale`: the portal tile. In format version 2 it has its `trigger` polygon; in
+ * version 3 a portal is clicked like a clickable object and the tile has no guide (story 6.2c.2, 14.2).
+ */
+function portals(version: TestWorldVersion) {
   return {
     firstgid: PORTAL,
     name: "portale",
@@ -75,25 +78,29 @@ function portals() {
         image: "../tilesets/portal.png",
         imagewidth: TILE_WIDTH,
         imageheight: TILE_HEIGHT,
-        objectgroup: {
-          type: "objectgroup",
-          name: "",
-          draworder: "index",
-          objects: [
-            {
-              id: 1,
-              name: "trigger",
-              x: 0,
-              y: 0,
-              polygon: [
-                { x: 32, y: 0 },
-                { x: 64, y: 16 },
-                { x: 32, y: 32 },
-                { x: 0, y: 16 },
-              ],
-            },
-          ],
-        },
+        ...(version >= 3
+          ? {}
+          : {
+              objectgroup: {
+                type: "objectgroup",
+                name: "",
+                draworder: "index",
+                objects: [
+                  {
+                    id: 1,
+                    name: "trigger",
+                    x: 0,
+                    y: 0,
+                    polygon: [
+                      { x: 32, y: 0 },
+                      { x: 64, y: 16 },
+                      { x: 32, y: 32 },
+                      { x: 0, y: 16 },
+                    ],
+                  },
+                ],
+              },
+            }),
       },
     ],
   };
@@ -378,7 +385,7 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
       sheet(17, "dekor", 4, 2),
       sheet(25, "objekte", 3, 1),
       collection(30, version),
-      portals(),
+      portals(version),
     ],
     [
       groupLayer(1, "Terrain", [
@@ -520,7 +527,7 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
       ),
       sheet(17, "dekor", 4, 2),
       collection(30, version),
-      portals(),
+      portals(version),
     ],
     [
       tiledLayer(
@@ -609,7 +616,7 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
   const saal = tiledMap(
     12,
     10,
-    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), portals()],
+    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), portals(version)],
     [
       tiledLayer(
         1,

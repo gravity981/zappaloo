@@ -60,6 +60,7 @@ export class PreviewPackageStore {
           tileHeight: result.package.manifest.tileHeight,
           maps: result.package.mapIds,
           figures: result.package.figures,
+          formatVersion: result.package.manifest.formatVersion,
           bird: result.package.files.has(WORLD_BIRD_METADATA),
           loading: {
             animation: result.package.files.has(WORLD_LOADING_GIF),

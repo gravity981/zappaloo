@@ -284,6 +284,7 @@ export class WorldService {
       greetings: this.#publicGreetings(active),
       welcomeDialogue: this.welcomeDialogue(),
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
+      formatVersion: active.formatVersion,
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).

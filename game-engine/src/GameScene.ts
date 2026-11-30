@@ -88,6 +88,7 @@ import {
   hideStartScreen,
   LOADER_SHARE,
   MAP_DRAWN,
+  pickStepText,
   setStartProgress,
   startScreenIsUp,
 } from "./start-screen.ts";
@@ -223,6 +224,8 @@ export class WorldScene extends Phaser.Scene {
   /** Whether portals may take the player: false while the player stands in one after arriving. */
   #armed = true;
   #transitioning = false;
+  /** The text the veil of the last map change showed, so that the next one differs (story 6.2c.2). */
+  #mapLoadingText: string | undefined;
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
   #pending: ClickableArea | undefined;
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
@@ -685,6 +688,26 @@ export class WorldScene extends Phaser.Scene {
       this.#boundsOf(objectId, polygon);
     const sources: IndicatorSource[] = [];
     for (const area of map.clickables) {
+      if (area.portal !== undefined) {
+        // A portal of format version 3 is clickable, but its indicator keeps the arrow and the name of the map it
+        // leads to, so that it can be told from a clickable object (GAME-26).
+        if (!portalWantsIndicator(area.portal.targetMap !== undefined)) continue;
+        const portalBox = bounds(area.objectId, area.polygon);
+        sources.push({
+          id: `portal:${area.name}`,
+          kind: "portal",
+          label:
+            world.maps.get(area.portal.targetMap ?? "")?.name ?? area.portal.targetMap ?? area.name,
+          bounds: portalBox,
+          centre: {
+            x: portalBox.x + portalBox.width / 2,
+            y: portalBox.y + portalBox.height / 2,
+          },
+          tap: interiorPoint(area.polygon),
+          lift: 0,
+        });
+        continue;
+      }
       const action = actionOf(world.actions, map.id, area);
       // Only the setting `showIndicator` decides (the admin turns it off for side notes and surprises), whatever the
       // object is: an easter egg, an object without an action or one that shows a dialogue included.
@@ -1878,13 +1901,18 @@ export class WorldScene extends Phaser.Scene {
     }
     const size = map.size;
     const grid = this.#navigationOf(map).grid;
-    const cells = findPath(
-      grid,
-      startCells(map, grid, this.#position),
-      cellOf(area.approach, size),
-    );
-    if (cells === undefined) return;
-    const route = walkRoute(map, this.#position, cells, area.approach);
+    const start = startCells(map, grid, this.#position);
+    const cells = findPath(grid, start, cellOf(area.approach, size));
+    let route =
+      cells === undefined ? undefined : walkRoute(map, this.#position, cells, area.approach);
+    if (route === undefined) {
+      // The approach point is blocked or cannot be reached (the default one lies under the object, which may stand
+      // against a wall): the nearest point the avatar can reach beside it takes its place (story 6.2c.2, GAME-23).
+      const target = nearestReachablePoint(map, this.#reachableFrom(map, start), area.approach);
+      const toCell = target === undefined ? undefined : findPath(grid, start, target.cell);
+      if (target === undefined || toCell === undefined) return;
+      route = walkRoute(map, this.#position, toCell, target.point);
+    }
     if (route === undefined) return;
     this.#path = route;
     this.#pending = area;
@@ -1904,6 +1932,12 @@ export class WorldScene extends Phaser.Scene {
     const world = this.#world;
     const map = this.#map;
     if (world === undefined || map === undefined) return;
+    // A portal of format version 3 is taken like an action (story 6.2c.2); one without a target does nothing.
+    if (area.portal !== undefined) {
+      if (area.portal.targetMap !== undefined && !this.#transitioning)
+        this.#transition(area.portal.targetMap, area.portal.targetSpawn);
+      return;
+    }
     const action = actionOf(world.actions, map.id, area);
     if (action.kind === "none") return;
     this.#host?.onActivate?.({
@@ -2212,7 +2246,13 @@ export class WorldScene extends Phaser.Scene {
       (_camera: unknown, progress: number) => {
         if (progress < 1) return;
         showWhiteout(this.game);
-        showLoadingOverlay(this.game, options.texts?.loading, this.#world?.loading);
+        const pool = options.texts?.mapLoadingSteps ?? [];
+        this.#mapLoadingText = pickStepText(pool, this.#mapLoadingText, gameRandom);
+        showLoadingOverlay(
+          this.game,
+          this.#mapLoadingText ?? options.texts?.loading,
+          this.#world?.loading,
+        );
         // The restart builds the map in one block that keeps the browser from painting, so the veil must be on the
         // screen first (GAME-30); without this, a large map shows nothing but the white.
         afterPaint(() => {

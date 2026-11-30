@@ -82,6 +82,11 @@ export interface ClickableArea {
   approach: Point;
   /** The preset of the Tiled file; the admin's assignment replaces it (MAP-15). */
   preset?: WorldObjectAction;
+  /**
+   * Set on a portal of format version 3 (story 6.2c.2, 14.2): it is clicked like a clickable object, and taking it
+   * leads to `targetMap` at `targetSpawn`; a portal without a target does nothing.
+   */
+  portal?: { targetMap?: string; targetSpawn?: string };
 }
 
 /** An NPC (14.2, GAME-36): a figure at a point of the map, standing or walking along a path. */
@@ -318,7 +323,11 @@ function propertyOf(object: TiledObject, name: string): unknown {
 }
 
 /** Parses and prepares a map of the world. `json` is the Tiled JSON as the server sends it. */
-export function parseMap(id: string, json: unknown): ParsedMap {
+export function parseMap(
+  id: string,
+  json: unknown,
+  options: { clickablePortals?: boolean } = {},
+): ParsedMap {
   const map = tiledMapSchema.parse(json);
   const size: TileSize = { width: map.tilewidth, height: map.tileheight };
   const sources = tileSources(map.tilesets);
@@ -415,8 +424,20 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             });
           }
         }
-        // A portal is a tile object: its tile's trigger polygon is the trigger area (14.2).
-        if (type === "portal" && image.trigger !== undefined) {
+        if (type === "portal" && options.clickablePortals === true) {
+          // Format version 3: a portal is clicked like a clickable object, with no arrow and no trigger area (14.2).
+          const targetMap = stringOf(propertyOf(object, "targetMap"));
+          const targetSpawn = stringOf(propertyOf(object, "targetSpawn"));
+          clickables.push({
+            ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
+            objectId: object.id,
+            portal: {
+              ...(targetMap === undefined ? {} : { targetMap }),
+              ...(targetSpawn === undefined ? {} : { targetSpawn }),
+            },
+          });
+        } else if (type === "portal" && image.trigger !== undefined) {
+          // Format version 2: a portal's tile is its arrow, and its trigger polygon is the trigger area (14.2).
           portals.push({
             name: object.name ?? "",
             objectId: object.id,
