@@ -6,9 +6,19 @@ import { FrameStats, type PhaseTimes } from "./frame-stats.ts";
 
 export interface DiagnosticsSource {
   pixelRatio: () => number;
+  /**
+   * The CPU time of the game step and of the render call, how many game objects there are, and how many tiles of the
+   * tile layers the last frame drew of how many they have.
+   */
+  timing?: () =>
+    | {
+        step: PhaseTimes;
+        render: PhaseTimes;
+        objects: number;
+        tiles: { drawn: number; total: number };
+      }
+    | undefined;
   /** The camera: its centre in world pixels, its zoom in device pixels per world pixel, the canvas buffer's size. */
-  /** The CPU time of the game step and of the render call, and how many game objects there are. */
-  timing?: () => { step: PhaseTimes; render: PhaseTimes; objects: number } | undefined;
   camera: () => { x: number; y: number; zoom: number; width: number; height: number } | undefined;
 }
 
@@ -43,6 +53,7 @@ export function showDiagnostics(parent: HTMLElement, source: DiagnosticsSource):
           ? []
           : [
               `cpu step ${step.averageMs.toFixed(1)} (max ${step.maxMs.toFixed(0)}) ms · render ${render.averageMs.toFixed(1)} (max ${render.maxMs.toFixed(0)}) ms · ${String(timing.objects)} objects`,
+              `tiles drawn ${String(timing.tiles.drawn)} of ${String(timing.tiles.total)}`,
             ]),
         `dpr ${window.devicePixelRatio} · ratio ${ratio}`,
         `canvas ${camera.width}×${camera.height} px · css ${Math.round(camera.width / ratio)}×${Math.round(camera.height / ratio)}`,

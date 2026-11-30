@@ -111,7 +111,13 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
   const hide = showDiagnostics(parent, {
     timing: () => {
       const scene = game.scene.getScene(WORLD_SCENE_KEY);
-      return { step, render, objects: scene.children.length };
+      const tiles = { drawn: 0, total: 0 };
+      for (const child of scene.children.list) {
+        if (!(child instanceof Phaser.Tilemaps.TilemapLayer) || !child.visible) continue;
+        tiles.drawn += child.tilesDrawn;
+        tiles.total += child.tilesTotal;
+      }
+      return { step, render, objects: scene.children.length, tiles };
     },
     pixelRatio: () => deviceRatio(),
     camera: () => {

@@ -111,6 +111,7 @@ import {
 } from "./indicators.ts";
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
 import { glowRuns } from "./glow-culling.ts";
+import { cullIsometricInView } from "./iso-cull.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -1750,6 +1751,13 @@ export class WorldScene extends Phaser.Scene {
         const depth =
           order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000;
         displayLayer.setDepth(depth);
+        // Phaser's isometric culling tests every tile of the layer every frame; this one only the tiles near the view.
+        if (
+          displayLayer instanceof Phaser.Tilemaps.TilemapLayer &&
+          displayLayer.layer.orientation === Phaser.Tilemaps.Orientation.ISOMETRIC
+        ) {
+          displayLayer.cullCallback = cullIsometricInView;
+        }
         // The development switches `&off=ground` and `&off=foreground` leave out the tile layers (6.2f.1f).
         if (this.#debug.off.has(depth > 0 ? "foreground" : "ground"))
           displayLayer.setVisible(false);
