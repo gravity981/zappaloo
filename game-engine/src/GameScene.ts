@@ -53,6 +53,7 @@ import {
   type Direction,
 } from "./movement.ts";
 import { portalAt, spawnPosition } from "./entry.ts";
+import { burstDistance } from "./pickup-burst.ts";
 import {
   actionOf,
   arrivedAt,
@@ -1151,8 +1152,9 @@ export class WorldScene extends Phaser.Scene {
         // The second starts when the picture has arrived; then it bursts.
         this.time.delayedCall(PICKUP_HOLD_MS, () => {
           const middle = camera.worldView;
+          const size = { width: picture.displayWidth, height: picture.displayHeight };
           picture.destroy();
-          this.#burst({ x: middle.centerX, y: middle.centerY });
+          this.#burst({ x: middle.centerX, y: middle.centerY }, size);
           done?.();
         });
       },
@@ -1170,12 +1172,14 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  /** An explosion of sparkles around a point of the map: they appear on a ring around it and fade out (GAME-47). */
-  #burst(at: Point): void {
-    const zoom = this.cameras.main.zoom;
+  /**
+   * An explosion of sparkles around a point of the map: they appear around the picture, whose size when it bursts
+   * (`size`, map pixels) sets how far they lie, and fade out (GAME-47).
+   */
+  #burst(at: Point, size: { width: number; height: number }): void {
     for (let index = 0; index < PICKUP_BURST_SPARKS; index += 1) {
       const angle = (index / PICKUP_BURST_SPARKS) * Math.PI * 2 + gameRandom() * 0.4;
-      const distance = (16 + gameRandom() * 64) / zoom;
+      const distance = burstDistance(size.width, size.height, gameRandom());
       this.time.delayedCall(gameRandom() * 120, () => {
         this.#spark(
           { x: at.x + Math.cos(angle) * distance, y: at.y + Math.sin(angle) * distance },
