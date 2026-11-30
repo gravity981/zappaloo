@@ -101,6 +101,16 @@ Inserted 2026-11-30 at the project owner's request: the maps are getting bigger 
 Requirements: GAME-50, MAP-29.
 Re-verified: GAME-30.
 
+### Story 6.2c.2 – Clickable portals and NPC pauses at every node
+
+Inserted 2026-11-30 at the project owner's request. The number keeps the letters of 6.2d – 6.2i. Decided with the project owner (2026-11-30): a portal is clicked like a clickable object (no walking in), its edge indicator keeps the arrow, the change is for format version 3 only, and NPCs wait at every node with the same 3 – 8 s. The contract is in 14.2 ("Portals in format version 3") and 14.4 (NPCs).
+
+- Format (version 3 only; version 2 keeps arrow and trigger): a `portal` needs no `trigger` guide (one that is present is ignored, no finding) and may carry `approach` like a clickable object. The declaration in `world-v3.ts`, the validator, `npm run schemas`, section 14.4 and the test world (`npm run build:test-world`: the portals become a tile like the world project's train, without trigger) follow the spec.
+- Engine: a version-3 portal draws without the floating arrow's float, bob and shadow, sparkles and shines like a clickable object, glows while the player walks to it, and is taken only by a click, tap or Enter/Space after the walk to its approach point; walking over it does nothing. The edge indicator keeps its arrow icon and the label of the target map. The portal animation (arrow float and shadow) goes for version 3. In the app and in the preview.
+- NPCs: on a path an NPC waits 3 – 8 s (random each time) at every point it reaches, not only at the last one, then walks on; at the last point it turns back as before. Waves while standing stay.
+- Check: the world project's train works as a portal; an NPC with a path of several points stops at each.
+Requirements: GAME-15, GAME-16, GAME-25, GAME-26, GAME-36.
+
 ### Story 6.2d – Collectibles in the package
 
 - Format: the object type `collectible` (tile object, unique name among spawns, portals, clickables, NPCs and collectibles, `set`, optional `label`, `approach` and preset `action`), the optional root file `collectibles.json` (sets with `id`, `kind: items`, `label`, `icon`; no `reward`, decision 5) and the folder `collectibles/` (PNG icons). Validator rules: the set exists and has an item; an item is not inside collision; an unused set or icon is a warning; `kind: stamps` is refused.
