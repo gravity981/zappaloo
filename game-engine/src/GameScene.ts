@@ -36,6 +36,7 @@ import {
 import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
 import {
   navigationGrid,
+  warmSteps,
   type NavigationGrid,
   nearestReachablePoint,
   routeToPoint,
@@ -2042,7 +2043,9 @@ export class WorldScene extends Phaser.Scene {
   #warmNavigation(map: ParsedMap): void {
     if (this.#artworkOnly) return;
     const { grid } = this.#navigationOf(map);
-    this.#reachableFrom(map, startCells(map, grid, this.#position));
+    const reachable = this.#reachableFrom(map, startCells(map, grid, this.#position));
+    // The flood fill checks only the steps it takes, a search needs many more: all are checked here, behind the veil.
+    warmSteps(grid, reachable);
   }
 
   /** The navigation grid of a map, built once while the player taps on it. */

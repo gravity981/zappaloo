@@ -318,3 +318,19 @@ export function walkRoute(
   }
   return smoothRoute(map, start, turnsOnly(points));
 }
+
+/**
+ * Checks every step from each of the `cells` (keys, as `reachableCells` gives them) to a walkable neighbour, so the
+ * cache of the grid is complete and later searches find all of it ready. The flood fill checks only the steps it
+ * takes; a search needs many more (story 6.2f.1b). Meant for the loading screen.
+ */
+export function warmSteps(grid: NavigationGrid, cells: ReadonlySet<string>): void {
+  for (const key of cells) {
+    const [column, row] = key.split(",").map(Number);
+    if (column === undefined || row === undefined) continue;
+    for (const [stepColumn, stepRow] of FORWARD) {
+      const to = { column: column + stepColumn, row: row + stepRow };
+      if (grid.walkable(to)) grid.passable?.({ column, row }, to);
+    }
+  }
+}
