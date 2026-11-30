@@ -958,6 +958,81 @@ test("[GAME-35][GAME-45][MAP-20][MAP-23] the fountain of the garden plays its an
   });
 });
 
+test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring hovers, bobs and sparkles; with reduced motion they stand still", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The church has neither; the garden has one cloud object and one ring.
+  expect((await gameState(page)).special).toMatchObject({ rings: 0, clouds: 0 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  expect((await gameState(page)).special).toMatchObject({ rings: 1, clouds: 1 });
+  // The ring hovers above its place and bobs by a few pixels; the cloud object stays within 2 pixels of its place and
+  // moves smoothly, and the ring sparkles much more than a clickable object (several sparkles within seconds).
+  const ring = new Set<number>();
+  const cloud = new Set<number>();
+  await expect
+    .poll(
+      async () => {
+        const { offsets, sparkles } = (await gameState(page)).special;
+        ring.add(Math.round(offsets[1] ?? 0));
+        cloud.add(Math.round(offsets[0] ?? 0));
+        return { bobs: ring.size > 3 && cloud.size >= 3, many: sparkles >= 8 };
+      },
+      { timeout: 15_000, intervals: [100] },
+    )
+    .toEqual({ bobs: true, many: true });
+  expect(Math.min(...ring)).toBeGreaterThanOrEqual(-10);
+  expect(Math.max(...ring)).toBeLessThanOrEqual(-6);
+  expect(Math.max(...[...cloud].map(Math.abs))).toBeLessThanOrEqual(2);
+  await page.screenshot({ path: testInfo.outputPath("game-ring.png") });
+
+  // A device that asks for reduced motion: the cloud object stands in its place, the ring at its hover, no sparkles.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/game");
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  await page.waitForTimeout(1500);
+  expect((await gameState(page)).special).toEqual({
+    rings: 1,
+    clouds: 1,
+    offsets: [0, -6],
+    sparkles: 0,
+  });
+});
+
+test("[GAME-49][MAP-28] the wall with visible: true shows its marker when the player comes near, even without touching it, and the marker fades as they leave", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The church has one marked low wall to the right of the start point (and the house, far away).
+  const strongest = async (): Promise<number> => Math.max(0, ...(await gameState(page)).walls);
+  // At the start the wall is some way off: its marker shows, but only partly.
+  const atStart = await strongest();
+  expect(atStart).toBeGreaterThan(0.05);
+  expect(atStart).toBeLessThan(0.7);
+  // Walking towards the wall the marker gets stronger, before the avatar touches the wall.
+  await page.keyboard.down("ArrowRight");
+  await advance(page, 400);
+  const closer = await strongest();
+  expect(closer).toBeGreaterThan(atStart);
+  await advance(page, 2000);
+  expect(await strongest()).toBeGreaterThan(0.9);
+  await page.screenshot({ path: testInfo.outputPath("game-wall-marker.png") });
+  await page.keyboard.up("ArrowRight");
+  // Walking away: the marker fades out.
+  await page.keyboard.down("ArrowLeft");
+  await advance(page, 3000);
+  await page.keyboard.up("ArrowLeft");
+  expect(await strongest()).toBeLessThan(0.2);
+});
+
 test("[GAME-36][MAP-20] the gardener walks his path to the end, waits there and walks back; the sexton stands and waves now and then", async ({
   page,
   context,

@@ -295,6 +295,8 @@ function collection(firstgid: number, version: TestWorldVersion) {
               name: "collision",
               x: 0,
               y: 0,
+              // The walls of the house show a marker when the player runs into them (format version 3, MAP-28).
+              ...(version >= 3 ? { properties: [property("visible", true)] } : {}),
               polygon: [
                 { x: 8, y: 80 },
                 { x: 64, y: 96 },
@@ -411,6 +413,14 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
             // The edge of the world: the border along the map, inside which the guests walk and outside which the
             // fog lies (GAME-33).
             object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(12, 10))),
+            // A low wall to the right of the start that shows a red line and a stripe when the player is near (format version 3, MAP-28).
+            ...(version >= 3
+              ? [
+                  object(40, "", "collision", { x: 260, y: 184, width: 32, height: 32 }, [
+                    property("visible", true),
+                  ]),
+                ]
+              : []),
             // The sexton stands in a quiet corner and waves now and then; a tap on him opens the programme (GAME-36).
             ...(version >= 3
               ? [
@@ -577,9 +587,18 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
           property("label", "Bank"),
         ]),
         tileObject(7, "", "decoration", { x: 96, y: 160, width: 64, height: 32 }, 17),
-        // The fountain plays its animation (format version 3 only, GAME-35).
+        // The fountain plays its animation (format version 3 only, GAME-35). A cloud drifts across the map and a ring
+        // bobs and glints (format version 3 only, GAME-46); the property is read from the object (MAP-24).
         ...(version >= 3
-          ? [tileObject(8, "", "decoration", { x: 224, y: 160, width: 32, height: 32 }, 36)]
+          ? [
+              tileObject(8, "", "decoration", { x: 224, y: 160, width: 32, height: 32 }, 36),
+              tileObject(30, "", "decoration", { x: 64, y: 112, width: 64, height: 32 }, 17, [
+                property("specialAnimation", "cloud"),
+              ]),
+              tileObject(31, "", "decoration", { x: 256, y: 96, width: 64, height: 32 }, 17, [
+                property("specialAnimation", "ring"),
+              ]),
+            ]
           : []),
       ]),
     ],

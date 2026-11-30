@@ -9,6 +9,8 @@ import {
   WORLD_ID_PATTERN,
   WORLD_LIMITS,
   WORLD_MAP_SWITCHES,
+  WORLD_SPECIAL_ANIMATION_TYPES,
+  WORLD_SPECIAL_ANIMATIONS,
 } from "@zappaloo/shared";
 import type {
   TiledLayer,
@@ -944,6 +946,8 @@ function checkTileGuides(
     }
     if (guide.name === "collision" && (shape === "polygon" || shape === "rectangle")) {
       blocks = true;
+      const visible = propertyTable(guide.properties).get("visible");
+      if (hiddenGuidesApply && visible !== undefined) checkVisible(visible, file, findings, label);
     } else if (guide.name === "trigger" && (shape === "polygon" || shape === "rectangle")) {
       if (trigger) {
         findings.push(
@@ -1192,11 +1196,22 @@ function checkObject(
 
   const properties = propertyTable(object.properties);
   for (const key of properties.keys()) {
+    // `specialAnimation` is read in format version 3 only, from the object; its own check reports the rest (MAP-24).
+    if (key === "specialAnimation" && v3) continue;
+    // The property `visible` of a collision polygon makes it show a marker when hit (format version 3, MAP-28).
+    if (key === "visible" && type === "collision" && v3) continue;
     if (!(PROPERTIES[type] ?? []).includes(key)) {
       findings.push(
         warningFinding(file, "property_unknown", `property ${key} is not used by a ${type}`, label),
       );
     }
+  }
+
+  if (v3 && type === "collision" && properties.has("visible")) {
+    checkVisible(properties.get("visible"), file, findings, label);
+  }
+  if (v3 && properties.has("specialAnimation")) {
+    checkSpecialAnimation(type, label, file, findings, properties.get("specialAnimation"));
   }
 
   if (
@@ -1261,6 +1276,39 @@ function checkObject(
     }
   } else if (type === "collision" || type === "border") {
     result.collision = true;
+  }
+}
+
+/** The property `visible` of a collision polygon: true or false (MAP-28). */
+function checkVisible(value: unknown, file: string, findings: WorldFinding[], label: string): void {
+  if (typeof value !== "boolean") {
+    findings.push(errorFinding(file, "map_property", "visible is not true or false", label));
+  }
+}
+
+/**
+ * The object property `specialAnimation` (format version 3, MAP-24): `cloud` or `ring`, on a decoration or a
+ * collectible. Anything else is a warning and the object stands still.
+ */
+function checkSpecialAnimation(
+  type: string,
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  value: unknown,
+): void {
+  const warn = (detail: string): void => {
+    findings.push(warningFinding(file, "property_unknown", detail, label));
+  };
+  if (!(WORLD_SPECIAL_ANIMATION_TYPES as readonly string[]).includes(type)) {
+    warn(`property specialAnimation is not used by a ${type}; the object stands still`);
+    return;
+  }
+  if (
+    typeof value !== "string" ||
+    !(WORLD_SPECIAL_ANIMATIONS as readonly string[]).includes(value)
+  ) {
+    warn("specialAnimation is not cloud or ring; the object stands still");
   }
 }
 

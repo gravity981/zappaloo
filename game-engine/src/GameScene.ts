@@ -5,8 +5,10 @@
 import { gameRandom } from "./random.ts";
 import Phaser from "phaser";
 import { walkable, cellOf, playerCollisionEllipse } from "./collision.ts";
+import { MARKER_RED, proximityAlpha, wallMarker } from "./wall-marker.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
+import { SpecialAnimations, type SpecialObject } from "./special-animation.ts";
 import { atmospherePlan, prefersReducedMotion } from "./atmosphere-plan.ts";
 import { sheetAnimationSource, TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
 import { BubbleBoard, type BubbleParticipant } from "./bubble-board.ts";
@@ -141,6 +143,8 @@ const ENTRIES_REGISTRY_KEY = "zappaloo.game-map-entries";
 
 /** The warm glow of a portal's floating arrow (GAME-15). */
 const PORTAL_GLOW_COLOR = 0xffd36b;
+/** The glow of a ring: warm and strong, stronger than that of a portal's arrow (GAME-46). */
+const RING_GLOW_COLOR = 0xffe08a;
 
 /** The colour of the silhouettes when the host gives none (GAME-42): a dark blue. */
 const DEFAULT_SILHOUETTE_COLOR = 0x1d2b4f;
@@ -183,6 +187,12 @@ export interface WorldSceneData {
 
 /** The drawn picture of a tile object: a sprite when Phaser's native renderer drew it, an image otherwise. */
 type ObjectPicture = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
+/** A ring: its picture, the visible edge of the picture where it sparkles (in map pixels) and its place before the bob. */
+interface RingPicture {
+  picture: ObjectPicture;
+  edge: Point[];
+  baseY: number;
+}
 
 export class WorldScene extends Phaser.Scene {
   #world: LoadedWorld | undefined;
@@ -263,6 +273,21 @@ export class WorldScene extends Phaser.Scene {
   /** The fog, the cloud shadows and the birds of the map (GAME-31 – GAME-34). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
+  /** The cloud objects and the rings of the map (GAME-46) and the timer of the glints of the rings. */
+  #special: SpecialAnimations | undefined;
+  #ringGlintTimer: Phaser.Time.TimerEvent | undefined;
+  #ringSparkleTimer: Phaser.Time.TimerEvent | undefined;
+  /** The rings of the map, which sparkle and shine; how many ring sparkles have appeared and are visible now. */
+  #rings: RingPicture[] = [];
+  #ringSparkles = 0;
+  #activeRingSparkles = 0;
+  /** The marked walls of the map (GAME-49): each with its bounds and the picture of its marker. */
+  #walls: {
+    polygon: readonly Point[];
+    bounds: Rect;
+    marker: Phaser.GameObjects.Graphics;
+    alpha: number;
+  }[] = [];
   /** The sheet tiles of the map that play an animation in the tile layers (MAP-23). */
   #sheetTiles = 0;
   #guests: readonly GuestFigure[] = [];
@@ -336,6 +361,13 @@ export class WorldScene extends Phaser.Scene {
     this.#npcGlows = new Map();
     this.#atmosphere = undefined;
     this.#tileAnimations = undefined;
+    this.#special = undefined;
+    this.#ringGlintTimer = undefined;
+    this.#ringSparkleTimer = undefined;
+    this.#rings = [];
+    this.#ringSparkles = 0;
+    this.#activeRingSparkles = 0;
+    this.#walls = [];
     this.#sheetTiles = 0;
     this.#guests = options.guests ?? [];
     this.#topInset = options.topInset ?? (() => 0);
@@ -378,6 +410,8 @@ export class WorldScene extends Phaser.Scene {
     this.#drawMap(map);
     setStartProgress(this.game, MAP_DRAWN);
     this.#tileAnimations = this.#animateObjects(map);
+    this.#special = this.#animateSpecial(map);
+    this.#createWalls(map);
     // The guides lie above every layer, the foreground ones included (MAP-18).
     this.#guideGraphics = this.add.graphics().setDepth(2_000_000);
     this.#occlusionGraphics = this.add.graphics().setDepth(2_000_001);
@@ -480,6 +514,7 @@ export class WorldScene extends Phaser.Scene {
       this.#glowClickables(map);
       this.#createIndicators(map);
       this.#startShines(map);
+      this.#startRingEffects();
       this.#host?.rememberMap?.(map.id);
     }
 
@@ -505,6 +540,11 @@ export class WorldScene extends Phaser.Scene {
           objects: this.#tileAnimations?.count ?? 0,
           frames: [...(this.#tileAnimations?.shown ?? [])],
           sheetTiles: this.#sheetTiles,
+        },
+        walls: this.#walls.map((wall) => Math.round(wall.alpha * 100) / 100),
+        special: {
+          ...(this.#special?.state ?? { rings: 0, clouds: 0, offsets: [] }),
+          sparkles: this.#ringSparkles,
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {
@@ -542,6 +582,10 @@ export class WorldScene extends Phaser.Scene {
       this.#sparkleTimer = undefined;
       this.#shineTimer?.remove();
       this.#shineTimer = undefined;
+      this.#ringGlintTimer?.remove();
+      this.#ringGlintTimer = undefined;
+      this.#ringSparkleTimer?.remove();
+      this.#ringSparkleTimer = undefined;
       this.#host?.onStateChange?.(null);
       this.#guideGraphics = undefined;
       this.#occlusionGraphics = undefined;
@@ -1132,6 +1176,8 @@ export class WorldScene extends Phaser.Scene {
     this.#npcs?.update(delta, this.#position, shown);
     this.#atmosphere?.update(delta);
     this.#tileAnimations?.update(delta);
+    this.#special?.update(delta);
+    this.#updateWalls(map);
     player.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
     this.#placeShadow(map, player);
     this.#updateSilhouettes(player);
@@ -1158,6 +1204,60 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** The marked walls get the picture of their marker, empty until the player comes near (GAME-49). */
+  #createWalls(map: ParsedMap): void {
+    this.#walls = map.wallMarks.map((polygon) => {
+      const xs = polygon.map((point) => point.x);
+      const ys = polygon.map((point) => point.y);
+      const bounds = {
+        x: Math.min(...xs),
+        y: Math.min(...ys),
+        width: Math.max(...xs) - Math.min(...xs),
+        height: Math.max(...ys) - Math.min(...ys),
+      };
+      // On the ground: above the ground layers, below the objects and the figures.
+      return { polygon, bounds, marker: this.add.graphics().setDepth(-100), alpha: 0 };
+    });
+  }
+
+  /**
+   * A collision polygon with the property `visible: true` shows its edge nearest to the player when the player is near
+   * (GAME-49): a red line on the ground and, behind it, a red and white stripe 5 pixels wide, both the stronger the
+   * nearer the player is. The marker follows the player along the wall and is gone when they are 1.5 tiles away.
+   */
+  #updateWalls(map: ParsedMap): void {
+    const width = map.size.width;
+    const feet = playerCollisionEllipse(this.#position, width).center;
+    const margin = 1.5 * width;
+    for (const wall of this.#walls) {
+      const { bounds } = wall;
+      const far =
+        feet.x < bounds.x - margin ||
+        feet.x > bounds.x + bounds.width + margin ||
+        feet.y < bounds.y - margin ||
+        feet.y > bounds.y + bounds.height + margin;
+      const shown = far ? undefined : wallMarker(wall.polygon, feet, width);
+      const alpha = shown === undefined ? 0 : proximityAlpha(shown.distance, width);
+      if (alpha === 0 && wall.alpha === 0) continue;
+      wall.alpha = alpha;
+      wall.marker.clear();
+      if (shown === undefined || alpha === 0) continue;
+      for (const quad of shown.quads) {
+        if (quad.alpha <= 0) continue;
+        wall.marker.fillStyle(quad.colour, quad.alpha * alpha);
+        wall.marker.fillPoints(
+          quad.points.map((point) => new Phaser.Math.Vector2(point.x, point.y)),
+          true,
+        );
+      }
+      for (const line of shown.lines) {
+        if (line.alpha <= 0) continue;
+        wall.marker.lineStyle(2, MARKER_RED, line.alpha * alpha);
+        wall.marker.lineBetween(line.a.x, line.a.y, line.b.x, line.b.y);
+      }
+    }
+  }
+
   /** Draws the ground, then the objects in depth order. The player is drawn among them. */
   #drawMap(map: ParsedMap): void {
     const native = this.#drawNativeLayers(map, this.#nativeObjects);
@@ -1170,6 +1270,91 @@ export class WorldScene extends Phaser.Scene {
         if (draw.objectId !== undefined) this.#objectSprites.set(draw.objectId, picture);
       }
     }
+  }
+
+  /**
+   * The special animations (GAME-46): a `cloud` object bobs a couple of pixels and casts no shadow; a `ring` hovers and
+   * bobs like the arrow of a portal, over a shadow on the ground, in a glow that breathes with the bob. Its sparkles and
+   * shines come from timers (#startRingEffects).
+   */
+  #animateSpecial(map: ParsedMap): SpecialAnimations {
+    const objects: SpecialObject[] = [];
+    this.#rings = [];
+    for (const draw of map.objects) {
+      const picture =
+        draw.special === undefined || draw.objectId === undefined
+          ? undefined
+          : this.#objectSprites.get(draw.objectId);
+      if (picture === undefined) continue;
+      if (draw.special === "cloud") {
+        objects.push({ picture, special: "cloud" });
+        continue;
+      }
+      // The shadow of a ring on the ground, as under the arrow of a portal: it keeps the ground's depth, shrinks and
+      // fades as the ring rises.
+      const bounds = picture.getBounds();
+      const shadow = this.add
+        .ellipse(
+          bounds.centerX,
+          bounds.bottom - bounds.height * 0.15,
+          bounds.width * 0.6,
+          bounds.height * 0.3,
+          0x000000,
+          0.3,
+        )
+        .setDepth(picture.depth - 0.5);
+      picture.enableFilters();
+      const glow = picture.filters?.internal.addGlow(RING_GLOW_COLOR, 4, 0, 0.8);
+      // Without this, a glow is cut off at the picture's own bounds.
+      glow?.setPaddingOverride(null);
+      this.#rings.push({ picture, edge: this.#edgeOf(picture) ?? [], baseY: picture.y });
+      objects.push({
+        picture,
+        special: "ring",
+        onRise: (rise) => {
+          shadow.setScale(1 - 0.25 * rise);
+          shadow.setAlpha(1 - 0.4 * rise);
+          if (glow) glow.outerStrength = 4 + 4 * rise;
+        },
+      });
+    }
+    return new SpecialAnimations(objects, prefersReducedMotion());
+  }
+
+  /**
+   * A ring sparkles and shines much more than a clickable object does (GAME-46): a sparkle about every 0.13 seconds,
+   * up to 16 at a time and larger, and a shine every 1 to 2.5 seconds, against 0.3 seconds, 5 and 3 to 7 seconds.
+   * With reduced motion neither plays.
+   */
+  #startRingEffects(): void {
+    if (this.#rings.length === 0 || prefersReducedMotion()) return;
+    const pick = (): RingPicture | undefined =>
+      this.#rings[Math.floor(gameRandom() * this.#rings.length)];
+    const sparkle = (): void => {
+      this.#ringSparkleTimer = this.time.delayedCall(70 + gameRandom() * 130, () => {
+        const ring = pick();
+        const at = ring?.edge[Math.floor(gameRandom() * ring.edge.length)];
+        if (ring !== undefined && at !== undefined && this.#activeRingSparkles < 16) {
+          this.#ringSparkles += 1;
+          this.#activeRingSparkles += 1;
+          this.#spark(
+            { x: at.x, y: at.y + (ring.picture.y - ring.baseY) },
+            2 + gameRandom() * 2,
+            () => (this.#activeRingSparkles -= 1),
+          );
+        }
+        sparkle();
+      });
+    };
+    const shine = (): void => {
+      this.#ringGlintTimer = this.time.delayedCall(1000 + gameRandom() * 1500, () => {
+        const ring = pick();
+        if (ring !== undefined) this.#shinePicture(ring.picture);
+        shine();
+      });
+    };
+    sparkle();
+    shine();
   }
 
   /** The tile objects with an animation play it (GAME-35); with reduced motion they stay on their first frame. */
@@ -1788,7 +1973,12 @@ export class WorldScene extends Phaser.Scene {
    */
   #readEdge(area: ClickableArea): void {
     const source = area.objectId === undefined ? undefined : this.#objectSprites.get(area.objectId);
-    if (source === undefined) return;
+    const edge = source === undefined ? undefined : this.#edgeOf(source);
+    if (edge !== undefined) this.#edges.set(area.name, edge);
+  }
+
+  /** The visible edge of a picture in map pixels, where it is drawn now; undefined when it has none or cannot be read. */
+  #edgeOf(source: ObjectPicture): Point[] | undefined {
     try {
       const key = source.texture.key;
       const frame = source.frame.name;
@@ -1799,18 +1989,16 @@ export class WorldScene extends Phaser.Scene {
       );
       // Where the picture is drawn: the top left of the sprite, as Phaser places it (origin, scale and all).
       const topLeft = source.getTopLeft();
-      const left = topLeft.x;
-      const top = topLeft.y;
       const scaleX = source.displayWidth / source.frame.width;
       const scaleY = source.displayHeight / source.frame.height;
-      if (edge.length > 0) {
-        this.#edges.set(
-          area.name,
-          edge.map((point) => ({ x: left + point.x * scaleX, y: top + point.y * scaleY })),
-        );
-      }
+      if (edge.length === 0) return undefined;
+      return edge.map((point) => ({
+        x: topLeft.x + point.x * scaleX,
+        y: topLeft.y + point.y * scaleY,
+      }));
     } catch {
       // The pixels cannot be read: the object does not sparkle.
+      return undefined;
     }
   }
 
@@ -1818,7 +2006,13 @@ export class WorldScene extends Phaser.Scene {
     const edge = this.#edges.get(area.name);
     const at = edge?.[Math.floor(gameRandom() * edge.length)];
     if (at === undefined) return;
-    const radius = 1.5 + gameRandom() * 1.5;
+    this.#sparkles += 1;
+    this.#activeSparkles += 1;
+    this.#spark(at, 1.5 + gameRandom() * 1.5, () => (this.#activeSparkles -= 1));
+  }
+
+  /** One four-pointed star that grows, turns and fades out where it is put (GAME-15, GAME-46). */
+  #spark(at: Point, radius: number, done: () => void): void {
     const star = this.add.graphics({ x: at.x, y: at.y }).setDepth(1_500_000);
     star.fillStyle(0xfff3a0, 1);
     star.fillPoints(
@@ -1834,8 +2028,6 @@ export class WorldScene extends Phaser.Scene {
       ].map(({ x, y }) => new Phaser.Math.Vector2(x, y)),
       true,
     );
-    this.#sparkles += 1;
-    this.#activeSparkles += 1;
     this.tweens.add({
       targets: star,
       alpha: 0,
@@ -1844,7 +2036,7 @@ export class WorldScene extends Phaser.Scene {
       duration: 450 + gameRandom() * 300,
       onComplete: () => {
         star.destroy();
-        this.#activeSparkles -= 1;
+        done();
       },
     });
   }
@@ -1873,9 +2065,13 @@ export class WorldScene extends Phaser.Scene {
    * no shine: there are no pixels of its own to light.
    */
   #shine(area: ClickableArea): void {
-    const DURATION = 800;
     const source = area.objectId === undefined ? undefined : this.#objectSprites.get(area.objectId);
-    if (source === undefined) return;
+    if (source !== undefined) this.#shinePicture(source);
+  }
+
+  /** The shine over one picture; the light follows the picture, so a bobbing ring keeps its glint (GAME-46). */
+  #shinePicture(source: ObjectPicture): void {
+    const DURATION = 800;
     const frame = source.frame;
     const image = source.texture.getSourceImage(frame.name) as CanvasImageSource;
     const width = frame.cutWidth;
@@ -1898,6 +2094,7 @@ export class WorldScene extends Phaser.Scene {
       duration: DURATION,
       ease: "Sine.easeInOut",
       onUpdate: (tween) => {
+        copy.setPosition(source.x, source.y);
         const line = shineGradient(width, height, tween.getValue() ?? 0);
         const gradient = context.createLinearGradient(line.x0, line.y0, line.x1, line.y1);
         gradient.addColorStop(0, "rgba(255,255,255,0)");

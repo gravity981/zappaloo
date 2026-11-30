@@ -43,10 +43,10 @@ What the analysis shows beyond the proposals:
    - The game shows **no counter**, no leaderboard and no reward for a complete set. The collectibles are joined with the treasure hunt in epic 8 (story 8d), which shows the progress and rewards a complete set with a treasure (achievement) of the hunt.
 5. **Actions (Q5):** the item's `action` is a preset from the package, and the admin can change it in Erlebniswelt like that of a clickable object (MAP-15). **A set has no `reward` in the package** (decided 2026-11-29): the reward is a treasure-hunt achievement assigned in the platform (epic 8), so the format needs no change after its release.
 6. **Sound (Q6):** MP3 only (OGG does not play reliably in Safari on iOS), at most 2 MB per file and 15 MB in total. A `sound` is a point object with `file`, `radius` (32 – 2048 pixels) and `loop` (default `true`); the map property `music` loops under the whole map; the volume falls linearly from the point to the radius. Sound is off by default; a speaker button in the game bar turns it on, and the choice is remembered on the device. Sound stops in the background (PWA-07) and while an overlay is open. With `loop: false` a sound plays once each time the guest comes into range.
-7. **`specialAnimation` (Q9):** read from the **object** only (the world project's builder copies it from the tile onto each placed object, and 14.2 ignores the properties of tiles). Allowed on `decoration` and `collectible`; on other types, and with an unknown value, it is a warning and the object stands still.
-   - `cloud`: the object drifts slowly from left to right (the direction of the cloud shadows), wraps round at the map's bounds, is drawn above figures and props like the atmosphere, does not block and has no guides. It follows the map switch `clouds` (off: not drawn).
-   - `ring`: the object bobs gently (a few pixels) and glints now and then (a band of light like the shine of GAME-15, masked by its picture).
-   - With `prefers-reduced-motion` both stand still. A `ring` plays together with a tile animation; a `cloud` with a tile animation is a warning, and only the tile animation plays.
+7. **`specialAnimation` (Q9):** read from the **object** only (the world project's builder copies it from the tile onto each placed object, and 14.2 ignores the properties of tiles). Allowed on `decoration` and `collectible`; on other types, and with an unknown value, it is a warning and the object stands still. **Corrected 2026-11-30** (the first version of story 6.2c drifted `cloud` like a cloud shadow; the project owner clarified that these are tile objects for a special effect, not clouds of the sky):
+   - `cloud`: the object bobs smoothly up and down a couple of pixels (2 px each way, 3 s) and casts no shadow. It is an ordinary tile object.
+   - `ring`: the object hovers and bobs like a portal's arrow, over a shadow on the ground, with a glow that breathes with the bob and much more sparkle and shine than a clickable object.
+   - With `prefers-reduced-motion` the cloud object stands still; the ring stays at its hover without sparkles and shines. A `ring` plays together with a tile animation.
 8. **Release (Q10):** epic 6.2 is built before the Living-world pilot, so that the pilot runs with the event's world.
 
 **Requirements** (decided 2026-11-29). Added to the spec and listed as "not yet implemented": MAP-22 (100 figures, hidden guides), MAP-23 (sheet-tile animation, format), MAP-24 (`specialAnimation`, format), MAP-25 (collectibles, format), MAP-26 (collectibles in the admin area), MAP-27 (sound, format), GAME-45 (sheet-tile animation, playing), GAME-46 (special animations), GAME-47 (picking up collectibles), GAME-48 (sound, playing).
@@ -80,11 +80,14 @@ Requirements: MAP-22.
 Requirements: MAP-23, GAME-45.
 Re-verified: GAME-35, GAME-27.
 
-### Story 6.2c – Special animations `cloud` and `ring`
+### Story 6.2c – Special animations `cloud` and `ring` — Done (2026-11-30), iPhone check open
 
 - The object property `specialAnimation` with the values `cloud` and `ring` (decision 7); validator rules and warnings.
 - The engine's effects for both, in the app and the preview; checked on the iPhone.
-Requirements: MAP-24, GAME-46.
+- Built (2026-11-30, iPhone check open; corrected the same day after the project owner's description): `specialAnimation` is read from the object of a `decoration` in version 3; the validator warns (`property_unknown`) about another type or an unknown value. A `cloud` object bobs 2 px and casts no shadow; a `ring` hovers and bobs like a portal arrow with a shadow on the ground, a breathing glow, a sparkle about every 0.13 s (up to 16 at a time) and a shine every 1 – 2.5 s. The test world has one of each in the garden. Open: the check on the iPhone, the exact look (sizes, glow colour and strength are first values to be tuned), and the version-2 case (the engine reads the property whatever the version, as with the sheet animation of 6.2b); `collectible` joins in 6.2d.
+- Acceptance criterion (added 2026-11-30, changed the same day): a collision polygon that has the property `visible: true` shows a marker when the player is near, even without touching it: a red line on the ground along the wall's outline round the nearest point, going on round a corner so that both edges show, and behind the line a red and white stripe 10 px wide. Line and stripe fade out towards the ends and the back; the marker fades in as the player comes near and out as they leave; the stripes stay fixed to the wall and do not move with the player (decisions with the project owner: all collision polygons, objects and tile guides, only with the property).
+- Built (2026-11-30): MAP-28 in the validator (`visible` must be boolean, v3), `ParsedMap.wallMarks`, `wall-marker.ts` and `GameScene.#updateWalls`; the test world has a marked low wall near the church's start and marked house walls. Open: the exact values (visible from 1.5 tiles, full within 0.25, stretch of one tile each side, line width, band size, fade steps are first values to be tuned) and the iPhone check.
+Requirements: MAP-24, GAME-46, MAP-28, GAME-49.
 
 ### Story 6.2d – Collectibles in the package
 

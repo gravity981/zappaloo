@@ -77,6 +77,13 @@ export const WORLD_OBJECT_TYPES = [
 ] as const;
 export type WorldObjectType = (typeof WORLD_OBJECT_TYPES)[number];
 
+/** The values of the object property `specialAnimation` (14.2, MAP-24). */
+export const WORLD_SPECIAL_ANIMATIONS = ["cloud", "ring"] as const;
+export type WorldSpecialAnimation = (typeof WORLD_SPECIAL_ANIMATIONS)[number];
+
+/** The object types that may carry `specialAnimation` (MAP-24). */
+export const WORLD_SPECIAL_ANIMATION_TYPES = ["decoration", "collectible"] as const;
+
 /** The actions a clickable object can carry as preset (14.2). */
 export const WORLD_ACTIONS = ["page", "content", "dialog", "minigame"] as const;
 export type WorldAction = (typeof WORLD_ACTIONS)[number];

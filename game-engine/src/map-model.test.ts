@@ -507,3 +507,95 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(parseMap("kirche", tiledMap({ layers })).ground).toHaveLength(4);
   });
 });
+
+describe("special animations of objects (MAP-24, GAME-46)", () => {
+  const decoration = (id: number, properties: unknown[], type = "decoration", gid = 30) => ({
+    id,
+    name: "",
+    type,
+    gid,
+    x: 160,
+    y: 160,
+    width: 128,
+    height: 96,
+    rotation: 0,
+    properties,
+  });
+  const special = (value: unknown) => [{ name: "specialAnimation", type: "string", value }];
+  const withObjects = (objects: unknown[]) => tiledMap({ objects });
+
+  it("[GAME-46] a ring and a cloud object stay among the depth-sorted objects, with their guides, and are marked", () => {
+    const map = parseMap(
+      "kirche",
+      withObjects([
+        decoration(20, special("ring")),
+        decoration(21, special("cloud")),
+        decoration(22, []),
+      ]),
+    );
+    expect(map.objects.map((draw) => draw.special)).toEqual(["ring", "cloud", undefined]);
+    // The collision of the house's tile applies to all three.
+    expect(map.obstacles.solids).toHaveLength(3);
+  });
+
+  it("[MAP-24] the property of another type or with an unknown value is ignored", () => {
+    const map = parseMap(
+      "kirche",
+      withObjects([
+        decoration(20, special("spin")),
+        decoration(21, special("ring"), "clickable"),
+        decoration(22, special(true)),
+      ]),
+    );
+    expect(map.objects.map((draw) => draw.special)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("walls that mark a hit (MAP-28, GAME-49)", () => {
+  const wall = (id: number, properties: unknown[]) => ({
+    id,
+    name: "",
+    type: "collision",
+    x: 0,
+    y: 0,
+    width: 32,
+    height: 32,
+    properties,
+  });
+  const visible = (value: unknown) => [{ name: "visible", type: "bool", value }];
+
+  it("[MAP-28] only collision objects with visible: true are marked; all of them still block", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          wall(1, visible(true)),
+          wall(2, []),
+          wall(3, visible(false)),
+          wall(4, visible("yes")),
+        ],
+      }),
+    );
+    expect(map.obstacles.solids).toHaveLength(4);
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.wallMarks[0]).toBe(map.obstacles.solids[0]);
+  });
+
+  it("[MAP-28] a collision guide of a tile with visible: true marks the placed tile's wall", () => {
+    const json = tiledMap();
+    const house = json.tilesets.find((set) => set.name === "gebaeude") as {
+      tiles: { objectgroup: { objects: { properties?: unknown[] }[] } }[];
+    };
+    const guide = house.tiles[0]?.objectgroup.objects[0];
+    if (guide === undefined) throw new Error("no guide");
+    guide.properties = visible(true);
+    const map = parseMap("kirche", json);
+    // The decoration at (160, 160) is the house, with its one collision polygon.
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.obstacles.solids).toContain(map.wallMarks[0]);
+  });
+
+  it("[MAP-28] without the property nothing is marked", () => {
+    expect(parseMap("kirche", tiledMap()).wallMarks).toHaveLength(0);
+  });
+});

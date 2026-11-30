@@ -4,6 +4,9 @@
 import {
   presetActionOf,
   tiledMapSchema,
+  WORLD_SPECIAL_ANIMATION_TYPES,
+  WORLD_SPECIAL_ANIMATIONS,
+  type WorldSpecialAnimation,
   type WorldObjectAction,
   type TiledLayer,
   type TiledObject,
@@ -33,6 +36,8 @@ export interface TileImage {
   collection: boolean;
   /** Collision polygons of the tile, in the image's pixels. */
   collision: Point[][];
+  /** For each collision polygon whether it has the property `visible: true` and shows a marker when hit (GAME-49). */
+  collisionMarked?: boolean[];
   /** The trigger area of a portal tile (its polygon named `trigger`), in the image's pixels. */
   trigger?: Point[];
   /** The occlusion polyline of the tile, in the image's pixels. */
@@ -58,6 +63,8 @@ export interface TileDraw {
   depth: number;
   /** The Tiled id of a tile object (not of a ground tile): the effects of portals and clickables find it by this. */
   objectId?: number;
+  /** The object property `specialAnimation` (MAP-24, GAME-46): a `cloud` bobs, a `ring` hovers, glows and sparkles. */
+  special?: WorldSpecialAnimation;
 }
 
 /** A clickable object (14.2, GAME-05): where it is, where the avatar stops, and the preset of its action. */
@@ -124,6 +131,8 @@ export interface ParsedMap {
   /** The occlusion lines of visible tile objects, translated to world pixel coordinates. */
   occluders: Occluder[];
   obstacles: Obstacles;
+  /** The collision polygons with the property `visible: true` (a subset of the solids), which mark a hit (GAME-49). */
+  wallMarks: Point[][];
   spawns: Map<string, Point>;
   portals: PortalArea[];
   /** The wander areas (`type = wander`) in the map's pixel space, where guest figures walk (PRES-02). */
@@ -200,7 +209,7 @@ function tileSources(tilesets: TiledTileset[]): TileSource[] {
             height,
             crop: { x: 0, y: 0, width, height },
             collection: true,
-            collision: collisionOf(tile),
+            ...collisionOf(tile),
             trigger: triggerOf(tile),
             occlusion: occlusionOf(tile),
             ...animationOf(tile, byGid, set.firstgid),
@@ -262,18 +271,26 @@ function animationOf(
   return frames.length > 1 ? { animation: frames } : undefined;
 }
 
-/** The collision polygons of a collection tile: guides named `collision`, polygons or rectangles. */
-function collisionOf(tile: TiledTile): Point[][] {
-  const shapes: Point[][] = [];
+/**
+ * The collision polygons of a collection tile: guides named `collision`, polygons or rectangles, and for each whether
+ * it has the property `visible: true` (MAP-28).
+ */
+function collisionOf(tile: TiledTile): { collision: Point[][]; collisionMarked: boolean[] } {
+  const collision: Point[][] = [];
+  const collisionMarked: boolean[] = [];
   for (const guide of tile.objectgroup?.objects ?? []) {
     if (guide.name !== "collision") continue;
+    let shape: Point[] | undefined;
     if (guide.polygon !== undefined)
-      shapes.push(guide.polygon.map((p) => ({ x: guide.x + p.x, y: guide.y + p.y })));
+      shape = guide.polygon.map((p) => ({ x: guide.x + p.x, y: guide.y + p.y }));
     else if (guide.width !== undefined && guide.height !== undefined) {
-      shapes.push(rectangleToPolygon(guide.x, guide.y, guide.width, guide.height));
+      shape = rectangleToPolygon(guide.x, guide.y, guide.width, guide.height);
     }
+    if (shape === undefined) continue;
+    collision.push(shape);
+    collisionMarked.push(propertyOf(guide, "visible") === true);
   }
-  return shapes;
+  return { collision, collisionMarked };
 }
 
 /** The trigger area of a portal tile: its polygon named `trigger` (14.2, changed 2026-11-16). */
@@ -354,6 +371,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const objects: TileDraw[] = [];
   const occluders: Occluder[] = [];
   const solids: Point[][] = [];
+  const wallMarks: Point[][] = [];
   const borders: Point[][] = [];
   const wanders: Point[][] = [];
   const spawns = new Map<string, Point>();
@@ -377,6 +395,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         const x = anchor.x - image.width / 2;
         const y = anchor.y - image.height;
         const toPixel = (p: Point): Point => ({ x: x + p.x, y: y + p.y });
+        const special = specialAnimationOf(object, type);
         if (layer.visible !== false) {
           objects.push({
             image,
@@ -386,6 +405,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             height: image.height,
             depth: anchor.y,
             objectId: object.id,
+            ...(special === undefined ? {} : { special }),
           });
           if (image.occlusion !== undefined) {
             occluders.push({
@@ -411,7 +431,11 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             objectId: object.id,
           });
         }
-        for (const shape of image.collision) solids.push(shape.map(toPixel));
+        for (const [index, shape] of image.collision.entries()) {
+          const placed = shape.map(toPixel);
+          solids.push(placed);
+          if (image.collisionMarked?.[index] === true) wallMarks.push(placed);
+        }
         continue;
       }
       const polygon = polygonOf(object, toScreen);
@@ -435,6 +459,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         borders.push(polygon);
       } else if (type === "collision" && polygon !== undefined) {
         solids.push(polygon);
+        if (propertyOf(object, "visible") === true) wallMarks.push(polygon);
       }
     }
   }
@@ -450,6 +475,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     objects,
     occluders,
     obstacles: { size, columns: map.width, rows: map.height, blockedCells, solids, borders },
+    wallMarks,
     spawns,
     portals,
     wanders,
@@ -482,6 +508,16 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     atmosphere: atmosphereOf(map),
     drawnLayers,
   };
+}
+
+/**
+ * The special animation of a tile object (MAP-24): read from the object, not from its tile, and only on a decoration
+ * or a collectible. Another type or an unknown value gives none (the validator warns).
+ */
+function specialAnimationOf(object: TiledObject, type: string): WorldSpecialAnimation | undefined {
+  if (!(WORLD_SPECIAL_ANIMATION_TYPES as readonly string[]).includes(type)) return undefined;
+  const value = propertyOf(object, "specialAnimation");
+  return WORLD_SPECIAL_ANIMATIONS.find((item) => item === value);
 }
 
 /** The effects a map has: each is on unless the map property of the same name is `false` (GAME-34). */

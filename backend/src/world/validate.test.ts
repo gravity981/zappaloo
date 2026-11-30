@@ -1857,3 +1857,120 @@ describe("format version 3: collectibles are a warning until story 6.2d (MAP-25)
     expectRefused(files, "file_not_in_layout");
   });
 });
+
+describe("format version 3: special animations (MAP-24, GAME-46)", () => {
+  const CLOUD = 30;
+  const RING = 31;
+  /** Edits the object with this Tiled id in the garden of the test world. */
+  const changeObject = (id: number, change: (object: Json) => void, files = world()): Files =>
+    edit(files, "maps/garten.json", (m) => {
+      const found = allObjects(m.layers as Json[]).find((object) => object.id === id);
+      if (found === undefined) throw new Error(`no object ${String(id)}`);
+      change(found);
+    });
+  const warnings = (files: Files): WorldFinding[] =>
+    checkWorldPackage(archive(files)).findings.filter((finding) => finding.severity === "warning");
+
+  it("[MAP-24] accepts a cloud and a ring on decorations without a finding", () => {
+    const garden = read(world(), "maps/garten.json");
+    const specials = allObjects(garden.layers as Json[]).flatMap((object) =>
+      ((object.properties ?? []) as Json[])
+        .filter((property) => property.name === "specialAnimation")
+        .map((property) => property.value),
+    );
+    expect(specials).toEqual(["cloud", "ring"]);
+    expect(warnings(world()).filter((finding) => finding.code === "property_unknown")).toEqual([]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-24] warns about an unknown value and still accepts the package", () => {
+    const files = changeObject(RING, (object) => {
+      setProperty(object, "specialAnimation", "spin");
+    });
+    const found = warnings(files).filter((finding) => finding.code === "property_unknown");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.detail).toContain("cloud or ring");
+    expectAccepted(files);
+  });
+
+  it("[MAP-24] warns about a special animation on another type", () => {
+    const files = changeObject(CLOUD, (object) => {
+      object.type = "clickable";
+      object.name = "schild";
+    });
+    expect(
+      warnings(files).some(
+        (finding) =>
+          finding.code === "property_unknown" && finding.detail.includes("specialAnimation"),
+      ),
+    ).toBe(true);
+    expectAccepted(files);
+  });
+
+  it("[MAP-24] version 2 does not read the property: it is reported as unknown", () => {
+    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
+      const decoration = allObjects(m.layers as Json[]).find(
+        (object) => object.type === "decoration",
+      );
+      if (decoration === undefined) throw new Error("no decoration");
+      setProperty(decoration, "specialAnimation", "ring");
+    });
+    expect(warnings(files).some((finding) => finding.detail.includes("specialAnimation"))).toBe(
+      true,
+    );
+  });
+});
+
+describe("format version 3: walls that mark a hit (MAP-28, GAME-49)", () => {
+  /** The first collision guide of the house tile of the church's collection. */
+  const houseGuide = (map: Json): Json => {
+    const tile = tileAt(tilesetNamed(map, "gebaeude"), 0);
+    const found = ((tile.objectgroup as Json).objects as Json[]).find(
+      (guide) => guide.name === "collision",
+    );
+    if (found === undefined) throw new Error("no collision guide");
+    return found;
+  };
+  const guideVisible = (value: unknown): Files =>
+    edit(world(), "maps/kirche.json", (m) => {
+      setProperty(houseGuide(m), "visible", value, typeof value === "boolean" ? "bool" : "string");
+    });
+
+  it("[MAP-28] accepts visible: true on the collision guide of a tile, as the test world has it", () => {
+    const guide = houseGuide(read(world(), "maps/kirche.json"));
+    expect((guide.properties as Json[]).map((property) => property.value)).toEqual([true]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-28] refuses a visible that is not true or false, on a guide and on a collision object", () => {
+    expectRefused(guideVisible("yes"), "map_property");
+    const object = edit(world(), "maps/kirche.json", (m) => {
+      const wall = allObjects(m.layers as Json[]).find((item) => item.type === "collision");
+      const target =
+        wall ?? allObjects(m.layers as Json[]).find((item) => item.type === "decoration");
+      if (target === undefined) throw new Error("no object");
+      target.type = "collision";
+      delete target.gid;
+      target.width = 16;
+      target.height = 16;
+      setProperty(target, "visible", "yes");
+    });
+    expectRefused(object, "map_property");
+  });
+
+  it("[MAP-28] accepts visible: true on a collision object without a warning", () => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
+      const target = allObjects(m.layers as Json[]).find((item) => item.type === "decoration");
+      if (target === undefined) throw new Error("no object");
+      target.type = "collision";
+      delete target.gid;
+      target.width = 16;
+      target.height = 16;
+      setProperty(target, "visible", true, "bool");
+    });
+    expectAccepted(files);
+    expect(
+      checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
+    ).toEqual([]);
+  });
+});

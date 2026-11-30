@@ -13,7 +13,7 @@ event. A failed replacement leaves the current world running.
 
 To preview a local world package, enter its absolute path in **Local world
 package** and select **Preview and watch**. Use the path as seen by the preview
-server (for example, `/path/to/world.tar.gz`); no environment variable is needed. The preview watches the
+server (for example, `/path/to/world.tar.gz`); no environment variable is needed. The browser remembers the last path entered (in its local storage), so it is filled in again after a reload or a restart of the preview; watching still starts only when you select **Preview and watch**. The preview watches the
 package's containing directory and reloads after in-place edits or atomic file
 replacement. A failed read or validation keeps the last valid world running
 and displays the error.

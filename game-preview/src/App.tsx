@@ -44,6 +44,27 @@ interface PendingPreview {
 /** A load that a newer load replaced; it is dropped without a message. */
 class SupersededLoad extends Error {}
 
+/** The browser storage key of the last package path, so that it survives a reload or a restart of the preview. */
+export const ARCHIVE_PATH_STORAGE_KEY = "zappaloo-game-preview:archive-path";
+
+/** The remembered package path; storage can be blocked or empty, then the field starts empty. */
+function rememberedArchivePath(): string {
+  try {
+    return window.localStorage.getItem(ARCHIVE_PATH_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberArchivePath(path: string): void {
+  try {
+    if (path.trim() === "") window.localStorage.removeItem(ARCHIVE_PATH_STORAGE_KEY);
+    else window.localStorage.setItem(ARCHIVE_PATH_STORAGE_KEY, path);
+  } catch {
+    // The path is only a convenience; without storage it has to be entered again.
+  }
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -82,7 +103,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<GameView>(INITIAL_VIEW);
   const [readState, setReadState] = useState<GameStateReader | null>(null);
   const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
-  const [sourceArchivePath, setSourceArchivePath] = useState("");
+  const [sourceArchivePath, setSourceArchivePath] = useState(rememberedArchivePath);
   const [sourceBusy, setSourceBusy] = useState(false);
   const [sourceRequestError, setSourceRequestError] = useState<string>();
   const [selectionWarning, setSelectionWarning] = useState<string>();
@@ -91,6 +112,9 @@ export default function App() {
   const loadNumber = useRef(0);
   const loadSnapshotRef = useRef<(snapshot: unknown) => void>(() => undefined);
 
+  useEffect(() => {
+    rememberArchivePath(sourceArchivePath);
+  }, [sourceArchivePath]);
   useEffect(() => {
     isMounted.current = true;
     return () => {

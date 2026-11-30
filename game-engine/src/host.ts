@@ -57,6 +57,10 @@ export interface GameState {
   silhouettes: { player: boolean; figures: number; marker: boolean };
   /** The animated tile objects of this map and the frame each shows now (test hook, GAME-35). */
   tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
+  /** The cloud objects and rings of this map, how far each is from its place and how many ring sparkles appeared (test hook, GAME-46). */
+  /** How much of the marker of each marked wall shows now, from 0 to 1 (test hook, GAME-49). */
+  walls: number[];
+  special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
 }
 
 export type GameStateReader = () => GameState;
