@@ -113,6 +113,7 @@ import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./deb
 import { glowRuns } from "./glow-culling.ts";
 import { cullIsometricInView } from "./iso-cull.ts";
 import { ViewCuller } from "./view-culling.ts";
+import { FramePacer, SETTLE_MS } from "./frame-pacing.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -263,6 +264,9 @@ export class WorldScene extends Phaser.Scene {
   #objectSprites = new Map<number, ObjectPicture>();
   /** The map's pictures (objects, and ground tiles drawn as pictures), drawn only in or near the view (6.2f.1f). */
   #pictureCuller = new ViewCuller<ObjectPicture>();
+  /** The frame rate: full while the player acts, 30 fps while they stand (GAME-51). Kept across maps. */
+  readonly #pacer = new FramePacer();
+  #pacingQueued = false;
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
   #foregroundLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   #silhouettes: SilhouetteLayer | undefined;
@@ -358,18 +362,43 @@ export class WorldScene extends Phaser.Scene {
       !isTypingTarget(document.activeElement)
     ) {
       event.preventDefault();
+      this.#actNow();
     }
   };
   readonly #onKeyUp = (event: KeyboardEvent): void => {
     if (ACTIVATE_CODES.has(event.code)) this.#activationBlocked = false;
   };
   readonly #onTap = (pointer: Phaser.Input.Pointer): void => {
+    this.#actNow();
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.#tapTo({ x: world.x, y: world.y });
   };
 
   constructor() {
     super(WORLD_SCENE_KEY);
+  }
+
+  /** The player tapped or pressed a key: the full frame rate at once, so that the answer is not held back (GAME-51). */
+  #actNow(ms?: number): void {
+    const now = this.game.loop.now;
+    this.#pacer.keepActive(now, ms);
+    this.#pace(now);
+  }
+
+  /**
+   * Sets the frame limit that the pacer decides (GAME-51). Changing it restarts Phaser's frame loop; inside a frame's
+   * own callback that would leave two loops running (each frame stepped and drawn twice), so the change is made in a
+   * microtask, after the callback has returned and asked for the next frame.
+   */
+  #pace(now: number): void {
+    if (this.#pacingQueued || this.game.loop.fpsLimit === this.#pacer.limit(now)) return;
+    this.#pacingQueued = true;
+    queueMicrotask(() => {
+      this.#pacingQueued = false;
+      const loop = this.game.loop;
+      const limit = this.#pacer.limit(now);
+      if (loop.fpsLimit !== limit) loop.setFPSLimit(limit);
+    });
   }
 
   init(data: WorldSceneData): void {
@@ -1080,6 +1109,8 @@ export class WorldScene extends Phaser.Scene {
     const entries = (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0;
     if (this.#flash) {
       this.game.registry.set(ENTRIES_REGISTRY_KEY, entries + 1);
+      // The flash of the entry at the full frame rate (GAME-51).
+      this.#actNow(FLASH_MS + SETTLE_MS);
       this.cameras.main.flash(FLASH_MS, 255, 255, 255);
       // Told when the flash is over: a pause before that would stop it at white (GAME-17).
       this.time.delayedCall(FLASH_MS, () => {
@@ -1121,7 +1152,8 @@ export class WorldScene extends Phaser.Scene {
     const copy = picture === undefined ? undefined : this.#copyOf(picture);
     this.#removeObject(area.objectId);
     this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
-    // A collectible has no action (decision 5): the animation is all there is.
+    // A collectible has no action (decision 5): the animation is all there is, at the full frame rate (GAME-51).
+    this.#actNow(PICKUP_FLIGHT_MS + PICKUP_HOLD_MS + SETTLE_MS);
     if (copy !== undefined) this.#flyToMiddle(copy);
   }
 
@@ -1432,6 +1464,11 @@ export class WorldScene extends Phaser.Scene {
     this.#position = after;
     if (moved) this.#direction = directionOf(move);
     this.#walkClock = moved ? this.#walkClock + delta : 0;
+    // The full frame rate while the player walks or is about to; 30 fps once they have stood for a while (GAME-51).
+    if (keysHeld || moved || this.#path.length > 0 || this.#pending !== undefined) {
+      this.#pacer.keepActive(time);
+    }
+    this.#pace(time);
 
     const frames = figure.walk[this.#direction];
     const texture =

@@ -22,6 +22,11 @@ export interface DiagnosticsSource {
     | undefined;
   /** The camera: its centre in world pixels, its zoom in device pixels per world pixel, the canvas buffer's size. */
   camera: () => { x: number; y: number; zoom: number; width: number; height: number } | undefined;
+  /**
+   * How many frames the game has drawn so far, and its frame limit (0: none). Given, the frame rate counts the
+   * game's frames, not the browser's: with a limit (GAME-51) the browser calls every frame and the game skips some.
+   */
+  frames?: () => { drawn: number; limit: number };
 }
 
 /** Frames per second for a frame time in milliseconds. */
@@ -40,9 +45,14 @@ export function showDiagnostics(parent: HTMLElement, source: DiagnosticsSource):
   const stats = new FrameStats();
   let handle = 0;
   let lastShown = 0;
+  let lastDrawn = -1;
   const tick = (time: number): void => {
     const camera = source.camera();
-    if (camera !== undefined) stats.add(time, camera.x, camera.y);
+    const frames = source.frames?.();
+    // Without the game's count, every browser frame counts.
+    const drawnNow = frames?.drawn !== lastDrawn;
+    if (frames !== undefined) lastDrawn = frames.drawn;
+    if (camera !== undefined && drawnNow) stats.add(time, camera.x, camera.y);
     if (camera !== undefined && time - lastShown >= 250) {
       lastShown = time;
       const ratio = source.pixelRatio();
@@ -59,7 +69,10 @@ export function showDiagnostics(parent: HTMLElement, source: DiagnosticsSource):
             ]),
         `dpr ${window.devicePixelRatio} · ratio ${ratio}`,
         `canvas ${camera.width}×${camera.height} px · css ${Math.round(camera.width / ratio)}×${Math.round(camera.height / ratio)}`,
-        `fps min ${fps(summary.maxMs)} · avg ${fps(summary.averageMs)} · max ${fps(summary.minMs)}`,
+        `fps min ${fps(summary.maxMs)} · avg ${fps(summary.averageMs)} · max ${fps(summary.minMs)}` +
+          (frames === undefined
+            ? ""
+            : ` · limit ${frames.limit > 0 ? String(frames.limit) : "none"}`),
         `camera step px min ${summary.minStepPx.toFixed(1)} · max ${summary.maxStepPx.toFixed(1)}`,
       ].join("\n");
     }

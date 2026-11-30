@@ -75,6 +75,7 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
   if (shown !== undefined) return;
   const step = new PhaseTimes();
   const render = new PhaseTimes();
+  let drawnFrames = 0;
   const listeners: [string, () => void][] = [
     [
       Phaser.Core.Events.PRE_STEP,
@@ -98,6 +99,7 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
       Phaser.Core.Events.POST_RENDER,
       () => {
         render.stop(performance.now());
+        drawnFrames += 1;
       },
     ],
   ];
@@ -124,6 +126,7 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
       return { step, render, objects: scene.children.length, drawn, tiles };
     },
     pixelRatio: () => deviceRatio(),
+    frames: () => ({ drawn: drawnFrames, limit: game.loop.fpsLimit }),
     camera: () => {
       const scene = game.scene.getScene(WORLD_SCENE_KEY);
       if (!(scene instanceof WorldScene) || !scene.sys.isActive()) return undefined;
