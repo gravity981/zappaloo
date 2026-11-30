@@ -3,7 +3,7 @@ import { ENGINE_CONFIG_REGISTRY_KEY, PIXEL_RATIO_REGISTRY_KEY, WORLD_SCENE_KEY }
 import { showDiagnostics } from "./diagnostics.ts";
 import { PhaseTimes } from "./frame-stats.ts";
 import { parseDebugSwitches } from "./debug-switches.ts";
-import { canvasBufferSize, canvasPixelRatio } from "./pixel-grid.ts";
+import { canvasBufferSize, canvasPixelRatio, MAX_PIXEL_RATIO } from "./pixel-grid.ts";
 import { WorldScene } from "./GameScene.ts";
 import { isPlayedByHand } from "./manual-clock.ts";
 import { rememberPause, setLoopAsleep } from "./pause.ts";
@@ -14,13 +14,15 @@ import type { GameEngineOptions, GameGuides, GameSelection, GameView } from "./h
 
 export type GameInstance = Phaser.Game;
 
-/** The development cap of the pixel ratio (`&ratio=2`), set only with the diagnostics overlay. */
+/**
+ * The development switch of the pixel ratio (`&ratio=3`, set only with the diagnostics overlay): the most device pixels
+ * per CSS pixel in place of {@link MAX_PIXEL_RATIO}, to compare with the ratio the canvas had before (6.2f.1f).
+ */
 let debugRatioCap: number | undefined;
 
-/** The canvas's pixel ratio of this device, lowered by the development cap when there is one. */
+/** The canvas's pixel ratio of this device: at most {@link MAX_PIXEL_RATIO}, or the development switch. */
 function deviceRatio(): number {
-  const ratio = canvasPixelRatio(window.devicePixelRatio);
-  return debugRatioCap === undefined ? ratio : Math.min(ratio, debugRatioCap);
+  return canvasPixelRatio(window.devicePixelRatio, debugRatioCap ?? MAX_PIXEL_RATIO);
 }
 
 export type GameMountOptions = GameEngineOptions & { parent: HTMLElement };

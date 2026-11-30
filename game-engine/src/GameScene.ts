@@ -264,7 +264,7 @@ export class WorldScene extends Phaser.Scene {
   #objectSprites = new Map<number, ObjectPicture>();
   /** The map's pictures (objects, and ground tiles drawn as pictures), drawn only in or near the view (6.2f.1f). */
   #pictureCuller = new ViewCuller<ObjectPicture>();
-  /** The frame rate: full while the player acts, 30 fps while they stand (GAME-51). Kept across maps. */
+  /** The frame rate: 50 fps while the player acts, 20 fps while they stand (GAME-51). Kept across maps. */
   readonly #pacer = new FramePacer();
   #pacingQueued = false;
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
@@ -287,6 +287,8 @@ export class WorldScene extends Phaser.Scene {
   #wasd: Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key> | undefined;
   /** After a resume, the activation keys that were still held do not activate until they are released (GAME-11). */
   #activationBlocked = false;
+  /** Enter or Space went down since the last frame, from the browser's event (GAME-51). */
+  #activatePressed = false;
   /** Whether the walk to the current waypoint still gets nearer; a walk that is stuck is stopped (GAME-10). */
   readonly #walkWatch = new WalkWatch();
   /** The navigation grid of the map and the cells reachable from a start cell, kept while the player taps (GAME-23). */
@@ -362,6 +364,16 @@ export class WorldScene extends Phaser.Scene {
       !isTypingTarget(document.activeElement)
     ) {
       event.preventDefault();
+      this.#actNow();
+    }
+    // Noted here, not only by Phaser's key, so that a press within one frame is not lost (GAME-51).
+    if (
+      this.sys.isActive() &&
+      ACTIVATE_CODES.has(event.code) &&
+      !event.repeat &&
+      !isTypingTarget(document.activeElement)
+    ) {
+      this.#activatePressed = true;
       this.#actNow();
     }
   };
@@ -1421,10 +1433,13 @@ export class WorldScene extends Phaser.Scene {
       this.#path = [];
       this.#pending = undefined;
     }
-    // Every activation key is read, so a press is used up even when it does not activate.
-    const pressed = this.#activateKeys
-      .map((key) => Phaser.Input.Keyboard.JustDown(key))
-      .some((value) => value);
+    // Every activation key is read, so a press is used up even when it does not activate. A press noted from the
+    // browser's event counts too: at the reduced frame rate a short press can go down and up within one frame, and
+    // Phaser's key then never reports it as just down (GAME-51).
+    const pressed =
+      this.#activateKeys.map((key) => Phaser.Input.Keyboard.JustDown(key)).some((value) => value) ||
+      this.#activatePressed;
+    this.#activatePressed = false;
     if (pressed && !this.#activationBlocked && !isTypingTarget(document.activeElement)) {
       const area = clickableInReach(this.#interactiveMap(map), this.#position);
       if (area !== undefined) {
@@ -1464,7 +1479,7 @@ export class WorldScene extends Phaser.Scene {
     this.#position = after;
     if (moved) this.#direction = directionOf(move);
     this.#walkClock = moved ? this.#walkClock + delta : 0;
-    // The full frame rate while the player walks or is about to; 30 fps once they have stood for a while (GAME-51).
+    // 50 fps while the player walks or is about to; 20 fps once they have stood for a while (GAME-51).
     if (keysHeld || moved || this.#path.length > 0 || this.#pending !== undefined) {
       this.#pacer.keepActive(time);
     }

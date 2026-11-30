@@ -965,11 +965,11 @@ test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring h
   await signInAsAdmin(page, context);
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-  // The church has neither; the garden has one cloud object and one ring.
+  // The church has neither; the garden has one cloud object and two rings: a decoration and a collectible item (MAP-25).
   expect((await gameState(page)).special).toMatchObject({ rings: 0, clouds: 0 });
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
-  expect((await gameState(page)).special).toMatchObject({ rings: 1, clouds: 1 });
+  expect((await gameState(page)).special).toMatchObject({ rings: 2, clouds: 1 });
   // The ring hovers above its place and bobs by a few pixels; the cloud object stays within 2 pixels of its place and
   // moves smoothly, and the ring sparkles much more than a clickable object (several sparkles within seconds).
   const ring = new Set<number>();
@@ -997,9 +997,9 @@ test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring h
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   await page.waitForTimeout(1500);
   expect((await gameState(page)).special).toEqual({
-    rings: 1,
+    rings: 2,
     clouds: 1,
-    offsets: [0, -6],
+    offsets: [0, -6, -6],
     sparkles: 0,
   });
 });
