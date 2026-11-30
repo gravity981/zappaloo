@@ -2,7 +2,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { WORLD_LIMITS } from "@zappaloo/shared";
 import { buildArchive, encodePng } from "../packages/build.ts";
-import { buildTestWorld, loadingGif, testWorldFiles } from "./build.ts";
+import { buildTestWorld, loadingFiles, testWorldFiles } from "./build.ts";
 import { checkWorldPackage } from "./validate.ts";
 import type { WorldFinding } from "./findings.ts";
 
@@ -2099,7 +2099,8 @@ describe("format version 3: walls that mark a hit (MAP-28, GAME-49)", () => {
 });
 
 describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
-  const GIF = "loading/loading.gif";
+  const ANIMATION = "loading/animation.json";
+  const FRAME = "loading/frames/frame-1.png";
   const STILL = "loading/still.png";
   /** A package without one file. */
   const without = (files: Files, path: string): Files =>
@@ -2107,72 +2108,129 @@ describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
   /** A package without `loading/`. */
   const withoutLoading = (): Files =>
     Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("loading/")));
+  /** The world with another `animation.json`. */
+  const animated = (document: unknown): Files => ({
+    ...world(),
+    [ANIMATION]: Buffer.from(JSON.stringify(document)),
+  });
+  const detail = (files: Files, file: string): string | undefined =>
+    expectRefused(files, "loading_animation").find((f) => f.file === file)?.detail;
 
   it("[MAP-29] the loading animation is optional: the test world has it, and a package without it is accepted", () => {
-    expect(world()[GIF]).toBeDefined();
+    expect(world()[ANIMATION]).toBeDefined();
+    expect(world()[FRAME]).toBeDefined();
     expectAccepted(world());
     expectAccepted(withoutLoading());
-    // A GIF without a still image is fine too: reduced motion then shows the text alone.
-    const onlyGif = without(world(), STILL);
-    expectAccepted(onlyGif);
+    // An animation without a still image is fine too: reduced motion then shows the text alone.
+    expectAccepted(without(world(), STILL));
   });
 
-  it("[MAP-29] the GIF is a complete GIF image of at most 300 × 300 pixels and 60 frames", () => {
-    const notGif = { ...world(), [GIF]: encodePng(16, 16, [1, 2, 3]) };
-    expect(expectRefused(notGif, "loading_animation").find((f) => f.file === GIF)?.detail).toMatch(
-      /not a complete GIF/,
+  it("[MAP-29] animation.json lists 1 to 60 frames, each a PNG name and a duration of 20 to 10 000 ms, and nothing else", () => {
+    const frame = { file: "frame-1.png", duration: 100 };
+    expectAccepted(animated({ frames: [frame] }));
+    expectAccepted(animated({ frames: [frame, frame, frame] }));
+    expectRefused({ ...world(), [ANIMATION]: Buffer.from("{") }, "json_invalid");
+    expectRefused(animated({ frames: [] }), "loading_animation");
+    expectRefused(animated({}), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 19 }] }), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 10_001 }] }), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 1.5 }] }), "loading_animation");
+    expectRefused(
+      animated({ frames: [{ file: "../still.png", duration: 100 }] }),
+      "loading_animation",
     );
-    const cut = { ...world(), [GIF]: loadingGif().subarray(0, 40) };
-    expectRefused(cut, "loading_animation");
-    const wide = { ...world(), [GIF]: loadingGif(301) };
-    expect(expectRefused(wide, "loading_animation").find((f) => f.file === GIF)?.detail).toMatch(
-      /301 × 301/,
+    expectRefused(
+      animated({ frames: [{ file: "frame-1.gif", duration: 100 }] }),
+      "loading_animation",
     );
-    expectAccepted({ ...world(), [GIF]: loadingGif(300) });
-    const many = { ...world(), [GIF]: loadingGif(16, WORLD_LIMITS.loading.frames + 1) };
-    expect(expectRefused(many, "loading_animation").find((f) => f.file === GIF)?.detail).toMatch(
-      /61 frames/,
-    );
-    expectAccepted({ ...world(), [GIF]: loadingGif(16, WORLD_LIMITS.loading.frames) });
+    expectRefused(animated({ frames: [{ ...frame, loop: true }] }), "json_field");
+    expectRefused(animated({ frames: [frame], loop: true }), "json_field");
+    const many = Array.from({ length: WORLD_LIMITS.loading.frames + 1 }, () => frame);
+    expectRefused(animated({ frames: many }), "loading_animation");
+    expectAccepted(animated({ frames: many.slice(1) }));
   });
 
-  it("[MAP-29] a GIF over 150 KB is a warning, one over 300 KB is an error", () => {
-    // Padding after the trailer is part of the file; the structure is still read up to the trailer.
-    const padded = (bytes: number): Buffer =>
-      Buffer.concat([loadingGif(), Buffer.alloc(bytes - loadingGif().length)]);
-    const warned = checkWorldPackage(archive({ ...world(), [GIF]: padded(200 * 1024) }));
+  it("[MAP-29] every frame named exists, and all frames are PNGs of the same size of at most 300 × 300 pixels", () => {
+    expect(
+      detail(animated({ frames: [{ file: "missing.png", duration: 100 }] }), ANIMATION),
+    ).toMatch(/loading\/frames\/missing\.png does not exist/);
+    const differs = { ...world(), "loading/frames/frame-2.png": encodePng(20, 16, [1, 2, 3]) };
+    expect(detail(differs, "loading/frames/frame-2.png")).toMatch(/one size/);
+    const wide = {
+      ...world(),
+      "loading/frames/frame-1.png": encodePng(301, 16, [1, 2, 3]),
+      "loading/frames/frame-2.png": encodePng(301, 16, [1, 2, 3]),
+    };
+    expect(detail(wide, "loading/frames/frame-1.png")).toMatch(/301 × 16/);
+    const biggest = {
+      ...world(),
+      "loading/frames/frame-1.png": encodePng(300, 300, [1, 2, 3]),
+      "loading/frames/frame-2.png": encodePng(300, 300, [1, 2, 3]),
+    };
+    expectAccepted(biggest);
+    expectRefused(
+      { ...world(), "loading/frames/frame-1.png": Buffer.from("not a png") },
+      "image_not_png",
+    );
+  });
+
+  it("[MAP-29] all frames together over 300 KB are a warning, over 600 KB an error", () => {
+    // Padding after the end of a PNG is part of the file; the size is still read from the header.
+    const padded = (bytes: number): Buffer => {
+      const png = world()[FRAME] as Buffer;
+      return Buffer.concat([png, Buffer.alloc(bytes - png.length)]);
+    };
+    const warned = checkWorldPackage(archive({ ...world(), [FRAME]: padded(350 * 1024) }));
     expect(warned.ok).toBe(true);
     expect(warned.findings.map((f) => [f.code, f.severity])).toEqual([
       ["loading_animation", "warning"],
     ]);
     expectRefused(
-      { ...world(), [GIF]: padded(WORLD_LIMITS.loading.bytes + 1) },
+      { ...world(), [FRAME]: padded(WORLD_LIMITS.loading.framesBytes + 1) },
       "loading_animation",
     );
   });
 
-  it("[MAP-29] the still image is a PNG of at most 300 × 300 pixels", () => {
+  it("[MAP-29] the still image is a PNG of at most 300 × 300 pixels and 300 KB", () => {
     expectRefused({ ...world(), [STILL]: encodePng(301, 10, [1, 2, 3]) }, "loading_animation");
-    expectRefused({ ...world(), [STILL]: loadingGif() }, "image_not_png");
+    expectRefused({ ...world(), [STILL]: Buffer.from("GIF89a") }, "image_not_png");
     expectAccepted({ ...world(), [STILL]: encodePng(300, 300, [1, 2, 3]) });
   });
 
-  it("[MAP-29] a still image without the GIF is a warning, and every other file in loading/ is refused", () => {
-    const onlyStill = without(world(), GIF);
+  it("[MAP-29] a still image without animation.json, and a frame it does not name, are warnings; every other file in loading/ is refused", () => {
+    const onlyStill = without(
+      without(without(world(), ANIMATION), FRAME),
+      "loading/frames/frame-2.png",
+    );
     const result = checkWorldPackage(archive(onlyStill));
     expect(result.ok).toBe(true);
     expect(result.findings.map((f) => [f.file, f.code, f.severity])).toEqual([
       [STILL, "loading_unused", "warning"],
     ]);
+    const unnamed = checkWorldPackage(
+      archive({ ...world(), "loading/frames/extra.png": encodePng(16, 16, [1, 2, 3]) }),
+    );
+    expect(unnamed.ok).toBe(true);
+    expect(unnamed.findings.map((f) => [f.file, f.code, f.severity])).toEqual([
+      ["loading/frames/extra.png", "loading_unused", "warning"],
+    ]);
+    const orphan = checkWorldPackage(
+      archive({ ...without(world(), ANIMATION), [STILL]: world()[STILL] as Buffer }),
+    );
+    expect(orphan.findings.filter((f) => f.code === "loading_unused").length).toBeGreaterThan(0);
     expectRefused({ ...world(), "loading/notes.txt": Buffer.from("x") }, "file_not_in_layout");
     expectRefused(
-      { ...world(), "loading/loading.png": encodePng(8, 8, [1, 2, 3]) },
+      { ...world(), "loading/loading.gif": Buffer.from("GIF89a") },
+      "file_not_in_layout",
+    );
+    expectRefused(
+      { ...world(), "loading/frames/deep/x.png": encodePng(8, 8, [1, 2, 3]) },
       "file_not_in_layout",
     );
   });
 
   it("[MAP-29] version 2 has no loading folder", () => {
-    const v2 = { ...testWorldFiles(2), [GIF]: loadingGif() };
+    const v2 = { ...testWorldFiles(2), ...loadingFiles() };
     expectRefused(v2, "file_not_in_layout");
   });
 });

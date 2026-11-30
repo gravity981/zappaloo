@@ -4,7 +4,8 @@ import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
 import {
   WORLD_BIRD_METADATA,
-  WORLD_LOADING_GIF,
+  WORLD_LOADING_ANIMATION,
+  loadingSummary,
   WORLD_LOADING_STILL,
   type PublicWorld,
 } from "@zappaloo/shared";
@@ -62,10 +63,10 @@ export class PreviewPackageStore {
           figures: result.package.figures,
           formatVersion: result.package.manifest.formatVersion,
           bird: result.package.files.has(WORLD_BIRD_METADATA),
-          loading: {
-            animation: result.package.files.has(WORLD_LOADING_GIF),
-            still: result.package.files.has(WORLD_LOADING_STILL),
-          },
+          loading: loadingSummary(
+            result.package.files.get(WORLD_LOADING_ANIMATION)?.toString("utf8"),
+            result.package.files.has(WORLD_LOADING_STILL),
+          ),
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],
           collected: [],

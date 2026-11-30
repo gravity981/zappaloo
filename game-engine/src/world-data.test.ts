@@ -259,20 +259,25 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       maps: [],
       figures: [],
     };
-    const prepare = (loading?: { animation: boolean; still: boolean }) =>
+    const prepare = (loading?: { frames: { file: string; duration: number }[]; still: boolean }) =>
       prepareWorld({
         summary: { ...base, ...(loading === undefined ? {} : { loading }) },
         maps: new Map(),
         figureMetadata: new Map(),
         resolveAsset: (path) => `/world/${path}`,
       }).loading;
-    expect(prepare({ animation: true, still: true })).toEqual({
-      animation: "/world/loading/loading.gif",
+    const frames = [
+      { file: "loading/frames/a.png", duration: 100 },
+      { file: "loading/frames/b.png", duration: 250 },
+    ];
+    expect(prepare({ frames, still: true })).toEqual({
+      frames: [
+        { url: "/world/loading/frames/a.png", duration: 100 },
+        { url: "/world/loading/frames/b.png", duration: 250 },
+      ],
       still: "/world/loading/still.png",
     });
-    expect(prepare({ animation: true, still: false })).toEqual({
-      animation: "/world/loading/loading.gif",
-    });
-    expect(prepare()).toEqual({});
+    expect(prepare({ frames: [], still: false })).toEqual({ frames: [] });
+    expect(prepare()).toEqual({ frames: [] });
   });
 });

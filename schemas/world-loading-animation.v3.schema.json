@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "frames": {
+      "minItems": 1,
+      "maxItems": 60,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "ends_with",
+            "allOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              },
+              {
+                "pattern": ".*\\.png$"
+              }
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "file",
+          "duration"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "frames"
+  ],
+  "additionalProperties": false
+}

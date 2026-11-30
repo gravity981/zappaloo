@@ -22,7 +22,8 @@ import type { Actor, EventService } from "../event/service.ts";
 import {
   WORLD_BIRD_METADATA,
   WORLD_COLLECTIBLES_FILE,
-  WORLD_LOADING_GIF,
+  WORLD_LOADING_ANIMATION,
+  loadingSummary,
   WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
@@ -104,7 +105,7 @@ export interface StoredWorld {
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:loading\\.gif|still\\.png))$`,
+  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png))$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -294,11 +295,18 @@ export class WorldService {
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
-      loading: {
-        animation: existsSync(join(this.directory, active.importId, WORLD_LOADING_GIF)),
-        still: existsSync(join(this.directory, active.importId, WORLD_LOADING_STILL)),
-      },
+      loading: this.#loadingOf(active),
     };
+  }
+
+  /** The loading animation of a world and its still image, when the package has them (MAP-29). */
+  #loadingOf(world: StoredWorld): ReturnType<typeof loadingSummary> {
+    const folder = join(this.directory, world.importId);
+    const file = join(folder, WORLD_LOADING_ANIMATION);
+    return loadingSummary(
+      existsSync(file) ? readFileSync(file, "utf8") : undefined,
+      existsSync(join(folder, WORLD_LOADING_STILL)),
+    );
   }
 
   /** The collectibles of the active world the user has picked up; finds of objects that are gone are not served. */

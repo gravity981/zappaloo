@@ -39,13 +39,18 @@ export const WORLD_LIMITS = {
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
-  /** The loading animation of a map change (format version 3, MAP-29): a GIF and a still PNG, 300 × 300 px at most. */
+  /** The loading animation of a map change (format version 3, MAP-29): PNG frames and a still PNG, 300 × 300 px at most. */
   loading: {
     side: 300,
+    /** The still image, at most. */
     bytes: 300 * 1024,
-    /** A GIF over this size is a warning: the game loads it before the first portal is taken. */
-    warnBytes: 150 * 1024,
+    /** All frames together, at most. */
+    framesBytes: 600 * 1024,
+    /** All frames together over this size are a warning: the game loads them before the first portal is taken. */
+    warnBytes: 300 * 1024,
     frames: 60,
+    /** The time one frame is shown, in milliseconds. */
+    duration: { min: 20, max: 10_000 },
   },
   /** The side of a collectible set's icon in pixels, at most (format version 3, MAP-25). */
   collectibleIconSide: 64,
@@ -296,9 +301,56 @@ export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 /** The folder and the metadata of the bird in a package of format version 3 (14.4). */
 export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
 
-/** The loading animation and its still image in a package of format version 3 (14.4, MAP-29). */
-export const WORLD_LOADING_GIF = "loading/loading.gif";
+/** The loading animation (a PNG per frame and a JSON with the delays) and its still image in a package of format version 3 (14.4, MAP-29). */
+export const WORLD_LOADING_ANIMATION = "loading/animation.json";
+export const WORLD_LOADING_FRAMES_DIR = "loading/frames/";
 export const WORLD_LOADING_STILL = "loading/still.png";
+
+/** One frame of `loading/animation.json`: a PNG in `loading/frames/` and the time it is shown. */
+export const worldLoadingFrameSchema = z.strictObject({
+  file: z
+    .string()
+    .regex(WORLD_FILE_SEGMENT, "a file name of letters, digits, . _ and -")
+    .endsWith(".png", "a PNG file"),
+  duration: z
+    .number()
+    .int()
+    .min(WORLD_LIMITS.loading.duration.min)
+    .max(WORLD_LIMITS.loading.duration.max),
+});
+
+/** `loading/animation.json`: the frames of the loading animation, in the order they are shown; the animation is endless. */
+export const worldLoadingAnimationSchema = z.strictObject({
+  $schema: z.string().optional(),
+  frames: z.array(worldLoadingFrameSchema).min(1).max(WORLD_LIMITS.loading.frames),
+});
+export type WorldLoadingAnimation = z.infer<typeof worldLoadingAnimationSchema>;
+
+/**
+ * The loading animation as the public world and the preview say it (MAP-29): the frames in order, each with the
+ * package path of its PNG, and whether the world has a still image. The package was validated, so an unreadable file
+ * is only possible for a world that was changed on disk; it counts as no animation.
+ */
+export function loadingSummary(
+  animation: string | undefined,
+  still: boolean,
+): { frames: { file: string; duration: number }[]; still: boolean } {
+  let frames: { file: string; duration: number }[] = [];
+  if (animation !== undefined) {
+    try {
+      const parsed = worldLoadingAnimationSchema.safeParse(JSON.parse(animation));
+      if (parsed.success) {
+        frames = parsed.data.frames.map((frame) => ({
+          file: `${WORLD_LOADING_FRAMES_DIR}${frame.file}`,
+          duration: frame.duration,
+        }));
+      }
+    } catch {
+      // No animation.
+    }
+  }
+  return { frames, still };
+}
 
 /**
  * The stored choice of a guest's figure (AVA-02, 7.3): `{ "figure": "<id>" }`. An id that the active
@@ -755,10 +807,13 @@ export const publicWorldSchema = z.object({
   formatVersion: z.number().int().default(2),
   /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
   bird: z.boolean().default(false),
-  /** The loading animation of the world (`loading/`, format version 3, MAP-29): which of the two files it has. */
+  /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */
   loading: z
-    .object({ animation: z.boolean(), still: z.boolean() })
-    .default({ animation: false, still: false }),
+    .object({
+      frames: z.array(z.object({ file: z.string(), duration: z.number() })),
+      still: z.boolean(),
+    })
+    .default({ frames: [], still: false }),
   /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
   collected: z.array(worldCollectedSchema).default([]),
 });

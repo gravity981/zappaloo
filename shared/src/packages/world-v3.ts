@@ -192,21 +192,31 @@ const COLLECTIBLES_RULES: RuleDefinition<WorldFindingCode>[] = [
 const LOADING_LAYOUT: LayoutEntry[] = [
   {
     path: "loading",
-    match: /^loading$/,
+    match: /^loading(\/frames)?$/,
     kind: "folder",
     required: false,
     many: false,
     purpose: "The loading animation of a map change (MAP-29).",
   },
   {
-    path: "loading/loading.gif",
-    match: /^loading\/loading\.gif$/,
-    kind: "gif",
+    path: "loading/animation.json",
+    match: /^loading\/animation\.json$/,
+    kind: "json",
     required: false,
     many: false,
     purpose:
-      "The endless animation the game shows above the loading text for at least two seconds whenever a portal is taken (GAME-50). Without it the veil shows the text alone.",
-    sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels, ${String(WORLD_LIMITS.loading.bytes / 1024)} KB and ${String(WORLD_LIMITS.loading.frames)} frames`,
+      "The endless animation the game shows above the loading text for at least two seconds whenever a portal is taken (GAME-50): the frames in order and the time each is shown. Without it the veil shows the text alone.",
+    schemaFile: "world-loading-animation.v3.schema.json",
+  },
+  {
+    path: "loading/frames/{frame}.png",
+    match: /^loading\/frames\/[^/]+\.png$/,
+    kind: "png",
+    required: false,
+    many: true,
+    purpose:
+      "A frame of the loading animation, named by `animation.json`; all frames have the same size.",
+    sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels each, ${String(WORLD_LIMITS.loading.framesBytes / 1024)} KB together`,
   },
   {
     path: "loading/still.png",
@@ -226,7 +236,7 @@ const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-29", "GAME-50"],
-    text: `\`loading/loading.gif\`, which is optional, is a GIF (\`GIF87a\` or \`GIF89a\`) of at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels (its logical screen), ${String(WORLD_LIMITS.loading.bytes / 1024)} KB and ${String(WORLD_LIMITS.loading.frames)} frames; \`loading/still.png\`, which is optional too, is a PNG of at most the same size and ${String(WORLD_LIMITS.loading.bytes / 1024)} KB. A file of another type, over a limit or unreadable is an error; a GIF of more than ${String(WORLD_LIMITS.loading.warnBytes / 1024)} KB is a warning.`,
+    text: `\`loading/animation.json\`, which is optional, lists 1 to ${String(WORLD_LIMITS.loading.frames)} frames, each the name of a PNG in \`loading/frames/\` and a duration of ${String(WORLD_LIMITS.loading.duration.min)} to ${String(WORLD_LIMITS.loading.duration.max)} ms. Every named frame exists, and all frames are PNGs of the same size of at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels and ${String(WORLD_LIMITS.loading.framesBytes / 1024)} KB together; \`loading/still.png\`, which is optional too, is a PNG of at most the same size and ${String(WORLD_LIMITS.loading.bytes / 1024)} KB. Frames without \`animation.json\`, a missing or unreadable file, or a limit exceeded is an error; frames over ${String(WORLD_LIMITS.loading.warnBytes / 1024)} KB together are a warning.`,
     codes: ["loading_animation"],
   },
   {
@@ -234,7 +244,7 @@ const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "warning",
     requirements: ["MAP-29", "GAME-50"],
-    text: "A still image without an animation is reported: the game shows it only in place of the animation.",
+    text: "A still image without an animation, and a frame that `animation.json` does not name, are reported: the game shows the still image only in place of the animation.",
     codes: ["loading_unused"],
   },
 ];
@@ -282,7 +292,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     },
     {
       date: "2026-11-30",
-      text: "Format version 3 gets the optional loading animation `loading/loading.gif` and its still image `loading/still.png` (epic 6.2, story 6.2c.1, MAP-29).",
+      text: "Format version 3 gets the optional loading animation `loading/animation.json` with its PNG frames in `loading/frames/` and its still image `loading/still.png` (epic 6.2, stories 6.2c.1 and 6.2f.1e, MAP-29). It first was a GIF; a GIF stalls while the map is built, a PNG strip animated by the compositor does not.",
     },
     {
       date: "2026-11-30",

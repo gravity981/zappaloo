@@ -6,7 +6,6 @@ import {
   pixelLabMetadataSchema,
   publicWorldSchema,
   WORLD_DIRECTIONS,
-  WORLD_LOADING_GIF,
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
@@ -44,8 +43,8 @@ export interface LoadedWorld {
   figures: FigureData[];
   /** The bird, when the world has one; without it there are no birds. */
   bird?: BirdData;
-  /** The loading animation of the world (MAP-29, GAME-50), as URLs; a file the world does not have is missing. */
-  loading: { animation?: string; still?: string };
+  /** The loading animation of the world (MAP-29, GAME-50), as URLs: the frames in order; the still image is missing when the world has none. */
+  loading: { frames: { url: string; duration: number }[]; still?: string };
   /** Every image the world draws, by its texture key, with its URL. */
   images: Map<string, string>;
   /** The collectibles the guest has picked up, as `<map id>/<object name>`; they are not drawn (GAME-47). */
@@ -192,7 +191,10 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     figures,
     ...(bird === undefined ? {} : { bird }),
     loading: {
-      ...(summary.loading.animation ? { animation: source.resolveAsset(WORLD_LOADING_GIF) } : {}),
+      frames: summary.loading.frames.map((frame) => ({
+        url: source.resolveAsset(frame.file),
+        duration: frame.duration,
+      })),
       ...(summary.loading.still ? { still: source.resolveAsset(WORLD_LOADING_STILL) } : {}),
     },
     images,

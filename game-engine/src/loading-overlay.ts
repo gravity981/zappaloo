@@ -3,15 +3,22 @@
 // for the new map, so the overlay belongs to the game, not to the scene: it is put up before the restart and taken
 // down by the new scene when it is ready. The world's loading animation (MAP-29, GAME-50) is on the veil from the start
 // and stays for at least two seconds, however quickly the map is ready: a map is built in one block that keeps the
-// browser from running any timer, so the animation cannot wait for a slow load to show itself.
+// browser from running any timer, so the animation cannot wait for a slow load to show itself. The same block keeps
+// a GIF from advancing (the main thread decodes it), so the animation is a stack of PNG frames whose opacity is
+// animated: an opacity animation runs on the compositor thread and goes on while the main thread is busy (story 6.2f.1e).
 import type Phaser from "phaser";
 import { prefersReducedMotion } from "./atmosphere-plan.ts";
 
-/** The loading animation of a world: URLs of the GIF and of the still image for `prefers-reduced-motion`. */
+/** The loading animation of a world: the frames in order with the time each is shown, and the still image for `prefers-reduced-motion`. */
 export interface LoadingArt {
-  animation?: string;
+  frames: { url: string; duration: number }[];
   still?: string;
 }
+
+/** What the veil shows: the frames of the animation, or the still image. */
+export type LoadingPicture =
+  | { kind: "animation"; frames: { url: string; duration: number }[] }
+  | { kind: "still"; url: string };
 
 /** The veil with the loading animation stays up at least this long, so that the animation is seen (GAME-50). */
 export const MIN_SHOWN_MS = 2000;
@@ -28,20 +35,63 @@ const overlays = new WeakMap<
 export function chooseLoadingArt(
   art: LoadingArt | undefined,
   reducedMotion: boolean,
-): string | undefined {
-  if (art?.animation === undefined) return undefined;
-  return reducedMotion ? art.still : art.animation;
+): LoadingPicture | undefined {
+  if (art === undefined || art.frames.length === 0) return undefined;
+  if (!reducedMotion) return { kind: "animation", frames: art.frames };
+  return art.still === undefined ? undefined : { kind: "still", url: art.still };
 }
 
 const preloaded = new Map<string, HTMLImageElement>();
 
-/** Fetches the picture ahead of time, so that it plays the moment it is shown after a slow first portal. */
+/** Fetches the pictures ahead of time, so that they play the moment the veil is shown after a slow first portal. */
 export function preloadLoadingArt(art: LoadingArt | undefined): void {
-  const url = chooseLoadingArt(art, prefersReducedMotion());
-  if (url === undefined || preloaded.has(url) || typeof Image === "undefined") return;
-  const image = new Image();
-  image.src = url;
-  preloaded.set(url, image);
+  const picture = chooseLoadingArt(art, prefersReducedMotion());
+  if (picture === undefined || typeof Image === "undefined") return;
+  const urls = picture.kind === "still" ? [picture.url] : picture.frames.map((frame) => frame.url);
+  for (const url of urls) {
+    if (preloaded.has(url)) continue;
+    const image = new Image();
+    image.src = url;
+    preloaded.set(url, image);
+  }
+}
+
+/**
+ * The frames of an animation on top of each other (one grid cell), each shown for its time: the opacity of a frame is
+ * 1 in its part of the cycle and 0 in the rest, with hard steps. Opacity is animated by the compositor, so the cycle
+ * goes on while the main thread builds the map. One pixel of a frame is one CSS pixel; the frames are never scaled.
+ */
+function frameStack(frames: { url: string; duration: number }[]): HTMLElement {
+  const stack = document.createElement("div");
+  stack.setAttribute("data-testid", "map-loading-animation");
+  stack.style.cssText = "display:grid;place-items:center";
+  const total = frames.reduce((sum, frame) => sum + frame.duration, 0);
+  let elapsed = 0;
+  for (const frame of frames) {
+    const picture = document.createElement("img");
+    picture.src = frame.url;
+    // The picture is decoration; the loading text is the status for assistive technology.
+    picture.alt = "";
+    picture.setAttribute("data-testid", "map-loading-frame");
+    picture.style.cssText =
+      "grid-area:1/1;max-width:none;image-rendering:pixelated;will-change:opacity;opacity:0";
+    stack.append(picture);
+    const start = elapsed / total;
+    elapsed += frame.duration;
+    const end = elapsed / total;
+    // A hard step is two keyframes at the same offset, with the default easing. A `steps()` easing would be simpler,
+    // but Safari on the iPhone then runs the animation on the main thread, where the map build stops it (measured on
+    // the device, story 6.2f.1e); equal offsets stay on the compositor.
+    const keyframes: Keyframe[] = [{ offset: 0, opacity: start === 0 ? 1 : 0 }];
+    if (start > 0) keyframes.push({ offset: start, opacity: 0 }, { offset: start, opacity: 1 });
+    if (end < 1) keyframes.push({ offset: end, opacity: 1 }, { offset: end, opacity: 0 });
+    keyframes.push({ offset: 1, opacity: end < 1 ? 0 : 1 });
+    // Where the browser cannot animate (an old one), the first frame stands.
+    if (typeof picture.animate === "function") {
+      picture.animate(keyframes, { duration: total, iterations: Infinity });
+    } else if (start === 0) picture.style.opacity = "1";
+  }
+  return stack;
 }
 
 /** An overlay that is still up after this long is taken down, so that a failed load cannot leave the game covered. */
@@ -76,21 +126,21 @@ export function showLoadingOverlay(
     column.append(label);
   }
   parent.append(element);
-  const url = chooseLoadingArt(art, prefersReducedMotion());
-  if (url !== undefined) {
-    // The picture is decoration; the loading text is the status for assistive technology.
-    const picture = document.createElement("img");
-    picture.src = url;
-    picture.alt = "";
-    picture.setAttribute("data-testid", "map-loading-animation");
-    // One pixel of the image is one CSS pixel: the picture is never scaled.
-    picture.style.cssText = "max-width:none;image-rendering:pixelated";
-    column.prepend(picture);
+  const picture = chooseLoadingArt(art, prefersReducedMotion());
+  if (picture?.kind === "animation") {
+    column.prepend(frameStack(picture.frames));
+  } else if (picture?.kind === "still") {
+    const still = document.createElement("img");
+    still.src = picture.url;
+    still.alt = "";
+    still.setAttribute("data-testid", "map-loading-animation");
+    still.style.cssText = "max-width:none;image-rendering:pixelated";
+    column.prepend(still);
   }
   overlays.set(game, {
     element,
     shownAt: Date.now(),
-    hasArt: url !== undefined,
+    hasArt: picture !== undefined,
     timer: window.setTimeout(() => {
       hideLoadingOverlay(game);
     }, GIVE_UP_MS),

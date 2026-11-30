@@ -5,7 +5,6 @@ import {
   WORLD_FORMAT_VERSIONS,
   WORLD_LIMITS,
   WORLD_COLLECTIBLES_FILE,
-  WORLD_LOADING_GIF,
   worldManifestSchema,
 } from "@zappaloo/shared";
 import type { DoorSheet, WorldFigure, WorldManifest } from "@zappaloo/shared";
@@ -146,8 +145,6 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       }
       continue;
     }
-    // The loading animation is a GIF; `checkLoading` reads it.
-    if (path === WORLD_LOADING_GIF) continue;
     if (data.length > WORLD_LIMITS.imageBytes) {
       findings.push(
         errorFinding(

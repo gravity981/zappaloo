@@ -267,14 +267,24 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     const player = await signIn(ctx, "gast", ["vip"]);
 
     const world = await ctx.app.inject({ url: "/api/world", headers: player });
-    expect(world.json<PublicWorld>().loading).toEqual({ animation: true, still: true });
-    const gif = await ctx.app.inject({
-      url: `/api/world/${id}/loading/loading.gif`,
+    expect(world.json<PublicWorld>().loading).toEqual({
+      frames: [
+        { file: "loading/frames/frame-1.png", duration: 300 },
+        { file: "loading/frames/frame-2.png", duration: 300 },
+      ],
+      still: true,
+    });
+    const frame = await ctx.app.inject({
+      url: `/api/world/${id}/loading/frames/frame-1.png`,
       headers: player,
     });
-    expect(gif.statusCode).toBe(200);
-    expect(gif.headers["content-type"]).toBe("image/gif");
-    expect(gif.rawPayload.subarray(0, 6).toString("latin1")).toBe("GIF89a");
+    expect(frame.statusCode).toBe(200);
+    expect(frame.headers["content-type"]).toBe("image/png");
+    const animation = await ctx.app.inject({
+      url: `/api/world/${id}/loading/animation.json`,
+      headers: player,
+    });
+    expect(animation.statusCode).toBe(200);
     const still = await ctx.app.inject({
       url: `/api/world/${id}/loading/still.png`,
       headers: player,
@@ -282,7 +292,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(still.headers["content-type"]).toBe("image/png");
     // Nothing else of the folder is served.
     const other = await ctx.app.inject({
-      url: `/api/world/${id}/loading/other.gif`,
+      url: `/api/world/${id}/loading/frames/deep/other.png`,
       headers: player,
     });
     expect(other.statusCode).toBe(404);
@@ -299,7 +309,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     await upload(ctx, admin, buildArchive(files));
     const player = await signIn(ctx, "gast", ["vip"]);
     const world = await ctx.app.inject({ url: "/api/world", headers: player });
-    expect(world.json<PublicWorld>().loading).toEqual({ animation: false, still: false });
+    expect(world.json<PublicWorld>().loading).toEqual({ frames: [], still: false });
   });
 
   it("[MAP-10] nothing else of a world is served: the door folder, the manifest, other import ids", async () => {

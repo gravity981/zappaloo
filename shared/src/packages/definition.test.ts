@@ -103,9 +103,12 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       ["ambient/metadata.json", false],
       ["ambient/bird/Idle/notes.txt", false],
     ] as const;
-    // The loading animation of format version 3 (MAP-29): two files in `loading/`.
+    // The loading animation of format version 3 (MAP-29): the animation, its frames and the still image in `loading/`.
     const loadingPaths = [
-      ["loading/loading.gif", true],
+      ["loading/animation.json", true],
+      ["loading/frames/frame-01.png", true],
+      ["loading/frames/deep/frame.png", false],
+      ["loading/loading.gif", false],
       ["loading/still.png", true],
       ["loading/loading.png", false],
       ["loading/notes.txt", false],

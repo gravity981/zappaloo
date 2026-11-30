@@ -9,9 +9,18 @@ import {
   showLoadingOverlay,
 } from "./loading-overlay.ts";
 
-const ART = { animation: "/world/loading/loading.gif", still: "/world/loading/still.png" };
+const ART = {
+  frames: [
+    { url: "/world/loading/frames/a.png", duration: 100 },
+    { url: "/world/loading/frames/b.png", duration: 300 },
+  ],
+  still: "/world/loading/still.png",
+};
 const animationOf = (parent: HTMLElement) =>
-  parent.querySelector<HTMLImageElement>('[data-testid="map-loading-animation"]');
+  parent.querySelector<HTMLElement>('[data-testid="map-loading-animation"]');
+const framesOf = (parent: HTMLElement) => [
+  ...parent.querySelectorAll<HTMLImageElement>('[data-testid="map-loading-frame"]'),
+];
 
 /** Makes the device ask for reduced motion, or not. */
 function reduceMotion(reduce: boolean): void {
@@ -72,11 +81,47 @@ describe("the loading animation of the world on the veil (GAME-50)", () => {
     reduceMotion(false);
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
-    const picture = animationOf(parent);
-    expect(picture?.getAttribute("src")).toBe(ART.animation);
+    expect(framesOf(parent).map((frame) => frame.getAttribute("src"))).toEqual(
+      ART.frames.map((frame) => frame.url),
+    );
     // It is decoration: the text is the status.
-    expect(picture?.getAttribute("alt")).toBe("");
+    expect(framesOf(parent).every((frame) => frame.getAttribute("alt") === "")).toBe(true);
     expect(parent.querySelector('[data-testid="map-loading"]')?.textContent).toBe("Lädt …");
+  });
+
+  it("[GAME-50] the frames are shown by an opacity animation of the compositor, each for its own time, in an endless cycle", () => {
+    reduceMotion(false);
+    const calls: { keyframes: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+    // jsdom has no Web Animations: the test puts its own `animate` on the elements.
+    const animate = vi.fn((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      calls.push({ keyframes, options });
+    });
+    Object.defineProperty(HTMLElement.prototype, "animate", { value: animate, configurable: true });
+    const { game, parent } = fakeGame();
+    showLoadingOverlay(game, "Lädt …", ART);
+    expect(animate).toHaveBeenCalledTimes(2);
+    // Both frames run through the whole cycle of 400 ms, forever.
+    expect(calls.map((call) => call.options)).toEqual([
+      { duration: 400, iterations: Infinity },
+      { duration: 400, iterations: Infinity },
+    ]);
+    // The first is on for the first quarter, the second for the rest. A step is two keyframes at one offset and no
+    // easing: a `steps()` easing keeps Safari on the iPhone from running the animation on the compositor.
+    expect(calls[0]?.keyframes.map((k) => [k.offset, k.opacity])).toEqual([
+      [0, 1],
+      [0.25, 1],
+      [0.25, 0],
+      [1, 0],
+    ]);
+    expect(calls[1]?.keyframes.map((k) => [k.offset, k.opacity])).toEqual([
+      [0, 0],
+      [0.25, 0],
+      [0.25, 1],
+      [1, 1],
+    ]);
+    expect(calls.every((call) => call.keyframes.every((k) => k.easing === undefined))).toBe(true);
+    expect(framesOf(parent)).toHaveLength(2);
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
   });
 
   it("[GAME-50] the veil with the animation stays for at least two seconds, then the map may be shown", () => {
@@ -97,10 +142,11 @@ describe("the loading animation of the world on the veil (GAME-50)", () => {
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
     expect(animationOf(parent)?.getAttribute("src")).toBe(ART.still);
+    expect(framesOf(parent)).toHaveLength(0);
     expect(loadingOverlayWait(game)).toBeGreaterThan(0);
     hideLoadingOverlay(game);
 
-    showLoadingOverlay(game, "Lädt …", { animation: ART.animation });
+    showLoadingOverlay(game, "Lädt …", { frames: ART.frames });
     expect(animationOf(parent)).toBeNull();
     // A veil without a picture goes as soon as the map is ready.
     expect(loadingOverlayWait(game)).toBe(0);
@@ -109,18 +155,19 @@ describe("the loading animation of the world on the veil (GAME-50)", () => {
   it("[GAME-50] a world without the animation shows the text alone and waits for nothing, even with a still image", () => {
     reduceMotion(false);
     const { game, parent } = fakeGame();
-    showLoadingOverlay(game, "Lädt …", {});
+    showLoadingOverlay(game, "Lädt …", { frames: [] });
     expect(animationOf(parent)).toBeNull();
     expect(loadingOverlayWait(game)).toBe(0);
     hideLoadingOverlay(game);
-    showLoadingOverlay(game, "Lädt …", { still: ART.still });
+    showLoadingOverlay(game, "Lädt …", { frames: [], still: ART.still });
     expect(animationOf(parent)).toBeNull();
     expect(loadingOverlayWait(game)).toBe(0);
     expect(loadingOverlayWait({ canvas: document.createElement("canvas") } as never)).toBe(0);
     expect(chooseLoadingArt(undefined, false)).toBeUndefined();
-    expect(chooseLoadingArt({ still: ART.still }, true)).toBeUndefined();
-    expect(chooseLoadingArt(ART, false)).toBe(ART.animation);
-    expect(chooseLoadingArt(ART, true)).toBe(ART.still);
+    expect(chooseLoadingArt({ frames: [], still: ART.still }, true)).toBeUndefined();
+    expect(chooseLoadingArt(ART, false)).toEqual({ kind: "animation", frames: ART.frames });
+    expect(chooseLoadingArt(ART, true)).toEqual({ kind: "still", url: ART.still });
+    expect(chooseLoadingArt({ frames: ART.frames }, true)).toBeUndefined();
   });
 });
 
@@ -146,7 +193,7 @@ describe("painting the veil before a slow map build (GAME-30, GAME-50)", () => {
   it("[GAME-50] the picture is never scaled: it keeps its own size, one image pixel per CSS pixel", () => {
     const { game, parent } = fakeGame();
     showLoadingOverlay(game, "Lädt …", ART);
-    const picture = animationOf(parent);
+    const picture = framesOf(parent)[0];
     expect(picture?.style.maxWidth).toBe("none");
     expect(picture?.style.width).toBe("");
     expect(picture?.style.height).toBe("");
