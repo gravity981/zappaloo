@@ -133,7 +133,7 @@ Mock screens: game (pickup).
 - Built (2026-11-30): table `world_collectible_finds` and migration 0037, `POST /api/world/collectibles/:map/:object` (idempotent), `collected` in `GET /api/world` (`WorldService.collect`, `#collectedBy`; `MapObjects.collectibles`), `LoadedWorld.collected`, the pickup animation in `GameScene` (`#flyToMiddle`, `#burst`, reduced motion: a fade), `CollectQueue` in the frontend (silent retry every 30 s), the mock text and decision 44a. The preview has no server (`collected: []`). Open: the check on the iPhone (the picture's size and the burst on a small screen).
 Requirements: GAME-47.
 
-### Story 6.2f – Collectibles in the admin area
+### Story 6.2f – Collectibles in the admin area — Done (2026-11-30)
 
 Mock screens: admin Erlebniswelt (Sammelobjekte).
 - ~~Collectibles are listed like clickable objects, and the admin changes the action of an item (decision 5); stored per map and object name, surviving a new package, audited.~~ Dropped 2026-11-30: collectibles have no action (decision 5).

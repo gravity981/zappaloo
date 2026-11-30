@@ -99,7 +99,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03, PERF-04 | 3 |
-| **Total** | | **71** |
+| **Total** | | **70** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
