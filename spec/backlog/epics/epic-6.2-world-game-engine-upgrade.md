@@ -89,6 +89,17 @@ Re-verified: GAME-35, GAME-27.
 - Built (2026-11-30): MAP-28 in the validator (`visible` must be boolean, v3), `ParsedMap.wallMarks`, `wall-marker.ts` and `GameScene.#updateWalls`; the test world has a marked low wall near the church's start and marked house walls. Open: the exact values (visible from 1.5 tiles, full within 0.25, stretch of one tile each side, line width, band size, fade steps are first values to be tuned) and the iPhone check.
 Requirements: MAP-24, GAME-46, MAP-28, GAME-49.
 
+### Story 6.2c.1 – Loading animation on map changes
+
+Inserted 2026-11-30 at the project owner's request: the maps are getting bigger and the load after a portal longer. The number keeps the letters of 6.2d – 6.2i, which the spec refers to. The contract is in 14.4 ("Loading animation", MAP-29).
+
+- Format: the optional files `loading/loading.gif` (GIF, at most 300 × 300 px, 300 KB, 60 frames) and `loading/still.png` (for `prefers-reduced-motion`, at most 300 × 300 px and 300 KB) in format version 3. The declaration in `world-v3.ts`, the validator (GIF header, logical screen size and frame count read from the bytes; PNG size), the finding codes `loading_animation` and `loading_unused` (in `codes.ts`), `npm run schemas` and the test world (a small GIF and still image) follow the spec.
+- Engine: the grey veil of GAME-30 shows the GIF, endless, centred above the loading text, at its own pixel size and without smoothing; the veil is a DOM element above the canvas, so the scene's restart does not touch it. The files are preloaded with the world's other files. With `prefers-reduced-motion` the still image takes its place; without the files the veil shows the text alone. The preview shows it too.
+- The animation must keep moving while the map is built: measured on a large map and on the iPhone; if it freezes, the engine yields a frame before the heavy work.
+- Open for the story: the art (the test world's GIF is a placeholder until the project owner delivers one). Decided 2026-11-30: the animation appears only when the loading has lasted longer than one second, to prevent a flicker (the veil and text stay immediate; GAME-50).
+Requirements: GAME-50, MAP-29.
+Re-verified: GAME-30.
+
 ### Story 6.2d – Collectibles in the package
 
 - Format: the object type `collectible` (tile object, unique name among spawns, portals, clickables, NPCs and collectibles, `set`, optional `label`, `approach` and preset `action`), the optional root file `collectibles.json` (sets with `id`, `kind: items`, `label`, `icon`; no `reward`, decision 5) and the folder `collectibles/` (PNG icons). Validator rules: the set exists and has an item; an item is not inside collision; an unused set or icon is a warning; `kind: stamps` is refused.

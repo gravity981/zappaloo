@@ -86,8 +86,8 @@ All active requirements are listed here until their stage is delivered. Shrink t
 
 | Prefix | IDs | Count |
 |---|---|---|
-| MAP | MAP-23 – MAP-27 | 5 |
-| GAME | GAME-45 – GAME-48 | 4 |
+| MAP | MAP-23 – MAP-27, MAP-29 | 6 |
+| GAME | GAME-45 – GAME-48, GAME-50 | 5 |
 | HUNT | HUNT-01 – HUNT-07 | 7 |
 | MG | MG-01 – MG-13 | 13 |
 | WEB | WEB-05, WEB-06 | 2 |
