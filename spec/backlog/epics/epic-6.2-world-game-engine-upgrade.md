@@ -122,11 +122,14 @@ Re-verified: GAME-30.
 - Built (2026-11-30): `world-v3.ts` (layout, rules `collectibles.sets`, `collectibles.icons`, `collectibles.unused`), `worldCollectiblesSchema` and its JSON Schema, `backend/src/world/collectibles.ts`, the `collectible` type in `maps.ts` (set required, label/approach/action like a clickable, names unique with the other named objects), the test world (set `ringe`, two items in the garden). Engine: `ParsedMap.collectibles`, tap, Enter/Space and walking onto an item pick it up (`GameScene.#collect`, `collectibleUnder`), the item vanishes at once and the host gets `onCollect`; the action of the item runs after the pickup. The preview keeps pickups for the running game only. The pickup animation and the storage come in 6.2e. Open: the pickup radius (a third of a tile width) is a first value, and the check on the iPhone.
 Requirements: MAP-25 (GAME-47 begun; completed in 6.2e).
 
-### Story 6.2e – Collecting in the game
+### Story 6.2e – Collecting in the game — Done (2026-11-30), iPhone check open
+
+Animation decided with the project owner (2026-11-30): the picture flies to the middle of the screen in 0.6 s and grows to four times its size, stays one second after it has arrived, always above everything, and bursts into sparkles; the action runs after the burst. A find the server does not take is sent again silently.
 
 Mock screens: game (pickup).
 - Server: the found items per user account (table and migration, `POST /api/world/collectibles/<map>/<object>`, the guest's finds in `GET /api/world`); finds of objects that are no longer in the active world are kept but not served.
 - Game: picking up by walking onto the item or by a tap (decision 4); the item disappears with a pickup animation designed in this story (proposal in the mock first); the item's action runs after the pickup. No counter, no reward.
+- Built (2026-11-30): table `world_collectible_finds` and migration 0037, `POST /api/world/collectibles/:map/:object` (idempotent), `collected` in `GET /api/world` (`WorldService.collect`, `#collectedBy`; `MapObjects.collectibles`), `LoadedWorld.collected`, the pickup animation in `GameScene` (`#flyToMiddle`, `#burst`, reduced motion: a fade), `CollectQueue` in the frontend (silent retry every 30 s), the mock text and decision 44a. The preview has no server (`collected: []`). Open: the check on the iPhone (the picture's size and the burst on a small screen).
 Requirements: GAME-47.
 
 ### Story 6.2f – Collectibles in the admin area

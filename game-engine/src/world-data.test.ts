@@ -118,6 +118,39 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(world.images.get("tileset:brunnen-2")).toBe("/preview/tilesets/brunnen-2.png");
   });
 
+  it("[GAME-47] the finds of the guest come with the world, as <map>/<object>", () => {
+    const map = {
+      type: "map",
+      orientation: "isometric",
+      width: 1,
+      height: 1,
+      tilewidth: 64,
+      tileheight: 32,
+      layers: [],
+      tilesets: [],
+    };
+    const base = {
+      version: "import-1",
+      name: "Test world",
+      startMap: "garten",
+      tileWidth: 64,
+      tileHeight: 32,
+      maps: ["garten"],
+      figures: [],
+    };
+    const prepare = (collected?: { map: string; object: string }[]) =>
+      prepareWorld({
+        summary: { ...base, ...(collected === undefined ? {} : { collected }) },
+        maps: new Map([["garten", map]]),
+        figureMetadata: new Map(),
+        resolveAsset: (path) => path,
+      });
+    expect(prepare().collected.size).toBe(0);
+    expect(prepare([{ map: "garten", object: "ring-1" }]).collected).toEqual(
+      new Set(["garten/ring-1"]),
+    );
+  });
+
   it("[GAME-36] reads the wave of a figure from the animation its metadata names, and loads its frames", () => {
     const state = {
       character: { size: { width: 16, height: 24 } },

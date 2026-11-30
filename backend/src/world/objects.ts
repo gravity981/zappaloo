@@ -18,6 +18,12 @@ export interface MapNpc {
   preset?: WorldObjectAction;
 }
 
+/** A collectible of a map (format version 3, MAP-25): its name and the set it belongs to. */
+export interface MapCollectible {
+  name: string;
+  set: string;
+}
+
 export interface MapPortal {
   name: string;
   targetMap?: string;
@@ -30,6 +36,7 @@ export interface MapObjects {
   clickables: MapClickable[];
   npcs: MapNpc[];
   portals: MapPortal[];
+  collectibles: MapCollectible[];
 }
 
 function text(value: unknown): string | undefined {
@@ -39,7 +46,7 @@ function text(value: unknown): string | undefined {
 /** The objects of one map; a map that does not parse has none (the validator reported it). */
 export function mapObjects(id: string, bytes: Buffer): MapObjects {
   const parsed = tiledMapSchema.safeParse(JSON.parse(bytes.toString("utf8")) as unknown);
-  const result: MapObjects = { id, clickables: [], npcs: [], portals: [] };
+  const result: MapObjects = { id, clickables: [], npcs: [], portals: [], collectibles: [] };
   if (!parsed.success) return result;
   const name = text(parsed.data.properties?.find((property) => property.name === "name")?.value);
   if (name !== undefined) result.name = name;
@@ -66,6 +73,9 @@ export function mapObjects(id: string, bytes: Buffer): MapObjects {
           ...(label === undefined ? {} : { label }),
           ...(preset === undefined ? {} : { preset }),
         });
+      } else if (type === "collectible" && object.name !== undefined) {
+        const set = text(property("set"));
+        if (set !== undefined) result.collectibles.push({ name: object.name, set });
       } else if (type === "portal" && object.name !== undefined) {
         const targetMap = text(property("targetMap"));
         const targetSpawn = text(property("targetSpawn"));

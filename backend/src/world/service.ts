@@ -11,6 +11,7 @@ import {
   contentPages,
   dialogues,
   eventSettings,
+  worldCollectibleFinds,
   worldHiddenIndicators,
   worldObjectActions,
   worldPackages,
@@ -267,7 +268,7 @@ export class WorldService {
   }
 
   /** What a player's browser loads (`GET /api/world`), or null while no world is active. */
-  publicWorld(): PublicWorld | null {
+  publicWorld(userId?: number): PublicWorld | null {
     const active = this.active();
     if (active === undefined) return null;
     return {
@@ -285,6 +286,7 @@ export class WorldService {
       welcomeDialogue: this.welcomeDialogue(),
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
       formatVersion: active.formatVersion,
+      collected: userId === undefined ? [] : this.#collectedBy(active, userId),
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
@@ -293,6 +295,56 @@ export class WorldService {
         still: existsSync(join(this.directory, active.importId, WORLD_LOADING_STILL)),
       },
     };
+  }
+
+  /** The collectibles of the active world the user has picked up; finds of objects that are gone are not served. */
+  #collectedBy(world: StoredWorld, userId: number): { map: string; object: string }[] {
+    const existing = new Set(
+      this.#objectsOf(world).flatMap((map) =>
+        map.collectibles.map((item) => `${map.id}/${item.name}`),
+      ),
+    );
+    return this.#database.db
+      .select()
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .filter((row) => existing.has(`${row.mapId}/${row.objectName}`))
+      .map((row) => ({ map: row.mapId, object: row.objectName }));
+  }
+
+  /**
+   * Stores that the user picked up a collectible (GAME-47). Storing a find again changes nothing, so the game can
+   * repeat a request that may not have arrived; the first time of the find stays.
+   */
+  collect(userId: number, mapId: string, objectName: string): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    const exists = this.#objectsOf(active).some(
+      (map) => map.id === mapId && map.collectibles.some((item) => item.name === objectName),
+    );
+    if (!exists) {
+      throw new WorldObjectError(
+        "object_not_found",
+        `the map ${mapId} has no collectible ${objectName}`,
+      );
+    }
+    this.#database.db
+      .insert(worldCollectibleFinds)
+      .values({
+        eventId: this.#event.eventId,
+        userId,
+        mapId,
+        objectName,
+        foundAt: this.#now(),
+      })
+      .onConflictDoNothing()
+      .run();
   }
 
   /** The objects and NPCs of the world whose indicator and label the admin turned off. */

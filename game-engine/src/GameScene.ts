@@ -194,6 +194,14 @@ export interface WorldSceneData {
 }
 
 /** The drawn picture of a tile object: a sprite when Phaser's native renderer drew it, an image otherwise. */
+/** The pickup animation (GAME-47): above everything the scene draws, a flight of 0.6 s, a second at the middle after it arrives, four times the size. */
+const PICKUP_DEPTH = 3_000_000;
+const PICKUP_FLIGHT_MS = 600;
+const PICKUP_HOLD_MS = 1000;
+const PICKUP_GROWTH = 4;
+const PICKUP_BURST_SPARKS = 28;
+const PICKUP_REDUCED_FADE_MS = 200;
+
 type ObjectPicture = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 /** A ring: its picture, the visible edge of the picture where it sparkles (in map pixels) and its place before the bob. */
 interface RingPicture {
@@ -230,8 +238,8 @@ export class WorldScene extends Phaser.Scene {
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
   #pending: ClickableArea | undefined;
   /**
-   * The collectibles picked up in this game, as `<map>/<object>` (GAME-47). The game keeps them for its own run only;
-   * the app tells the engine the guest's finds from the server in story 6.2e.
+   * The collectibles picked up, as `<map>/<object>` (GAME-47): the guest's finds from the server (`LoadedWorld.collected`)
+   * and those of this run. The preview has no server and keeps the finds of the running game only.
    */
   #collected = new Set<string>();
   /** What an object has beside its picture (a ring's shadow), which goes with it when it is picked up. */
@@ -344,6 +352,8 @@ export class WorldScene extends Phaser.Scene {
     const { world, host, view, guides } = options;
     this.#world = world;
     this.#host = host;
+    // The finds the server knows come with the world; the ones of this run are in the set already.
+    for (const key of world.collected) this.#collected.add(key);
     const map =
       world.maps.get(data.mapId ?? host.selection.mapId) ?? world.maps.get(world.startMap);
     if (map === undefined) throw new Error("the world has no start map");
@@ -1037,26 +1047,121 @@ export class WorldScene extends Phaser.Scene {
     return `${map.id}/${area.name}`;
   }
 
-  /** Picks an item up: it is gone for the game, and the host is told (GAME-47). The pickup animation joins in 6.2e. */
+  /**
+   * Picks an item up: it is gone at once, the host is told (it stores the find), the item's picture flies to the middle
+   * of the view and bursts into sparkles, and then its action runs (GAME-47, decision 4).
+   */
   #collect(map: ParsedMap, area: ClickableArea): void {
     const set = area.collectible?.set;
     const key = this.#collectibleKey(map, area);
     if (set === undefined || this.#collected.has(key)) return;
     this.#collected.add(key);
     this.#path = [];
+    const picture =
+      area.objectId === undefined ? undefined : this.#objectSprites.get(area.objectId);
+    const copy = picture === undefined ? undefined : this.#copyOf(picture);
     this.#removeObject(area.objectId);
     this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
-    // Its action runs after the pickup (decision 4): the same as that of a clickable object.
+    // Its action runs after the pickup animation (decision 4): the same as that of a clickable object.
     const world = this.#world;
-    if (world === undefined) return;
-    const action = actionOf(world.actions, map.id, area);
-    if (action.kind === "none") return;
-    this.#host?.onActivate?.({
-      mapId: map.id,
-      object: area.name,
-      ...(area.label === undefined ? {} : { label: area.label }),
-      action,
+    const action = world === undefined ? undefined : actionOf(world.actions, map.id, area);
+    const run = (): void => {
+      if (action === undefined || action.kind === "none") return;
+      this.#host?.onActivate?.({
+        mapId: map.id,
+        object: area.name,
+        ...(area.label === undefined ? {} : { label: area.label }),
+        action,
+      });
+    };
+    if (copy === undefined) run();
+    else this.#flyToMiddle(copy, run);
+  }
+
+  /** A second picture of a tile object, in the same place and size (anchored at its middle), for the pickup animation to move. */
+  #copyOf(source: ObjectPicture): Phaser.GameObjects.Image {
+    // The copy is anchored at its own middle, so that it flies to the middle of the view and bursts where it is.
+    const middle = source.getCenter();
+    return this.add
+      .image(middle.x, middle.y, source.texture.key, source.frame.name)
+      .setOrigin(0.5, 0.5)
+      .setScale(source.scaleX, source.scaleY)
+      .setDepth(PICKUP_DEPTH);
+  }
+
+  /**
+   * The pickup animation (GAME-47): the picture flies to the middle of the view and grows to four times its size
+   * (0.6 s), stays a second at the middle once it has arrived, and bursts into sparkles. The middle is the camera's own, read at every
+   * frame, so the picture keeps it while the view follows the player. With reduced motion the picture only fades
+   * out where it was. `done` runs when the animation is over.
+   */
+  #flyToMiddle(picture: Phaser.GameObjects.Image, done: () => void): void {
+    if (prefersReducedMotion()) {
+      this.tweens.add({
+        targets: picture,
+        alpha: 0,
+        duration: PICKUP_REDUCED_FADE_MS,
+        onComplete: () => {
+          picture.destroy();
+          done();
+        },
+      });
+      return;
+    }
+    const from = { x: picture.x, y: picture.y, scaleX: picture.scaleX, scaleY: picture.scaleY };
+    const camera = this.cameras.main;
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: PICKUP_FLIGHT_MS,
+      ease: "Cubic.easeOut",
+      onUpdate: (tween) => {
+        const t = tween.getValue() ?? 1;
+        const middle = camera.worldView;
+        picture.setPosition(
+          from.x + (middle.centerX - from.x) * t,
+          from.y + (middle.centerY - from.y) * t,
+        );
+        const scale = 1 + (PICKUP_GROWTH - 1) * t;
+        picture.setScale(from.scaleX * scale, from.scaleY * scale);
+      },
+      onComplete: () => {
+        // The second starts when the picture has arrived; then it bursts.
+        this.time.delayedCall(PICKUP_HOLD_MS, () => {
+          const middle = camera.worldView;
+          picture.destroy();
+          this.#burst({ x: middle.centerX, y: middle.centerY });
+          done();
+        });
+      },
     });
+    // The picture follows the middle of the view while it waits.
+    const follow = (): void => {
+      if (!picture.active) return;
+      picture.setPosition(camera.worldView.centerX, camera.worldView.centerY);
+    };
+    this.time.delayedCall(PICKUP_FLIGHT_MS, () => {
+      const timer = this.time.addEvent({ delay: 16, loop: true, callback: follow });
+      this.time.delayedCall(PICKUP_HOLD_MS, () => {
+        timer.remove();
+      });
+    });
+  }
+
+  /** An explosion of sparkles around a point of the map: they appear on a ring around it and fade out (GAME-47). */
+  #burst(at: Point): void {
+    const zoom = this.cameras.main.zoom;
+    for (let index = 0; index < PICKUP_BURST_SPARKS; index += 1) {
+      const angle = (index / PICKUP_BURST_SPARKS) * Math.PI * 2 + gameRandom() * 0.4;
+      const distance = (16 + gameRandom() * 64) / zoom;
+      this.time.delayedCall(gameRandom() * 120, () => {
+        this.#spark(
+          { x: at.x + Math.cos(angle) * distance, y: at.y + Math.sin(angle) * distance },
+          4 + gameRandom() * 4,
+          () => undefined,
+        );
+      });
+    }
   }
 
   /** Takes a tile object out of the scene: its picture, what it has beside it, and its ring sparkles. */

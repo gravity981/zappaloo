@@ -48,6 +48,8 @@ export interface LoadedWorld {
   loading: { animation?: string; still?: string };
   /** Every image the world draws, by its texture key, with its URL. */
   images: Map<string, string>;
+  /** The collectibles the guest has picked up, as `<map id>/<object name>`; they are not drawn (GAME-47). */
+  collected: Set<string>;
   /** The actions the admin assigned to clickable objects, by `<map id>/<object name>` (MAP-15). */
   actions: Map<string, WorldObjectAction>;
   /** The NPCs whose action is a dialogue, by `<map id>/<NPC name>` (MAP-21, CNT-09): figure name, greeting and portrait. */
@@ -194,6 +196,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
       ...(summary.loading.still ? { still: source.resolveAsset(WORLD_LOADING_STILL) } : {}),
     },
     images,
+    collected: new Set(summary.collected.map((item) => `${item.map}/${item.object}`)),
     actions: new Map(summary.actions.map((item) => [`${item.map}/${item.object}`, item.action])),
     npcs: new Map(summary.npcs.map((item) => [`${item.map}/${item.name}`, item])),
     dialogues: new Map(summary.dialogues.map((item) => [item.id, item.name])),

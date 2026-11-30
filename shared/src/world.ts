@@ -700,6 +700,10 @@ export const publicNpcSchema = z.object({
 });
 export type PublicNpc = z.infer<typeof publicNpcSchema>;
 
+/** A collectible the signed-in guest has picked up: the map id and the object name are its key (GAME-47). */
+export const worldCollectedSchema = z.object({ map: z.string(), object: z.string() });
+export type WorldCollected = z.infer<typeof worldCollectedSchema>;
+
 /** `GET /api/world`: what a player's browser needs to load the world (MAP-10). `version` is the import id. */
 export const publicWorldSchema = z.object({
   version: z.string(),
@@ -738,6 +742,8 @@ export const publicWorldSchema = z.object({
   loading: z
     .object({ animation: z.boolean(), still: z.boolean() })
     .default({ animation: false, still: false }),
+  /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
+  collected: z.array(worldCollectedSchema).default([]),
 });
 export type PublicWorld = z.infer<typeof publicWorldSchema>;
 

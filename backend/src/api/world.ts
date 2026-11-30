@@ -233,7 +233,32 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
       preHandler: worldGuestAccess(world),
       schema: { querystring: noQuery, response: { 200: publicWorldSchema.nullable() } },
     },
-    () => world.publicWorld(),
+    (request) => world.publicWorld(signedIn(request).user.id),
+  );
+
+  // The guest picked up a collectible (GAME-47). Repeating it is harmless: the first find stays.
+  app.post(
+    "/api/world/collectibles/:map/:object",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ map: z.string().max(60), object: z.string().max(60) }),
+        body: noBody,
+        response: { 204: z.null(), 404: worldRefusalSchema.pick({ error: true }) },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.collect(signedIn(request).user.id, request.params.map, request.params.object);
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return reply.status(204).send(null);
+    },
   );
 
   // The files of a world: maps, tileset images, and the figures' metadata and frames, by the import id (the

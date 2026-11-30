@@ -891,3 +891,27 @@ export const worldHiddenIndicators = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.eventId, table.mapId, table.objectName] })],
 );
+
+/**
+ * The collectibles a guest has picked up (sw-architecture.md 14.4, GAME-47): a row per user account, map id and
+ * object name, with the time of the find, so a find survives reloads, devices and a new import while the key
+ * exists. Finds of objects that are no longer in the active world are kept and not served.
+ */
+export const worldCollectibleFinds = sqliteTable(
+  "world_collectible_finds",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mapId: text("map_id").notNull(),
+    objectName: text("object_name").notNull(),
+    foundAt: integer("found_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.mapId, table.objectName] }),
+    ofMembership(table),
+  ],
+);

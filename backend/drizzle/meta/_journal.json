@@ -260,6 +260,13 @@
       "when": 1795170251141,
       "tag": "0036_greedy_thaddeus_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796048905326,
+      "tag": "0037_clammy_star_brand",
+      "breakpoints": true
     }
   ]
 }

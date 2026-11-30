@@ -68,6 +68,7 @@ export class PreviewPackageStore {
           },
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],
+          collected: [],
           // ... and no dialogues: the NPCs show no speech bubble (GAME-37, CNT-09), and no dialogue names an object.
           npcs: [],
           dialogues: [],

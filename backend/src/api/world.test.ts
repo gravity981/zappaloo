@@ -1160,3 +1160,58 @@ describe("the edge indicator and label of an object or NPC (GAME-26, GAME-41)", 
     ]);
   });
 });
+
+describe("the collectibles a guest picked up (GAME-47)", () => {
+  let context: TestContext | undefined;
+  afterEach(async () => {
+    await context?.close();
+    context = undefined;
+  });
+
+  const find = (ctx: TestContext, headers: Headers, map: string, object: string) =>
+    ctx.app.inject({
+      method: "POST",
+      url: `/api/world/collectibles/${map}/${object}`,
+      headers,
+    });
+  const open = (ctx: TestContext, admin: Headers) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: true },
+    });
+  const collected = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers })).collected;
+
+  it("[GAME-47] a find is stored per account, repeating it changes nothing, and other guests do not see it", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const other = await signIn(ctx, "andere", ["vip"]);
+    expect(await collected(ctx, guest)).toEqual([]);
+
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(204);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(204);
+    expect(await collected(ctx, guest)).toEqual([{ map: "garten", object: "ring-1" }]);
+    expect(await collected(ctx, other)).toEqual([]);
+  });
+
+  it("[GAME-47] only a collectible of the active world can be found", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    await open(ctx, admin);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(404);
+    await upload(ctx, admin, buildTestWorld());
+    expect((await find(ctx, guest, "garten", "gibt-es-nicht")).statusCode).toBe(404);
+    expect((await find(ctx, guest, "kirche", "altar")).statusCode).toBe(404);
+    expect(await collected(ctx, guest)).toEqual([]);
+  });
+});

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aa3a867d-6c09-4da0-b4ac-b740fb09f22a",
-  "prevId": "3fe225d1-fbf4-4b8b-a187-96b6db0f74c7",
+  "id": "df777faf-3468-4b9b-be58-3ad2ab7bd1d4",
+  "prevId": "aa3a867d-6c09-4da0-b4ac-b740fb09f22a",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -2884,6 +2884,84 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "world_collectible_finds": {
+      "name": "world_collectible_finds",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "object_name": {
+          "name": "object_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "found_at": {
+          "name": "found_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "world_collectible_finds_event_id_events_id_fk": {
+          "name": "world_collectible_finds_event_id_events_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "world_collectible_finds_user_id_users_id_fk": {
+          "name": "world_collectible_finds_user_id_users_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "world_collectible_finds_event_id_user_id_map_id_object_name_pk": {
+          "columns": ["event_id", "user_id", "map_id", "object_name"],
+          "name": "world_collectible_finds_event_id_user_id_map_id_object_name_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

@@ -18,6 +18,8 @@ import {
 } from "@zappaloo/shared";
 import type { GuestFigure } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
+import { useSession } from "../app/session.ts";
+import { CollectQueue } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { objectTitle } from "./titles.ts";
@@ -78,15 +80,18 @@ export default function GameCanvas({
   onActivate: (activation: GameActivation) => void;
 }) {
   const { t } = useTranslation();
+  const { csrfToken } = useSession();
   const parent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const game = useRef<GameInstance>(null);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
   const translate = useRef(t);
+  const csrf = useRef(csrfToken);
   useEffect(() => {
     activate.current = onActivate;
     translate.current = t;
+    csrf.current = csrfToken;
   });
 
   useEffect(() => {
@@ -122,6 +127,14 @@ export default function GameCanvas({
     const selection = entryPoint(status.world, rememberedMap(status.world, storage));
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
+    // The finds go to the server in the background and are sent again until it has them (GAME-47).
+    const finds = new CollectQueue((find) =>
+      apiRequest(
+        "POST",
+        `/api/world/collectibles/${encodeURIComponent(find.mapId)}/${encodeURIComponent(find.object)}`,
+        { csrfToken: csrf.current },
+      ),
+    );
     const instance = createGame({
       parent: parent.current,
       world: status.world,
@@ -141,6 +154,9 @@ export default function GameCanvas({
           rememberMap(mapId, storage);
         },
         onStateChange: exposeState,
+        onCollect: (collection) => {
+          finds.add({ mapId: collection.mapId, object: collection.object });
+        },
         onActivate: (activation) => {
           // Every activation opens a page or a dialogue, over a game that stands still. The game stops now, before
           // React starts on the page, and not in the effect after its first commit: the page then opens without a
@@ -178,6 +194,7 @@ export default function GameCanvas({
     game.current = instance;
     exposeGame(instance);
     return () => {
+      finds.stop();
       exposeGame(null);
       game.current = null;
       instance.destroy(true);
