@@ -138,7 +138,9 @@ function object(
     id,
     name,
     type: kind,
-    ...tiledVector(box.x, box.y),
+    // Tiled's object frame lies half a tile width to the right of the game's projection (GAME-20): a tile object's
+    // anchor has that offset built in, the position of every other object is moved back by it.
+    ...tiledVector("gid" in extra ? box.x : box.x - TILE_WIDTH / 2, box.y),
     width: box.width ?? 0,
     height: box.height ?? 0,
     rotation: 0,

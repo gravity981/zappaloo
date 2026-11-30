@@ -15,7 +15,6 @@ import {
   type Point,
   type TileSize,
   tiledTileObjectToWorld,
-  tiledToWorld,
   tileToPixel,
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
@@ -363,7 +362,10 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const npcObjects: { object: TiledObject; position: Point }[] = [];
   const paths = new Map<string, Point[]>();
   const points = new Map<string, Point>();
-  const toScreen = (x: number, y: number): Point => tiledToWorld({ x, y }, size);
+  // Tiled's object frame is half a tile width to the right of the projected tile corner, for every object: the
+  // anchor of a tile object has that offset too (below). Points, polylines and polygons (spawns, NPCs, paths, the
+  // border, wander areas) use it, so that they lie where Tiled shows them against the tile objects and the terrain.
+  const toScreen = (x: number, y: number): Point => tiledTileObjectToWorld({ x, y }, size);
   for (const layer of layers) {
     if (layer.type !== "objectgroup") continue;
     for (const object of layer.objects) {

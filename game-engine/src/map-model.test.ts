@@ -210,7 +210,8 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
 
   it("[MAP-02] the spawn points, the portals and the border are read from the objects", () => {
     const map = parseMap("kirche", tiledMap());
-    expect(map.spawns.get("start")).toEqual({ x: 32, y: 80 });
+    // The point lies half a tile width to the right of the projected tile corner, as Tiled shows it.
+    expect(map.spawns.get("start")).toEqual({ x: 64, y: 80 });
     expect(map.portals).toHaveLength(1);
     expect(map.portals[0]).toMatchObject({
       name: "zum-garten",
@@ -274,7 +275,7 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
       preset: { kind: "page", page: "programme" },
     });
     // The named approach point, in the map's pixel space.
-    expect(altar?.approach).toEqual({ x: -32, y: 144 });
+    expect(altar?.approach).toEqual({ x: 0, y: 144 });
     expect(egg?.hidden).toBe(true);
     expect(egg?.preset).toBeUndefined();
     // Without an approach point: below the object's bottom edge (14.2).
@@ -378,19 +379,19 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
       objectId: 21,
       figure: "herold",
       label: "Küster",
-      position: { x: 32, y: 80 },
+      position: { x: 64, y: 80 },
       preset: { kind: "page", page: "programme" },
     });
     // On a path the NPC starts at the polyline's first point and walks the points in order.
-    expect(map.npcs[1]?.position).toEqual({ x: 0, y: 0 });
+    expect(map.npcs[1]?.position).toEqual({ x: 32, y: 0 });
     expect(map.npcs[1]?.path).toEqual([
-      { x: 0, y: 0 },
-      { x: 64, y: 32 },
-      { x: 0, y: 64 },
+      { x: 32, y: 0 },
+      { x: 96, y: 32 },
+      { x: 32, y: 64 },
     ]);
     // A path of another name is no path: the NPC stands where its point is.
     expect(map.npcs[2]?.path).toBeUndefined();
-    expect(map.npcs[2]?.position).toEqual({ x: 32, y: 80 });
+    expect(map.npcs[2]?.position).toEqual({ x: 64, y: 80 });
     // NPCs are no clickable objects of the map: they have neither sparkles nor an edge indicator.
     expect(map.clickables).toEqual([]);
   });
