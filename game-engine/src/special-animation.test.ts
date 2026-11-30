@@ -4,6 +4,7 @@ import {
   RING_BOB,
   SpecialAnimations,
   cloudOffset,
+  randomCloudVariation,
   ringOffset,
   ringRise,
 } from "./special-animation.ts";
@@ -38,19 +39,51 @@ describe("special animations", () => {
         { picture: cloud, special: "cloud" },
       ],
       false,
+      () => 0.5,
     );
     expect(ring.y).toBe(50 - RING_BOB.hover);
     for (let step = 0; step < 10; step++) special.update(100);
     expect(ring.y).toBeCloseTo(50 + ringOffset(1000));
-    expect(cloud.y).toBeCloseTo(20 + cloudOffset(1000));
+    expect(cloud.y).toBeCloseTo(
+      20 +
+        cloudOffset(
+          1000,
+          randomCloudVariation(() => 0.5),
+        ),
+    );
     expect(rises.at(-1)).toBeCloseTo(ringRise(1000));
     expect(special.state).toMatchObject({ rings: 1, clouds: 1 });
   });
 
+  it("[GAME-46] clouds do not move together: each has its own start, period and amplitude, within slight limits", () => {
+    const clouds = [0.05, 0.5, 0.95].map(() => ({ y: 0 }));
+    const values = [0.05, 0.5, 0.95];
+    let next = 0;
+    // Each cloud draws three numbers: the start, the period and the amplitude.
+    const special = new SpecialAnimations(
+      clouds.map((picture) => ({ picture, special: "cloud" as const })),
+      false,
+      () => values[Math.floor(next++ / 3)] ?? 0,
+    );
+    special.update(700);
+    const offsets = clouds.map((cloud) => cloud.y);
+    expect(new Set(offsets.map((offset) => offset.toFixed(3))).size).toBe(3);
+    for (let time = 0; time < 6000; time += 50) {
+      for (const variation of [0, 0.5, 1].map((value) => randomCloudVariation(() => value))) {
+        expect(Math.abs(cloudOffset(time, variation))).toBeLessThanOrEqual(2 * 1.25 + 1e-9);
+      }
+    }
+    const extremes = [0, 1].map((value) => randomCloudVariation(() => value));
+    expect(extremes[0]?.periodFactor).toBeCloseTo(0.8);
+    expect(extremes[1]?.periodFactor).toBeCloseTo(1.2);
+  });
+
   it("[GAME-46] a stalled frame does not make an object jump", () => {
     const cloud = { y: 0 };
-    new SpecialAnimations([{ picture: cloud, special: "cloud" }], false).update(60_000);
-    expect(Math.abs(cloud.y)).toBeLessThan(0.5);
+    const special = new SpecialAnimations([{ picture: cloud, special: "cloud" }], false);
+    const before = cloud.y;
+    special.update(60_000);
+    expect(Math.abs(cloud.y - before)).toBeLessThan(0.5);
   });
 
   it("[GAME-46] with reduced motion the cloud stands still and the ring stays at its hover", () => {

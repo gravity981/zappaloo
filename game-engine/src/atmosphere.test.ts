@@ -22,7 +22,9 @@ import {
   FOG_CELL,
   FOG_FADE_TILES,
   distanceOutsideBorders,
+  FOG_INSET_TILES,
   fogOpacity,
+  signedBorderDistance,
   fogRaster,
   insideBorders,
 } from "./fog.ts";
@@ -43,8 +45,8 @@ const sequence = (...values: number[]) => {
 };
 
 describe("the fog (GAME-33)", () => {
-  it("[GAME-33] inside the border the view is clear; outside it the fog thickens over about two tile widths and then covers everything", () => {
-    expect(FOG_FADE_TILES).toBe(2);
+  it("[GAME-33] inside the border the view is clear; outside it the fog thickens over about one tile width and then covers everything", () => {
+    expect(FOG_FADE_TILES).toBe(1);
     const fade = FOG_FADE_TILES * TILE;
     expect(fogOpacity(0, TILE)).toBe(0);
     expect(fogOpacity(-5, TILE)).toBe(0);
@@ -54,6 +56,12 @@ describe("the fog (GAME-33)", () => {
     // It thickens steadily: more fog, further out.
     const steps = [0.1, 0.3, 0.5, 0.7, 0.9].map((part) => fogOpacity(part * fade, TILE));
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+  });
+
+  it("[GAME-33] the signed distance to the border is negative inside and positive outside", () => {
+    expect(signedBorderDistance({ x: 100, y: 200 }, [square])).toBe(-100);
+    expect(signedBorderDistance({ x: 500, y: 200 }, [square])).toBe(100);
+    expect(signedBorderDistance({ x: 100, y: 200 }, [])).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("[GAME-33] a point inside a border is at distance 0, one outside has its distance from the border, the nearest of several borders counts", () => {
@@ -77,9 +85,14 @@ describe("the fog (GAME-33)", () => {
       return raster.alpha[row * raster.columns + column] ?? -1;
     };
     expect(at(200, 200)).toBe(0);
-    expect(at(10, 200)).toBe(0);
-    const near = at(-20, 200);
-    const further = at(-70, 200);
+    // The fog starts inside the border, half a tile width before the line: clear before that, thick at the line.
+    const inset = FOG_INSET_TILES * TILE;
+    expect(at(inset + 12, 200)).toBe(0);
+    expect(at(inset - 12, 200)).toBeGreaterThan(0);
+    expect(at(4, 200)).toBeGreaterThan(at(inset - 12, 200));
+    expect(at(4, 200)).toBeGreaterThan(80);
+    const near = at(-4, 200);
+    const further = at(-20, 200);
     const far = at(-FOG_FADE_TILES * TILE + 4, 200);
     expect(near).toBeGreaterThan(0);
     expect(further).toBeGreaterThan(near);
