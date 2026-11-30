@@ -47,3 +47,30 @@ export class FrameStats {
     };
   }
 }
+
+/** The time a phase of the frame (the game step, the render call) took on the CPU, over the last second. */
+export class PhaseTimes {
+  readonly #window: { time: number; duration: number }[] = [];
+  #started = 0;
+
+  start(now: number): void {
+    this.#started = now;
+  }
+
+  stop(now: number): void {
+    this.#window.push({ time: now, duration: now - this.#started });
+    while (this.#window.length > 1 && now - (this.#window[0]?.time ?? now) > 1000) {
+      this.#window.shift();
+    }
+  }
+
+  /** The average and the longest duration in the last second, in milliseconds. */
+  summary(): { averageMs: number; maxMs: number } {
+    if (this.#window.length === 0) return { averageMs: 0, maxMs: 0 };
+    const durations = this.#window.map((entry) => entry.duration);
+    return {
+      averageMs: durations.reduce((total, value) => total + value, 0) / durations.length,
+      maxMs: Math.max(...durations),
+    };
+  }
+}

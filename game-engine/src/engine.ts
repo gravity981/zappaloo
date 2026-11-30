@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import { ENGINE_CONFIG_REGISTRY_KEY, PIXEL_RATIO_REGISTRY_KEY, WORLD_SCENE_KEY } from "./host.ts";
 import { showDiagnostics } from "./diagnostics.ts";
+import { PhaseTimes } from "./frame-stats.ts";
+import { parseDebugSwitches } from "./debug-switches.ts";
 import { canvasBufferSize, canvasPixelRatio } from "./pixel-grid.ts";
 import { WorldScene } from "./GameScene.ts";
 import { isPlayedByHand } from "./manual-clock.ts";
@@ -12,13 +14,24 @@ import type { GameEngineOptions, GameGuides, GameSelection, GameView } from "./h
 
 export type GameInstance = Phaser.Game;
 
+/** The development cap of the pixel ratio (`&ratio=2`), set only with the diagnostics overlay. */
+let debugRatioCap: number | undefined;
+
+/** The canvas's pixel ratio of this device, lowered by the development cap when there is one. */
+function deviceRatio(): number {
+  const ratio = canvasPixelRatio(window.devicePixelRatio);
+  return debugRatioCap === undefined ? ratio : Math.min(ratio, debugRatioCap);
+}
+
 export type GameMountOptions = GameEngineOptions & { parent: HTMLElement };
 
 /** Creates the reusable Phaser game with host selection and callbacks. */
 export function createGame({ parent, ...options }: GameMountOptions): GameInstance {
   // The canvas buffer has the size of the parent in device pixels (GAME-27). Phaser's RESIZE mode would use CSS pixels
   // and let the browser scale the canvas up, which makes the view step in coarse jumps while the camera follows.
-  const ratio = canvasPixelRatio(window.devicePixelRatio);
+  debugRatioCap =
+    options.diagnostics === true ? parseDebugSwitches(window.location.search).ratio : undefined;
+  const ratio = deviceRatio();
   const initial = canvasBufferSize(parentSize(parent), ratio);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -60,27 +73,64 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
     return;
   }
   if (shown !== undefined) return;
-  const parent = game.canvas.parentElement;
-  if (parent === null) return;
-  if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
-  diagnosticsOverlays.set(
-    game,
-    showDiagnostics(parent, {
-      pixelRatio: () => canvasPixelRatio(window.devicePixelRatio),
-      camera: () => {
-        const scene = game.scene.getScene(WORLD_SCENE_KEY);
-        if (!(scene instanceof WorldScene) || !scene.sys.isActive()) return undefined;
-        const camera = scene.cameras.main;
-        return {
-          x: camera.midPoint.x,
-          y: camera.midPoint.y,
-          zoom: camera.zoom,
-          width: camera.width,
-          height: camera.height,
-        };
+  const step = new PhaseTimes();
+  const render = new PhaseTimes();
+  const listeners: [string, () => void][] = [
+    [
+      Phaser.Core.Events.PRE_STEP,
+      () => {
+        step.start(performance.now());
       },
-    }),
-  );
+    ],
+    [
+      Phaser.Core.Events.POST_STEP,
+      () => {
+        step.stop(performance.now());
+      },
+    ],
+    [
+      Phaser.Core.Events.PRE_RENDER,
+      () => {
+        render.start(performance.now());
+      },
+    ],
+    [
+      Phaser.Core.Events.POST_RENDER,
+      () => {
+        render.stop(performance.now());
+      },
+    ],
+  ];
+  for (const [event, listener] of listeners) game.events.on(event, listener);
+  const parent = game.canvas.parentElement;
+  if (parent === null) {
+    for (const [event, listener] of listeners) game.events.off(event, listener);
+    return;
+  }
+  if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+  const hide = showDiagnostics(parent, {
+    timing: () => {
+      const scene = game.scene.getScene(WORLD_SCENE_KEY);
+      return { step, render, objects: scene.children.length };
+    },
+    pixelRatio: () => deviceRatio(),
+    camera: () => {
+      const scene = game.scene.getScene(WORLD_SCENE_KEY);
+      if (!(scene instanceof WorldScene) || !scene.sys.isActive()) return undefined;
+      const camera = scene.cameras.main;
+      return {
+        x: camera.midPoint.x,
+        y: camera.midPoint.y,
+        zoom: camera.zoom,
+        width: camera.width,
+        height: camera.height,
+      };
+    },
+  });
+  diagnosticsOverlays.set(game, () => {
+    hide();
+    for (const [event, listener] of listeners) game.events.off(event, listener);
+  });
 }
 
 function parentSize(parent: HTMLElement): { width: number; height: number } {
@@ -94,7 +144,7 @@ function keepCanvasSized(game: GameInstance, parent: HTMLElement): void {
   canvas.style.height = "100%";
   canvas.style.display = "block";
   const observer = new ResizeObserver(() => {
-    const ratio = canvasPixelRatio(window.devicePixelRatio);
+    const ratio = deviceRatio();
     const size = canvasBufferSize(parentSize(parent), ratio);
     const ratioChanged = game.registry.get(PIXEL_RATIO_REGISTRY_KEY) !== ratio;
     if (ratioChanged) game.registry.set(PIXEL_RATIO_REGISTRY_KEY, ratio);

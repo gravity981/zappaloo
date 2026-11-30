@@ -2,11 +2,13 @@
 // the camera's step per frame. Only the game preview and the dev server (`?debug=frames`) switch it on, so it does
 // not reach a production build (MAP-18).
 
-import { FrameStats } from "./frame-stats.ts";
+import { FrameStats, type PhaseTimes } from "./frame-stats.ts";
 
 export interface DiagnosticsSource {
   pixelRatio: () => number;
   /** The camera: its centre in world pixels, its zoom in device pixels per world pixel, the canvas buffer's size. */
+  /** The CPU time of the game step and of the render call, and how many game objects there are. */
+  timing?: () => { step: PhaseTimes; render: PhaseTimes; objects: number } | undefined;
   camera: () => { x: number; y: number; zoom: number; width: number; height: number } | undefined;
 }
 
@@ -33,7 +35,15 @@ export function showDiagnostics(parent: HTMLElement, source: DiagnosticsSource):
       lastShown = time;
       const ratio = source.pixelRatio();
       const summary = stats.summary(camera.zoom);
+      const timing = source.timing?.();
+      const step = timing?.step.summary();
+      const render = timing?.render.summary();
       element.textContent = [
+        ...(timing === undefined || step === undefined || render === undefined
+          ? []
+          : [
+              `cpu step ${step.averageMs.toFixed(1)} (max ${step.maxMs.toFixed(0)}) ms · render ${render.averageMs.toFixed(1)} (max ${render.maxMs.toFixed(0)}) ms · ${String(timing.objects)} objects`,
+            ]),
         `dpr ${window.devicePixelRatio} · ratio ${ratio}`,
         `canvas ${camera.width}×${camera.height} px · css ${Math.round(camera.width / ratio)}×${Math.round(camera.height / ratio)}`,
         `fps min ${fps(summary.maxMs)} · avg ${fps(summary.averageMs)} · max ${fps(summary.minMs)}`,

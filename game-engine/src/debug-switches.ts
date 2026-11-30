@@ -1,0 +1,25 @@
+// Development switches to find out what makes a device slow or hot (6.2f.1f). They work only with the diagnostics
+// overlay (`?debug=frames`, never in a production build, MAP-18) and are read from the address:
+//   `&off=fog,clouds,birds,guests,npcs,glow,tiles,ground,foreground,objects` leaves those out, `&ratio=2` caps the canvas's pixel ratio.
+
+export interface DebugSwitches {
+  /** The parts switched off: fog, clouds, birds, guests, npcs (their walk), glow, tiles (the tile animations), ground, foreground (the tile layers), objects (the object pictures). */
+  off: ReadonlySet<string>;
+  /** The most device pixels per CSS pixel, when given. */
+  ratio?: number;
+}
+
+export const NO_DEBUG_SWITCHES: DebugSwitches = { off: new Set() };
+
+/** The switches in a query string. */
+export function parseDebugSwitches(search: string): DebugSwitches {
+  const params = new URLSearchParams(search);
+  const off = new Set(
+    (params.get("off") ?? "")
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part !== ""),
+  );
+  const ratio = Number(params.get("ratio"));
+  return Number.isFinite(ratio) && ratio >= 1 ? { off, ratio } : { off };
+}

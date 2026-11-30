@@ -9,7 +9,7 @@ import { MARKER_RED, proximityAlpha, wallMarker } from "./wall-marker.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { SpecialAnimations, type SpecialObject } from "./special-animation.ts";
-import { atmospherePlan, prefersReducedMotion } from "./atmosphere-plan.ts";
+import { atmospherePlan, prefersReducedMotion, type AtmospherePlan } from "./atmosphere-plan.ts";
 import { sheetAnimationSource, TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
 import { BubbleBoard, type BubbleParticipant } from "./bubble-board.ts";
 import { GREETING_BUBBLE_CLOSE_TILES, GREETING_BUBBLE_OPEN_TILES } from "./bubble.ts";
@@ -109,6 +109,8 @@ import {
   portalWantsIndicator,
   type Rect,
 } from "./indicators.ts";
+import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
+import { glowRuns } from "./glow-culling.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -207,6 +209,13 @@ const PICKUP_BURST_SPARKS = 28;
 const PICKUP_REDUCED_FADE_MS = 200;
 
 type ObjectPicture = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
+
+/** A glow with its sprite; `lit` is false while the glow is dark and needs no filter pass (6.2f.1f). */
+interface GlowTarget {
+  glow: Phaser.Filters.Glow;
+  sprite: ObjectPicture;
+  lit: boolean;
+}
 /** A ring: its picture, the visible edge of the picture where it sparkles (in map pixels) and its place before the bob. */
 interface RingPicture {
   picture: ObjectPicture;
@@ -300,7 +309,13 @@ export class WorldScene extends Phaser.Scene {
   /** The speech bubbles of the guests and the NPCs (PRES-10, GAME-37). */
   #board: BubbleBoard | undefined;
   /** The glow of each tappable NPC by its Tiled id: dark, until a walk leads to the NPC (GAME-38). */
-  #npcGlows = new Map<number, Phaser.Filters.Glow>();
+  #npcGlows = new Map<number, GlowTarget>();
+  /** Every glow with its sprite: a glow runs only in or near the view (6.2f.1f). */
+  #glowTargets: GlowTarget[] = [];
+  /** What the development switches leave out (`&off=…`); none without the diagnostics overlay (6.2f.1f). */
+  #debug: DebugSwitches = NO_DEBUG_SWITCHES;
+  #debugObjectsHidden = false;
+  readonly #glowBounds = new Phaser.Geom.Rectangle();
   /** The fog, the cloud shadows and the birds of the map (GAME-31 – GAME-34). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
@@ -356,6 +371,8 @@ export class WorldScene extends Phaser.Scene {
   init(data: WorldSceneData): void {
     const options = this.game.registry.get(ENGINE_CONFIG_REGISTRY_KEY) as GameEngineOptions;
     const { world, host, view, guides } = options;
+    this.#debug =
+      options.diagnostics === true ? parseDebugSwitches(window.location.search) : NO_DEBUG_SWITCHES;
     this.#world = world;
     this.#host = host;
     // The finds the server knows come with the world; the ones of this run are in the set already.
@@ -379,6 +396,7 @@ export class WorldScene extends Phaser.Scene {
     this.#path = [];
     this.#pending = undefined;
     this.#objectSprites = new Map();
+    this.#debugObjectsHidden = false;
     this.#foregroundLayers = [];
     this.#silhouettes = undefined;
     this.#feedback = NO_FEEDBACK;
@@ -392,6 +410,7 @@ export class WorldScene extends Phaser.Scene {
     this.#npcs = undefined;
     this.#board = undefined;
     this.#npcGlows = new Map();
+    this.#glowTargets = [];
     this.#atmosphere = undefined;
     this.#tileAnimations = undefined;
     this.#special = undefined;
@@ -532,7 +551,7 @@ export class WorldScene extends Phaser.Scene {
           this,
           map,
           this.#world,
-          atmospherePlan(map, this.#world, prefersReducedMotion()),
+          this.#withoutSwitchedOff(atmospherePlan(map, this.#world, prefersReducedMotion())),
         );
       }
       this.#createMarker(map);
@@ -1199,6 +1218,7 @@ export class WorldScene extends Phaser.Scene {
     this.#extras.delete(picture);
     this.#rings = this.#rings.filter((ring) => ring.picture !== picture);
     if (objectId !== undefined) this.#glows.delete(objectId);
+    this.#glowTargets = this.#glowTargets.filter((target) => target.sprite !== picture);
   }
 
   /** A glow on the figure of each tappable NPC, dark until the player walks to it (GAME-38). */
@@ -1211,7 +1231,7 @@ export class WorldScene extends Phaser.Scene {
       const glow = sprite.filters?.internal.addGlow(GLOW_COLOR, 0, 0, 0.8, false, 8, 10);
       if (glow === undefined) continue;
       glow.setPaddingOverride(null);
-      this.#npcGlows.set(area.objectId, glow);
+      this.#npcGlows.set(area.objectId, this.#watchGlow(glow, sprite, false));
     }
   }
 
@@ -1226,6 +1246,7 @@ export class WorldScene extends Phaser.Scene {
       if (glow === undefined) continue;
       // Without this, a glow is cut off at the picture's own bounds.
       glow.setPaddingOverride(null);
+      this.#watchGlow(glow, sprite);
       this.#glows.set(area.objectId, glow);
     }
   }
@@ -1248,8 +1269,10 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     // An NPC glows only while the player walks to it, and is dark otherwise (GAME-38).
-    for (const [id, glow] of this.#npcGlows) {
-      glow.outerStrength = id === glowing ? objectGlowStrength(true, time - this.#glowSince) : 0;
+    for (const [id, target] of this.#npcGlows) {
+      const strength = id === glowing ? objectGlowStrength(true, time - this.#glowSince) : 0;
+      target.glow.outerStrength = strength;
+      target.lit = strength > 0;
     }
     for (const [id, glow] of this.#glows) {
       if (this.#portalGlows.has(id)) {
@@ -1263,6 +1286,38 @@ export class WorldScene extends Phaser.Scene {
         continue;
       }
       glow.outerStrength = objectGlowStrength(id === glowing, time - this.#glowSince);
+    }
+    this.#cullGlows();
+  }
+
+  /** The atmosphere plan without the parts the development switches leave out. */
+  #withoutSwitchedOff(plan: AtmospherePlan): AtmospherePlan {
+    const { off } = this.#debug;
+    return {
+      fog: plan.fog && !off.has("fog"),
+      clouds: plan.clouds && !off.has("clouds"),
+      birds: plan.birds && !off.has("birds"),
+    };
+  }
+
+  /** Registers a glow with its sprite, so that it runs only while it lights and the sprite is in or near the view. */
+  #watchGlow(glow: Phaser.Filters.Glow, sprite: ObjectPicture, lit = true): GlowTarget {
+    glow.setActive(false);
+    const target: GlowTarget = { glow, sprite, lit };
+    this.#glowTargets.push(target);
+    return target;
+  }
+
+  /**
+   * Switches off the glow filters that cannot be seen: a filtered sprite is drawn through its own padded offscreen
+   * buffer every frame, which drains the battery and heats the iPhone. A glow is switched on a quarter of a view
+   * before its sprite comes in, so it is already running when the sprite appears (6.2f.1f).
+   */
+  #cullGlows(): void {
+    const view = this.cameras.main.worldView;
+    const off = this.#debug.off.has("glow");
+    for (const { glow, sprite, lit } of this.#glowTargets) {
+      glow.setActive(!off && glowRuns(sprite.getBounds(this.#glowBounds), view, lit));
     }
   }
 
@@ -1398,15 +1453,19 @@ export class WorldScene extends Phaser.Scene {
       ]) ?? new Set<string>();
     // A figure whose greeting bubble is open has no label this frame (GAME-41, decided 2026-11-20).
     this.#openBubbles = shown;
-    this.#crowd?.update(delta, this.#position, shown);
+    if (!this.#debug.off.has("guests")) this.#crowd?.update(delta, this.#position, shown);
     // The NPC the player walks to waits for them (GAME-38).
     const walkingTo = this.#pending;
     this.#npcs?.hold(
       walkingTo !== undefined && this.#npcs.areas.includes(walkingTo) ? walkingTo.name : undefined,
     );
-    this.#npcs?.update(delta, this.#position, shown);
+    if (!this.#debug.off.has("npcs")) this.#npcs?.update(delta, this.#position, shown);
+    if (!this.#debugObjectsHidden && this.#debug.off.has("objects")) {
+      this.#debugObjectsHidden = true;
+      for (const picture of this.#objectSprites.values()) picture.setVisible(false);
+    }
     this.#atmosphere?.update(delta);
-    this.#tileAnimations?.update(delta);
+    if (!this.#debug.off.has("tiles")) this.#tileAnimations?.update(delta);
     this.#special?.update(delta);
     this.#updateWalls(map);
     player.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
@@ -1546,6 +1605,7 @@ export class WorldScene extends Phaser.Scene {
       const glow = picture.filters?.internal.addGlow(RING_GLOW_COLOR, 4, 0, 0.8);
       // Without this, a glow is cut off at the picture's own bounds.
       glow?.setPaddingOverride(null);
+      if (glow) this.#watchGlow(glow, picture);
       this.#extras.set(picture, [shadow]);
       this.#rings.push({ picture, edge: this.#edgeOf(picture) ?? [], baseY: picture.y });
       objects.push({
@@ -1690,6 +1750,9 @@ export class WorldScene extends Phaser.Scene {
         const depth =
           order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000;
         displayLayer.setDepth(depth);
+        // The development switches `&off=ground` and `&off=foreground` leave out the tile layers (6.2f.1f).
+        if (this.#debug.off.has(depth > 0 ? "foreground" : "ground"))
+          displayLayer.setVisible(false);
         if (depth > 0 && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
           this.#foregroundLayers.push(displayLayer);
         }
@@ -2196,6 +2259,7 @@ export class WorldScene extends Phaser.Scene {
       // Without this, a glow is cut off at the picture's own bounds.
       glow?.setPaddingOverride(null);
       if (glow !== undefined) {
+        this.#watchGlow(glow, sprite);
         this.#glows.set(portal.objectId, glow);
         this.#portalGlows.add(portal.objectId);
       }
