@@ -105,7 +105,7 @@ const PROPERTIES: Record<string, string[]> = {
   // The label and the approach of a portal are not used (14.2): a portal with them is a warning, not a refusal.
   portal: ["targetMap", "targetSpawn"],
   clickable: ["label", "approach", "action", "page", "contentId", "minigameId", "hidden"],
-  collectible: ["set", "label", "approach", "action", "page", "contentId", "minigameId"],
+  collectible: ["set", "label", "approach"],
   decoration: [],
   seat: ["table"],
   npc: ["figure", "label", "path", "action", "page", "contentId", "minigameId"],
@@ -1327,7 +1327,8 @@ function checkSpecialAnimation(
 
 /**
  * A collectible (format version 3, MAP-25): it names the set it belongs to, which `collectibles.json` defines, and
- * takes the label and the preset action of a clickable object. Whether it can be reached is not checked.
+ * takes an optional label and approach point; it has no action (decided 2026-11-30), so the action properties are
+ * unknown on it. Whether it can be reached is not checked.
  */
 function checkCollectible(
   label: string,
@@ -1348,7 +1349,7 @@ function checkCollectible(
       );
     }
   }
-  checkClickable(label, file, findings, properties);
+  checkLabel(properties, label, file, findings);
 }
 
 /** An NPC (format version 3, GAME-36): its figure and path are names, checked against the package and the map. */

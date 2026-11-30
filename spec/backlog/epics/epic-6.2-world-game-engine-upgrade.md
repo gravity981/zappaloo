@@ -139,6 +139,8 @@ Mock screens: admin Erlebniswelt (Sammelobjekte).
 - ~~Collectibles are listed like clickable objects, and the admin changes the action of an item (decision 5); stored per map and object name, surviving a new package, audited.~~ Dropped 2026-11-30: collectibles have no action (decision 5).
 - A collectible has no action: the preset `action` (`page`, `contentId`, `minigameId`) is removed from the format (`world-v3.ts`, validator, JSON Schema, 14.4), the engine and the test world; on a collectible these properties become unknown (a warning).
 - Per guest: the found items of each set, with a reset per guest (audited).
+- Decided 2026-11-30 (with the project owner, at the start of the story): a new tab "Sammelobjekte" in Erlebniswelt lists only the guests with at least one find, with the items found of each set; a reset is per guest and set (hold-button).
+- Built (2026-11-30): the action is gone from collectibles (`collectible` takes `set`, `label`, `approach`; the action properties are unknown, a warning; the engine neither reads nor runs a preset for it). `GET /api/admin/world/collectibles`, `DELETE /api/admin/world/collectibles/:user/:set` (audit `world.collectibles_reset`, ids only), the tab `AdminWorldCollectibles`, the mock variant `collectibles` and the spec (MAP-26, 14.4). The achievement texts of a set come to the same tab in 6.2j.
 Requirements: MAP-26.
 Re-verified: MAP-25, GAME-47, ROLE-07.
 

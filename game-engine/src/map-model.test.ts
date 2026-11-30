@@ -653,7 +653,7 @@ describe("collectibles (MAP-25, GAME-47)", () => {
     expect(map.objects.map((draw) => draw.objectId)).toContain(20);
   });
 
-  it("[MAP-25] the item takes the label and the preset action of a clickable object, and its approach point", () => {
+  it("[MAP-25] the item takes a label and an approach point, and no action", () => {
     const map = parseMap(
       "kirche",
       tiledMap({
@@ -667,7 +667,8 @@ describe("collectibles (MAP-25, GAME-47)", () => {
         ],
       }),
     );
-    expect(map.collectibles[0]).toMatchObject({ label: "Ring", preset: { kind: "dialog" } });
+    expect(map.collectibles[0]).toMatchObject({ label: "Ring" });
+    expect(map.collectibles[0]?.preset).toBeUndefined();
   });
 
   it("[GAME-47] an item without a set belongs to nothing and is left out", () => {

@@ -704,6 +704,23 @@ export type PublicNpc = z.infer<typeof publicNpcSchema>;
 export const worldCollectedSchema = z.object({ map: z.string(), object: z.string() });
 export type WorldCollected = z.infer<typeof worldCollectedSchema>;
 
+/**
+ * `GET /api/admin/world/collectibles`: the sets of the active world and, per guest with at least one find, how many
+ * items of each set the guest has found (MAP-26). Finds of items that are no longer in the world are not counted.
+ */
+export const worldCollectiblesAdminSchema = z.object({
+  sets: z.array(z.object({ id: z.string(), label: z.string(), total: z.number().int() })),
+  guests: z.array(
+    z.object({
+      userId: z.number().int(),
+      displayName: z.string(),
+      /** Items found, per set id; a set without a find is missing. */
+      found: z.record(z.string(), z.number().int()),
+    }),
+  ),
+});
+export type WorldCollectiblesAdmin = z.infer<typeof worldCollectiblesAdminSchema>;
+
 /** `GET /api/world`: what a player's browser needs to load the world (MAP-10). `version` is the import id. */
 export const publicWorldSchema = z.object({
   version: z.string(),

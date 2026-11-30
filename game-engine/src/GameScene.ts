@@ -1049,7 +1049,7 @@ export class WorldScene extends Phaser.Scene {
 
   /**
    * Picks an item up: it is gone at once, the host is told (it stores the find), the item's picture flies to the middle
-   * of the view and bursts into sparkles, and then its action runs (GAME-47, decision 4).
+   * of the view and bursts into sparkles (GAME-47, decision 4).
    */
   #collect(map: ParsedMap, area: ClickableArea): void {
     const set = area.collectible?.set;
@@ -1062,20 +1062,8 @@ export class WorldScene extends Phaser.Scene {
     const copy = picture === undefined ? undefined : this.#copyOf(picture);
     this.#removeObject(area.objectId);
     this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
-    // Its action runs after the pickup animation (decision 4): the same as that of a clickable object.
-    const world = this.#world;
-    const action = world === undefined ? undefined : actionOf(world.actions, map.id, area);
-    const run = (): void => {
-      if (action === undefined || action.kind === "none") return;
-      this.#host?.onActivate?.({
-        mapId: map.id,
-        object: area.name,
-        ...(area.label === undefined ? {} : { label: area.label }),
-        action,
-      });
-    };
-    if (copy === undefined) run();
-    else this.#flyToMiddle(copy, run);
+    // A collectible has no action (decision 5): the animation is all there is.
+    if (copy !== undefined) this.#flyToMiddle(copy);
   }
 
   /** A second picture of a tile object, in the same place and size (anchored at its middle), for the pickup animation to move. */
@@ -1095,7 +1083,7 @@ export class WorldScene extends Phaser.Scene {
    * frame, so the picture keeps it while the view follows the player. With reduced motion the picture only fades
    * out where it was. `done` runs when the animation is over.
    */
-  #flyToMiddle(picture: Phaser.GameObjects.Image, done: () => void): void {
+  #flyToMiddle(picture: Phaser.GameObjects.Image, done?: () => void): void {
     if (prefersReducedMotion()) {
       this.tweens.add({
         targets: picture,
@@ -1103,7 +1091,7 @@ export class WorldScene extends Phaser.Scene {
         duration: PICKUP_REDUCED_FADE_MS,
         onComplete: () => {
           picture.destroy();
-          done();
+          done?.();
         },
       });
       return;
@@ -1131,7 +1119,7 @@ export class WorldScene extends Phaser.Scene {
           const middle = camera.worldView;
           picture.destroy();
           this.#burst({ x: middle.centerX, y: middle.centerY });
-          done();
+          done?.();
         });
       },
     });
@@ -2105,7 +2093,7 @@ export class WorldScene extends Phaser.Scene {
         this.#transition(area.portal.targetMap, area.portal.targetSpawn);
       return;
     }
-    // A collectible is picked up; its own action follows the pickup.
+    // A collectible is picked up; it has no action (decision 5).
     if (area.collectible !== undefined) {
       this.#collect(map, area);
       return;

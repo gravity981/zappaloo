@@ -1921,21 +1921,18 @@ describe("format version 3: collectibles (MAP-25)", () => {
     );
   });
 
-  it("[MAP-25] an item takes the label and the preset action of a clickable object", () => {
+  it("[MAP-25] an item takes a label, and its action properties are unknown (a warning)", () => {
     const ok = changeItem((item) => {
+      properties(item).push({ name: "label", type: "string", value: "Ring" });
+    });
+    expectAccepted(ok);
+    const withAction = changeItem((item) => {
       properties(item).push(
-        { name: "label", type: "string", value: "Ring" },
         { name: "action", type: "string", value: "minigame" },
         { name: "minigameId", type: "string", value: "quiz-01" },
       );
     });
-    expectAccepted(ok);
-    expectRefused(
-      changeItem((item) => {
-        properties(item).push({ name: "action", type: "string", value: "minigame" });
-      }),
-      "map_property",
-    );
+    expect(codes(expectAccepted(withAction), "warning")).toContain("property_unknown");
   });
 
   it("[MAP-25] refuses a set of the kind stamps, an unknown field and a set listed twice", () => {

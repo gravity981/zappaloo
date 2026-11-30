@@ -2,7 +2,12 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PublicWorld, WorldObjects, WorldStatus } from "@zappaloo/shared";
+import type {
+  PublicWorld,
+  WorldCollectiblesAdmin,
+  WorldObjects,
+  WorldStatus,
+} from "@zappaloo/shared";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { WorldService } from "../world/service.ts";
@@ -1213,5 +1218,66 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
     expect((await find(ctx, guest, "garten", "gibt-es-nicht")).statusCode).toBe(404);
     expect((await find(ctx, guest, "kirche", "altar")).statusCode).toBe(404);
     expect(await collected(ctx, guest)).toEqual([]);
+  });
+
+  const overview = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<WorldCollectiblesAdmin>(
+      await ctx.app.inject({ url: "/api/admin/world/collectibles", headers }),
+    );
+
+  it("[MAP-26] the admin sees per guest the items found of each set, only guests with a find", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    await signIn(ctx, "andere", ["vip"]);
+    expect(await overview(ctx, admin)).toMatchObject({
+      sets: [{ id: "ringe", label: "Ringe", total: 2 }],
+      guests: [],
+    });
+    await find(ctx, guest, "garten", "ring-1");
+    const list = await overview(ctx, admin);
+    expect(list.guests).toHaveLength(1);
+    expect(list.guests[0]).toMatchObject({ found: { ringe: 1 } });
+    expect(
+      (await ctx.app.inject({ url: "/api/admin/world/collectibles", headers: guest })).statusCode,
+    ).toBe(403);
+  });
+
+  it("[MAP-26] a reset gives the guest's items back, leaves other guests alone, and is audited with ids only", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const other = await signIn(ctx, "andere", ["vip"]);
+    await find(ctx, guest, "garten", "ring-1");
+    await find(ctx, guest, "garten", "ring-2");
+    await find(ctx, other, "garten", "ring-1");
+    const before = await overview(ctx, admin);
+    const target = before.guests.find((item) => item.found.ringe === 2);
+    expect(target).toBeDefined();
+    const reset = (user: number, set: string, headers: Headers) =>
+      ctx.app.inject({
+        method: "DELETE",
+        url: `/api/admin/world/collectibles/${String(user)}/${set}`,
+        headers,
+      });
+    expect((await reset(target?.userId ?? 0, "ringe", guest)).statusCode).toBe(403);
+    expect((await reset(target?.userId ?? 0, "gibt-es-nicht", admin)).statusCode).toBe(404);
+    const response = await reset(target?.userId ?? 0, "ringe", admin);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf<WorldCollectiblesAdmin>(response).guests).toHaveLength(1);
+    expect(await collected(ctx, guest)).toEqual([]);
+    expect(await collected(ctx, other)).toEqual([{ map: "garten", object: "ring-1" }]);
+    const entries = ctx.event
+      .auditEntries()
+      .filter((item) => item.action === "world.collectibles_reset");
+    expect(entries.map((item) => item.details)).toEqual([{ user: target?.userId, set: "ringe" }]);
   });
 });

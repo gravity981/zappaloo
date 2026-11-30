@@ -9,6 +9,7 @@ import {
   worldActionRequestSchema,
   worldGuestAccessRequestSchema,
   worldIndicatorRequestSchema,
+  worldCollectiblesAdminSchema,
   worldObjectsSchema,
   worldRefusalSchema,
   worldStatusSchema,
@@ -234,6 +235,46 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
       schema: { querystring: noQuery, response: { 200: publicWorldSchema.nullable() } },
     },
     (request) => world.publicWorld(signedIn(request).user.id),
+  );
+
+  // The guests' finds per set, and the reset of a guest's finds of one set (MAP-26, audited).
+  app.get(
+    "/api/admin/world/collectibles",
+    {
+      ...admin,
+      schema: { querystring: noQuery, response: { 200: worldCollectiblesAdminSchema } },
+    },
+    () => world.adminCollectibles(),
+  );
+
+  app.delete(
+    "/api/admin/world/collectibles/:user/:set",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({
+          user: z.coerce.number().int().positive(),
+          set: z.string().max(60),
+        }),
+        body: noBody,
+        response: {
+          200: worldCollectiblesAdminSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.resetCollectibles(request.params.user, request.params.set, actor(request));
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return await reply.send(world.adminCollectibles());
+    },
   );
 
   // The guest picked up a collectible (GAME-47). Repeating it is harmless: the first find stays.

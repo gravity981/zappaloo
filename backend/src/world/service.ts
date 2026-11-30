@@ -11,6 +11,7 @@ import {
   contentPages,
   dialogues,
   eventSettings,
+  users,
   worldCollectibleFinds,
   worldHiddenIndicators,
   worldObjectActions,
@@ -20,11 +21,13 @@ import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import {
   WORLD_BIRD_METADATA,
+  WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_GIF,
   WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
   worldActionSchema,
+  worldCollectiblesSchema,
 } from "@zappaloo/shared";
 import type {
   PublicNpc,
@@ -32,6 +35,7 @@ import type {
   WorldObjectAction,
   WorldActionOverride,
   WorldActive,
+  WorldCollectiblesAdmin,
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
@@ -345,6 +349,115 @@ export class WorldService {
       })
       .onConflictDoNothing()
       .run();
+  }
+
+  /** The sets of the active world with their labels from `collectibles.json` and the number of items of each. */
+  #collectibleSets(world: StoredWorld): { id: string; label: string; total: number }[] {
+    const totals = new Map<string, number>();
+    for (const map of this.#objectsOf(world)) {
+      for (const item of map.collectibles) totals.set(item.set, (totals.get(item.set) ?? 0) + 1);
+    }
+    let labels = new Map<string, string>();
+    try {
+      const raw = JSON.parse(
+        readFileSync(join(this.directory, world.importId, WORLD_COLLECTIBLES_FILE), "utf8"),
+      ) as unknown;
+      const parsed = worldCollectiblesSchema.safeParse(raw);
+      if (parsed.success) labels = new Map(parsed.data.sets.map((set) => [set.id, set.label]));
+    } catch {
+      // A package without the file has no sets; an item that names a set is then listed by its id.
+    }
+    return [...totals].map(([id, total]) => ({ id, label: labels.get(id) ?? id, total }));
+  }
+
+  /**
+   * The guests with at least one find, and how many items of each set they found (MAP-26), the guest with the most
+   * finds first. Finds of items that are no longer in the active world are not counted.
+   */
+  adminCollectibles(): WorldCollectiblesAdmin {
+    const active = this.active();
+    if (active === undefined) return { sets: [], guests: [] };
+    const sets = this.#collectibleSets(active);
+    const setOf = new Map<string, string>();
+    for (const map of this.#objectsOf(active)) {
+      for (const item of map.collectibles) setOf.set(`${map.id}/${item.name}`, item.set);
+    }
+    const rows = this.#database.db
+      .select({
+        userId: worldCollectibleFinds.userId,
+        mapId: worldCollectibleFinds.mapId,
+        objectName: worldCollectibleFinds.objectName,
+        displayName: users.displayName,
+      })
+      .from(worldCollectibleFinds)
+      .innerJoin(users, eq(users.id, worldCollectibleFinds.userId))
+      .where(eq(worldCollectibleFinds.eventId, this.#event.eventId))
+      .all();
+    const guests = new Map<number, WorldCollectiblesAdmin["guests"][number]>();
+    for (const row of rows) {
+      const set = setOf.get(`${row.mapId}/${row.objectName}`);
+      if (set === undefined) continue;
+      const guest = guests.get(row.userId) ?? {
+        userId: row.userId,
+        displayName: row.displayName,
+        found: {},
+      };
+      guest.found[set] = (guest.found[set] ?? 0) + 1;
+      guests.set(row.userId, guest);
+    }
+    const sum = (guest: { found: Record<string, number> }): number =>
+      Object.values(guest.found).reduce((a, b) => a + b, 0);
+    return {
+      sets,
+      guests: [...guests.values()].sort(
+        (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
+      ),
+    };
+  }
+
+  /**
+   * Resets a guest's finds of one set (MAP-26): the items are in the world again for this guest. Finds of items that
+   * are no longer in the world go with it. The audit entry names the guest's account id and the set only.
+   */
+  resetCollectibles(userId: number, setId: string, actor: Actor): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    if (!this.#collectibleSets(active).some((set) => set.id === setId)) {
+      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
+    }
+    const items = new Set(
+      this.#objectsOf(active).flatMap((map) =>
+        map.collectibles
+          .filter((item) => item.set === setId)
+          .map((item) => `${map.id}/${item.name}`),
+      ),
+    );
+    this.#database.db.transaction((tx) => {
+      const rows = tx
+        .select()
+        .from(worldCollectibleFinds)
+        .where(
+          and(
+            eq(worldCollectibleFinds.eventId, this.#event.eventId),
+            eq(worldCollectibleFinds.userId, userId),
+          ),
+        )
+        .all()
+        .filter((row) => items.has(`${row.mapId}/${row.objectName}`));
+      for (const row of rows) {
+        tx.delete(worldCollectibleFinds)
+          .where(
+            and(
+              eq(worldCollectibleFinds.eventId, row.eventId),
+              eq(worldCollectibleFinds.userId, row.userId),
+              eq(worldCollectibleFinds.mapId, row.mapId),
+              eq(worldCollectibleFinds.objectName, row.objectName),
+            ),
+          )
+          .run();
+      }
+      this.#event.audit(actor, "world.collectibles_reset", { user: userId, set: setId }, tx);
+    });
   }
 
   /** The objects and NPCs of the world whose indicator and label the admin turned off. */

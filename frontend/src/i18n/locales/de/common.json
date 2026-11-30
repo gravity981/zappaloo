@@ -707,7 +707,21 @@
       "startMarker": "★",
       "tabs": "Bereiche der Erlebniswelt",
       "tabObjects": "Objekte & Portale",
+      "tabCollectibles": "Sammelobjekte",
       "tabImport": "Welt & Import",
+      "collectibles": {
+        "noSets": "Die aktive Welt hat keine Sammelobjekte (oder es ist noch keine Welt importiert).",
+        "title": "Gefundene Sammelobjekte ({{count}})",
+        "info": "nur Gäste mit mindestens einem Fund",
+        "none": "Noch hat niemand ein Sammelobjekt gefunden.",
+        "guest": "Gast",
+        "actions": "Aktionen",
+        "progress": "{{found}} / {{total}}",
+        "complete": "komplett",
+        "reset": "{{set}} zurücksetzen",
+        "hint": "Zurücksetzen gibt dem Gast die Objekte des Satzes wieder in die Welt (Knopf gedrückt halten); der Erfolg des Satzes ist dann wieder gesperrt. Die Zurücksetzung wird protokolliert.",
+        "saved": "Zurückgesetzt."
+      },
       "objects": {
         "noWorld": "Es ist noch keine Welt importiert. Objekte und Portale erscheinen nach dem Import.",
         "maps": "Karten",

@@ -458,8 +458,11 @@ export function parseMap(
           // A collectible without a set belongs to nothing and is not picked up (the validator refuses it).
           const set = stringOf(propertyOf(object, "set"));
           if (set !== undefined) {
+            // No action: a collectible takes only the label and the approach point (decision 5).
+            const area = clickableOf(object, rectangleToPolygon(x, y, image.width, image.height));
+            delete area.preset;
             collectibles.push({
-              ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
+              ...area,
               objectId: object.id,
               collectible: { set },
             });
