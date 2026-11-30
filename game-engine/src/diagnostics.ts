@@ -15,6 +15,8 @@ export interface DiagnosticsSource {
         step: PhaseTimes;
         render: PhaseTimes;
         objects: number;
+        /** The game objects the main camera does not leave out (6.2f.1f). */
+        drawn: number;
         tiles: { drawn: number; total: number };
       }
     | undefined;
@@ -52,7 +54,7 @@ export function showDiagnostics(parent: HTMLElement, source: DiagnosticsSource):
         ...(timing === undefined || step === undefined || render === undefined
           ? []
           : [
-              `cpu step ${step.averageMs.toFixed(1)} (max ${step.maxMs.toFixed(0)}) ms · render ${render.averageMs.toFixed(1)} (max ${render.maxMs.toFixed(0)}) ms · ${String(timing.objects)} objects`,
+              `cpu step ${step.averageMs.toFixed(1)} (max ${step.maxMs.toFixed(0)}) ms · render ${render.averageMs.toFixed(1)} (max ${render.maxMs.toFixed(0)}) ms · ${String(timing.objects)} objects (${String(timing.drawn)} drawn)`,
               `tiles drawn ${String(timing.tiles.drawn)} of ${String(timing.tiles.total)}`,
             ]),
         `dpr ${window.devicePixelRatio} · ratio ${ratio}`,

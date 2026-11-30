@@ -1,9 +1,9 @@
 // Development switches to find out what makes a device slow or hot (6.2f.1f). They work only with the diagnostics
 // overlay (`?debug=frames`, never in a production build, MAP-18) and are read from the address:
-//   `&off=fog,clouds,birds,guests,npcs,glow,tiles,ground,foreground,objects` leaves those out, `&ratio=2` caps the canvas's pixel ratio.
+//   `&off=fog,clouds,birds,guests,npcs,glow,tiles,ground,foreground,objects,culling` leaves those out, `&ratio=2` caps the canvas's pixel ratio.
 
 export interface DebugSwitches {
-  /** The parts switched off: fog, clouds, birds, guests, npcs (their walk), glow, tiles (the tile animations), ground, foreground (the tile layers), objects (the object pictures). */
+  /** The parts switched off: fog, clouds, birds, guests, npcs (their walk), glow, tiles (the tile animations), ground, foreground (the tile layers), objects (the object pictures), culling (of the pictures: all are drawn). */
   off: ReadonlySet<string>;
   /** The most device pixels per CSS pixel, when given. */
   ratio?: number;

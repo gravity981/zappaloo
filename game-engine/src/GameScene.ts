@@ -112,6 +112,7 @@ import {
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
 import { glowRuns } from "./glow-culling.ts";
 import { cullIsometricInView } from "./iso-cull.ts";
+import { ViewCuller } from "./view-culling.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -260,6 +261,8 @@ export class WorldScene extends Phaser.Scene {
   #extras = new Map<ObjectPicture, Phaser.GameObjects.GameObject[]>();
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
   #objectSprites = new Map<number, ObjectPicture>();
+  /** The map's pictures (objects, and ground tiles drawn as pictures), drawn only in or near the view (6.2f.1f). */
+  #pictureCuller = new ViewCuller<ObjectPicture>();
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
   #foregroundLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   #silhouettes: SilhouetteLayer | undefined;
@@ -397,6 +400,7 @@ export class WorldScene extends Phaser.Scene {
     this.#path = [];
     this.#pending = undefined;
     this.#objectSprites = new Map();
+    this.#pictureCuller = new ViewCuller();
     this.#debugObjectsHidden = false;
     this.#foregroundLayers = [];
     this.#silhouettes = undefined;
@@ -1289,6 +1293,7 @@ export class WorldScene extends Phaser.Scene {
       glow.outerStrength = objectGlowStrength(id === glowing, time - this.#glowSince);
     }
     this.#cullGlows();
+    this.#cullPictures();
   }
 
   /** The atmosphere plan without the parts the development switches leave out. */
@@ -1560,15 +1565,35 @@ export class WorldScene extends Phaser.Scene {
   /** Draws the ground, then the objects in depth order. The player is drawn among them. */
   #drawMap(map: ParsedMap): void {
     const native = this.#drawNativeLayers(map, this.#nativeObjects);
+    const cull = (picture: ObjectPicture): void => {
+      this.#pictureCuller.add(picture, picture.getBounds());
+    };
     if (!native.ground) {
-      for (const draw of map.ground) this.#drawTile(draw);
+      for (const draw of map.ground) cull(this.#drawTile(draw));
     }
-    if (!native.objects) {
+    if (native.objects) {
+      for (const picture of this.#objectSprites.values()) cull(picture);
+    } else {
       for (const draw of map.objects) {
         const picture = this.#drawTile(draw);
+        cull(picture);
         if (draw.objectId !== undefined) this.#objectSprites.set(draw.objectId, picture);
       }
     }
+  }
+
+  /**
+   * Leaves the map's pictures that are not in or near the view out of the render: Phaser would draw them all, every
+   * frame (6.2f.1f). Works only when the view changed; the development switch `&off=culling` draws them all.
+   */
+  #cullPictures(force = false): void {
+    const camera = this.cameras.main;
+    const { worldView } = camera;
+    this.#pictureCuller.update(
+      { x: worldView.x, y: worldView.y, width: worldView.width, height: worldView.height },
+      camera.id,
+      { force, enabled: !this.#debug.off.has("culling") },
+    );
   }
 
   /**

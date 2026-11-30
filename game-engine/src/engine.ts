@@ -112,12 +112,16 @@ export function setGameDiagnostics(game: GameInstance, on: boolean): void {
     timing: () => {
       const scene = game.scene.getScene(WORLD_SCENE_KEY);
       const tiles = { drawn: 0, total: 0 };
+      const camera = scene.cameras.main.id;
+      let drawn = 0;
       for (const child of scene.children.list) {
+        // Left out of the main camera by the culling of the pictures (6.2f.1f).
+        if ((child.cameraFilter & camera) === 0) drawn += 1;
         if (!(child instanceof Phaser.Tilemaps.TilemapLayer) || !child.visible) continue;
         tiles.drawn += child.tilesDrawn;
         tiles.total += child.tilesTotal;
       }
-      return { step, render, objects: scene.children.length, tiles };
+      return { step, render, objects: scene.children.length, drawn, tiles };
     },
     pixelRatio: () => deviceRatio(),
     camera: () => {
