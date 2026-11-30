@@ -48,6 +48,7 @@ import {
   keyDirection,
   SPEED_TILES_PER_SECOND,
   stepPosition,
+  walkLength,
   WalkWatch,
   type Direction,
 } from "./movement.ts";
@@ -1353,7 +1354,9 @@ export class WorldScene extends Phaser.Scene {
     const walking = !keysHeld && (move.x !== 0 || move.y !== 0);
 
     const before = this.#position;
-    const after = stepPosition(before, { x: move.x * step, y: move.y * step }, isWalkable);
+    // A walk to a waypoint steps no further than the waypoint, so a long frame does not overshoot it (6.2f.1c).
+    const length = walkLength(step, toWaypoint);
+    const after = stepPosition(before, { x: move.x * length, y: move.y * length }, isWalkable);
     const moved = after.x !== before.x || after.y !== before.y;
     // A walk stops where its way is blocked: it does not move at all, or it slides along a wall and gets no nearer.
     if (walking && !moved) this.#stopWalk();

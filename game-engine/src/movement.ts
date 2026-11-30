@@ -27,6 +27,14 @@ export function stepPosition(
 }
 
 /**
+ * The length of a step of a walk to a waypoint: at most `step`, and never more than the distance to the waypoint, so
+ * a long frame (a slow device) arrives exactly on the waypoint instead of overshooting it and turning round.
+ */
+export function walkLength(step: number, distanceToWaypoint: number | undefined): number {
+  return distanceToWaypoint === undefined ? step : Math.min(step, distanceToWaypoint);
+}
+
+/**
  * The move of the arrow keys (GAME-09): `left`, `right`, `up`, `down` are pressed keys; the directions are the
  * screen's. Two keys move diagonally, at the same speed as one key.
  */
