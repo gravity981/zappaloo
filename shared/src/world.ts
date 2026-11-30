@@ -26,8 +26,10 @@ export const WORLD_LIMITS = {
   mapSide: 200,
   /** The size of one tile in pixels, width and height separately (isometric tiles are 2:1). */
   tileSide: { min: 8, max: 128 },
-  /** The number of figures a world offers (decided 2026-11-15). */
+  /** The number of figures a world offers in format version 2 (decided 2026-11-15). */
   figures: 50,
+  /** The number of figures in format version 3; the extra ones are `npc` (MAP-22, decided 2026-11-29). */
+  figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
   figureFrameSide: { min: 8, max: 256 },
   /** The walk frames of one direction of a figure. */
@@ -164,7 +166,7 @@ export type WorldFiguresV2 = z.infer<typeof worldFiguresSchema>;
 /** `avatar/figures.json` of format version 3. */
 export const worldFiguresV3Schema = z.strictObject({
   $schema: z.string().optional(),
-  figures: z.array(worldFigureV3Schema).min(1).max(WORLD_LIMITS.figures),
+  figures: z.array(worldFigureV3Schema).min(1).max(WORLD_LIMITS.figuresV3),
 });
 export type WorldFigures = z.infer<typeof worldFiguresV3Schema>;
 

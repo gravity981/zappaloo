@@ -1611,7 +1611,7 @@ Maps consist of several layers, for example:
 
 Object layers can also be used. Maps are **isometric** Tiled maps with 2:1 tiles (decided 2026-11-15, format version 2). Layers may be grouped; the platform reads groups recursively, in the order of the file. A hidden layer is not drawn, but its objects still apply.
 
-The standard visual stack is **Ground → Props → Foreground**: ground tile layers first, a top-down object layer for static tile objects and actors, then foreground/canopy tile layers. Phaser 4.2.1 renders supported Tiled tile layers and tile objects natively; Zappaloo sorts tile objects by their bottom edge and figures by their feet. For an irregular object's authored front edge, an image-local `occlusion` polyline adjusts a figure's depth at a point 3 px left of its logical feet, so it can pass behind or in front of the whole object. Foreground tile layers are drawn after Props and cover both. Preserve Tiled's authored layer order; do not split or duplicate source artwork to fake actor-relative depth.
+The standard visual stack is **Ground → Props → Foreground**: ground tile layers first, a top-down object layer for static tile objects and actors, then foreground/canopy tile layers. The layer name `Props` is only an example: the depth-sorted object layer may have any name, and `collision` is the only layer name with a meaning (decided 2026-11-29, epic 6.2). Phaser 4.2.1 renders supported Tiled tile layers and tile objects natively; Zappaloo sorts tile objects by their bottom edge and figures by their feet. For an irregular object's authored front edge, an image-local `occlusion` polyline adjusts a figure's depth at a point 3 px left of its logical feet, so it can pass behind or in front of the whole object. Foreground tile layers are drawn after Props and cover both. Preserve Tiled's authored layer order; do not split or duplicate source artwork to fake actor-relative depth.
 
 The renderer's supported Tiled settings are deliberately restricted; unsupported non-default rendering settings are refused by the importer instead of being silently ignored (14.4).
 
@@ -1643,7 +1643,7 @@ In Tiled, each object gets a `type` (Tiled's "Class"), a unique name where the t
 - a polygon or rectangle named `trigger` is the trigger area of a portal (the tile is a portal);
 - a polyline named `occlusion` (at least two points) is the object's authored front edge for figure depth sorting.
 
-Guides are translated with their tile image; scaling, non-bottom alignment and non-zero tileset offsets are refused. At the figure's x coordinate, the engine interpolates the polyline's y coordinate: feet above the line place the figure behind the object, and feet on or below it place the figure in front. The object itself remains one intact image and keeps its bottom-edge depth. Put canopies that must always cover Props and figures on a foreground tile layer after Props.
+A guide that is hidden in Tiled applies like a visible one (format version 3, MAP-22, decided 2026-11-29; version 2 refuses it), as the gameplay data of a hidden leaf layer does. Guides are translated with their tile image; scaling, non-bottom alignment and non-zero tileset offsets are refused. At the figure's x coordinate, the engine interpolates the polyline's y coordinate: feet above the line place the figure behind the object, and feet on or below it place the figure in front. The object itself remains one intact image and keeps its bottom-edge depth. Put canopies that must always cover Props and figures on a foreground tile layer after Props.
 
 Properties on tiles of the tilesets are ignored.
 
@@ -1794,7 +1794,7 @@ A point object without a type (for example an `approach` point) is allowed. Othe
 
 | Field | Rule |
 |---|---|
-| `figures` | 1 to 50 figures (decided 2026-11-15). |
+| `figures` | 1 to 50 figures (decided 2026-11-15); format version 3: 1 to 100 (MAP-22). |
 | `id` | 1–40 characters of `a–z 0–9 -`, unique. |
 | `label` | Optional, 1–30 characters: the name the editor shows. Without it, the editor shows no name. |
 | `type` | Required: `male`, `female`, `child` or `other` (decided 2026-11-17; `other` is a kind of its own, not a default). The editor first asks for the kind. A figure without a type refuses the package. |
@@ -1961,7 +1961,7 @@ A new world is used the next time a player enters a map. Cached graphics are ref
 **Decisions of step 5d.1** (2026-11-15, with the project owner; they replace format version 1):
 
 - **Format version 1 is removed.** The platform reads version 2 only; the format-1 layout, its avatar parts and the field `tileSize` are gone from code, schemas and spec. Production has no world, so no world is kept. The migration `0021_world_format_2` deletes the rows of format-1 worlds from the table `world_packages` and replaces the column `tile_size` by `tile_width` and `tile_height`. The column `avatar` keeps its name and stores the figure list. The folders of removed worlds stay in the data volume of a development or staging installation and can be deleted there.
-- **Figures:** at most 50 per world (decided 2026-11-15), at least one. The sides of a frame are 8 to 256 pixels, and the walk has 1 to 16 frames per direction (proposed in the step; not yet confirmed with the project owner, to review).
+- **Figures:** at most 50 per world (decided 2026-11-15; format version 3: 100, MAP-22), at least one. The sides of a frame are 8 to 256 pixels, and the walk has 1 to 16 frames per direction (proposed in the step; not yet confirmed with the project owner, to review).
 - **`cameraZoom`** is fixed at 2 (decided 2026-11-15). The map property is not read and is reported as a warning.
 - **Tile size:** 8 to 128 pixels for each of width and height (proposed in the step, not yet confirmed with the project owner; the prototype uses 64 × 32).
 - **Portals** (changed 2026-11-16): a portal is a tile object whose tile has a `trigger` polygon or rectangle. The trigger area is that shape; the tile is the arrow. A portal without a target is a warning, not an error. A portal that is a rectangle, polygon or point is refused, and so is one whose tile has no `trigger` polygon.

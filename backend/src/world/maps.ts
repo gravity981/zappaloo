@@ -436,7 +436,10 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
           ),
         );
       }
-      tileGuides.set(tileset.firstgid + tile.id, checkTileGuides(tile, tileset, file, findings));
+      tileGuides.set(
+        tileset.firstgid + tile.id,
+        checkTileGuides(tile, tileset, file, findings, (context.formatVersion ?? 2) >= 3),
+      );
     }
   }
 
@@ -865,6 +868,7 @@ function checkTileGuides(
   tileset: TiledTileset,
   file: string,
   findings: WorldFinding[],
+  hiddenGuidesApply: boolean,
 ): TileGuides {
   let blocks = false;
   let trigger = false;
@@ -872,7 +876,8 @@ function checkTileGuides(
   const label = `${tileset.name} tile ${String(tile.id)}`;
   for (const guide of tile.objectgroup?.objects ?? []) {
     const shape = shapeOf(guide);
-    if (guide.visible === false) {
+    // Format version 3 applies a hidden guide like a visible one (MAP-22); version 2 refuses it.
+    if (guide.visible === false && !hiddenGuidesApply) {
       findings.push(
         errorFinding(
           file,

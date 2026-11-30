@@ -1012,6 +1012,35 @@ describe("tile guides: collision, trigger and occlusion (MAP-02, GAME-19)", () =
     expectRefused(files, "map_guide");
   });
 
+  const hiddenCollisionGuide = (m: Json): void => {
+    tileAt(tilesetNamed(m, "gebaeude"), 0).objectgroup = {
+      type: "objectgroup",
+      name: "",
+      objects: [
+        {
+          id: 1,
+          name: "collision",
+          x: 0,
+          y: 0,
+          visible: false,
+          polygon: [
+            { x: 0, y: 0 },
+            { x: 8, y: 0 },
+            { x: 0, y: 8 },
+          ],
+        },
+      ],
+    };
+  };
+
+  it("[MAP-22] version 3 accepts a tile guide that is hidden in Tiled", () => {
+    expectAccepted(edit(testWorldFiles(3), "maps/kirche.json", hiddenCollisionGuide));
+  });
+
+  it("[MAP-22][MAP-06] version 2 still refuses a hidden tile guide", () => {
+    expectRefused(edit(testWorldFiles(2), "maps/kirche.json", hiddenCollisionGuide), "map_guide");
+  });
+
   it("[MAP-02][GAME-19] accepts image-local occlusion polylines", () => {
     const files = edit(world(), "maps/kirche.json", (m) => {
       const collection = tilesetNamed(m, "gebaeude");
@@ -1172,14 +1201,31 @@ describe("the figures (AVA-01, AVA-02, MAP-16)", () => {
     expectRefused(files, "figure_list");
   });
 
-  it("[MAP-06] refuses more than 50 figures", () => {
-    const files = edit(world(), "avatar/figures.json", (f) => {
+  const manyFigures = (count: number) => (f: Json) => {
+    f.figures = Array.from({ length: count }, (_, index) => ({
+      id: `figur-${String(index)}`,
+      type: "other",
+      tier: index === 0 ? "tier1" : "npc",
+      metadata: "male-guest/metadata.json",
+    }));
+  };
+
+  it("[MAP-06] version 2 refuses more than 50 figures", () => {
+    const files = edit(testWorldFiles(2), "avatar/figures.json", (f) => {
       f.figures = Array.from({ length: 51 }, (_, index) => ({
         id: `figur-${String(index)}`,
+        type: "other",
+        tier: "tier1",
         metadata: "male-guest/metadata.json",
       }));
     });
     expectRefused(files, "figure_list");
+  });
+
+  it("[MAP-22] version 3 accepts 100 figures and refuses 101", () => {
+    const hundred = edit(world(), "avatar/figures.json", manyFigures(100));
+    expect(codes(checkWorldPackage(archive(hundred)).findings)).not.toContain("figure_list");
+    expectRefused(edit(world(), "avatar/figures.json", manyFigures(101)), "figure_list");
   });
 
   it("[AVA-01][MAP-06] refuses a figure without a tier", () => {
