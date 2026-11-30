@@ -6,6 +6,7 @@ import { z } from "zod";
 import { themeJsonSchema, themeManifestSchema } from "../../shared/src/theme.ts";
 import {
   tiledMapSchema,
+  worldCollectiblesSchema,
   worldFiguresSchema,
   worldFiguresV3Schema,
   worldManifestV2Schema,
@@ -24,6 +25,7 @@ export const SCHEMA_FILES: Record<string, z.ZodType> = {
   "world-manifest.v3.schema.json": worldManifestV3Schema,
   "world-figures.v3.schema.json": worldFiguresV3Schema,
   "world-map.v3.schema.json": tiledMapSchema,
+  "world-collectibles.v3.schema.json": worldCollectiblesSchema,
 };
 
 /** The text of one schema file: JSON, two-space indented, with a final newline. */

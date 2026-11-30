@@ -22,10 +22,10 @@ const CHANGED: Record<string, Partial<RuleDefinition<WorldFindingCode>>> = {
     text: "The format version in `manifest.json` is one the platform reads: 2 or 3. A package is checked against the rules of its own version.",
   },
   "map.objects": {
-    text: "Objects have one of the types of 14.2 and a shape that type allows. Spawn points, portals and clickable objects have a unique name. An untyped object is a point (an approach point). Ellipses, text and individually hidden objects are refused. Tile objects use their image's natural size and bottom alignment; scaling, rotation and flipping are refused. The type `seat` is not read any more: the seating plan lives in the platform, not in the world. An `npc` is a point and a `path` a polyline of at least 2 points; their names are unique among the spawn points, portals, clickable objects, NPCs and paths.",
+    text: "Objects have one of the types of 14.2 and a shape that type allows. Spawn points, portals and clickable objects have a unique name. An untyped object is a point (an approach point). Ellipses, text and individually hidden objects are refused. Tile objects use their image's natural size and bottom alignment; scaling, rotation and flipping are refused. The type `seat` is not read any more: the seating plan lives in the platform, not in the world. An `npc` is a point and a `path` a polyline of at least 2 points; a `collectible` is a tile object. Their names are unique among the spawn points, portals, clickable objects, NPCs, paths and collectibles.",
   },
   "map.properties": {
-    text: "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object.",
+    text: "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label`, `approach` and preset `action` properties of a clickable object (MAP-25).",
   },
   "map.guides": {
     requirements: ["MAP-02", "MAP-22"],
@@ -131,6 +131,64 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
   },
 ];
 
+const COLLECTIBLES_LAYOUT: LayoutEntry[] = [
+  {
+    path: "collectibles/collectibles.json",
+    match: /^collectibles\/collectibles\.json$/,
+    kind: "json",
+    required: false,
+    many: false,
+    purpose:
+      "The sets of collectibles of the world: id, kind `items`, label and the icon of each. A set carries no reward (MAP-25).",
+    schemaFile: "world-collectibles.v3.schema.json",
+  },
+  {
+    path: "collectibles/",
+    match: /^collectibles(\/.+)?$/,
+    kind: "folder",
+    required: false,
+    many: false,
+    purpose: "The collectibles: the sets file, and a folder for each set with its pictures.",
+  },
+  {
+    path: "collectibles/{set}/{icon}.png",
+    match: /^collectibles\/(?:[^/]+\/)+[^/]+\.png$/,
+    kind: "png",
+    required: false,
+    many: true,
+    purpose:
+      "The icon of a collectible set, named by the set's `icon`, in the folder `collectibles/<set>/`.",
+    sizeNote: `at most ${String(WORLD_LIMITS.collectibleIconSide)} × ${String(WORLD_LIMITS.collectibleIconSide)} pixels`,
+  },
+];
+
+const COLLECTIBLES_RULES: RuleDefinition<WorldFindingCode>[] = [
+  {
+    id: "collectibles.sets",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-25"],
+    text: `\`collectibles/collectibles.json\`, which is optional, lists at least one set with an id that is unique and 1–40 characters of \`a–z\`, \`0–9\` and \`-\`, the kind \`items\` (\`stamps\` is not read), a label of 1–${String(WORLD_LIMITS.labelLength)} characters and the \`icon\`, the path of a PNG below \`collectibles/\`, in the set's own folder \`collectibles/<set>/\` by convention. A set has no reward: a complete set is rewarded by the treasure hunt (epic 8). Every \`collectible\` object names a set of the file; a package without the file has no collectibles.`,
+    codes: ["collectibles_list"],
+  },
+  {
+    id: "collectibles.icons",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-25"],
+    text: `The icon of a set exists below \`collectibles/\` and is a PNG of at most ${String(WORLD_LIMITS.collectibleIconSide)} × ${String(WORLD_LIMITS.collectibleIconSide)} pixels.`,
+    codes: ["collectible_icon"],
+  },
+  {
+    id: "collectibles.unused",
+    scope: "validator",
+    severity: "warning",
+    requirements: ["MAP-25"],
+    text: "A set that no collectible names, and an icon that no set names, are reported; the package is still accepted. Whether an item can be reached on its map is not checked: the world maker tests that in the game preview.",
+    codes: ["collectible_unused"],
+  },
+];
+
 const LOADING_LAYOUT: LayoutEntry[] = [
   {
     path: "loading",
@@ -202,13 +260,19 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       requirement: "MAP-20",
     },
   ],
-  layout: [...worldV2.layout.map(forV3), ...AMBIENT_LAYOUT, ...LOADING_LAYOUT],
+  layout: [
+    ...worldV2.layout.map(forV3),
+    ...AMBIENT_LAYOUT,
+    ...LOADING_LAYOUT,
+    ...COLLECTIBLES_LAYOUT,
+  ],
   rules: [
     ...worldV2.rules.map((rule) => ({ ...rule, ...CHANGED[rule.id] })),
     ...BIRD_RULES,
     ...ANIMATION_RULES,
     ...NPC_RULES,
     ...LOADING_RULES,
+    ...COLLECTIBLES_RULES,
   ],
   changes: [
     ...worldV2.changes,
@@ -219,6 +283,10 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     {
       date: "2026-11-30",
       text: "Format version 3 gets the optional loading animation `loading/loading.gif` and its still image `loading/still.png` (epic 6.2, story 6.2c.1, MAP-29).",
+    },
+    {
+      date: "2026-11-30",
+      text: "Format version 3 gets collectibles: the object type `collectible`, the optional `collectibles/collectibles.json` with the sets and a folder `collectibles/<set>/` for each set with its icon (epic 6.2, story 6.2d, MAP-25).",
     },
   ],
 };

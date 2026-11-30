@@ -605,6 +605,23 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
               tileObject(31, "", "decoration", { x: 256, y: 96, width: 64, height: 32 }, 17, [
                 property("specialAnimation", "ring"),
               ]),
+              // Two items of the set `ringe` (MAP-25, GAME-47): a plain one, and one that is a ring.
+              tileObject(
+                32,
+                "ring-1",
+                "collectible",
+                { x: 120, y: 208, width: 64, height: 32 },
+                17,
+                [property("set", "ringe")],
+              ),
+              tileObject(
+                33,
+                "ring-2",
+                "collectible",
+                { x: 176, y: 144, width: 64, height: 32 },
+                17,
+                [property("set", "ringe"), property("specialAnimation", "ring")],
+              ),
             ]
           : []),
       ]),
@@ -890,6 +907,7 @@ export function testWorldFiles(version: TestWorldVersion = 3): Record<string, Bu
     ...(version === 3 ? bird() : {}),
     // The loading animation belongs to format version 3 (MAP-29).
     ...(version === 3 ? loading() : {}),
+    ...(version === 3 ? collectibles() : {}),
   };
   for (const [id, map] of Object.entries(maps(version))) {
     files[`maps/${id}.json`] = json(map);
@@ -992,6 +1010,16 @@ export function loadingGif(side = 16, frames = 2): Buffer {
     ...Array.from({ length: frames }, (_, index) => frame(2 + ((index * 7) % (side - 4)))),
     Buffer.from([0x3b]),
   ]);
+}
+
+/** The collectible set of format version 3 and its icon (MAP-25). */
+function collectibles(): Record<string, Buffer> {
+  return {
+    "collectibles/collectibles.json": json({
+      sets: [{ id: "ringe", kind: "items", label: "Ringe", icon: "collectibles/ringe/icon.png" }],
+    }),
+    "collectibles/ringe/icon.png": encodePng(16, 16, [0xf2, 0xd3, 0x8a]),
+  };
 }
 
 /** The loading animation of format version 3 and its still image. */

@@ -1845,34 +1845,141 @@ describe("format version 3: NPCs, paths and the wave (MAP-20, GAME-36)", () => {
   });
 });
 
-describe("format version 3: collectibles are a warning until story 6.2d (MAP-25)", () => {
-  it("[MAP-25] accepts collectibles.json, a collectibles/ folder and a collectible object with warnings", () => {
-    const files = edit(world(), "maps/garten.json", (m) => {
-      const layer = (m.layers as Json[]).find((item) => item.type === "objectgroup");
-      (layer?.objects as Json[]).push({
-        id: 500,
-        name: "ring-1",
-        type: "collectible",
-        x: 64,
-        y: 96,
-        width: 0,
-        height: 0,
-        point: true,
-        visible: true,
-        rotation: 0,
-      });
+describe("format version 3: collectibles (MAP-25)", () => {
+  const RING_1 = 32;
+  /** Edits the object with this Tiled id in the garden of the test world. */
+  const changeItem = (change: (object: Json) => void, files = world()): Files =>
+    edit(files, "maps/garten.json", (m) => {
+      const item = allObjects(m.layers as Json[]).find((object) => object.id === RING_1);
+      if (item === undefined) throw new Error("the test world has no item");
+      change(item);
     });
-    files["collectibles.json"] = Buffer.from('{"sets":[]}');
-    files["collectibles/ring.png"] = encodePng(16, 16, [1, 2, 3]);
-    const findings = expectAccepted(files);
-    const warnings = findings.filter((finding) => finding.severity === "warning");
-    expect(warnings.map((finding) => finding.code)).toContain("file_not_in_layout");
-    expect(warnings.some((finding) => finding.code === "map_object")).toBe(true);
+  const sets = (files: Files, list: unknown[]): Files => {
+    files["collectibles/collectibles.json"] = json({ sets: list });
+    return files;
+  };
+  const SET = { id: "ringe", kind: "items", label: "Ringe", icon: "collectibles/ringe/icon.png" };
+  const properties = (item: Json): Json[] => item.properties as Json[];
+
+  it("[MAP-25] the test world's items, set and icon pass without a finding", () => {
+    expectAccepted(world());
   });
 
-  it("[MAP-25] still refuses collectible files in format version 2", () => {
+  it("[MAP-25] a package without collectibles.json and items is fine", () => {
+    const files = world();
+    delete files["collectibles/collectibles.json"];
+    delete files["collectibles/ringe/icon.png"];
+    edit(files, "maps/garten.json", (m) => {
+      for (const layer of m.layers as Json[]) {
+        if (Array.isArray(layer.objects)) {
+          layer.objects = (layer.objects as Json[]).filter(
+            (object) => object.type !== "collectible",
+          );
+        }
+      }
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-25] refuses an item without a set, and one that names a set the file lacks", () => {
+    expectRefused(
+      changeItem((item) => {
+        item.properties = properties(item).filter((property) => property.name !== "set");
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeItem((item) => {
+        for (const property of properties(item)) {
+          if (property.name === "set") property.value = "unbekannt";
+        }
+      }),
+      "map_reference",
+    );
+  });
+
+  it("[MAP-25] refuses an item that has no set when the package has no sets file at all", () => {
+    const files = world();
+    delete files["collectibles/collectibles.json"];
+    delete files["collectibles/ringe/icon.png"];
+    expectRefused(files, "map_reference");
+  });
+
+  it("[MAP-25] an item is a tile object with a name unique among the named objects", () => {
+    expectRefused(
+      changeItem((item) => {
+        item.gid = undefined;
+        item.point = true;
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeItem((item) => {
+        item.name = "spiel";
+      }),
+      "map_object",
+    );
+  });
+
+  it("[MAP-25] an item takes the label and the preset action of a clickable object", () => {
+    const ok = changeItem((item) => {
+      properties(item).push(
+        { name: "label", type: "string", value: "Ring" },
+        { name: "action", type: "string", value: "minigame" },
+        { name: "minigameId", type: "string", value: "quiz-01" },
+      );
+    });
+    expectAccepted(ok);
+    expectRefused(
+      changeItem((item) => {
+        properties(item).push({ name: "action", type: "string", value: "minigame" });
+      }),
+      "map_property",
+    );
+  });
+
+  it("[MAP-25] refuses a set of the kind stamps, an unknown field and a set listed twice", () => {
+    expectRefused(sets(world(), [{ ...SET, kind: "stamps" }]), "collectibles_list");
+    expectRefused(sets(world(), [{ ...SET, reward: "gold" }]), "json_field");
+    expectRefused(sets(world(), [SET, SET]), "collectibles_list");
+    expectRefused(sets(world(), []), "collectibles_list");
+    const broken = world();
+    broken["collectibles/collectibles.json"] = Buffer.from("{");
+    expectRefused(broken, "json_invalid");
+  });
+
+  it("[MAP-25] the icon of a set exists and is at most 64 × 64 pixels", () => {
+    const missing = world();
+    delete missing["collectibles/ringe/icon.png"];
+    expectRefused(missing, "collectible_icon");
+    const large = world();
+    large["collectibles/ringe/icon.png"] = encodePng(65, 16, [1, 2, 3]);
+    expectRefused(large, "collectible_icon");
+  });
+
+  it("[MAP-25] a set no item names and an icon no set names are warnings", () => {
+    const files = sets(world(), [SET, { ...SET, id: "kronen", label: "Kronen" }]);
+    files["collectibles/kronen/icon.png"] = encodePng(16, 16, [1, 2, 3]);
+    const result = checkWorldPackage(archive(files));
+    expect(result.ok).toBe(true);
+    const warnings = result.findings.filter((finding) => finding.code === "collectible_unused");
+    expect(warnings.map((finding) => finding.file).sort()).toEqual([
+      "collectibles/collectibles.json",
+      "collectibles/kronen/icon.png",
+    ]);
+  });
+
+  it("[MAP-25] a special animation is allowed on an item", () => {
+    expectAccepted(
+      changeItem((item) => {
+        properties(item).push({ name: "specialAnimation", type: "string", value: "ring" });
+      }),
+    );
+  });
+
+  it("[MAP-25] still refuses collectible files and objects in format version 2", () => {
     const files = testWorldFiles(2);
-    files["collectibles.json"] = Buffer.from("{}");
+    files["collectibles/collectibles.json"] = Buffer.from("{}");
     expectRefused(files, "file_not_in_layout");
   });
 });
@@ -1897,7 +2004,7 @@ describe("format version 3: special animations (MAP-24, GAME-46)", () => {
         .filter((property) => property.name === "specialAnimation")
         .map((property) => property.value),
     );
-    expect(specials).toEqual(["cloud", "ring"]);
+    expect(specials).toEqual(["cloud", "ring", "ring"]);
     expect(warnings(world()).filter((finding) => finding.code === "property_unknown")).toEqual([]);
     expectAccepted(world());
   });

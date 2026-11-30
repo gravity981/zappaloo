@@ -5,6 +5,7 @@ import {
   arrivedAt,
   clickableAt,
   clickableInReach,
+  collectibleUnder,
   MAX_SPARKLES,
   nextShineDelay,
   nextSparkleDelay,
@@ -122,5 +123,39 @@ describe("clickable objects in play (GAME-16, GAME-06, GAME-15, MAP-15)", () => 
     expect(edge).toContainEqual({ x: 4, y: 4 });
     // A fully transparent picture has no edge at all.
     expect(visibleEdge(() => 0, 20, 20)).toEqual([]);
+  });
+});
+
+describe("collectibles in play (GAME-47)", () => {
+  const ring: ClickableArea = {
+    name: "ring-1",
+    hidden: false,
+    polygon: [
+      { x: 100, y: 60 },
+      { x: 164, y: 60 },
+      { x: 164, y: 92 },
+      { x: 100, y: 92 },
+    ],
+    approach: { x: 132, y: 108 },
+    collectible: { set: "ringe" },
+  };
+
+  it("[GAME-47] walking onto an item's foot point (the bottom centre of its picture) picks it up", () => {
+    expect(collectibleUnder([ring], { x: 132, y: 90 }, 20)?.name).toBe("ring-1");
+    expect(collectibleUnder([ring], { x: 132, y: 92 }, 20)?.name).toBe("ring-1");
+  });
+
+  it("[GAME-47] standing beside or above the picture, away from its foot, does not", () => {
+    expect(collectibleUnder([ring], { x: 132, y: 60 }, 20)).toBeUndefined();
+    expect(collectibleUnder([ring], { x: 200, y: 92 }, 20)).toBeUndefined();
+  });
+
+  it("[GAME-47] the nearest of two items within reach is taken", () => {
+    const other = {
+      ...ring,
+      name: "ring-2",
+      polygon: ring.polygon.map((p) => ({ x: p.x + 20, y: p.y })),
+    };
+    expect(collectibleUnder([ring, other], { x: 146, y: 92 }, 20)?.name).toBe("ring-2");
   });
 });

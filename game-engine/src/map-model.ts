@@ -87,6 +87,11 @@ export interface ClickableArea {
    * leads to `targetMap` at `targetSpawn`; a portal without a target does nothing.
    */
   portal?: { targetMap?: string; targetSpawn?: string };
+  /**
+   * Set on a collectible (format version 3, story 6.2d, 14.4): it belongs to `set`, has no sparkle, shine, label or
+   * indicator, and is picked up by walking onto it or by a tap and the walk to it (GAME-47).
+   */
+  collectible?: { set: string };
 }
 
 /** An NPC (14.2, GAME-36): a figure at a point of the map, standing or walking along a path. */
@@ -143,6 +148,8 @@ export interface ParsedMap {
   /** The wander areas (`type = wander`) in the map's pixel space, where guest figures walk (PRES-02). */
   wanders: Point[][];
   clickables: ClickableArea[];
+  /** The collectibles of the map (format version 3), apart from the clickable objects: they have no effects (GAME-47). */
+  collectibles: ClickableArea[];
   /** The NPCs of the map (format version 3, GAME-36). */
   npcs: NpcSpec[];
   /** Which effects the map has (format version 3, GAME-34): each is on unless the map property says `false`. */
@@ -386,6 +393,7 @@ export function parseMap(
   const spawns = new Map<string, Point>();
   const portals: PortalArea[] = [];
   const clickables: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
+  const collectibles: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
   const npcObjects: { object: TiledObject; position: Point }[] = [];
   const paths = new Map<string, Point[]>();
   const points = new Map<string, Point>();
@@ -446,6 +454,17 @@ export function parseMap(
             targetSpawn: stringOf(propertyOf(object, "targetSpawn")),
           });
         }
+        if (type === "collectible") {
+          // A collectible without a set belongs to nothing and is not picked up (the validator refuses it).
+          const set = stringOf(propertyOf(object, "set"));
+          if (set !== undefined) {
+            collectibles.push({
+              ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
+              objectId: object.id,
+              collectible: { set },
+            });
+          }
+        }
         if (type === "clickable") {
           clickables.push({
             ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
@@ -485,6 +504,16 @@ export function parseMap(
     }
   }
 
+  const withApproach = ({
+    approachName,
+    ...area
+  }: Omit<ClickableArea, "approach"> & { approachName?: string }): ClickableArea => ({
+    ...area,
+    approach:
+      (approachName === undefined ? undefined : points.get(approachName)) ??
+      belowOf(area.polygon, size),
+  });
+
   return {
     id,
     name: stringOf(map.properties?.find((property) => property.name === "name")?.value) ?? id,
@@ -500,12 +529,8 @@ export function parseMap(
     spawns,
     portals,
     wanders,
-    clickables: clickables.map(({ approachName, ...clickable }) => ({
-      ...clickable,
-      approach:
-        (approachName === undefined ? undefined : points.get(approachName)) ??
-        belowOf(clickable.polygon, size),
-    })),
+    clickables: clickables.map(withApproach),
+    collectibles: collectibles.map(withApproach),
     npcs: npcObjects.flatMap(({ object, position }) => {
       const figure = stringOf(propertyOf(object, "figure"));
       if (figure === undefined) return [];

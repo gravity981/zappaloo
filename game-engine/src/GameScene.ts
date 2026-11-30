@@ -55,6 +55,7 @@ import {
   arrivedAt,
   clickableAt,
   clickableInReach,
+  collectibleUnder,
   MAX_SPARKLES,
   nextShineDelay,
   nextSparkleDelay,
@@ -228,6 +229,13 @@ export class WorldScene extends Phaser.Scene {
   #mapLoadingText: string | undefined;
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
   #pending: ClickableArea | undefined;
+  /**
+   * The collectibles picked up in this game, as `<map>/<object>` (GAME-47). The game keeps them for its own run only;
+   * the app tells the engine the guest's finds from the server in story 6.2e.
+   */
+  #collected = new Set<string>();
+  /** What an object has beside its picture (a ring's shadow), which goes with it when it is picked up. */
+  #extras = new Map<ObjectPicture, Phaser.GameObjects.GameObject[]>();
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
   #objectSprites = new Map<number, ObjectPicture>();
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
@@ -371,6 +379,7 @@ export class WorldScene extends Phaser.Scene {
     this.#atmosphere = undefined;
     this.#tileAnimations = undefined;
     this.#special = undefined;
+    this.#extras = new Map();
     this.#ringGlintTimer = undefined;
     this.#ringSparkleTimer = undefined;
     this.#rings = [];
@@ -422,6 +431,10 @@ export class WorldScene extends Phaser.Scene {
     setStartProgress(this.game, MAP_DRAWN);
     this.#tileAnimations = this.#animateObjects(map);
     this.#special = this.#animateSpecial(map);
+    // An item the guest has picked up before is not there when they come back to the map (GAME-47).
+    for (const area of map.collectibles) {
+      if (this.#collected.has(this.#collectibleKey(map, area))) this.#removeObject(area.objectId);
+    }
     this.#createWalls(map);
     // The guides lie above every layer, the foreground ones included (MAP-18).
     this.#guideGraphics = this.add.graphics().setDepth(2_000_000);
@@ -1013,8 +1026,48 @@ export class WorldScene extends Phaser.Scene {
    * `map.clickables`, so they have neither sparkles nor an edge indicator (GAME-38).
    */
   #interactiveMap(map: ParsedMap): ParsedMap {
-    const areas = this.#npcs?.areas ?? [];
+    const areas = [
+      ...(this.#npcs?.areas ?? []),
+      ...map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+    ];
     return areas.length === 0 ? map : { ...map, clickables: [...map.clickables, ...areas] };
+  }
+
+  #collectibleKey(map: ParsedMap, area: ClickableArea): string {
+    return `${map.id}/${area.name}`;
+  }
+
+  /** Picks an item up: it is gone for the game, and the host is told (GAME-47). The pickup animation joins in 6.2e. */
+  #collect(map: ParsedMap, area: ClickableArea): void {
+    const set = area.collectible?.set;
+    const key = this.#collectibleKey(map, area);
+    if (set === undefined || this.#collected.has(key)) return;
+    this.#collected.add(key);
+    this.#path = [];
+    this.#removeObject(area.objectId);
+    this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
+    // Its action runs after the pickup (decision 4): the same as that of a clickable object.
+    const world = this.#world;
+    if (world === undefined) return;
+    const action = actionOf(world.actions, map.id, area);
+    if (action.kind === "none") return;
+    this.#host?.onActivate?.({
+      mapId: map.id,
+      object: area.name,
+      ...(area.label === undefined ? {} : { label: area.label }),
+      action,
+    });
+  }
+
+  /** Takes a tile object out of the scene: its picture, what it has beside it, and its ring sparkles. */
+  #removeObject(objectId: number | undefined): void {
+    const picture = objectId === undefined ? undefined : this.#objectSprites.get(objectId);
+    if (picture === undefined) return;
+    picture.setVisible(false);
+    for (const extra of this.#extras.get(picture) ?? []) extra.destroy();
+    this.#extras.delete(picture);
+    this.#rings = this.#rings.filter((ring) => ring.picture !== picture);
+    if (objectId !== undefined) this.#glows.delete(objectId);
   }
 
   /** A glow on the figure of each tappable NPC, dark until the player walks to it (GAME-38). */
@@ -1236,6 +1289,14 @@ export class WorldScene extends Phaser.Scene {
       if (arrivedAt(map, pending, this.#position)) this.#activate(pending);
     }
 
+    // Walking onto an item picks it up (GAME-47).
+    const under = collectibleUnder(
+      map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+      this.#position,
+      map.size.width / 3,
+    );
+    if (under !== undefined) this.#collect(map, under);
+
     this.#feedbackEvent({ type: "frame", waypoints: this.#path.length, keysHeld });
     this.#showFeedback(time);
     this.#updateIndicators();
@@ -1352,6 +1413,7 @@ export class WorldScene extends Phaser.Scene {
       const glow = picture.filters?.internal.addGlow(RING_GLOW_COLOR, 4, 0, 0.8);
       // Without this, a glow is cut off at the picture's own bounds.
       glow?.setPaddingOverride(null);
+      this.#extras.set(picture, [shadow]);
       this.#rings.push({ picture, edge: this.#edgeOf(picture) ?? [], baseY: picture.y });
       objects.push({
         picture,
@@ -1936,6 +1998,11 @@ export class WorldScene extends Phaser.Scene {
     if (area.portal !== undefined) {
       if (area.portal.targetMap !== undefined && !this.#transitioning)
         this.#transition(area.portal.targetMap, area.portal.targetSpawn);
+      return;
+    }
+    // A collectible is picked up; its own action follows the pickup.
+    if (area.collectible !== undefined) {
+      this.#collect(map, area);
       return;
     }
     const action = actionOf(world.actions, map.id, area);

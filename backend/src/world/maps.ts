@@ -38,6 +38,8 @@ export interface MapContext {
   formatVersion?: number;
   /** The ids of the figures of the package, to check what an NPC names; unknown when the figures are invalid. */
   figureIds?: ReadonlySet<string>;
+  /** The ids of the collectible sets of the package (format version 3), to check what a collectible names. */
+  collectibleSetIds?: ReadonlySet<string>;
 }
 
 /** A portal of a valid map, with its target; checked against the other maps by `checkMapReferences`. */
@@ -55,6 +57,8 @@ export interface MapInfo {
   portals: PortalInfo[];
   /** The names (without `.png`) of the tileset images the map uses, sheets and collection tiles. */
   tilesetImages: Set<string>;
+  /** The ids of the collectible sets the map's collectibles name (format version 3). */
+  collectibleSets: Set<string>;
 }
 
 export interface MapResult {
@@ -83,6 +87,7 @@ const SHAPES: Record<string, Shape[]> = {
   spawn: ["point"],
   portal: ["tile"],
   clickable: ["rectangle", "polygon", "tile"],
+  collectible: ["tile"],
   decoration: ["rectangle", "polygon", "tile", "point"],
   seat: ["point"],
   npc: ["point"],
@@ -100,6 +105,7 @@ const PROPERTIES: Record<string, string[]> = {
   // The label and the approach of a portal are not used (14.2): a portal with them is a warning, not a refusal.
   portal: ["targetMap", "targetSpawn"],
   clickable: ["label", "approach", "action", "page", "contentId", "minigameId", "hidden"],
+  collectible: ["set", "label", "approach", "action", "page", "contentId", "minigameId"],
   decoration: [],
   seat: ["table"],
   npc: ["figure", "label", "path", "action", "page", "contentId", "minigameId"],
@@ -112,7 +118,7 @@ const PROPERTIES: Record<string, string[]> = {
 };
 
 /** The object types of format version 3 only (14.2, story 6g). */
-const V3_TYPES: readonly string[] = ["npc", "path"];
+const V3_TYPES: readonly string[] = ["npc", "path", "collectible"];
 
 /** The property each action of a clickable object needs (14.2). */
 const ACTION_PROPERTY: Record<string, "page" | "contentId" | "minigameId"> = {
@@ -542,7 +548,13 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   }
 
   return {
-    info: { id, spawns: objects.spawns, portals: objects.portals, tilesetImages },
+    info: {
+      id,
+      spawns: objects.spawns,
+      portals: objects.portals,
+      tilesetImages,
+      collectibleSets: objects.collectibleSets,
+    },
     findings,
   };
 }
@@ -1068,6 +1080,8 @@ interface ObjectsResult {
   npcs: { label: string; figure: string | undefined; path: string | undefined }[];
   /** The names of the paths of the map. */
   paths: Set<string>;
+  /** The ids of the collectible sets the collectibles of the map name. */
+  collectibleSets: Set<string>;
   /** Whether a collision rectangle, polygon or border is on the map. */
   collision: boolean;
   /** Whether a tile with a collision guide is placed on the map. */
@@ -1090,6 +1104,7 @@ function checkObjects(
     approaches: [],
     npcs: [],
     paths: new Set(),
+    collectibleSets: new Set(),
     collision: false,
     placedBlocking: false,
   };
@@ -1178,13 +1193,6 @@ function checkObject(
   // Format version 3 does not read the type `seat` any more: the seating plan lives in the platform (14.4).
   // The types `npc` and `path` exist in format version 3 only.
   const v3 = (context.formatVersion ?? 2) >= 3;
-  // Collectibles come with story 6.2d; until then the object is a warning and is ignored (MAP-25).
-  if (type === "collectible" && v3) {
-    findings.push(
-      warningFinding(file, "map_object", "collectibles are not supported yet; ignored", label),
-    );
-    return;
-  }
   if (!(type in SHAPES) || (type === "seat" && v3) || (V3_TYPES.includes(type) && !v3)) {
     findings.push(errorFinding(file, "map_object", `the type ${type} is not allowed`, label));
     return;
@@ -1221,7 +1229,8 @@ function checkObject(
     type === "portal" ||
     type === "clickable" ||
     type === "npc" ||
-    type === "path"
+    type === "path" ||
+    type === "collectible"
   ) {
     if (!WORLD_ID_PATTERN.test(name)) {
       findings.push(
@@ -1237,7 +1246,7 @@ function checkObject(
         errorFinding(
           file,
           "map_object",
-          "the name is used by another spawn, portal, clickable object, NPC or path",
+          "the name is used by another spawn, portal, clickable object, NPC, path or collectible",
           label,
         ),
       );
@@ -1259,6 +1268,8 @@ function checkObject(
     checkPortal(object, label, file, findings, result, properties, tileGuides, v3);
   } else if (type === "clickable") {
     checkClickable(label, file, findings, properties);
+  } else if (type === "collectible") {
+    checkCollectible(label, file, findings, properties, context, result);
   } else if (type === "npc") {
     checkNpc(label, file, findings, properties, context, result);
   } else if (type === "path") {
@@ -1312,6 +1323,32 @@ function checkSpecialAnimation(
   ) {
     warn("specialAnimation is not cloud or ring; the object stands still");
   }
+}
+
+/**
+ * A collectible (format version 3, MAP-25): it names the set it belongs to, which `collectibles.json` defines, and
+ * takes the label and the preset action of a clickable object. Whether it can be reached is not checked.
+ */
+function checkCollectible(
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  properties: Map<string, unknown>,
+  context: MapContext,
+  result: ObjectsResult,
+): void {
+  const set = stringProperty(properties.get("set"));
+  if (set === undefined || !WORLD_ID_PATTERN.test(set)) {
+    findings.push(errorFinding(file, "map_property", "set is missing or not a set id", label));
+  } else {
+    result.collectibleSets.add(set);
+    if (context.collectibleSetIds !== undefined && !context.collectibleSetIds.has(set)) {
+      findings.push(
+        errorFinding(file, "map_reference", `set ${set} is no set of collectibles.json`, label),
+      );
+    }
+  }
+  checkClickable(label, file, findings, properties);
 }
 
 /** An NPC (format version 3, GAME-36): its figure and path are names, checked against the package and the map. */

@@ -47,6 +47,8 @@ export const WORLD_LIMITS = {
     warnBytes: 150 * 1024,
     frames: 60,
   },
+  /** The side of a collectible set's icon in pixels, at most (format version 3, MAP-25). */
+  collectibleIconSide: 64,
   /** Length of the names: the id of a map, an object, a figure; the label of a figure. */
   idLength: 40,
   labelLength: 30,
@@ -100,6 +102,32 @@ export type WorldAction = (typeof WORLD_ACTIONS)[number];
 export const WORLD_DIRECTIONS = ["south", "west", "east", "north"] as const;
 
 const idSchema = z.string().regex(WORLD_ID_PATTERN, "1–40 characters of a–z, 0–9 and -");
+
+/** The collectibles of format version 3 (MAP-25): the sets file and the folder of their icons. */
+export const WORLD_COLLECTIBLES_FILE = "collectibles/collectibles.json";
+export const WORLD_COLLECTIBLES_DIR = "collectibles/";
+
+/** One set of `collectibles.json`: the items of a map belong to it by its id (14.4). `stamps` is not read. */
+export const worldCollectibleSetSchema = z.strictObject({
+  id: idSchema,
+  kind: z.literal("items"),
+  label: z.string().trim().min(1).max(WORLD_LIMITS.labelLength),
+  /** The path of a PNG in the set's folder, e.g. `collectibles/wedding-rings/icon.png`. */
+  icon: z
+    .string()
+    .regex(
+      /^collectibles\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*\.png$/,
+      "the path of a PNG below collectibles/",
+    ),
+});
+export type WorldCollectibleSet = z.infer<typeof worldCollectibleSetSchema>;
+
+/** `collectibles/collectibles.json`: the sets of collectibles of the world; a set carries no reward (decision 5, epic 6.2). */
+export const worldCollectiblesSchema = z.strictObject({
+  $schema: z.string().optional(),
+  sets: z.array(worldCollectibleSetSchema).min(1),
+});
+export type WorldCollectibles = z.infer<typeof worldCollectiblesSchema>;
 
 /** `manifest.json` of one format version: exactly these fields (14.4). `$schema` only names the schema. */
 const manifestOf = <V extends WorldFormatVersion>(formatVersion: V) =>

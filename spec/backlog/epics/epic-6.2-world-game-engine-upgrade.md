@@ -114,11 +114,13 @@ Inserted 2026-11-30 at the project owner's request. The number keeps the letters
 Requirements: GAME-15, GAME-16, GAME-25, GAME-26, GAME-36.
 Re-verified: GAME-30.
 
-### Story 6.2d – Collectibles in the package
+### Story 6.2d – Collectibles in the package — Done (2026-11-30)
 
 - Format: the object type `collectible` (tile object, unique name among spawns, portals, clickables, NPCs and collectibles, `set`, optional `label`, `approach` and preset `action`), the optional root file `collectibles.json` (sets with `id`, `kind: items`, `label`, `icon`; no `reward`, decision 5) and the folder `collectibles/` (PNG icons). Validator rules: the set exists and has an item; an item is not inside collision; an unused set or icon is a warning; `kind: stamps` is refused.
 - The engine draws collectibles without indicator, label, sparkle or shine (decision 4). In the game preview an item can be picked up for the session only (not stored), so that the world maker can test the placement.
-Requirements: MAP-25.
+- Changed (2026-11-30, with the project owner): the sets file is `collectibles/collectibles.json` and the icons are in a folder for each set (`collectibles/<set>/…`), as the world project's package has them; `icon` is the path of the PNG (at most 64 × 64 px). Whether an item is inside collision is not checked by the validator (tested by hand). A set without an item is a warning, as the story text says (MAP-25 said error before).
+- Built (2026-11-30): `world-v3.ts` (layout, rules `collectibles.sets`, `collectibles.icons`, `collectibles.unused`), `worldCollectiblesSchema` and its JSON Schema, `backend/src/world/collectibles.ts`, the `collectible` type in `maps.ts` (set required, label/approach/action like a clickable, names unique with the other named objects), the test world (set `ringe`, two items in the garden). Engine: `ParsedMap.collectibles`, tap, Enter/Space and walking onto an item pick it up (`GameScene.#collect`, `collectibleUnder`), the item vanishes at once and the host gets `onCollect`; the action of the item runs after the pickup. The preview keeps pickups for the running game only. The pickup animation and the storage come in 6.2e. Open: the pickup radius (a third of a tile width) is a first value, and the check on the iPhone.
+Requirements: MAP-25 (GAME-47 begun; completed in 6.2e).
 
 ### Story 6.2e – Collecting in the game
 

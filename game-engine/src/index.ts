@@ -14,6 +14,7 @@ export { entryPoint } from "./entry.ts";
 export type { GameInstance, GameMountOptions } from "./engine.ts";
 export type {
   GameActivation,
+  GameCollection,
   GameEngineOptions,
   GameGuides,
   GameHost,

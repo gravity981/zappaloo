@@ -61,6 +61,32 @@ export function arrivedAt(map: ParsedMap, area: ClickableArea, feet: Point): boo
 }
 
 /**
+ * The item the avatar stands on (GAME-47): the nearest one whose foot point, the bottom centre of its picture, is
+ * within `radius` of the avatar's feet. Walking onto an item picks it up.
+ */
+export function collectibleUnder(
+  areas: readonly ClickableArea[],
+  feet: Point,
+  radius: number,
+): ClickableArea | undefined {
+  let best: ClickableArea | undefined;
+  let bestDistance = radius;
+  for (const area of areas) {
+    const xs = area.polygon.map((point) => point.x);
+    const ys = area.polygon.map((point) => point.y);
+    const distance = Math.hypot(
+      (Math.min(...xs) + Math.max(...xs)) / 2 - feet.x,
+      Math.max(...ys) - feet.y,
+    );
+    if (distance <= bestDistance) {
+      best = area;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
  * What activating the object does: the admin's assignment (by `map/object`), or the preset of the Tiled file
  * (MAP-15). An object without either does nothing.
  */

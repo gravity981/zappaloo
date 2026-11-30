@@ -621,3 +621,57 @@ describe("walls that mark a hit (MAP-28, GAME-49)", () => {
     expect(parseMap("kirche", tiledMap()).wallMarks).toHaveLength(0);
   });
 });
+
+describe("collectibles (MAP-25, GAME-47)", () => {
+  const item = (id: number, name: string, properties: unknown[]) => ({
+    id,
+    name,
+    type: "collectible",
+    gid: 30,
+    x: 160,
+    y: 160,
+    width: 128,
+    height: 96,
+    rotation: 0,
+    properties,
+  });
+  const prop = (name: string, value: string) => ({ name, type: "string", value });
+
+  it("[GAME-47] a collectible is no clickable object: it has a set, no indicator or effects, and its picture is drawn", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({ objects: [item(20, "ring-1", [prop("set", "ringe")])] }),
+    );
+    expect(map.clickables.find((area) => area.name === "ring-1")).toBeUndefined();
+    expect(map.collectibles).toHaveLength(1);
+    expect(map.collectibles[0]).toMatchObject({
+      name: "ring-1",
+      objectId: 20,
+      collectible: { set: "ringe" },
+    });
+    expect(map.collectibles[0]?.approach).toBeDefined();
+    expect(map.objects.map((draw) => draw.objectId)).toContain(20);
+  });
+
+  it("[MAP-25] the item takes the label and the preset action of a clickable object, and its approach point", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          item(20, "ring-1", [
+            prop("set", "ringe"),
+            prop("label", "Ring"),
+            prop("action", "dialog"),
+            prop("contentId", "ring-gefunden"),
+          ]),
+        ],
+      }),
+    );
+    expect(map.collectibles[0]).toMatchObject({ label: "Ring", preset: { kind: "dialog" } });
+  });
+
+  it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
+    const map = parseMap("kirche", tiledMap({ objects: [item(20, "ring-1", [])] }));
+    expect(map.collectibles).toEqual([]);
+  });
+});

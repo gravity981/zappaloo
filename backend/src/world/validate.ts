@@ -4,6 +4,7 @@
 import {
   WORLD_FORMAT_VERSIONS,
   WORLD_LIMITS,
+  WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_GIF,
   worldManifestSchema,
 } from "@zappaloo/shared";
@@ -17,6 +18,7 @@ import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 import { worldV2, worldV3 } from "@zappaloo/shared";
 import { checkBird } from "./bird.ts";
+import { checkCollectibles, checkSetsUsed } from "./collectibles.ts";
 import { checkLoading } from "./loading.ts";
 import { checkMap, checkMapReferences } from "./maps.ts";
 import type { MapInfo } from "./maps.ts";
@@ -116,18 +118,6 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   const findings: WorldFinding[] = [];
   const files = new Map<string, Buffer>();
   for (const entry of entries) {
-    // Until story 6.2d, the collectibles of a version 3 package are a warning and are left out, so that a package
-    // that has them can be tried in the game preview.
-    if (version >= 3 && /^collectibles(\.json|\/|$)/.test(entry.path)) {
-      findings.push(
-        warningFinding(
-          entry.path,
-          "file_not_in_layout",
-          "collectibles are not supported yet; ignored",
-        ),
-      );
-      continue;
-    }
     if (entry.kind === "directory") {
       if (!inWorldLayout(entry.path, "folder", version)) {
         findings.push(errorFinding(entry.path, "file_not_in_layout", "not part of the layout"));
@@ -211,6 +201,19 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   findings.push(...figureCheck.findings);
   const figures = figureCheck.figures;
 
+  // The collectible sets of format version 3, which the maps' collectibles name.
+  const collectibleCheck = version >= 3 ? checkCollectibles(files, images) : undefined;
+  if (collectibleCheck !== undefined) findings.push(...collectibleCheck.findings);
+  // A refused file leaves the sets unknown, so that a map does not add a finding for every item.
+  const collectibleSetIds =
+    version < 3
+      ? undefined
+      : files.has(WORLD_COLLECTIBLES_FILE)
+        ? collectibleCheck?.sets === undefined
+          ? undefined
+          : new Set(collectibleCheck.sets.map((set) => set.id))
+        : new Set<string>();
+
   // The maps, each on its own, then the references between them.
   const mapPaths = [...files.keys()].filter((path) => path.startsWith("maps/"));
   if (mapPaths.length === 0) {
@@ -228,11 +231,18 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       images,
       formatVersion: manifest?.formatVersion ?? version,
       ...(figures === undefined ? {} : { figureIds: new Set(figures.map((figure) => figure.id)) }),
+      ...(collectibleSetIds === undefined ? {} : { collectibleSetIds }),
     });
     findings.push(...result.findings);
     if (result.info !== undefined) infos.push(result.info);
   }
   findings.push(...checkMapReferences(infos, manifest?.startMap, mapIds));
+
+  // Sets that no collectible names; reported only when every map could be read.
+  if (collectibleCheck?.sets !== undefined && infos.length === mapPaths.length) {
+    const used = new Set(infos.flatMap((info) => [...info.collectibleSets]));
+    findings.push(...checkSetsUsed(collectibleCheck.sets, used));
+  }
 
   // Tilesets that no map uses; reported only when every map could be read.
   if (infos.length === mapPaths.length) {

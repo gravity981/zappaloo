@@ -73,6 +73,13 @@ export interface GameActivation {
   action: WorldObjectAction;
 }
 
+/** What the player picked up: a collectible of a set (GAME-47). */
+export interface GameCollection {
+  mapId: string;
+  object: string;
+  set: string;
+}
+
 export interface GameHost {
   selection: GameSelection;
   rememberMap?: (mapId: string) => void;
@@ -80,6 +87,8 @@ export interface GameHost {
   onReady?: () => void;
   /** The player activated a clickable object; the host runs the action (overlay, reading panel, dialogue). */
   onActivate?: (activation: GameActivation) => void;
+  /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
+  onCollect?: (collection: GameCollection) => void;
 }
 
 /** The words the engine shows, which the host supplies in its own language; the engine has none of its own. */
