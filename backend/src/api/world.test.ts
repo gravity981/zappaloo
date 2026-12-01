@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +10,7 @@ import type {
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
+import { worldAtlasIndexSchema } from "@zappaloo/shared";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { WorldService } from "../world/service.ts";
@@ -383,6 +384,62 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
       headers: player,
     });
     expect(frame.statusCode).toBe(200);
+  });
+
+  it("[MAP-30][MAP-10] the atlases built at import are served under the import id, cached for a year", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const response = await ctx.app.inject({
+      url: `/api/world/${id}/atlas/index.json`,
+      headers: player,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/json");
+    expect(response.headers["cache-control"]).toContain("immutable");
+    const index = worldAtlasIndexSchema.parse(response.json());
+    expect(index.pictures["avatar/wedding-guest/Idle/rotations/south.png"]?.atlas).toBe(
+      "atlas/figure-wedding-guest-1.png",
+    );
+    for (const atlas of index.atlases) {
+      const page = await ctx.app.inject({ url: `/api/world/${id}/${atlas.file}`, headers: player });
+      expect(page.statusCode, atlas.file).toBe(200);
+      expect(page.headers["content-type"]).toBe("image/png");
+      expect(page.headers["cache-control"]).toContain("immutable");
+    }
+    // Only the index and the pages are served from atlas/.
+    const other = await ctx.app.inject({
+      url: `/api/world/${id}/atlas/other.json`,
+      headers: player,
+    });
+    expect(other.statusCode).toBe(404);
+  });
+
+  it("[MAP-30] imports without atlases get them when the server starts; a second start changes nothing", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, namedWorld("Erste"));
+    await upload(ctx, admin, namedWorld("Zweite"));
+    const service = new WorldService(ctx.database, ctx.event, ctx.paths.events);
+    const ids = worldFolders(ctx);
+    expect(ids).toHaveLength(2);
+    // As an import made before the atlases existed: the active and the previous world have none.
+    for (const folder of ids) rmSync(join(service.directory, folder, "atlas"), { recursive: true });
+
+    const first = await service.ensureAtlases();
+    expect(first.failed).toEqual([]);
+    expect([...first.built].sort()).toEqual([...ids].sort());
+    const index = (folder: string) => join(service.directory, folder, "atlas", "index.json");
+    const times = ids.map((folder) => statSync(index(folder)).mtimeMs);
+
+    expect(await service.ensureAtlases()).toEqual({ built: [], failed: [] });
+    expect(ids.map((folder) => statSync(index(folder)).mtimeMs)).toEqual(times);
   });
 
   it("[ACS-07][MAP-10] WorldService.file() returns nothing outside the active world's folder", async () => {

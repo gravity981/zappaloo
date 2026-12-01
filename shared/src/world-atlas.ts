@@ -1,0 +1,82 @@
+// The atlases of an imported world (sw-architecture.md 14.4 "Atlases", MAP-30): the platform packs the frames of each
+// figure and of the bird, and the images of the image-collection tiles, into atlas pages when a world is imported. The
+// package does not change; the atlases are derived files of the import, in `atlas/` beside the package's files. The
+// index names every page, the rectangle of every packed picture by its package path, and the frame lists of the
+// figures and of the bird, so that neither the game nor the figure picker reads the metadata files.
+import { z } from "zod";
+import { WORLD_DIRECTIONS } from "./world.ts";
+
+/** The folder of the atlases in an import, and their index. */
+export const WORLD_ATLAS_DIR = "atlas/";
+export const WORLD_ATLAS_INDEX = "atlas/index.json";
+
+/** The largest side of an atlas page in pixels: safe for WebGL on every iPhone. A larger picture stays single. */
+export const WORLD_ATLAS_PAGE_SIDE = 2048;
+
+/** The padding around each packed picture, in pixels; its pixels repeat the picture's edge. */
+export const WORLD_ATLAS_PADDING = 1;
+
+const pixels = z.number().int().nonnegative();
+const sizeSchema = z.strictObject({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+const directions = <T extends z.ZodType>(value: T) =>
+  z.strictObject(
+    Object.fromEntries(WORLD_DIRECTIONS.map((direction) => [direction, value])) as Record<
+      (typeof WORLD_DIRECTIONS)[number],
+      T
+    >,
+  );
+
+/** A packed picture: the page that holds it (its path in the import) and its rectangle without the padding. */
+export const worldAtlasPictureSchema = z.strictObject({
+  atlas: z.string(),
+  x: pixels,
+  y: pixels,
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+
+/** The frames of a figure as package paths, in the order of its metadata. */
+export const worldAtlasFigureSchema = z.strictObject({
+  size: sizeSchema,
+  standing: directions(z.string()),
+  walk: directions(z.array(z.string())),
+  /** The animation the figure names as its wave (format version 3), when it has one. */
+  wave: directions(z.array(z.string())).optional(),
+});
+
+/** The frames of the bird's flight as package paths; `east` and `west` always, `south` and `north` when it has them. */
+export const worldAtlasBirdSchema = z.strictObject({
+  size: sizeSchema,
+  flying: z.strictObject({
+    east: z.array(z.string()),
+    west: z.array(z.string()),
+    south: z.array(z.string()).optional(),
+    north: z.array(z.string()).optional(),
+  }),
+});
+
+/** `atlas/index.json`. A picture that is not listed (larger than a page, or of a sheet tileset) is a single file. */
+export const worldAtlasIndexSchema = z.strictObject({
+  /** The pages, by their paths in the import (`atlas/<group>-<n>.png`). */
+  atlases: z.array(
+    z.strictObject({
+      file: z.string(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+    }),
+  ),
+  /** The packed pictures by their package paths. */
+  pictures: z.record(z.string(), worldAtlasPictureSchema),
+  /** The frame lists of the figures by their ids. */
+  figures: z.record(z.string(), worldAtlasFigureSchema),
+  /** The bird, when the world has one. */
+  bird: worldAtlasBirdSchema.optional(),
+});
+
+export type WorldAtlasPicture = z.infer<typeof worldAtlasPictureSchema>;
+export type WorldAtlasFigure = z.infer<typeof worldAtlasFigureSchema>;
+export type WorldAtlasBird = z.infer<typeof worldAtlasBirdSchema>;
+export type WorldAtlasIndex = z.infer<typeof worldAtlasIndexSchema>;

@@ -16,6 +16,7 @@ export * from "./theme.ts";
 export * from "./contrast.ts";
 export * from "./color.ts";
 export * from "./world.ts";
+export * from "./world-atlas.ts";
 export * from "./profile.ts";
 export * from "./seating.ts";
 export * from "./dialogue.ts";

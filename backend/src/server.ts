@@ -44,6 +44,14 @@ async function main(): Promise<void> {
     "starting",
   );
 
+  // Imports made before the atlases existed get them before the first request (MAP-30). A failed build is logged and
+  // does not stop the server: the rest of the platform keeps working.
+  const atlases = await auth.world.ensureAtlases();
+  if (atlases.built.length > 0) app.log.info({ imports: atlases.built }, "built world atlases");
+  for (const { importId, error } of atlases.failed) {
+    app.log.error({ importId, err: error }, "could not build the atlases of a world");
+  }
+
   // Lets `zappaloo restore` see that the database is in use.
   const stopHeartbeat = startHeartbeat(paths);
   const stopHousekeeping = startHousekeeping(auth, (deleted) => {

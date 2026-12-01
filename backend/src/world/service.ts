@@ -57,6 +57,7 @@ import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
 import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
+import { buildAtlases, ensureAtlases } from "./atlas.ts";
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 
@@ -110,11 +111,12 @@ export interface StoredWorld {
 
 /**
  * The files a player's browser may load from a world: maps, tileset images, the metadata and frames of the figures
- * (in their folders under avatar/), of the bird (under ambient/bird/) and the loading animation (under loading/). The manifest and the door scene are not served.
+ * (in their folders under avatar/), of the bird (under ambient/bird/), the loading animation (under loading/) and the
+ * atlases the platform built at import (under atlas/, MAP-30). The manifest and the door scene are not served.
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
+  `^(?:atlas\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -1051,13 +1053,20 @@ export class WorldService {
     ];
 
     const summaries = mapSummaries(worldPackage.files);
+    // The atlases are derived files of the import (MAP-30), built before anything is written: a failed build fails
+    // the import like a failed write, and the world never becomes active without them.
+    const atlases = await buildAtlases({
+      figures: worldPackage.figures,
+      mapIds: summaries.map((map) => map.id),
+      read: (path) => worldPackage.files.get(path),
+    });
     const importId = randomUUID();
     const staging = join(this.directory, `staging-${importId}`);
     const target = join(this.directory, importId);
     const importedAt = this.#now();
     try {
       await mkdir(staging, { recursive: true });
-      for (const [path, data] of worldPackage.files) {
+      for (const [path, data] of [...worldPackage.files, ...atlases]) {
         await mkdir(dirname(join(staging, path)), { recursive: true });
         await writeFile(join(staging, path), data);
       }
@@ -1137,6 +1146,29 @@ export class WorldService {
       hasDoor: worldPackage.door !== undefined,
       warnings,
     };
+  }
+
+  /**
+   * Builds the atlases of the active and the previous world when they have none (imports made before story 6.2k,
+   * MAP-30); the server calls it when it starts, before it answers requests. A world whose atlases exist is left as it
+   * is. Answers the import ids it built for, and those whose build failed, with the error.
+   */
+  ensureAtlases(): Promise<{ built: string[]; failed: { importId: string; error: unknown }[] }> {
+    return this.#exclusive(async () => {
+      const built: string[] = [];
+      const failed: { importId: string; error: unknown }[] = [];
+      for (const world of [this.active(), this.#role("previous")]) {
+        if (world === undefined) continue;
+        try {
+          const folder = join(this.directory, world.importId);
+          const mapIds = world.maps.map((map) => map.id);
+          if (await ensureAtlases(folder, world.figures, mapIds)) built.push(world.importId);
+        } catch (error) {
+          failed.push({ importId: world.importId, error });
+        }
+      }
+      return { built, failed };
+    });
   }
 
   /** Makes the previous world the active one again; the active one becomes the previous (MAP-09). */
