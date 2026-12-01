@@ -23,6 +23,7 @@ import { directionOf } from "./movement.ts";
 import { drawNameTag } from "./name-tag.ts";
 import { snapToPixelGrid } from "./pixel-grid.ts";
 import { playerSpritePosition } from "./player-anchor.ts";
+import { pictureSprite, showPicture } from "./pictures.ts";
 import type { LoadedWorld } from "./world-data.ts";
 import { Wanderer, guestsOnMap, tagText, waitDuration, wanderCells } from "./wander.ts";
 
@@ -95,7 +96,7 @@ export class GuestCrowd {
       }
       const position = grid.centreOf(startCell);
       const wanderer = new Wanderer(position, gameRandom() * waitDuration(gameRandom));
-      const sprite = scene.add.sprite(0, 0, figure.standing.south).setOrigin(0.5, 1);
+      const sprite = pictureSprite(scene, 0, 0, figure.standing.south).setOrigin(0.5, 1);
       const shadow = scene.add.ellipse(0, 0, 1, 1, 0x000000, 1);
       // The tag is the pill of the edge-indicator labels, a texture of the name at this device's pixel ratio.
       const tagRatio = ratio();
@@ -204,7 +205,7 @@ export class GuestCrowd {
       wanderer.moving && frames.length > 0
         ? frames[walkFrameIndex(member.clock, frames.length)]
         : figure.standing[wanderer.direction];
-    if (texture !== undefined && sprite.texture.key !== texture) sprite.setTexture(texture);
+    if (texture !== undefined) showPicture(sprite, texture);
     const ratio = this.#ratio();
     const at = playerSpritePosition(wanderer.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);

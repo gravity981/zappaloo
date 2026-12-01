@@ -620,10 +620,11 @@ test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, 
 
   // The game: the bar at the top.
   await expect(page.getByTestId("game-canvas")).toBeVisible();
-  // The bar has only the title and "Website" (GAME-14).
+  // The bar has only the title, the speaker button of GAME-48 and "Website" (GAME-14).
   const bar = page.getByRole("banner");
   await expect(bar.getByRole("link", { name: de.nav.site })).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveCount(0);
+  await expect(bar.getByRole("button")).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: de.game.soundOn })).toBeVisible();
   // The hint of earlier versions is gone (GAME-17: without a welcome dialogue nothing is shown).
   await expect(page.getByText(/die funkeln/)).toHaveCount(0);
 

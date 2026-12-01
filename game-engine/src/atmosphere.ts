@@ -9,6 +9,7 @@ import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
 import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
+import { pictureSprite, showPicture } from "./pictures.ts";
 import type { LoadedWorld } from "./world-data.ts";
 
 /** Above the objects, the figures and their name tags, below the editor guides (2 000 000). */
@@ -177,12 +178,10 @@ export class Atmosphere {
       this.#birdSprite?.setVisible(false);
       return;
     }
-    this.#birdSprite ??= this.#scene.add.sprite(0, 0, first).setDepth(BIRD_DEPTH);
+    this.#birdSprite ??= pictureSprite(this.#scene, 0, 0, first).setDepth(BIRD_DEPTH);
     const texture =
       frames[Math.floor((this.#clock / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length];
-    if (texture !== undefined && this.#birdSprite.texture.key !== texture) {
-      this.#birdSprite.setTexture(texture);
-    }
+    if (texture !== undefined) showPicture(this.#birdSprite, texture);
     this.#birdSprite.setPosition(flock.x, flock.y).setVisible(true);
   }
 

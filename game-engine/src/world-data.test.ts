@@ -356,4 +356,141 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(prepare({ frames: [], still: false })).toEqual({ frames: [] });
     expect(prepare()).toEqual({ frames: [] });
   });
+  it("[MAP-30] with the atlas index, the frames come from the index and packed pictures are frames of their atlas pages", () => {
+    const map = {
+      type: "map",
+      orientation: "isometric",
+      width: 2,
+      height: 1,
+      tilewidth: 64,
+      tileheight: 32,
+      layers: [
+        {
+          type: "tilelayer",
+          name: "boden",
+          visible: true,
+          width: 2,
+          height: 1,
+          data: [1, 2],
+          encoding: "csv",
+        },
+      ],
+      tilesets: [
+        {
+          firstgid: 1,
+          name: "sammlung",
+          columns: 0,
+          tilecount: 1,
+          tilewidth: 64,
+          tileheight: 32,
+          tiles: [{ id: 0, image: "../tilesets/brunnen.png", imagewidth: 32, imageheight: 32 }],
+        },
+        {
+          firstgid: 2,
+          name: "boden",
+          image: "../tilesets/boden.png",
+          imagewidth: 64,
+          imageheight: 32,
+          columns: 1,
+          tilecount: 1,
+          tilewidth: 64,
+          tileheight: 32,
+        },
+      ],
+    };
+    const lists = (prefix: string) =>
+      Object.fromEntries(
+        directions.map((direction) => [direction, [`${prefix}-${direction}.png`]]),
+      );
+    const rect = (atlas: string, x: number) => ({ atlas, x, y: 1, width: 16, height: 24 });
+    const atlas = {
+      atlases: [
+        { file: "atlas/figure-guest-1.png", width: 200, height: 26 },
+        { file: "atlas/bird-1.png", width: 40, height: 10 },
+        { file: "atlas/tiles-1.png", width: 34, height: 34 },
+        { file: "atlas/figure-unused-1.png", width: 18, height: 26 },
+      ],
+      pictures: {
+        "avatar/guests/south.png": rect("atlas/figure-guest-1.png", 1),
+        "avatar/guests/walk-south.png": rect("atlas/figure-guest-1.png", 19),
+        "ambient/bird/fly-east.png": { atlas: "atlas/bird-1.png", x: 1, y: 1, width: 8, height: 8 },
+        "tilesets/brunnen.png": { atlas: "atlas/tiles-1.png", x: 1, y: 1, width: 32, height: 32 },
+      },
+      figures: {
+        guest: {
+          size: { width: 16, height: 24 },
+          standing: Object.fromEntries(
+            directions.map((direction) => [direction, `avatar/guests/${direction}.png`]),
+          ),
+          walk: lists("avatar/guests/walk"),
+        },
+      },
+      bird: {
+        size: { width: 8, height: 8 },
+        flying: { east: ["ambient/bird/fly-east.png"], west: ["ambient/bird/fly-west.png"] },
+      },
+    };
+    const world = prepareWorld({
+      summary: {
+        version: "import-1",
+        name: "Test world",
+        startMap: "courtyard",
+        tileWidth: 64,
+        tileHeight: 32,
+        maps: ["courtyard"],
+        figures: [{ id: "guest", type: "other", tier: "tier1", metadata: "guests/metadata.json" }],
+        formatVersion: 3,
+        bird: true,
+      },
+      maps: new Map([["courtyard", map]]),
+      atlas,
+      resolveAsset: (path) => `/w/${path}`,
+    });
+
+    // The figure and the bird keep their texture keys; no metadata file is needed.
+    expect(world.figures[0]?.standing.south).toBe("frame:guest:south.png");
+    expect(world.figures[0]?.walk.south).toEqual(["frame:guest:walk-south.png"]);
+    expect(world.bird?.flying.east).toEqual(["frame:$bird:fly-east.png"]);
+    // Packed pictures are frames of their pages; the pages they use are loaded, an unused one is not.
+    expect(world.atlases.frames.get("frame:guest:walk-south.png")).toEqual({
+      texture: "atlas:atlas/figure-guest-1.png",
+      x: 19,
+      y: 1,
+      width: 16,
+      height: 24,
+    });
+    expect(world.atlases.frames.get("tileset:brunnen")?.texture).toBe("atlas:atlas/tiles-1.png");
+    expect([...world.atlases.pages.keys()].sort()).toEqual([
+      "atlas:atlas/bird-1.png",
+      "atlas:atlas/figure-guest-1.png",
+      "atlas:atlas/tiles-1.png",
+    ]);
+    expect(world.atlases.pages.get("atlas:atlas/tiles-1.png")).toBe("/w/atlas/tiles-1.png");
+    // A sheet and a picture the index does not list stay single files.
+    expect(world.images.get("tileset:boden")).toBe("/w/tilesets/boden.png");
+    expect(world.images.get("frame:$bird:fly-west.png")).toBe("/w/ambient/bird/fly-west.png");
+    expect(world.images.has("frame:guest:south.png")).toBe(false);
+    expect(world.images.has("tileset:brunnen")).toBe(false);
+  });
+
+  it("[MAP-30] a figure the atlas index does not list is refused", () => {
+    expect(() =>
+      prepareWorld({
+        summary: {
+          version: "import-1",
+          name: "Test world",
+          startMap: "courtyard",
+          tileWidth: 64,
+          tileHeight: 32,
+          maps: [],
+          figures: [
+            { id: "guest", type: "other", tier: "tier1", metadata: "guests/metadata.json" },
+          ],
+        },
+        maps: new Map(),
+        atlas: { atlases: [], pictures: {}, figures: {} },
+        resolveAsset: (path) => path,
+      }),
+    ).toThrow("Missing frames of figure guest");
+  });
 });

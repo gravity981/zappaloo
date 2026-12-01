@@ -83,6 +83,14 @@ import {
   preloadLoadingArt,
   showLoadingOverlay,
 } from "./loading-overlay.ts";
+import {
+  pictureRef,
+  pictureRegion,
+  pictureSprite,
+  registerPictures,
+  setTilesetPicture,
+  showPicture,
+} from "./pictures.ts";
 import { hideWhiteout, showWhiteout } from "./whiteout.ts";
 import {
   hideStartScreen,
@@ -515,7 +523,8 @@ export class WorldScene extends Phaser.Scene {
         setStartProgress(this.game, value * LOADER_SHARE);
       });
     }
-    for (const [key, url] of world.images) {
+    // The atlas pages (MAP-30), and the pictures that stayed single files.
+    for (const [key, url] of [...world.atlases.pages, ...world.images]) {
       if (!this.textures.exists(key)) this.load.image(key, url);
     }
   }
@@ -524,6 +533,7 @@ export class WorldScene extends Phaser.Scene {
     const map = this.#map;
     if (map === undefined) return;
     this.#starts++;
+    if (this.#world !== undefined) registerPictures(this, this.#world.atlases);
     this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : "#2d6a4f");
     this.#applyZoom();
     // The canvas has device pixels (GAME-27), so its size changes the zoom's share of the view, and a new pixel
@@ -548,7 +558,8 @@ export class WorldScene extends Phaser.Scene {
     this.#armed = portalAt(map, this.#position) === undefined;
     if (!this.#artworkOnly && this.#figure !== undefined) {
       const spritePosition = playerSpritePosition(this.#position, CAMERA_ZOOM, this.#pixelRatio());
-      const sprite = this.add.sprite(
+      const sprite = pictureSprite(
+        this,
         spritePosition.x,
         spritePosition.y,
         this.#figure.standing.south,
@@ -1560,7 +1571,7 @@ export class WorldScene extends Phaser.Scene {
       moved && frames.length > 0
         ? frames[walkFrameIndex(this.#walkClock, frames.length)]
         : figure.standing[this.#direction];
-    if (texture !== undefined && player.texture.key !== texture) player.setTexture(texture);
+    if (texture !== undefined) showPicture(player, texture);
     // The sprite and the camera are snapped to the same device-pixel grid (GAME-27).
     const spritePosition = playerSpritePosition(this.#position, CAMERA_ZOOM, this.#pixelRatio());
     player.setPosition(spritePosition.x, spritePosition.y);
@@ -1813,7 +1824,12 @@ export class WorldScene extends Phaser.Scene {
       const picture =
         draw.objectId === undefined ? undefined : this.#objectSprites.get(draw.objectId);
       if (frames === undefined || picture === undefined) continue;
-      pictures.push({ frames, show: (key) => void picture.setTexture(key) });
+      pictures.push({
+        frames,
+        show: (key) => {
+          showPicture(picture, key);
+        },
+      });
     }
     return new TileAnimations(pictures, prefersReducedMotion());
   }
@@ -1863,8 +1879,9 @@ export class WorldScene extends Phaser.Scene {
             throw new Error(`Could not find image-collection tile ${String(firstgid)}`);
           const key = tilesetImageKey(tile.image);
           if (!imageKeys.has(key)) continue;
-          if (!this.textures.exists(key)) throw new Error(`Could not load tileset image ${key}`);
-          tileset.setImage(this.textures.get(key));
+          // A packed tile (MAP-30) is the rectangle of its picture in its atlas page.
+          if (!setTilesetPicture(this, tileset, key))
+            throw new Error(`Could not load tileset image ${key}`);
         }
       }
 
@@ -1992,10 +2009,11 @@ export class WorldScene extends Phaser.Scene {
     for (const [index, object] of objects.entries()) {
       const tile = objectTiles[index];
       if (object.gid === undefined || tile === undefined) return false;
+      const ref = pictureRef(this, tile.key);
       const sprite = tilemap.createFromObjects(layer.name, {
         id: object.id,
-        key: tile.key,
-        frame: this.textures.get(tile.key).firstFrame,
+        key: ref.texture,
+        frame: ref.frame ?? this.textures.get(ref.texture).firstFrame,
         ignoreTileset: true,
       })[0];
       if (!(sprite instanceof Phaser.GameObjects.Sprite)) return false;
@@ -2164,12 +2182,10 @@ export class WorldScene extends Phaser.Scene {
    */
   #drawTile(draw: TileDraw): Phaser.GameObjects.Image {
     const { image } = draw;
-    const { x, y, width, height } = image.crop;
-    const frame = `${String(x)},${String(y)},${String(width)},${String(height)}`;
-    const texture = this.textures.get(image.key);
-    if (!texture.has(frame)) texture.add(frame, 0, x, y, width, height);
+    const { width, height } = image.crop;
+    const { texture, frame } = pictureRegion(this, image.key, image.crop);
     const sprite = this.add
-      .image(Math.round(draw.x), Math.round(draw.y), image.key, frame)
+      .image(Math.round(draw.x), Math.round(draw.y), texture, frame)
       .setOrigin(0, 0)
       .setDepth(draw.depth);
     sprite.setScale(draw.width / width, draw.height / height);
