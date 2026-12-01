@@ -38,7 +38,7 @@ services:
       - "3000"
 
   caddy:
-    image: caddy:2.11.7-alpine
+    image: caddy:2.11.9-alpine
     platform: linux/amd64
     restart: unless-stopped
     labels:
