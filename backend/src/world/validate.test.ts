@@ -2271,11 +2271,16 @@ describe("the sound of format version 3 (MAP-27)", () => {
     expectRefused(png, "audio_file");
   });
 
-  it("[MAP-27] refuses a file over 2 MB and files over 15 MB together", () => {
+  it("[MAP-27] refuses a file over 3 MB and files over 15 MB together", () => {
     const large = world();
-    const big = silentMp3(140);
+    const big = silentMp3(200);
     large["audio/brunnen.mp3"] = big;
-    expect(big.length).toBeGreaterThan(2 * MB);
+    expect(big.length).toBeGreaterThan(3 * MB);
+    // Up to 3 MB is fine.
+    const fits = world();
+    fits["audio/brunnen.mp3"] = silentMp3(180);
+    expect(fits["audio/brunnen.mp3"].length).toBeGreaterThan(2 * MB);
+    expectAccepted(fits);
     expectRefused(large, "audio_file");
     const many = world();
     for (let index = 0; index < 9; index++)
@@ -2306,7 +2311,7 @@ describe("the sound of format version 3 (MAP-27)", () => {
     ]);
   });
 
-  it("[MAP-27] a sound is a point with a unique name, a file of audio/ and a radius of 32 to 2048", () => {
+  it("[MAP-27] a sound is a point with a unique name, a file of audio/ and a radius of 1 to 64 tiles", () => {
     expectRefused(
       changeSound("brunnen", (sound) => {
         sound.point = undefined;
@@ -2333,17 +2338,17 @@ describe("the sound of format version 3 (MAP-27)", () => {
       }),
       "map_reference",
     );
-    for (const radius of [31, 2049, "100"]) {
+    for (const radius of [0.5, 64.5, "3"]) {
       expectRefused(
         changeSound("brunnen", (sound) => {
-          setProperty(sound, "radius", radius, typeof radius === "number" ? "int" : "string");
+          setProperty(sound, "radius", radius, typeof radius === "number" ? "float" : "string");
         }),
         "map_property",
       );
     }
     expectAccepted(
       changeSound("brunnen", (sound) => {
-        setProperty(sound, "radius", 2048, "int");
+        setProperty(sound, "radius", 2.5, "float");
       }),
     );
   });

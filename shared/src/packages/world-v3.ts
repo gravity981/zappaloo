@@ -29,7 +29,7 @@ const CHANGED: Record<string, Partial<RuleDefinition<WorldFindingCode>>> = {
     text:
       "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25); it may name the MP3 of `audio/` that plays when it is picked up (`sound`) and its `volume` from 0 to 1 (default 1; without `sound` a warning). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
       range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max) +
-      " measured on the ground (a tile measures half the tile width along each of its axes), and takes an optional boolean `loop` (default `true`) and an optional `volume` from 0 to 1 (default 1, its loudness at its point); the map property `music`, if given, names an MP3 of `audio/`, and the map property `musicVolume` from 0 to 1 (default 1) sets its loudness; `musicVolume` without `music` is a warning (MAP-27).",
+      " tiles measured on the ground (a tile is one step along a tile axis; decimals are allowed), and takes an optional boolean `loop` (default `true`) and an optional `volume` from 0 to 1 (default 1, its loudness at its point); the map property `music`, if given, names an MP3 of `audio/`, and the map property `musicVolume` from 0 to 1 (default 1) sets its loudness; `musicVolume` without `music` is a warning (MAP-27).",
   },
   "map.guides": {
     requirements: ["MAP-02", "MAP-22"],
@@ -314,7 +314,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     },
     {
       label: "Radius of a sound",
-      value: `${range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max)}, on the ground`,
+      value: `${range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max)} tiles, on the ground`,
       requirement: "MAP-27",
     },
     {

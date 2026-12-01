@@ -1406,8 +1406,8 @@ function checkCollectible(
 }
 
 /**
- * A sound (format version 3, MAP-27): the MP3 of `audio/` it plays, the radius within which it is heard (measured on
- * the ground, 14.4 "Sound") and whether it loops (default `true`).
+ * A sound (format version 3, MAP-27): the MP3 of `audio/` it plays, the radius within which it is heard (in tiles,
+ * measured on the ground, 14.4 "Sound") and whether it loops (default `true`).
  */
 function checkSound(
   label: string,
@@ -1425,7 +1425,7 @@ function checkSound(
       errorFinding(
         file,
         "map_property",
-        `radius is missing or not a number from ${String(min)} to ${String(max)}`,
+        `radius is missing or not a number of tiles from ${String(min)} to ${String(max)}`,
         label,
       ),
     );

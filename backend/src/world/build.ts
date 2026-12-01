@@ -558,12 +558,12 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
           ? [
               point(40, "brunnen", "sound", 64, 96, [
                 property("file", "brunnen.mp3"),
-                property("radius", 128),
+                property("radius", 4),
                 property("volume", 0.8),
               ]),
               point(41, "glocke", "sound", 256, 256, [
                 property("file", "glocke.mp3"),
-                property("radius", 64),
+                property("radius", 2),
                 property("loop", false),
               ]),
             ]

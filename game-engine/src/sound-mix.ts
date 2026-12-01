@@ -9,7 +9,7 @@ export interface SoundSpec {
   /** The name of its MP3 in `audio/`. */
   file: string;
   position: Point;
-  /** Within this distance on the ground it is heard (Tiled's units of object positions: half a tile width per tile). */
+  /** Within this many tiles on the ground it is heard (MAP-27; decimals allowed). */
   radius: number;
   loop: boolean;
   /** Its gain at its point, 0 to 1, set in Tiled (default 1). */
@@ -23,15 +23,15 @@ export interface MusicSpec {
 }
 
 /**
- * The distance of two points of the map's pixel space measured on the ground, in Tiled's units of the object
- * positions of an isometric map (14.1 "Positions"): a tile measures half the tile width along each of its axes. On
- * screen a step along a tile axis is (w/2, h/2), so the screen offset is turned back into tile steps first.
+ * The distance of two points of the map's pixel space measured on the ground, in tiles (a step along a tile axis is
+ * one tile, MAP-27). On screen a step along a tile axis is (w/2, h/2), so the screen offset is turned back into tile
+ * steps first.
  */
 export function groundDistance(a: Point, b: Point, size: TileSize): number {
   const across = (b.x - a.x) / (size.width / 2);
   const down = (b.y - a.y) / (size.height / 2);
   // Tile steps: column = (across + down) / 2, row = (down − across) / 2; their length is √((across² + down²) / 2).
-  return (size.width / 2) * Math.sqrt((across * across + down * down) / 2);
+  return Math.sqrt((across * across + down * down) / 2);
 }
 
 /** The gain of a sound at a distance: its volume at its point, falling linearly to 0 at its radius (GAME-48). */

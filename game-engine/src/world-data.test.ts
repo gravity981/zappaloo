@@ -175,11 +175,11 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           objects: [
             point(1, "brunnen", [
               { name: "file", type: "string", value: "brunnen.mp3" },
-              { name: "radius", type: "int", value: 128 },
+              { name: "radius", type: "int", value: 4 },
             ]),
             point(2, "glocke", [
               { name: "file", type: "string", value: "glocke.mp3" },
-              { name: "radius", type: "int", value: 64 },
+              { name: "radius", type: "float", value: 1.5 },
               { name: "loop", type: "bool", value: false },
               { name: "volume", type: "float", value: 0.3 },
             ]),
@@ -210,8 +210,8 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(
       garten?.sounds.map(({ name, radius, loop, volume }) => ({ name, radius, loop, volume })),
     ).toEqual([
-      { name: "brunnen", radius: 128, loop: true, volume: 1 },
-      { name: "glocke", radius: 64, loop: false, volume: 0.3 },
+      { name: "brunnen", radius: 4, loop: true, volume: 1 },
+      { name: "glocke", radius: 1.5, loop: false, volume: 0.3 },
     ]);
     expect(world.audio).toEqual(
       new Map([

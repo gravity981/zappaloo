@@ -4,15 +4,18 @@ import { filesOf, groundDistance, musicPlaysOn, soundGain, startsOnce } from "./
 const TILE = { width: 64, height: 32 };
 
 describe("the rules of the game's sound", () => {
-  it("[GAME-48][MAP-27] measures the distance on the ground: a tile is half a tile width along each axis", () => {
+  it("[GAME-48][MAP-27] measures the distance on the ground in tiles: one step along a tile axis is one tile", () => {
     const origin = { x: 0, y: 0 };
     // One tile along the column axis is (w/2, h/2) on screen; along the row axis (−w/2, h/2).
-    expect(groundDistance(origin, { x: 32, y: 16 }, TILE)).toBeCloseTo(32);
-    expect(groundDistance(origin, { x: -32, y: 16 }, TILE)).toBeCloseTo(32);
+    expect(groundDistance(origin, { x: 32, y: 16 }, TILE)).toBeCloseTo(1);
+    expect(groundDistance(origin, { x: -32, y: 16 }, TILE)).toBeCloseTo(1);
+    expect(groundDistance(origin, { x: 96, y: 48 }, TILE)).toBeCloseTo(3);
     // Straight right on screen is one tile along both axes: √2 tiles on the ground.
-    expect(groundDistance(origin, { x: 64, y: 0 }, TILE)).toBeCloseTo(32 * Math.SQRT2);
+    expect(groundDistance(origin, { x: 64, y: 0 }, TILE)).toBeCloseTo(Math.SQRT2);
     // Straight down as well: the range is a circle on the ground, twice as wide as high on screen.
-    expect(groundDistance(origin, { x: 0, y: 32 }, TILE)).toBeCloseTo(32 * Math.SQRT2);
+    expect(groundDistance(origin, { x: 0, y: 32 }, TILE)).toBeCloseTo(Math.SQRT2);
+    // Another tile size gives the same tiles.
+    expect(groundDistance(origin, { x: 64, y: 32 }, { width: 128, height: 64 })).toBeCloseTo(1);
     expect(groundDistance({ x: 10, y: 20 }, { x: 10, y: 20 }, TILE)).toBe(0);
   });
 
@@ -42,7 +45,7 @@ describe("the rules of the game's sound", () => {
       name,
       file,
       position: { x: 0, y: 0 },
-      radius: 64,
+      radius: 2,
       loop: true,
       volume: 1,
     });

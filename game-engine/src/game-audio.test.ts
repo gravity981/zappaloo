@@ -79,7 +79,7 @@ const BRUNNEN: SoundSpec = {
   name: "brunnen",
   file: "brunnen.mp3",
   position: { x: 0, y: 0 },
-  radius: 64,
+  radius: 2,
   loop: true,
   volume: 0.8,
 };
@@ -87,7 +87,7 @@ const GLOCKE: SoundSpec = {
   name: "glocke",
   file: "glocke.mp3",
   position: { x: 640, y: 0 },
-  radius: 64,
+  radius: 2,
   loop: false,
   volume: 1,
 };
@@ -150,7 +150,7 @@ describe("the game's sound", () => {
     audio.setOn(true);
     await settle();
     expect(fetched.sort()).toEqual(["/a/brunnen.mp3", "/a/glocke.mp3", "/a/musik.mp3"]);
-    audio.update({ x: 32, y: 16 }); // 32 of 64 on the ground: half the volume
+    audio.update({ x: 32, y: 16 }); // one tile of two on the ground: half the volume
     expect(audio.state.audible).toBe(true);
     expect(audio.state.sounds).toEqual([
       { name: "brunnen", gain: 0.4, playing: true },

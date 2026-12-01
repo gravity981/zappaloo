@@ -54,11 +54,12 @@ export const WORLD_LIMITS = {
   },
   /** The side of a collectible set's icon in pixels, at most (format version 3, MAP-25). */
   collectibleIconSide: 64,
-  /** The sound of format version 3 (MAP-27, decision 6 of epic 6.2): MP3 files, each and together at most; the radius of a `sound`. */
+  /** The sound of format version 3 (MAP-27, decision 6 of epic 6.2): MP3 files, each and together at most; the radius of a `sound` in tiles (decided 2026-12-01). */
   audio: {
-    fileBytes: 2 * 1024 * 1024,
+    /** At most 3 MB per file (changed 2026-12-01 at the project owner's request; decision 6 had 2 MB). */
+    fileBytes: 3 * 1024 * 1024,
     totalBytes: 15 * 1024 * 1024,
-    radius: { min: 32, max: 2048 },
+    radius: { min: 1, max: 64 },
     /** A sound's `volume` and a map's `musicVolume`, set in Tiled (decided 2026-12-01): the gain, default 1. */
     volume: { min: 0, max: 1 },
   },
