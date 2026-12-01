@@ -1,0 +1,1 @@
+ALTER TABLE `world_collectible_finds` ADD `set_id` text;

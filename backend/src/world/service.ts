@@ -347,10 +347,10 @@ export class WorldService {
   collect(userId: number, mapId: string, objectName: string): UnlockedAchievement[] {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
-    const exists = this.#objectsOf(active).some(
-      (map) => map.id === mapId && map.collectibles.some((item) => item.name === objectName),
-    );
-    if (!exists) {
+    const item = this.#objectsOf(active)
+      .find((map) => map.id === mapId)
+      ?.collectibles.find((candidate) => candidate.name === objectName);
+    if (item === undefined) {
       throw new WorldObjectError(
         "object_not_found",
         `the map ${mapId} has no collectible ${objectName}`,
@@ -364,6 +364,8 @@ export class WorldService {
           userId,
           mapId,
           objectName,
+          // Kept with the find, so that a reset of the set also reaches it once a package drops the item (MAP-26).
+          setId: item.set,
           foundAt: this.#now(),
         })
         .onConflictDoNothing()
@@ -621,7 +623,9 @@ export class WorldService {
           ),
         )
         .all()
-        .filter((row) => items.has(`${row.mapId}/${row.objectName}`));
+        // The finds stored with the set, also of items the world no longer has, and the finds of the set's items now
+        // (a find stored before story 6.2j has no set).
+        .filter((row) => row.setId === setId || items.has(`${row.mapId}/${row.objectName}`));
       for (const row of rows) {
         tx.delete(worldCollectibleFinds)
           .where(

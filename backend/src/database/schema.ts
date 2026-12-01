@@ -908,6 +908,11 @@ export const worldCollectibleFinds = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     mapId: text("map_id").notNull(),
     objectName: text("object_name").notNull(),
+    /**
+     * The set the item belonged to when it was found, so that a reset of the set (MAP-26) also deletes finds of items a
+     * newer package no longer has. Null for finds stored before story 6.2j (unreleased, development data only).
+     */
+    setId: text("set_id"),
     foundAt: integer("found_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

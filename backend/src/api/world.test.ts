@@ -1466,6 +1466,34 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     expect((await achievements(ctx, other))[0]?.unlockedAt).not.toBeNull();
   });
 
+  it("[MAP-26] a reset also deletes the guest's finds of the set's items that the world no longer has", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    const target = (await overview(ctx, admin)).guests[0]?.userId ?? 0;
+    // A package without ring-2; the reset happens while it is gone.
+    await upload(
+      ctx,
+      admin,
+      withGardenItems((objects) => {
+        objects.splice(
+          objects.findIndex((item) => item.name === "ring-2"),
+          1,
+        );
+      }),
+    );
+    const reset = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/collectibles/${String(target)}/ringe`,
+      headers: admin,
+    });
+    expect(reset.statusCode).toBe(200);
+    // ring-2 is back with the next package, and back in the world for the guest too.
+    await upload(ctx, admin, buildTestWorld());
+    const world = bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers: guest }));
+    expect(world.collected).toEqual([]);
+  });
+
   it("[ACH-03] a reset of the guest's finds of a set locks its achievement again, and a new find unlocks it again", async () => {
     const { ctx, admin, guest } = await setUp();
     await find(ctx, guest, "ring-1");
