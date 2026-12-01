@@ -54,7 +54,7 @@ What the analysis shows beyond the proposals:
 
 **Before the epic starts:** the open questions are answered (done 2026-11-29). Preconditions of single stories, which do not block the epic:
 - 6.2g: at least one licensed MP3 sound and one piece of music for the check on the device (the test world uses a short generated tone).
-- 6.2i: the world project removes the three empty ellipses and builds the package with its collectibles and special animations.
+- 6.2i: the world project removes the three empty ellipses and builds the package with its collectibles and special animations. Met 2026-12-01 (the package of that day passes the validator).
 - 6.2b, 6.2c, 6.2g: the iPhone for the checks on the device, as in epic 6.1.
 
 **Status ready (2026-11-29):** the questions are answered, epic 6.1 is done, and the remaining preconditions belong to single stories.
@@ -72,7 +72,7 @@ Each format story updates the declaration in `shared/src/packages/world-v3.ts`, 
 - Built: the version-3 figure limit is 100 and hidden tile guides apply like visible ones; C1 – C3 are answered in 14.1 and 14.4.
 Requirements: MAP-22.
 
-### Story 6.2b – Animated sheet tiles — Done (2026-11-30), iPhone check open
+### Story 6.2b – Animated sheet tiles — Done (2026-11-30), device check passed (2026-12-01)
 
 - Version 3 accepts Tiled's `animation` on a sheet tile: 1 to 32 frames, each a tile of the same tileset, 20 to 10 000 ms each, checked by `map.animation` (the rule "the animation of a sheet tile is ignored" is replaced). Version 2 still ignores it.
 - The engine plays it in every tile layer where the tile is used, in step, from the moment the map is entered; with `prefers-reduced-motion` the first frame stands.
@@ -81,16 +81,16 @@ Requirements: MAP-22.
 Requirements: MAP-23, GAME-45.
 Re-verified: GAME-35, GAME-27.
 
-### Story 6.2c – Special animations `cloud` and `ring` — Done (2026-11-30), iPhone check open
+### Story 6.2c – Special animations `cloud` and `ring` — Done (2026-11-30), device check passed (2026-12-01)
 
 - The object property `specialAnimation` with the values `cloud` and `ring` (decision 7); validator rules and warnings.
 - The engine's effects for both, in the app and the preview; checked on the iPhone.
-- Built (2026-11-30, iPhone check open; corrected the same day after the project owner's description): `specialAnimation` is read from the object of a `decoration` in version 3; the validator warns (`property_unknown`) about another type or an unknown value. A `cloud` object bobs 2 px and casts no shadow; a `ring` hovers and bobs like a portal arrow with a shadow on the ground, a breathing glow, a sparkle about every 0.13 s (up to 16 at a time) and a shine every 1 – 2.5 s. The test world has one of each in the garden. Open: the check on the iPhone, the exact look (sizes, glow colour and strength are first values to be tuned), and the version-2 case (the engine reads the property whatever the version, as with the sheet animation of 6.2b); `collectible` joins in 6.2d.
+- Built (2026-11-30, device check passed (2026-12-01); corrected the same day after the project owner's description): `specialAnimation` is read from the object of a `decoration` in version 3; the validator warns (`property_unknown`) about another type or an unknown value. A `cloud` object bobs 2 px and casts no shadow; a `ring` hovers and bobs like a portal arrow with a shadow on the ground, a breathing glow, a sparkle about every 0.13 s (up to 16 at a time) and a shine every 1 – 2.5 s. The test world has one of each in the garden. Open: the check on the iPhone, the exact look (sizes, glow colour and strength are first values to be tuned), and the version-2 case (the engine reads the property whatever the version, as with the sheet animation of 6.2b); `collectible` joins in 6.2d.
 - Acceptance criterion (added 2026-11-30, changed the same day): a collision polygon that has the property `visible: true` shows a marker when the player is near, even without touching it: a red line on the ground along the wall's outline round the nearest point, going on round a corner so that both edges show, and behind the line a red and white stripe 10 px wide. Line and stripe fade out towards the ends and the back; the marker fades in as the player comes near and out as they leave; the stripes stay fixed to the wall and do not move with the player (decisions with the project owner: all collision polygons, objects and tile guides, only with the property).
 - Built (2026-11-30): MAP-28 in the validator (`visible` must be boolean, v3), `ParsedMap.wallMarks`, `wall-marker.ts` and `GameScene.#updateWalls`; the test world has a marked low wall near the church's start and marked house walls. Open: the exact values (visible from 1.5 tiles, full within 0.25, stretch of one tile each side, line width, band size, fade steps are first values to be tuned) and the iPhone check.
 Requirements: MAP-24, GAME-46, MAP-28, GAME-49.
 
-### Story 6.2c.1 – Loading animation on map changes — Done (2026-11-30), iPhone check open
+### Story 6.2c.1 – Loading animation on map changes — Done (2026-11-30), device check passed (2026-12-01)
 
 Inserted 2026-11-30 at the project owner's request: the maps are getting bigger and the load after a portal longer. The number keeps the letters of 6.2d – 6.2i, which the spec refers to. The contract is in 14.4 ("Loading animation", MAP-29).
 
@@ -102,7 +102,7 @@ Inserted 2026-11-30 at the project owner's request: the maps are getting bigger 
 Requirements: GAME-50, MAP-29.
 Re-verified: GAME-30.
 
-### Story 6.2c.2 – Clickable portals and NPC pauses at every node — Done (2026-11-30), iPhone check open
+### Story 6.2c.2 – Clickable portals and NPC pauses at every node — Done (2026-11-30), device check passed (2026-12-01)
 
 Inserted 2026-11-30 at the project owner's request. The number keeps the letters of 6.2d – 6.2i. Decided with the project owner (2026-11-30): a portal is clicked like a clickable object (no walking in), its edge indicator keeps the arrow, the change is for format version 3 only, and NPCs wait at every node with the same 3 – 8 s. The contract is in 14.2 ("Portals in format version 3") and 14.4 (NPCs).
 
@@ -123,7 +123,7 @@ Re-verified: GAME-30.
 - Built (2026-11-30): `world-v3.ts` (layout, rules `collectibles.sets`, `collectibles.icons`, `collectibles.unused`), `worldCollectiblesSchema` and its JSON Schema, `backend/src/world/collectibles.ts`, the `collectible` type in `maps.ts` (set required, label/approach/action like a clickable, names unique with the other named objects), the test world (set `ringe`, two items in the garden). Engine: `ParsedMap.collectibles`, tap, Enter/Space and walking onto an item pick it up (`GameScene.#collect`, `collectibleUnder`), the item vanishes at once and the host gets `onCollect`; the action of the item runs after the pickup. The preview keeps pickups for the running game only. The pickup animation and the storage come in 6.2e. Open: the pickup radius (a third of a tile width) is a first value, and the check on the iPhone.
 Requirements: MAP-25 (GAME-47 begun; completed in 6.2e).
 
-### Story 6.2e – Collecting in the game — Done (2026-11-30), iPhone check open
+### Story 6.2e – Collecting in the game — Done (2026-11-30), device check passed (2026-12-01)
 
 Animation decided with the project owner (2026-11-30): the picture flies to the middle of the screen in 0.6 s and grows to four times its size, stays one second after it has arrived, always above everything, and bursts into sparkles; the action runs after the burst. A find the server does not take is sent again silently.
 
@@ -151,7 +151,7 @@ Inserted 2026-11-30 at the project owner's request, after story 6.2f. The number
 - **6.2f.1a – Tap-to-move without the freeze — Done (2026-11-30), confirmed by the project owner on the event's world.** `blocked()` uses a spatial index of the polygons' bounding boxes, built once per map (a bucket grid), so it tests only the polygons near the ellipse; the flood fill of reachable cells runs only when a tap is blocked or its path search fails, not on every tap; the navigation grid of a map is built behind the loading screen, when the map is entered. Check: a tap on the dev world answers in well under a second (the test bounds it with a map of several hundred polygons), and the existing tests of GAME-10, GAME-22 and GAME-23 pass unchanged. Built (2026-11-30): the index is in `collision.ts` (buckets of 128 px over the bounding boxes, rebuilt when the polygon lists change); the reachable cells are worked out only for a blocked or cut-off tap (`#tapTo`), and `#warmNavigation` does it behind the loading screen. Measured on the dev world, cold: flood fill 28 – 31 s → 0.7 – 0.9 s, path search 18 – 22 s → 0.6 s; the old and the new `blocked()` agree on 200,000 random points of both maps. Open: the first tap before the warm-up has finished costs up to 0.6 s, and the warm-up itself blocks for 0.7 – 0.9 s behind the veil; both matter for the finer grid of 6.2f.1b.
 - **6.2f.1b – Narrow passages: a finer navigation grid — Done (2026-12-01), confirmed by the project owner on the event's world.** The planner no longer walks between tile-cell centres but over a finer grid of square cells (first value: 8 – 16 pixels, decided at the start of the substory by measuring on the dev world), so a passage the avatar fits (about 13 px wide) can be walked. The routes are smoothed as before (GAME-22), the nearest reachable point (GAME-23) is searched on the same grid. Spec change: 3.5 "Pathfinding" and "Nearest reachable point" (the grid keeps one cell per tile no longer holds), GAME-10, GAME-22, GAME-23. Decided 2026-12-01 (with the project owner, at the start of the substory): square cells of **8 px**, wander goals on every 4th cell. Measured on both maps of the event's world (100 × 100 tiles), flood fill, cold, with the unchanged search: 8 px 1.5 s / 0.8 s, 12 px 0.7 s / 0.3 s, 16 px 0.4 s / 0.2 s. Built: `navigationGrid` is a pixel grid (`NavigationGrid`: `cellAt`, `centreOf`, typed-array caches of the cells and the steps); `findPath` and `reachableCells` work on cell numbers and typed arrays; `blocked()` reads the tile layer from a bitmap instead of building 17 text keys per call (about twice as fast); the waypoints of a path are cut down to its turns before the smoothing. The steps are checked every 2 px: at 4 px the routes crossed small obstacles (24 of 60 random routes on one map, found by checking every stretch of every route). Measured now, cold, on the event's world: flood fill 0.73 s / 0.37 s, a tap 27 ms / 84 ms on average (worst 0.56 s / 0.28 s), every stretch of 120 random routes clear. Also changed after the first check: the warm-up checks every step of the reachable cells behind the veil (the first tap was slow otherwise), and the loading bar is painted at the end of the build and at full before the reveal (`#afterPaint`; the state reader and `onReady` follow the entry). Tests: the grid's geometry, a passage the avatar fits and one it does not, and the GAME-10, GAME-22, GAME-23 and PRES-02 tests ported to the grid.
 - **6.2f.1c – No flipping on arrival — Done (2026-11-30), confirmed by the project owner on the dev world (also when passing a waypoint in the middle of a route).** A waypoint counts as reached within 1 px, but a frame can step 3 px or more (a slow frame, the iPhone), so the figure overshot the waypoint, turned round, overshot again, and moved left and right until a frame landed within 1 px. The step is limited to the distance to the waypoint, so the figure arrives exactly and the direction no longer flips. Built: `walkLength` in `movement.ts` limits the step of the tap-to-move walk to the distance to the waypoint (`GameScene`); the NPC and wander walkers already did. Test: a long frame next to a waypoint ends on the waypoint without a change of direction (GAME-10).
-- **6.2f.1d – Size of the pickup burst on the iPhone — Built (2026-12-01), to check on the iPhone.** The sparkles of the burst (GAME-47) sat at 16 – 80 screen pixels from the middle and so did not grow with the picture, which grows with the zoom, while the canvas has the device's pixels (GAME-27): on the iPhone the burst was smaller than the ring. The burst's radius and distances follow the size the picture has when it bursts, on every device. Built: `burstDistance` in `pickup-burst.ts` puts a sparkle 0.7 – 1.5 halves of the picture's larger side from the middle (the picture's displayed size when it bursts, in map pixels); the fixed 16 – 80 screen pixels are gone. Test: the distance is in proportion to the picture and doubles with it (GAME-47). Check on the iPhone.
+- **6.2f.1d – Size of the pickup burst on the iPhone — Done (2026-12-01), confirmed by the project owner on the iPhone with the event's world (device check of story 6.2i).** The sparkles of the burst (GAME-47) sat at 16 – 80 screen pixels from the middle and so did not grow with the picture, which grows with the zoom, while the canvas has the device's pixels (GAME-27): on the iPhone the burst was smaller than the ring. The burst's radius and distances follow the size the picture has when it bursts, on every device. Built: `burstDistance` in `pickup-burst.ts` puts a sparkle 0.7 – 1.5 halves of the picture's larger side from the middle (the picture's displayed size when it bursts, in map pixels); the fixed 16 – 80 screen pixels are gone. Test: the distance is in proportion to the picture and doubles with it (GAME-47). Check on the iPhone.
 - **6.2f.1e – Loading animation on the iPhone — Done (2026-12-01), confirmed by the project owner on the iPhone.** Cause found with the project owner (2026-12-01): the GIF stutters in Firefox and heavily on the iPhone but not in the VS Code browser (Chromium on a fast CPU), so it is the one-block map build that stops the main thread, which advances a GIF. Decided: the compositor draws the animation. Format 3 is not released, so the contract changed in place (MAP-29, GAME-50, 14.4): the GIF is replaced by `loading/animation.json` (frames and durations) and PNG frames in `loading/frames/`; the still image stays. Built: schema and limits in `shared/src/world.ts` (`worldLoadingAnimationSchema`, `loadingSummary`), layout, rules and JSON Schema `world-loading-animation.v3.schema.json`, `backend/src/world/loading.ts` (frames exist, one size, limits; unnamed frame and orphan still are warnings), the public world and the preview store list the frames, the engine stacks the frames and animates the opacity of each with `element.animate` (hard steps, endless), the test world has two PNG frames; the GIF reader (`gif.ts`) is gone. The world maker's contract note is in the art workspace (`loading-animation-contract-change.md`). The first version (`steps()` easing per keyframe) still stuttered on the iPhone: a probe page on the device (five techniques, a 3 s block of the main thread) showed that Safari on iOS leaves the compositor for a `steps()` easing, and only opacity keyframes with equal offsets and the default easing kept moving. The engine uses those; the unit test pins the keyframes and that no keyframe has an easing. Confirmed: the animation moves while a large map is built (the build itself is still one block; slicing it stays for 6.2k). Original description follows. The GIF of the veil (GAME-50) does not move on the iPhone. Open cause (to find at the start of the substory): the map is built in one block of the main thread that stops the browser from advancing the GIF (the question left open in 6.2c.1), or the device's own settings (Reduce Motion shows the still image; Safari's "Auto-Play Animated Images"). The check starts on the device with those settings; if it is the block, the build yields frames (story 6.2k loads less in one go) or the animation is drawn from the page's frames.
 - **6.2f.1f – Battery and heat on the iPhone — Done (2026-12-01), accepted by the project owner on the iPhone; results, findings and decisions below.** Found on the iPhone (2026-11-30): the battery drains quickly while the game runs and the phone becomes very hot. Suspected causes, read from the code and not yet measured: (1) the glow filters of the tappable objects, NPCs, portal arrows and rings stay enabled while idle (`enableFilters()` and `addGlow` in `GameScene`; the strength is only set to 0), and a filtered sprite is drawn through its own padded offscreen buffer every frame; (2) the canvas is drawn at the device's pixel ratio of 3 (GAME-27, `MAX_PIXEL_RATIO`), 2.25 times the pixels of a ratio of 2; (3) the game loop runs at the full frame rate even when nothing moves (the tile animations, clouds, birds and fog keep running); (4) minor: the per-frame silhouette checks and guide graphics. Plan, one change at a time, each checked on the iPhone: first measure with the diagnostics overlay (`?debug=frames`), with the glows off and with ratio 2, to see which cause dominates; then (a) a glow filter is on only while its object glows (strength above 0), if Phaser 4 allows it; (b) a frame limit of 30 fps while nothing walks or glows, if the atmosphere does not visibly suffer; (c) only if still needed, a lower pixel ratio on touch devices, which is a spec change to GAME-27 (softer pixel art) to decide with the project owner first. The measured values and the decision go into the substory when it is done.
   - **Result (2026-12-01): done, accepted by the project owner.** The phone gets clearly less warm and the battery drains less; it still gets warm, which the project owner accepted. Measured on the iPhone with `?debug=frames`, everything on, at the same spot: render call 22.7 → 14.7 ms (fix 1) → 4.5 ms (fix 2), the empty scene being 3.5 ms; game step about 4.8 ms, unchanged. Then the canvas pixel ratio 3 → 1 (a ninth of the pixels to fill, no visible difference) and at most 50 fps, 20 while standing (GAME-51), both confirmed on the iPhone without numbers (the overlay measures the CPU only, not the GPU). Committed: glow culling and the development switches (`ccaab2c`), fix 1 (`7706f41`), fix 2 (`a817c04`), the 30 fps limit (`321fb41`), ratio 1 with 50 / 20 fps and the lost Enter (`33e6068`), the figures' speed (`83478ab`). Tried and dropped: fix 3 (no measurable effect). Spec changed: GAME-51 added; sw-architecture.md "Smooth view" (GAME-27, the pixel ratio). Tests: `iso-cull.test.ts`, `view-culling.test.ts`, `frame-pacing.test.ts`, `frame-clock.test.ts`, `pixel-grid.test.ts`; the 29 game world e2e tests pass; the GAME-46 e2e test was corrected (two rings in the garden). Left for later, not planned: a profile with Safari's Web Inspector from a Mac (browser and GPU work the overlay cannot see); the HTML labels and edge indicators updated every frame; the step time of about 4.8 ms; 50 fps on a 60 Hz screen skips one refresh in six (not seen so far).
@@ -181,7 +181,7 @@ Inserted 2026-11-30 at the project owner's request, after story 6.2f. The number
 Requirements: GAME-10, GAME-22, GAME-23, GAME-27, GAME-47, GAME-50, GAME-51 (changed in 6.2f.1b, 6.2f.1d and 6.2f.1e as above, GAME-51 added and the pixel ratio of GAME-27 lowered to 1 in 6.2f.1f).
 Re-verified: GAME-16, GAME-30.
 
-### Story 6.2g – Ambient sound and music — Done (2026-12-01), iPhone check open
+### Story 6.2g – Ambient sound and music — Done (2026-12-01), device check passed (2026-12-01)
 
 Mock screens: game (sound button in the game bar).
 - Format: folder `audio/` (MP3), object type `sound` (point, `file`, `radius`, `loop`), map property `music`; validator rules (the file exists and is an MP3, the radius is in range, a sound has a unique name within its map, an unused file is a warning) and the limits of decision 6.
@@ -194,7 +194,7 @@ Mock screens: game (sound button in the game bar).
 Requirements: MAP-27, GAME-48.
 Re-verified: PWA-07, GAME-14.
 
-### Story 6.2g.1 – Taps on the visible picture, and portals only from their approach point — Built (2026-12-01), check on the event's world open
+### Story 6.2g.1 – Taps on the visible picture, and portals only from their approach point — Done (2026-12-01), device check passed (2026-12-01)
 
 Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number keeps the letters of 6.2i – 6.2k. Found in the event's world: a tap on the empty, transparent part of the train portal's picture took the portal, and the portal was taken without the figure walking to its approach point.
 
@@ -215,7 +215,7 @@ Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number
 Requirements: GAME-16.
 Re-verified: GAME-06, GAME-15, GAME-25, GAME-26, GAME-47.
 
-### Story 6.2g.2 – One music track, and the music dips while a portal is taken — Done (2026-12-01), check by ear open
+### Story 6.2g.2 – One music track, and the music dips while a portal is taken — Done (2026-12-01), device check passed (2026-12-01)
 
 Inserted 2026-12-01 at the project owner's request, after 6.2g.1 (built first: it was asked for while 6.2g.1 was not started). Found in the event's world: the music played twice at once.
 
@@ -236,14 +236,29 @@ Re-verified: PWA-07, GAME-30.
 Dropped in the refinement (2026-11-29, decision 3): chapter 3 of the proposals is not part of this epic.
 Requirements: none.
 
-### Story 6.2i – The event's world in the platform
+### Story 6.2i – The event's world in the platform — Done (2026-12-01)
 
-- The event's package (with collectibles, special animations and, if there is one, sound) passes `zappaloo validate` without errors and is imported on staging; checked on the iPhone.
+- The event's package (with collectibles, special animations and, if there is one, sound) passes `zappaloo validate` without errors and is imported ~~on staging~~ into the dev server; checked on the iPhone.
 - Hand-over to the world project: the answers to C1 – C4, the empty ellipses, and the format documents to fetch again from `main`.
+
+**Decided** (2026-12-01, with the project owner, at the start of the story): staging runs only release candidates, which are built from `main` (`release-candidate.yml`), so this branch cannot reach it. The check on the device is done in this epic with the dev server, reached from the iPhone over Tailscale as in story 5.1a; the import on staging is part of the verification of the next release candidate after the merge. The hand-over is a note in the local `world/` folder (it names things of the event's world), not in the repository.
+
+- Checked (2026-12-01), the package built by the world project the same day: `zappaloo validate --json` reports **no findings** (format version 3; the three empty ellipses are gone, the typeless objects left are the portals' approach points). Imported into a separate, empty data folder through `POST /api/admin/world`, as the e2e setup does: accepted in 3.9 s without warnings, 2 maps, 51 figures, **3 atlas files** (one page of figures and the bird, one of tiles, the index; 6.2k.2a); `GET /api/admin/world/collectibles` lists one set of two items and `GET /api/achievements` its achievement, locked, without text or hint (ACH-05). The package has 2 collectibles with `ring`, 25 decorations with `cloud`, 22 sounds and music on both maps.
+- Hand-over: written to the world project's local folder (2026-12-01).
+- **Device check** (passed 2026-12-01, every item, reported by the project owner and recorded in the manual test protocol; MAP-23, MAP-24, MAP-27, GAME-45 – GAME-48 and WEB-15 left the "not yet implemented" list. The project owner imports the package into the dev server and checks on the iPhone, in Safari and in the installed app; each check passed becomes a row in the manual test protocol). It gathers the checks left open by the earlier stories:
+  - 6.2b: the river's sheet-tile animation plays and is still with reduced motion (GAME-45).
+  - 6.2c: the `cloud` decorations bob, the rings hover with shadow, glow and sparkle (GAME-46).
+  - 6.2c.1: the loading animation after a portal, at least two seconds (MAP-29); the event's own art if the world project has delivered it.
+  - 6.2c.2, 6.2g.1: the trains are taken only at their approach point, a tap on their transparent canvas walks to the ground; NPCs pause at every node (GAME-16).
+  - 6.2e, 6.2j: picking up both rings (walk and tap), the burst, the card "Erfolg freigeschaltet" 1 s after the burst of the last one, the profile's "Erfolge" (GAME-47, ACH-01 – ACH-04).
+  - 6.2g, 6.2g.2: the speaker button, the first sound after the tap, silence in the background and with the silent switch, one music track, the dip through a portal and the fade on leaving, loop points of the ambient MP3s, memory of the decoded files (GAME-48).
+  - 6.2k: the first map loads fast on the iPhone (the 5.0 s were measured on the desktop).
+  - 6.2m: hover on the desktop, the pressed state on the iPhone (WEB-15).
+
 Requirements: none new.
 Re-verified: MAP-06, MAP-16, MAP-20.
 
-### Story 6.2j – Achievements for collectible sets — Built (2026-12-01), check on the event's world open
+### Story 6.2j – Achievements for collectible sets — Done (2026-12-01), device check passed (2026-12-01)
 
 Added 2026-11-30 at the project owner's request (decision 9). Built right after 6.2f, which brings the admin's reset of a guest's finds, and before 6.2i, so that the event's world is checked with its achievements.
 
@@ -257,7 +272,7 @@ Requirements: ACH-01, ACH-02, ACH-03, ACH-04, ACH-05.
 - Fixed after the commit (2026-12-01, project owner): a reset did not delete the finds of items a newer package no longer has, although 14.4 says it does (MAP-26, from story 6.2f). A find now keeps its set (`world_collectible_finds.set_id`, migration 0039; null for older development finds), and the reset deletes the finds stored with the set as well as those of its current items. Test: "[MAP-26] a reset also deletes the guest's finds of the set's items that the world no longer has" (fails without the change).
 Re-verified: GAME-47, MAP-26.
 
-### Story 6.2k – Atlases for figures and tiles, built at import — Built (2026-12-01), check on the iPhone open
+### Story 6.2k – Atlases for figures and tiles, built at import — Done (2026-12-01), device check passed (2026-12-01)
 
 Added 2026-11-30 at the project owner's request; refined 2026-12-01 with the project owner (decisions below). Built before 6.2i, so that the event's world is checked with a load that is fast.
 
@@ -308,7 +323,7 @@ Re-verified: AVA-01.
 - Mock (2026-12-01, reviewed by the project owner): the avatar step's editor (`onboard-avatar`) has the grid, no names under the pictures, `title` and `aria-label`, and the chosen figure's label under the preview; the line keeps its height without a label (so «Zufällig» does not jump), 13 px, centred (decided with the project owner). Eight more «Frau» figures in the mock show the rows; the profile reaches the same editor. The UX decision "Avatar editor" in `spec/mocks/README.md` is updated.
 - Built (2026-12-01): `.figure-grid` wraps (`flex-wrap`, no `overflow-x`); the figure buttons have no `<small>` label and a `title` when the figure has a label; `.figure-name` under the preview (13 px, centred, `min-height`). Tests: two AVA-05 tests in `avatar.test.tsx` (no text in the grid, `title` and `aria-label`; the name follows the choice and is empty, without tooltip and with "ohne Name" for screen readers, for a figure without a label); the e2e test "[AVA-05] the figures are a grid without names …" at a wide and at a phone's width (the test world has one figure per kind for the admin, so it checks that the grid wraps and does not scroll sideways rather than seeing rows). Checked with the event's world in the Vite dev server: the «Frau» figures wrap into two rows on a phone, the name stands under the preview.
 
-### Story 6.2m – Hover and pressed feedback for buttons — Built (2026-12-01), check on the desktop and the iPhone open
+### Story 6.2m – Hover and pressed feedback for buttons — Done (2026-12-01), device check passed (2026-12-01)
 
 Added 2026-12-01 at the project owner's request. Built after 6.2l, so that the new figure tiles get the feedback too, and before 6.2i. Today no button of the website or the admin area reacts to the pointer or a press: `ui.css` has no `:hover` or `:active` style for `.btn` or `.chip` (only list rows have a hover), and the mocks have none either.
 
