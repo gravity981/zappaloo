@@ -29,6 +29,7 @@ import {
   WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
+  WORLD_ATLAS_INDEX,
   worldActionSchema,
   worldCollectiblesSchema,
   setAchievementId,
@@ -57,7 +58,7 @@ import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
 import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
-import { buildAtlases, ensureAtlases } from "./atlas.ts";
+import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 
@@ -137,6 +138,9 @@ function toStored(row: Row): StoredWorld {
   };
 }
 
+/** How long a request waits after a failed build of an import's atlases before it tries again. */
+export const ATLAS_RETRY_MS = 60_000;
+
 export class WorldService {
   readonly #database: Database;
   readonly #event: EventService;
@@ -146,6 +150,8 @@ export class WorldService {
   #queue: Promise<unknown> = Promise.resolve();
   /** The objects of each imported world, read once: the files of an import never change. */
   readonly #objectCache = new Map<string, MapObjects[]>();
+  /** When the last build of an import's atlases failed, by import id: a request tries again a minute later at most. */
+  readonly #atlasFailedAt = new Map<string, number>();
 
   constructor(
     database: Database,
@@ -274,7 +280,17 @@ export class WorldService {
               maps: active.maps,
               figures: active.figures.length,
               hasDoor: active.hasDoor,
-              warnings: active.warnings,
+              // Without its atlases the game and the figure picker cannot load (MAP-30): the admin sees why.
+              warnings: this.#hasAtlases(active.importId)
+                ? active.warnings
+                : [
+                    ...active.warnings,
+                    warningFinding(
+                      WORLD_ATLAS_INDEX,
+                      "atlas_missing",
+                      "the atlases of this world could not be built, so the game and the figure picker cannot load; they are built again on the next visit to the game or at the next start of the server (see the server log)",
+                    ),
+                  ],
             } satisfies WorldActive),
       previous:
         previous === undefined
@@ -1054,12 +1070,19 @@ export class WorldService {
 
     const summaries = mapSummaries(worldPackage.files);
     // The atlases are derived files of the import (MAP-30), built before anything is written: a failed build fails
-    // the import like a failed write, and the world never becomes active without them.
-    const atlases = await buildAtlases({
-      figures: worldPackage.figures,
-      mapIds: summaries.map((map) => map.id),
-      read: (path) => worldPackage.files.get(path),
-    });
+    // the import like a failed write, and the world never becomes active without them. A picture whose header passed
+    // the validator but whose pixels cannot be decoded refuses the package with a finding that names it (story 6.2n).
+    let atlases: Map<string, Buffer>;
+    try {
+      atlases = await buildAtlases({
+        figures: worldPackage.figures,
+        mapIds: summaries.map((map) => map.id),
+        read: (path) => worldPackage.files.get(path),
+      });
+    } catch (error) {
+      if (error instanceof AtlasPictureError) throw new WorldRefused([error.finding()]);
+      throw error;
+    }
     const importId = randomUUID();
     const staging = join(this.directory, `staging-${importId}`);
     const target = join(this.directory, importId);
@@ -1160,15 +1183,55 @@ export class WorldService {
       for (const world of [this.active(), this.#role("previous")]) {
         if (world === undefined) continue;
         try {
-          const folder = join(this.directory, world.importId);
-          const mapIds = world.maps.map((map) => map.id);
-          if (await ensureAtlases(folder, world.figures, mapIds)) built.push(world.importId);
+          if (await this.#buildAtlasesOf(world)) built.push(world.importId);
         } catch (error) {
           failed.push({ importId: world.importId, error });
         }
       }
       return { built, failed };
     });
+  }
+
+  /**
+   * Builds the atlases of the active or previous world whose index is missing, when a request asks for it (decided
+   * 2026-12-01, story 6.2n): a build that failed at the start heals without a restart. One build at a time (the
+   * imports' queue); after a failure, the next try waits a minute. Answers whether the index exists now.
+   */
+  repairAtlases(importId: string): Promise<boolean> {
+    if (this.#hasAtlases(importId)) return Promise.resolve(true);
+    const failedAt = this.#atlasFailedAt.get(importId);
+    if (failedAt !== undefined && this.#now().getTime() - failedAt < ATLAS_RETRY_MS) {
+      return Promise.resolve(false);
+    }
+    return this.#exclusive(async () => {
+      const world = [this.active(), this.#role("previous")].find(
+        (item) => item?.importId === importId,
+      );
+      if (world === undefined) return false;
+      try {
+        await this.#buildAtlasesOf(world);
+        this.#atlasFailedAt.delete(importId);
+        return true;
+      } catch {
+        this.#atlasFailedAt.set(importId, this.#now().getTime());
+        return false;
+      }
+    });
+  }
+
+  /** Whether an import has the atlas index of the current layout (MAP-30). */
+  #hasAtlases(importId: string): boolean {
+    return existsSync(join(this.directory, importId, WORLD_ATLAS_INDEX));
+  }
+
+  /** Builds the atlases of a stored world that has none; answers whether it built. */
+  #buildAtlasesOf(world: StoredWorld): Promise<boolean> {
+    const folder = join(this.directory, world.importId);
+    return ensureAtlases(
+      folder,
+      world.figures,
+      world.maps.map((map) => map.id),
+    );
   }
 
   /** Makes the previous world the active one again; the active one becomes the previous (MAP-09). */

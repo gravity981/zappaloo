@@ -54,6 +54,12 @@ rate on the phone.
   world of format version 3 (GAME-48); it is off at each start of the preview.
   Walk around to check each sound's `radius` and `volume` and the map's
   `musicVolume`, which are set in Tiled.
+- Collectibles of a world of format version 3 can be picked up as in the game
+  (GAME-47), to test their placement; the preview has no server, so a pickup
+  lasts until the package or the map is loaded again.
+- The preview packs the figures and the collection tiles into atlases when a
+  package is loaded and on every change of a watched file, as an import does
+  (MAP-30); a picture whose pixels cannot be decoded is shown as a finding.
 - Set zoom to 1×, 2×, or 3×. **Reset camera** returns the scene to the selected
   spawn with the selected view settings.
 - Validation findings and asset-loading errors are shown in the page; package

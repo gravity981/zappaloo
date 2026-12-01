@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ import type {
 import { WORLD_ATLAS_DIR, WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
-import { WorldService } from "../world/service.ts";
+import { ATLAS_RETRY_MS, WorldService } from "../world/service.ts";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 
@@ -440,6 +440,88 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
 
     expect(await service.ensureAtlases()).toEqual({ built: [], failed: [] });
     expect(ids.map((folder) => statSync(index(folder)).mtimeMs)).toEqual(times);
+  });
+
+  it("[MAP-30] a world without atlases warns the admin and gets them on the request for their index", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const id =
+      bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld())).active?.importId ?? "";
+    // As a build at the server's start that failed: the active world has no atlases.
+    rmSync(join(ctx.paths.events, "event1", "world", id, "atlas"), { recursive: true });
+    const warned = bodyOf<WorldStatus>(
+      await ctx.app.inject({ url: "/api/admin/world", headers: admin }),
+    );
+    expect(warned.active?.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "atlas_missing",
+        severity: "warning",
+        file: WORLD_ATLAS_INDEX,
+      }),
+    );
+
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const index = await ctx.app.inject({
+      url: `/api/world/${id}/${WORLD_ATLAS_INDEX}`,
+      headers: player,
+    });
+    expect(index.statusCode).toBe(200);
+    worldAtlasIndexSchema.parse(index.json());
+    const healed = bodyOf<WorldStatus>(
+      await ctx.app.inject({ url: "/api/admin/world", headers: admin }),
+    );
+    expect(healed.active?.warnings.map((warning) => warning.code)).not.toContain("atlas_missing");
+  });
+
+  it("[MAP-30] after a failed build on request, the next try waits a minute", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const id =
+      bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld())).active?.importId ?? "";
+    let now = Date.parse("2026-12-01T12:00:00Z");
+    const service = new WorldService(
+      ctx.database,
+      ctx.event,
+      ctx.paths.events,
+      () => new Date(now),
+    );
+    const folder = join(service.directory, id);
+    rmSync(join(folder, "atlas"), { recursive: true });
+    // A figure frame that cannot be decoded makes the build fail.
+    const frame = join(folder, "avatar/wedding-guest/Idle/rotations/south.png");
+    const good = readFileSync(frame);
+    writeFileSync(frame, Buffer.concat([good.subarray(0, 33), Buffer.from("broken")]));
+    expect(await service.repairAtlases(id)).toBe(false);
+
+    writeFileSync(frame, good);
+    now += 30_000;
+    expect(await service.repairAtlases(id)).toBe(false);
+    now += ATLAS_RETRY_MS;
+    expect(await service.repairAtlases(id)).toBe(true);
+    expect(existsSync(join(folder, WORLD_ATLAS_INDEX))).toBe(true);
+    // An unknown import is never built.
+    expect(await service.repairAtlases("unknown")).toBe(false);
+  });
+
+  it("[MAP-30][MAP-06] a picture whose header passes but whose pixels cannot be decoded refuses the package, naming the file", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const files = testWorldFiles();
+    const path = "avatar/wedding-guest/Idle/rotations/south.png";
+    const good = files[path];
+    if (good === undefined) throw new Error("the test world has no such frame");
+    files[path] = Buffer.concat([good.subarray(0, 33), Buffer.from("broken")]);
+    const refused = await upload(ctx, admin, buildArchive(files));
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toMatchObject({
+      error: { code: "world_refused" },
+      findings: [{ file: path, code: "image_not_png", severity: "error" }],
+    });
+    expect(worldFolders(ctx)).toEqual([]);
   });
 
   it("[ACS-07][MAP-10] WorldService.file() returns nothing outside the active world's folder", async () => {

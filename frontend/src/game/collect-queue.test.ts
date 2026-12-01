@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CollectQueue, RETRY_MS } from "./collect-queue.ts";
+import { CollectQueue, findsKey, RETRY_MS } from "./collect-queue.ts";
 
 const find = { mapId: "garten", object: "ring-1" };
 
@@ -48,5 +48,63 @@ describe("the queue of finds (GAME-47)", () => {
     second.stop();
     await vi.advanceTimersByTimeAsync(RETRY_MS * 3);
     expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it("[GAME-47] a find picked up while another is being sent is sent in the same run", async () => {
+    let answer: (value: { ok: boolean; status: number }) => void = () => undefined;
+    const send = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      )
+      .mockResolvedValue({ ok: true, status: 204 });
+    const queue = new CollectQueue(send);
+    queue.add(find);
+    queue.add({ mapId: "garten", object: "ring-2" });
+    answer({ ok: true, status: 204 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith({ mapId: "garten", object: "ring-2" });
+    expect(queue.waiting).toBe(0);
+  });
+
+  it("[GAME-47] a find not sent when the game closes waits in the tab for the user's next game", async () => {
+    const storage = new Map<string, string>();
+    const store = {
+      userId: 7,
+      storage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value),
+        removeItem: (key: string) => void storage.delete(key),
+      },
+    };
+    const offline = vi.fn().mockResolvedValue({ ok: false, status: 0 });
+    const closed = new CollectQueue(offline, store);
+    closed.add(find);
+    await vi.advanceTimersByTimeAsync(0);
+    closed.stop();
+    expect(storage.get(findsKey(7))).toBeDefined();
+
+    // Another account in the same tab does not send it.
+    expect(new CollectQueue(offline, { ...store, userId: 8 }).waitingKeys).toEqual([]);
+
+    const send = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    const next = new CollectQueue(send, store);
+    expect(next.waitingKeys).toEqual(["garten/ring-1"]);
+    await next.flush();
+    expect(send).toHaveBeenCalledWith(find);
+    expect(storage.has(findsKey(7))).toBe(false);
+  });
+
+  it("[GAME-47] unreadable stored finds count as none", () => {
+    const storage = {
+      getItem: () => "{not json",
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    };
+    expect(new CollectQueue(vi.fn(), { storage, userId: 1 }).waiting).toBe(0);
   });
 });

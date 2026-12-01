@@ -64,6 +64,8 @@ export const WORLD_FINDING_CODES = [
   "preset_missing",
   "preset_minigame",
   "action_unmatched",
+  // Checked while the platform runs (MAP-30, story 6.2n)
+  "atlas_missing",
 ] as const;
 export type WorldFindingCode = (typeof WORLD_FINDING_CODES)[number];
 

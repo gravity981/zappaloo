@@ -52,17 +52,17 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 
 | Prefix | Topic | Section in sw-architecture.md | Reqs (active) | Stage | Status |
 |---|---|---|---|---|---|
-| GAME | Game world: entry, guided start, controls, movement, objects and rendering fidelity, NPCs and atmosphere | 3 | 44 | 5, 5.1, 6, 6.1 | in progress |
+| GAME | Game world: entry, guided start, controls, movement, objects and rendering fidelity, NPCs and atmosphere | 3 | 50 (1 withdrawn) | 5, 5.1, 6, 6.1, 6.2 | in progress |
 | PRES | Guest presence (wandering figures, speech bubble with profile) and seating | 3.6 | 13 (2 withdrawn) | 6 | specified |
 | HUNT | Treasure hunt | 3.7 | 7 | 8 | specified |
-| ACH | Achievements (unlocked by triggers of the features, shown in the profile) | 3.9 | 5 | 6.2 | specified |
+| ACH | Achievements (unlocked by triggers of the features, shown in the profile) | 3.9 | 5 | 6.2 | implemented |
 | MG | Minigames, results, highscores | 4 | 13 | 8 | specified |
-| WEB | Classic website | 5 | 12 | 4, 5, 5.3, 7, 8 | specified |
+| WEB | Classic website | 5 | 14 (1 withdrawn) | 4, 5, 5.3, 6.2, 7, 8 | in progress |
 | LANG | Language and i18n | 5.3 | 3 | 1, 4, 5.4 | in progress |
 | SCR | Event screen (photo wall, live rankings) | 5.4 | 5 (2 withdrawn) | 7, 8 | specified |
 | CNT | Shared content base, Markdown editing, images, places | 6 | 9 | 4, 5, 6.1, 7 | in progress |
 | ACC | User accounts, account states, authentication, email | 7, 23.8 | 19 (1 withdrawn) | 2, 3, 3.9 | in progress |
-| AVA | Avatars | 7.3 | 4 | 5, 6 | in progress |
+| AVA | Avatars | 7.3 | 5 | 5, 6, 6.2 | in progress |
 | RSVP | RSVP, program items and their activities, accompanying persons, person types | 7.4 | 24 | 3, 3.9, 5.3, 5.4 | in progress |
 | ROLE | Roles (vip, staff, admin) and staff capabilities | 8 | 9 (2 withdrawn) | 2, 5.4 | in progress |
 | INV | VIP invitations | 9 | 16 (6 withdrawn) | 2, 3.9 | in progress |
@@ -70,7 +70,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | GRP | Guest groups | 12 | 2 | 2 | implemented |
 | PHO | Contributions: snapshots (gallery, photo wall) and keepsakes (keepsake page, printable book) | 13 | 18 (1 withdrawn) | 7 | specified |
 | MOD | Moderation (swipe view) | 13.7 | 5 | 7 | specified |
-| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 16 (5 withdrawn) | 5, 6 | in progress |
+| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 25 (5 withdrawn) | 5, 6, 6.2 | in progress |
 | DATA | Database and data model | 18 | 5 | 1, 2, 3 | implemented |
 | CFG | Event configuration, installation model | 19, 20 | 7 | 2, 4 | in progress |
 | OPS | Deployment, backup tools, CI/CD, versioning and releases (hosting out of scope) | 21–23 | 17 (2 withdrawn) | 1, 3 | in progress |

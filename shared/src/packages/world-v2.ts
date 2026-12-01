@@ -479,6 +479,14 @@ export const worldV2: PackageDefinition<WorldFindingCode> = {
       text: "At import, an action that the admin assigned to a clickable object (by map id and object name) whose object is no longer in the package is kept and reported. It applies again after a rollback or when a later package has the object again. The import is still accepted.",
       codes: ["action_unmatched"],
     },
+    {
+      id: "atlas.missing",
+      scope: "installation",
+      severity: "warning",
+      requirements: ["MAP-30"],
+      text: "While the active world has no atlases (their build at the server's start failed, MAP-30), the admin's view of the world reports it; the game and the figure picker cannot load until they exist. They are built again on the next request for them, at most once a minute, and at the next start. Not a finding of the package.",
+      codes: ["atlas_missing"],
+    },
   ],
   changes: [
     {

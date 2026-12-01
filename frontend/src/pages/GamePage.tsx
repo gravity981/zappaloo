@@ -26,6 +26,8 @@ import { useHoldUpdate } from "../app/updateCheck.ts";
 const RSVP_PAGE = "rsvp";
 /** The profile, which the card of an unlocked achievement opens at its section "Erfolge" (ACH-04). */
 const PROFILE_PAGE = "profile";
+/** What the card's link opens: the profile as a page over the game. */
+const PROFILE_ACTION = { kind: "page", page: PROFILE_PAGE } as const;
 
 /** The colour of the game's frame (`.game-page` in styles.css): the page's own background while the game is open. */
 const GAME_BACKGROUND = "#111111";
@@ -185,7 +187,7 @@ export default function GamePage() {
               // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
               onOpenAchievements={() => {
                 setOverlay({
-                  action: { kind: "page", page: PROFILE_PAGE },
+                  action: PROFILE_ACTION,
                   label: t("nav.profile"),
                   section: ACHIEVEMENTS_SECTION,
                 });

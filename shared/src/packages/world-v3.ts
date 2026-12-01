@@ -172,7 +172,7 @@ const COLLECTIBLES_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-25"],
-    text: `\`collectibles/collectibles.json\`, which is optional, lists at least one set with an id that is unique and 1–40 characters of \`a–z\`, \`0–9\` and \`-\`, the kind \`items\` (\`stamps\` is not read), a label of 1–${String(WORLD_LIMITS.labelLength)} characters and the \`icon\`, the path of a PNG below \`collectibles/\`, in the set's own folder \`collectibles/<set>/\` by convention. A set has no reward: a complete set is rewarded by the treasure hunt (epic 8). Every \`collectible\` object names a set of the file; a package without the file has no collectibles.`,
+    text: `\`collectibles/collectibles.json\`, which is optional, lists at least one set with an id that is unique and 1–40 characters of \`a–z\`, \`0–9\` and \`-\`, the kind \`items\` (\`stamps\` is not read), a label of 1–${String(WORLD_LIMITS.labelLength)} characters and the \`icon\`, the path of a PNG below \`collectibles/\`, in the set's own folder \`collectibles/<set>/\` by convention. A set has no reward in the package: finding all its items unlocks an achievement of the platform (ACH-03). Every \`collectible\` object names a set of the file; a package without the file has no collectibles.`,
     codes: ["collectibles_list"],
   },
   {
@@ -354,8 +354,20 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       text: "Format version 3 gets collectibles: the object type `collectible`, the optional `collectibles/collectibles.json` with the sets and a folder `collectibles/<set>/` for each set with its icon (epic 6.2, story 6.2d, MAP-25).",
     },
     {
+      date: "2026-11-30",
+      text: "Format version 3 accepts up to 100 figures and applies hidden tile guides like visible ones (epic 6.2, story 6.2a, MAP-22); it checks and plays the animation of a sheet tile (story 6.2b, MAP-23); it has the object property `specialAnimation` (`cloud`, `ring`) on decorations and collectibles (story 6.2c, MAP-24) and the boolean `visible` on collision guides, which marks a wall (MAP-28).",
+    },
+    {
+      date: "2026-11-30",
+      text: "In format version 3 a portal needs no `trigger` guide (one that is present is ignored) and may carry `approach`: it is taken by a click or tap after the walk to its approach point (epic 6.2, story 6.2c.2). A collectible has no action: `action`, `page`, `contentId` and `minigameId` on a collectible are unknown properties (story 6.2f).",
+    },
+    {
       date: "2026-12-01",
       text: "Format version 3 gets sound: MP3 files in `audio/`, the object type `sound` (a point with `file`, `radius` and `loop`) and the map property `music` (epic 6.2, story 6.2g, MAP-27).",
+    },
+    {
+      date: "2026-12-01",
+      text: "Sound in format version 3: the `radius` of a `sound` is a number of tiles (1 to 64), a sound and the music have an optional `volume` / `musicVolume` (0 to 1), an MP3 may be up to 3 MB, and a collectible may play a `sound` when it is picked up (epic 6.2, story 6.2g).",
     },
   ],
 };

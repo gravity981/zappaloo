@@ -33,6 +33,15 @@ import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
 import GameLoadFailed from "./GameLoadFailed.tsx";
 
+/** The tab's storage, if the browser allows it (the finds still to send, GAME-47). */
+function tabStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The figure that applies to the signed-in player; undefined when it cannot be read. */
 async function ownFigure(): Promise<string | undefined> {
   const result = await apiRequest("GET", "/api/avatar");
@@ -94,7 +103,7 @@ export default function GameCanvas({
   onOpenAchievements?: () => void;
 }) {
   const { t } = useTranslation();
-  const { csrfToken } = useSession();
+  const { csrfToken, user } = useSession();
   const parent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const game = useRef<GameInstance>(null);
@@ -105,7 +114,9 @@ export default function GameCanvas({
   const entered = useRef(onEntered);
   const translate = useRef(t);
   const csrf = useRef(csrfToken);
+  const userId = useRef(user?.id);
   useEffect(() => {
+    userId.current = user?.id;
     activate.current = onActivate;
     entered.current = onEntered;
     translate.current = t;
@@ -149,19 +160,28 @@ export default function GameCanvas({
     const unlocks = new AchievementCards((achievements) => {
       setCards((waiting) => [...waiting, ...achievements]);
     });
-    // The finds go to the server in the background and are sent again until it has them (GAME-47).
-    const finds = new CollectQueue(async (find) => {
-      const result = await apiRequest(
-        "POST",
-        `/api/world/collectibles/${encodeURIComponent(find.mapId)}/${encodeURIComponent(find.object)}`,
-        { csrfToken: csrf.current },
-      );
-      const parsed = collectResponseSchema.safeParse(result.body);
-      if (result.ok && parsed.success) {
-        unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
-      }
-      return result;
-    });
+    // The finds go to the server in the background and are sent again until it has them (GAME-47). A find the last
+    // game of this tab could not send waits in the tab: it is sent now, and its item stays gone meanwhile.
+    const tab = tabStorage();
+    const finds = new CollectQueue(
+      async (find) => {
+        const result = await apiRequest(
+          "POST",
+          `/api/world/collectibles/${encodeURIComponent(find.mapId)}/${encodeURIComponent(find.object)}`,
+          { csrfToken: csrf.current },
+        );
+        const parsed = collectResponseSchema.safeParse(result.body);
+        if (result.ok && parsed.success) {
+          unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
+        }
+        return result;
+      },
+      tab === undefined || userId.current === undefined
+        ? undefined
+        : { storage: tab, userId: userId.current },
+    );
+    for (const key of finds.waitingKeys) status.world.collected.add(key);
+    void finds.flush();
     const instance = createGame({
       parent: parent.current,
       world: status.world,

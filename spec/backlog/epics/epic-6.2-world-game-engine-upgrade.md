@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| ready | Living-world pilot | 6.1 | `feature/epic-6.2-world-game-engine-upgrade` |
+| in progress | Living-world pilot | 6.1 | `feature/epic-6.2-world-game-engine-upgrade` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -144,7 +144,7 @@ Mock screens: admin Erlebniswelt (Sammelobjekte).
 Requirements: MAP-26.
 Re-verified: MAP-25, GAME-47, ROLE-07.
 
-### Story 6.2f.1 – Walking and findings from the check on the event's world
+### Story 6.2f.1 – Walking and findings from the check on the event's world — Done (2026-12-01)
 
 Inserted 2026-11-30 at the project owner's request, after story 6.2f. The number keeps the letters of 6.2g – 6.2k. Found when the event's world was walked in the dev server and on the iPhone: a tap took up to 30 seconds to start a walk and froze the whole page, and figures could not pass narrow passages. Measured on the dev world (100 × 100 cells, about 600 solids per map, engine code run in Node): the flood fill of the reachable cells (`reachableCells`, run on every tap) took 28 – 31 s and the path search to a far cell 18 – 22 s; the CPU profile puts about 41 of 55 s into `distanceToEllipseOutline`, the polygon test of `blocked()`, which tests the player's ellipse against every polygon of the map for every sample of every step. The substories are built and committed one by one (decided with the project owner, 2026-11-30); each has its own check.
 
@@ -339,6 +339,22 @@ Requirements: WEB-15.
 - Mock (2026-12-01, reviewed by the project owner): the hover and pressed states for every button of the mock, a touch listener so that the pressed state shows on the iPhone, and the UX decision "Hover and pressed feedback (WEB-15)" in `spec/mocks/README.md`. Decided at the review: the navigation links (tab bar, top navigation, admin menu) count as tabs, and the waiting page's buttons are in scope. The hold buttons must keep working (project owner).
 - Built (2026-12-01): a section at the end of `ui.css` and of `waiting.css`. The shades are mixed from the theme's tokens (`color-mix`); the hover rules stand in `@media (hover: hover)`, the existing hover of the list rows moved there too (it stayed on after a tap), and the rows that are buttons (`button.li`) get the same highlight. Every state excludes `:disabled`. The press-in is switched on in `@media (prefers-reduced-motion: no-preference)` instead of being undone for reduced motion: undoing it lost on specificity for the figure tiles (seen in Chromium). The hold button gets the shade but no press-in: `HoldButton` cancels on `pointerleave`, and a move under a resting mouse could cause one. Left as they are: the buttons that look like text links (`.link`, "Ausloggen" in the admin header) and the achievement card's link (over the game).
 - Tests: five WEB-15 tests in `frontend/src/app/buttons.test.ts` parse `ui.css` and `waiting.css` and match the rules against one element of every kind of button (each has a hover state inside `(hover: hover)` and a pressed state on every device; no `:hover` outside `(hover: hover)`; disabled buttons match no state; every press-in is inside `no-preference`; the hold button has a shade and no press-in). In Chromium, the computed styles were checked under the pointer, while pressed and with reduced motion. The hold confirmations of the e2e tests CFG-02 (open and close the event) and THM-01 (reset the theme) pass in desktop Chromium with the mouse. Still open: the look on the desktop and the iPhone (WEB-15 stays on the "not yet implemented" list until it is recorded in the manual test protocol), and the long press with a finger on the iPhone.
+
+### Story 6.2n – Fixes from the epic review — Done (2026-12-01)
+
+Added 2026-12-01 at the project owner's request, after the review of the epic (the findings are in the report below). Decided with the project owner (2026-12-01): the findings 1 – 7 and 13 – 15 of the review are fixed before the epic closes; the others are follow-ups.
+
+- **Finds picked up during a send (review 1).** `CollectQueue.flush` sends until no find waits, so a find picked up while another is under way is sent in the same run (it waited before until the next find or a failure, and the last item of a set lost its achievement).
+- **Finds left waiting when the game closes (review 7).** Decided: the waiting finds are kept in the tab (`sessionStorage`, `zappaloo.game.finds.<user id>`), sent when the game opens again, also after a reload, and their items stay gone meanwhile (GAME-47).
+- **LANG-01 (review 2).** The action of the achievement card's link is a constant (`PROFILE_ACTION`), not a literal in JSX.
+- **One-shot sounds (review 3).** `GameAudio.update` notes whether the player was in range only while the sound could start, so a sound that does not loop plays when the player already stands in range as its file arrives or sound is turned on.
+- **Version 2 (review 4).** Decided: the spec follows the engine. The engine plays a sheet tile's animation and reads `specialAnimation` in either version; the validator of version 2 checks neither (MAP-23, MAP-24, 14.4).
+- **Atlases that failed to build (review 5).** Decided: while the active world has no atlases, the admin's view of the world lists the warning `atlas_missing` (rule `atlas.missing`, MAP-30), and a request for the missing index builds them (`WorldService.repairAtlases`: one build at a time; after a failure the next request tries again a minute later at most, `ATLAS_RETRY_MS`).
+- **Pictures that cannot be decoded (review 6).** A picture whose PNG header passes but whose pixels cannot be decoded refuses the package with `image_not_png` naming the file (`AtlasPictureError`), at the import (422, it was a 500) and in the game preview.
+- **Docs (review 13 – 15).** The rule `collectibles.sets` says a complete set unlocks an achievement; the change log of format 3 lists every change of the epic; `game-engine/README.md` describes atlases, collectibles, the loading animation and the frame rate, `game-preview/README.md` collecting and packing; the topic table in `spec/README.md` is up to date; story 6.2f.1 is marked done.
+- Tests: `collect-queue.test.ts` (a find during a send, finds kept in the tab per account, unreadable storage), `game-audio.test.ts` (a one-shot sound in range when its file arrives), `api/world.test.ts` (the warning and the build on request, the minute after a failure, a picture that cannot be decoded), `package-store.test.ts` (the same in the preview).
+Requirements: GAME-47, GAME-48, MAP-30, LANG-01.
+Re-verified: MAP-06, MAP-23, MAP-24.
 
 ## Report
 

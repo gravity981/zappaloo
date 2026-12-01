@@ -8,6 +8,7 @@ import {
   achievementTextsRequestSchema,
   collectResponseSchema,
   publicWorldSchema,
+  WORLD_ATLAS_INDEX,
   WORLD_LIMITS,
   worldActionRequestSchema,
   worldGuestAccessRequestSchema,
@@ -358,9 +359,18 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
   app.get<{ Params: { importId: string; "*": string } }>(
     "/api/world/:importId/*",
     { preHandler: worldGuestAccess(world), schema: { params: fileParams, querystring: noQuery } },
-    (request, reply) => {
+    async (request, reply) => {
+      const { importId } = request.params;
       const path = request.params["*"];
-      const bytes = world.file(request.params.importId, path);
+      let bytes = world.file(importId, path);
+      // A world whose atlases failed to build at the start gets them on the request for their index (story 6.2n).
+      if (
+        bytes === undefined &&
+        path === WORLD_ATLAS_INDEX &&
+        (await world.repairAtlases(importId))
+      ) {
+        bytes = world.file(importId, path);
+      }
       if (bytes === undefined) return reply.status(404).send();
       const extension = path.split(".").pop() ?? "";
       return reply

@@ -306,8 +306,10 @@ export class GameAudio {
         if (Math.abs(voice.node.gain.value - voice.gain) > 0.001) {
           voice.node.gain.setTargetAtTime(voice.gain, audio.currentTime, FOLLOW_S);
         }
+        // Only while the sound could start: a player who stands in range when its file arrives, or when sound is
+        // turned on, has not heard it yet and hears it now (story 6.2n).
+        voice.wasInRange = inRange;
       }
-      voice.wasInRange = inRange;
     }
     const music = this.#music;
     // A game that owns the music again (the newer game is gone) fades its music in anew.

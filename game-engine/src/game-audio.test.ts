@@ -195,6 +195,22 @@ describe("the game's sound", () => {
     expect(sources).toHaveLength(2);
   });
 
+  it("[GAME-48] a sound that does not loop plays when the player already stands in its range as its file arrives or sound is turned on", async () => {
+    const { GameAudio, unlockGameSound } = await load();
+    const audio = new GameAudio(URLS);
+    audio.enter("garten", [GLOCKE], undefined, TILE);
+    // In range with sound off: nothing plays, and the entry is not used up.
+    audio.update({ x: 640, y: 0 });
+    unlockGameSound();
+    audio.setOn(true);
+    // In range again before the file has arrived.
+    audio.update({ x: 640, y: 0 });
+    expect(sources).toHaveLength(0);
+    await settle();
+    audio.update({ x: 640, y: 0 });
+    expect(sources.map((source) => source.buffer?.file)).toEqual(["glocke.mp3"]);
+  });
+
   it("[GAME-48] a page over the game hushes it; the app in the background suspends the context (PWA-07)", async () => {
     const { GameAudio, unlockGameSound } = await load();
     const audio = new GameAudio(URLS);

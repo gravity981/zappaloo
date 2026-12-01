@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildTestWorld } from "../../../backend/src/world/build.ts";
+import { buildArchive } from "../../../backend/src/packages/build.ts";
+import { buildTestWorld, testWorldFiles } from "../../../backend/src/world/build.ts";
 import { WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
 import { PreviewPackageStore } from "./package-store.ts";
 
@@ -70,5 +71,18 @@ describe("validated preview package storage (MAP-06, MAP-16)", () => {
     for (const atlas of index.atlases) {
       expect(store.file(upload.preview.token, atlas.file), atlas.file).toBeDefined();
     }
+  });
+
+  it("[MAP-30][MAP-06] a picture whose pixels cannot be decoded is a finding that names it, as at the import", async () => {
+    const files = testWorldFiles();
+    const path = "avatar/wedding-guest/Idle/rotations/south.png";
+    const good = files[path];
+    if (good === undefined) throw new Error("the test world has no such frame");
+    files[path] = Buffer.concat([good.subarray(0, 33), Buffer.from("broken")]);
+    const upload = await new PreviewPackageStore().upload(buildArchive(files));
+    if (upload.ok) throw new Error("a broken picture must be refused");
+    expect(upload.findings).toEqual([
+      expect.objectContaining({ file: path, code: "image_not_png", severity: "error" }),
+    ]);
   });
 });

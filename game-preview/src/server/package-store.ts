@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isSafePath } from "../../../backend/src/packages/archive.ts";
 import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
-import { buildAtlases } from "../../../backend/src/world/atlas.ts";
+import { AtlasPictureError, buildAtlases } from "../../../backend/src/world/atlas.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
 import {
   WORLD_BIRD_METADATA,
@@ -51,11 +51,18 @@ export class PreviewPackageStore {
     const result = checkWorldPackage(archive);
     if (!result.ok) return { ok: false, findings: result.findings };
     const { files } = result.package;
-    const atlases = await buildAtlases({
-      figures: result.package.figures,
-      mapIds: result.package.mapIds,
-      read: (path) => files.get(path),
-    });
+    let atlases: Map<string, Buffer>;
+    try {
+      atlases = await buildAtlases({
+        figures: result.package.figures,
+        mapIds: result.package.mapIds,
+        read: (path) => files.get(path),
+      });
+    } catch (error) {
+      // A picture that cannot be decoded is a finding, as at the import (story 6.2n).
+      if (error instanceof AtlasPictureError) return { ok: false, findings: [error.finding()] };
+      throw error;
+    }
 
     const token = randomUUID();
     this.#packages.set(token, { files: new Map([...files, ...atlases]), lastUsedAt: Date.now() });

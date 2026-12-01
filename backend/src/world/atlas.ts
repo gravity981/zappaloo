@@ -30,6 +30,7 @@ import type {
   WorldAtlasPicture,
   WorldFigure,
 } from "@zappaloo/shared";
+import { errorFinding, type WorldFinding } from "./findings.ts";
 
 /** What the packer reads: the figures, the maps and a reader for the files of the package. */
 export interface AtlasSource {
@@ -155,15 +156,42 @@ function collectionTiles(source: AtlasSource): string[] {
   return paths;
 }
 
+/**
+ * A picture of the package that cannot be decoded, although its PNG header passed the validator (a broken image
+ * data stream). The import refuses the package with a finding that names the file (story 6.2n).
+ */
+export class AtlasPictureError extends Error {
+  readonly path: string;
+
+  constructor(path: string, cause: unknown) {
+    super(`the picture ${path} cannot be decoded`, { cause });
+    this.name = "AtlasPictureError";
+    this.path = path;
+  }
+
+  /** The error finding of the refusal: the file is not a readable PNG image. */
+  finding(): WorldFinding {
+    return errorFinding(
+      this.path,
+      "image_not_png",
+      "not a readable PNG image: its pixels cannot be decoded",
+    );
+  }
+}
+
 /** Decodes a PNG to RGBA. */
 async function decode(path: string, read: AtlasSource["read"]): Promise<Picture> {
   const bytes = read(path);
   if (bytes === undefined) throw new Error(`the picture ${path} is missing`);
-  const { data, info } = await sharp(bytes)
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  return { path, width: info.width, height: info.height, pixels: data };
+  try {
+    const { data, info } = await sharp(bytes)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return { path, width: info.width, height: info.height, pixels: data };
+  } catch (error) {
+    throw new AtlasPictureError(path, error);
+  }
 }
 
 /** Where a picture lies in its page, without its padding. */
