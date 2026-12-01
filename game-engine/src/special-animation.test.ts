@@ -79,11 +79,18 @@ describe("special animations", () => {
   });
 
   it("[GAME-46] a stalled frame does not make an object jump", () => {
-    const cloud = { y: 0 };
-    const special = new SpecialAnimations([{ picture: cloud, special: "cloud" }], false);
-    const before = cloud.y;
-    special.update(60_000);
-    expect(Math.abs(cloud.y - before)).toBeLessThan(0.5);
+    // A fixed variation (period 2700 ms) whose period does not divide the stall, so that an unclamped stall would show.
+    const random = () => 0.25;
+    const stalled = { y: 0 };
+    const normal = { y: 0 };
+    new SpecialAnimations([{ picture: stalled, special: "cloud" }], false, random).update(60_000);
+    new SpecialAnimations([{ picture: normal, special: "cloud" }], false, random).update(100);
+    // The stalled frame moves the cloud only as far as one normal frame, a small part of its bob.
+    expect(stalled.y).toBeCloseTo(normal.y);
+    expect(Math.abs(stalled.y - cloudOffset(0, randomCloudVariation(random)))).toBeLessThan(0.5);
+    expect(Math.abs(cloudOffset(60_000, randomCloudVariation(random)) - stalled.y)).toBeGreaterThan(
+      0.5,
+    );
   });
 
   it("[GAME-46] with reduced motion the cloud stands still and the ring stays at its hover", () => {
