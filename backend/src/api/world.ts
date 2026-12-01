@@ -4,6 +4,9 @@
 import fp from "fastify-plugin";
 import { z } from "zod";
 import {
+  achievementsResponseSchema,
+  achievementTextsRequestSchema,
+  collectResponseSchema,
   publicWorldSchema,
   WORLD_LIMITS,
   worldActionRequestSchema,
@@ -287,19 +290,65 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
         querystring: noQuery,
         params: z.strictObject({ map: z.string().max(60), object: z.string().max(60) }),
         body: noBody,
-        response: { 204: z.null(), 404: worldRefusalSchema.pick({ error: true }) },
+        response: {
+          200: collectResponseSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
       },
     },
     async (request, reply) => {
       try {
-        world.collect(signedIn(request).user.id, request.params.map, request.params.object);
+        const unlocked = world.collect(
+          signedIn(request).user.id,
+          request.params.map,
+          request.params.object,
+        );
+        return await reply.send({ unlocked });
       } catch (error) {
         if (error instanceof WorldObjectError) {
           return reply.status(404).send({ error: { code: error.code, message: error.message } });
         }
         throw error;
       }
-      return reply.status(204).send(null);
+    },
+  );
+
+  // The achievements of the event for the signed-in user (ACH-01): only their own, none without a world, and closed
+  // while guest access to the world is off (MAP-19).
+  app.get(
+    "/api/achievements",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: { querystring: noQuery, response: { 200: achievementsResponseSchema } },
+    },
+    (request) => ({ achievements: world.achievements(signedIn(request).user.id) }),
+  );
+
+  // The admin's title, text and hint of a set's achievement (ACH-05, audited).
+  app.put(
+    "/api/admin/world/collectibles/:set/achievement",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ set: z.string().max(60) }),
+        body: achievementTextsRequestSchema,
+        response: {
+          200: worldCollectiblesAdminSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.setAchievementTexts(request.params.set, request.body, actor(request));
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return await reply.send(world.adminCollectibles());
     },
   );
 

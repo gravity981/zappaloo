@@ -19,10 +19,13 @@ import DialogueBox from "../game/DialogueBox.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import type { Overlay } from "../game/GameOverlay.tsx";
+import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
 import { rsvpUnanswered } from "../rsvp/landing.ts";
 import { useHoldUpdate } from "../app/updateCheck.ts";
 
 const RSVP_PAGE = "rsvp";
+/** The profile, which the card of an unlocked achievement opens at its section "Erfolge" (ACH-04). */
+const PROFILE_PAGE = "profile";
 
 /** The colour of the game's frame (`.game-page` in styles.css): the page's own background while the game is open. */
 const GAME_BACKGROUND = "#111111";
@@ -178,6 +181,14 @@ export default function GamePage() {
               sound={{ on: sound, hushed: overlay !== undefined }}
               onEntered={() => {
                 setEntered(true);
+              }}
+              // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
+              onOpenAchievements={() => {
+                setOverlay({
+                  action: { kind: "page", page: PROFILE_PAGE },
+                  label: t("nav.profile"),
+                  section: ACHIEVEMENTS_SECTION,
+                });
               }}
               onActivate={(activation) => {
                 // A dialogue is not a page: its box stands over the game, which waits (CNT-02).

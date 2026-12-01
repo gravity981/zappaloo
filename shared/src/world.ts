@@ -4,6 +4,7 @@
 // area read the same rules.
 import { z } from "zod";
 import { doorSheetSchema } from "./waiting.ts";
+import { achievementTextsSchema } from "./achievements.ts";
 
 /**
  * The format versions the platform reads (14.4, MAP-20). Version 1 was never released and is not read; version 2 stays
@@ -776,7 +777,19 @@ export type WorldCollected = z.infer<typeof worldCollectedSchema>;
  * items of each set the guest has found (MAP-26). Finds of items that are no longer in the world are not counted.
  */
 export const worldCollectiblesAdminSchema = z.object({
-  sets: z.array(z.object({ id: z.string(), label: z.string(), total: z.number().int() })),
+  sets: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      total: z.number().int(),
+      /** The address of the set's icon, null when the package has none (story 6.2j). */
+      icon: z.string().nullable(),
+      /** The admin's texts of the set's achievement, null where the default applies (ACH-05). */
+      achievement: achievementTextsSchema,
+      /** How many guests have unlocked the set's achievement (ACH-03). */
+      unlocked: z.number().int(),
+    }),
+  ),
   guests: z.array(
     z.object({
       userId: z.number().int(),

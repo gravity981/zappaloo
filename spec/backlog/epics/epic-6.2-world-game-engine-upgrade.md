@@ -240,7 +240,7 @@ Requirements: none.
 Requirements: none new.
 Re-verified: MAP-06, MAP-16, MAP-20.
 
-### Story 6.2j – Achievements for collectible sets
+### Story 6.2j – Achievements for collectible sets — Built (2026-12-01), check on the event's world open
 
 Added 2026-11-30 at the project owner's request (decision 9). Built right after 6.2f, which brings the admin's reset of a guest's finds, and before 6.2i, so that the event's world is checked with its achievements.
 
@@ -249,6 +249,7 @@ Mock screens: profile (section "Erfolge"), game (card "Erfolg freigeschaltet" af
 - Profile: the section "Erfolge" with unlocked and locked (greyed, with hint) achievements, only for the guest themselves.
 - Game: the card after the burst animation of the last item of a set (GAME-47), closed with a tap, with a link to the profile section.
 - Decided 2026-12-01 (with the project owner, at the start of the story): an unlock is **stored** per account with its time (ACH-02) and **stays unlocked** when a new package adds items to the set; only a reset of the finds locks it again. There is **no standard hint**: text and hint are empty until the admin writes them (ACH-05 changed), and a locked achievement without a hint is only greyed out. The profile shows the section "Erfolge" **only while there is at least one achievement** and the guest can enter the game world. The mocks are updated and reviewed before the implementation (project owner). After the review of the mocks (2026-12-01): the card "Erfolg freigeschaltet" appears **1 s after the burst starts**, when its last sparkle has faded (with reduced motion after the item's fade), so that the pickup animation completes undisturbed; it **does not pause** the game or silence the sound; "Zu deinen Erfolgen" opens the **profile over the game** at "Erfolge".
+- Built (2026-12-01): tables `achievement_unlocks` and `achievement_texts` (migration 0038); `WorldService` (`collect` answers the unlocked achievements, `achievements`, `setAchievementTexts`; a reset deletes the set's unlock) with the rules in `backend/src/world/achievements.ts`; `GET /api/achievements`, `PUT /api/admin/world/collectibles/<set>/achievement`; the set icons are served from `collectibles/` (they were not before). Shared: `achievements.ts`. Engine: `onCollectEnd` when the burst's last sparkle has faded (1 s, `PICKUP_BURST_MS`), `setGamePlayerHeld`, test hook `collectibles()`. App: `AchievementCard`, `AchievementCards`, the profile's `Achievements`, the overlay's `section`, the admin's `AchievementTextsForm`. Tests: `world.test.ts` (7 ACH tests), `achievements.test.ts`, `achievement-cards.test.ts`, `achievement-card.test.tsx`, `profile/achievements.test.tsx`, `admin/world.test.tsx` (ACH-05), and the e2e test "[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card …" (game world spec). Open: the check with the event's world and on the iPhone (the card's timing after the burst, the held figure).
 Requirements: ACH-01, ACH-02, ACH-03, ACH-04, ACH-05.
 Re-verified: GAME-47, MAP-26.
 

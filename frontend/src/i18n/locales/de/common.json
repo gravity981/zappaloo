@@ -720,7 +720,22 @@
         "complete": "komplett",
         "reset": "{{set}} zurücksetzen",
         "hint": "Zurücksetzen gibt dem Gast die Objekte des Satzes wieder in die Welt (Knopf gedrückt halten); der Erfolg des Satzes ist dann wieder gesperrt. Die Zurücksetzung wird protokolliert.",
-        "saved": "Zurückgesetzt."
+        "saved": "Zurückgesetzt.",
+        "achievements": {
+          "title": "Erfolge der Sätze ({{count}})",
+          "info": "ein Erfolg pro Satz",
+          "intro": "Wer alle Objekte eines Satzes gefunden hat, schaltet seinen Erfolg frei. Bild ist das Symbol des Satzes aus dem Paket. Die Texte bleiben bei einem neuen Paket erhalten, solange der Satz seine Kennung behält; Änderungen werden protokolliert.",
+          "meta_one": "Satz {{id}} · freigeschaltet von {{count}} Gast",
+          "meta_other": "Satz {{id}} · freigeschaltet von {{count}} Gästen",
+          "titleLabel": "Titel",
+          "titleHint": "Leer: der Name des Satzes aus dem Paket.",
+          "textLabel": "Text",
+          "textHint": "Steht im Profil unter dem Titel, sobald der Erfolg freigeschaltet ist. Leer: kein Text.",
+          "hintLabel": "Hinweis",
+          "hintHint": "Steht beim gesperrten Erfolg im Profil. Leer: kein Hinweis, nur ausgegraut.",
+          "save": "Speichern",
+          "saved": "Gespeichert."
+        }
       },
       "objects": {
         "noWorld": "Es ist noch keine Welt importiert. Objekte und Portale erscheinen nach dem Import.",
@@ -1348,5 +1363,16 @@
     "with": "mit {{names}}",
     "withMore": "mit {{names}} und {{count}} weiteren",
     "places": "{{count}} Plätze"
+  },
+  "achievements": {
+    "title": "Erfolge",
+    "count": "{{unlocked}} von {{total}}",
+    "unlockedOn": "freigeschaltet am {{date}}",
+    "locked": "gesperrt",
+    "card": {
+      "title": "Erfolg freigeschaltet",
+      "link": "Zu deinen Erfolgen",
+      "close": "Tippen zum Schliessen"
+    }
   }
 }

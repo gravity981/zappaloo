@@ -1,10 +1,12 @@
 export {
   createGame,
   getGameClickables,
+  getGameCollectibles,
   getGameRenderStack,
   setGameDiagnostics,
   setGameFigure,
   setGamePaused,
+  setGamePlayerHeld,
   setGameGuides,
   setGameSelection,
   setGameSound,

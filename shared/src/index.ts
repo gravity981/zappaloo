@@ -19,4 +19,5 @@ export * from "./world.ts";
 export * from "./profile.ts";
 export * from "./seating.ts";
 export * from "./dialogue.ts";
+export * from "./achievements.ts";
 export * from "./packages/index.ts";

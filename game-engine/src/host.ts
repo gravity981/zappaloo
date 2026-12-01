@@ -97,6 +97,11 @@ export interface GameHost {
   onActivate?: (activation: GameActivation) => void;
   /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
   onCollect?: (collection: GameCollection) => void;
+  /**
+   * The pickup animation of a collectible is over: the last sparkle of its burst has faded, or the fade of reduced
+   * motion has ended. The host shows what waited for it, such as the card of an unlocked achievement (ACH-04).
+   */
+  onCollectEnd?: (collection: GameCollection) => void;
 }
 
 /** The words the engine shows, which the host supplies in its own language; the engine has none of its own. */

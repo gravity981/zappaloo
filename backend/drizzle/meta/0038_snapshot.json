@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "df777faf-3468-4b9b-be58-3ad2ab7bd1d4",
-  "prevId": "aa3a867d-6c09-4da0-b4ac-b740fb09f22a",
+  "id": "1df997f6-51a5-4a9c-aa94-94f4d0653bfd",
+  "prevId": "df777faf-3468-4b9b-be58-3ad2ab7bd1d4",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -45,6 +45,137 @@
         "access_releases_event_id_key_pk": {
           "columns": ["event_id", "key"],
           "name": "access_releases_event_id_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "achievement_texts": {
+      "name": "achievement_texts",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "achievement_id": {
+          "name": "achievement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "achievement_texts_event_id_events_id_fk": {
+          "name": "achievement_texts_event_id_events_id_fk",
+          "tableFrom": "achievement_texts",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "achievement_texts_event_id_achievement_id_pk": {
+          "columns": ["event_id", "achievement_id"],
+          "name": "achievement_texts_event_id_achievement_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "achievement_unlocks": {
+      "name": "achievement_unlocks",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "achievement_id": {
+          "name": "achievement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unlocked_at": {
+          "name": "unlocked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "achievement_unlocks_event_id_events_id_fk": {
+          "name": "achievement_unlocks_event_id_events_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "achievement_unlocks_user_id_users_id_fk": {
+          "name": "achievement_unlocks_user_id_users_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "achievement_unlocks_event_id_user_id_achievement_id_pk": {
+          "columns": ["event_id", "user_id", "achievement_id"],
+          "name": "achievement_unlocks_event_id_user_id_achievement_id_pk"
         }
       },
       "uniqueConstraints": {},

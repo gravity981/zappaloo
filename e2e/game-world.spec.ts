@@ -1550,6 +1550,70 @@ test("[GAME-41][GAME-40] an object, portal or NPC in sight carries its label, na
   await expect(label("npc:gaertner")).toHaveText("gaertner", { timeout: 10_000 });
 });
 
+test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  // The first ring of the set was found before: only the second is left in the garden.
+  const found = await page.request.post("/api/world/collectibles/garten/ring-1", {
+    headers: await csrfHeaders(page),
+  });
+  expect(found.ok()).toBe(true);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const items = await page.evaluate(() => window.__zappaloo?.game?.collectibles() ?? []);
+  expect(items.find((item) => item.name === "ring-1")?.collected).toBe(true);
+  const ring = items.find((item) => item.name === "ring-2");
+  if (ring === undefined) throw new Error("the garden has no ring-2");
+
+  // A tap on the ring walks the player there and picks it up; the card waits for the end of the animation.
+  const card = page.getByRole("dialog", { name: "Ringe" });
+  await expect(async () => {
+    const target = await pagePoint(page, ring);
+    await page.mouse.click(target.x, target.y);
+    await page.waitForFunction(
+      () =>
+        window.__zappaloo?.game?.collectibles().find((item) => item.name === "ring-2")?.collected,
+      undefined,
+      { timeout: 8_000 },
+    );
+  }).toPass({ timeout: 40_000 });
+  const pickedAt = Date.now();
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  // The flight (0.6 s), the second at the middle and the burst (1 s) come first (decided 2026-12-01).
+  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(2_000);
+  await expect(card).toContainText("Erfolg freigeschaltet");
+  // The set's icon from the package is loaded, not a broken picture.
+  await expect
+    .poll(() =>
+      card.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath("achievement-card.png") });
+
+  // The game goes on behind the card, but the player's figure waits: the arrow keys do not move it.
+  const before = await gameState(page);
+  await page.keyboard.down("ArrowRight");
+  await page.waitForTimeout(600);
+  await page.keyboard.up("ArrowRight");
+  const after = await gameState(page);
+  expect({ x: after.x, y: after.y }).toEqual({ x: before.x, y: before.y });
+
+  // The link opens the profile over the game at its section "Erfolge", with the set unlocked.
+  await expect(page.getByTestId("achievement-layer")).toHaveAttribute("data-settled", "true");
+  await page.getByRole("button", { name: "Zu deinen Erfolgen" }).click();
+  await expect(card).toBeHidden();
+  const overlay = page.getByRole("dialog", { name: "Profil" });
+  const section = overlay.getByRole("region", { name: "Erfolge" });
+  await expect(section).toBeVisible({ timeout: 10_000 });
+  await expect(section).toContainText("1 von 1");
+  await expect(section.getByTestId("achievement")).toHaveAttribute("data-locked", "false");
+  await expect(section).toContainText("freigeschaltet am");
+});
+
 test("[GAME-42] the player shows as a silhouette while an object in front covers them, and not in the open", async ({
   page,
   context,

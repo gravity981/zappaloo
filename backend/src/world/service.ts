@@ -8,6 +8,8 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import {
+  achievementTexts,
+  achievementUnlocks,
   contentPages,
   dialogues,
   eventSettings,
@@ -29,6 +31,7 @@ import {
   WORLD_FILE_SEGMENT,
   worldActionSchema,
   worldCollectiblesSchema,
+  setAchievementId,
 } from "@zappaloo/shared";
 import type {
   PublicNpc,
@@ -37,6 +40,9 @@ import type {
   WorldActionOverride,
   WorldActive,
   WorldCollectiblesAdmin,
+  Achievement,
+  AchievementTexts,
+  UnlockedAchievement,
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
@@ -50,6 +56,9 @@ import { mapSummaries } from "./summary.ts";
 import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
+import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
+
+type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 
 /** The name of the guest-access switch among the event's settings (MAP-19). */
 const GUEST_ACCESS_SETTING = "worldGuestAccess";
@@ -105,7 +114,7 @@ export interface StoredWorld {
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3)$`,
+  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -332,9 +341,10 @@ export class WorldService {
 
   /**
    * Stores that the user picked up a collectible (GAME-47). Storing a find again changes nothing, so the game can
-   * repeat a request that may not have arrived; the first time of the find stays.
+   * repeat a request that may not have arrived; the first time of the find stays. Answers the achievements the find
+   * unlocked (ACH-03, ACH-04): the set it completed, usually none.
    */
-  collect(userId: number, mapId: string, objectName: string): void {
+  collect(userId: number, mapId: string, objectName: string): UnlockedAchievement[] {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
     const exists = this.#objectsOf(active).some(
@@ -346,36 +356,185 @@ export class WorldService {
         `the map ${mapId} has no collectible ${objectName}`,
       );
     }
-    this.#database.db
-      .insert(worldCollectibleFinds)
-      .values({
-        eventId: this.#event.eventId,
-        userId,
-        mapId,
-        objectName,
-        foundAt: this.#now(),
-      })
-      .onConflictDoNothing()
-      .run();
+    const sets = this.#setsOf(active);
+    const unlocked = this.#database.db.transaction((tx) => {
+      tx.insert(worldCollectibleFinds)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          mapId,
+          objectName,
+          foundAt: this.#now(),
+        })
+        .onConflictDoNothing()
+        .run();
+      return this.#unlockCompleteSets(sets, userId, tx);
+    });
+    return listAchievements(
+      sets.filter((set) => unlocked.includes(set.id)),
+      this.#achievementTexts(),
+      new Map(),
+      (icon) => this.#fileAddress(active, icon),
+    ).map(({ id, title, picture }) => ({ id, title, picture }));
   }
 
-  /** The sets of the active world with their labels from `collectibles.json` and the number of items of each. */
-  #collectibleSets(world: StoredWorld): { id: string; label: string; total: number }[] {
-    const totals = new Map<string, number>();
-    for (const map of this.#objectsOf(world)) {
-      for (const item of map.collectibles) totals.set(item.set, (totals.get(item.set) ?? 0) + 1);
+  /**
+   * Stores the achievements of the sets the user has completed and that are not stored yet (ACH-02, ACH-03), with the
+   * time of the last find of the set, and answers their set ids. A set is also completed without a find when a new
+   * package drops the only item the guest had not found; and an unlock stays when a package adds items to the set.
+   */
+  #unlockCompleteSets(sets: readonly CollectibleSetInfo[], userId: number, tx: Tx): string[] {
+    const finds = tx
+      .select()
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all();
+    const foundAt = new Map(finds.map((row) => [`${row.mapId}/${row.objectName}`, row.foundAt]));
+    const stored = new Set(
+      tx
+        .select({ id: achievementUnlocks.achievementId })
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const fresh = completeSets(sets, new Set(foundAt.keys())).filter(
+      (setId) => !stored.has(setAchievementId(setId)),
+    );
+    for (const setId of fresh) {
+      const items = sets.find((set) => set.id === setId)?.items ?? [];
+      const last = Math.max(...items.map((item) => foundAt.get(item)?.getTime() ?? 0));
+      tx.insert(achievementUnlocks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          achievementId: setAchievementId(setId),
+          unlockedAt: new Date(last),
+        })
+        .onConflictDoNothing()
+        .run();
     }
-    let labels = new Map<string, string>();
+    return fresh;
+  }
+
+  /**
+   * The achievements of the event for the user (ACH-01): one per collectible set of the active world, none without a
+   * world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
+   */
+  achievements(userId: number): Achievement[] {
+    const active = this.active();
+    if (active === undefined) return [];
+    const sets = this.#setsOf(active);
+    if (sets.length === 0) return [];
+    this.#database.db.transaction((tx) => this.#unlockCompleteSets(sets, userId, tx));
+    const unlocked = new Map(
+      this.#database.db
+        .select()
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => [row.achievementId, row.unlockedAt]),
+    );
+    return listAchievements(sets, this.#achievementTexts(), unlocked, (icon) =>
+      this.#fileAddress(active, icon),
+    );
+  }
+
+  /** The admin's texts of the achievements by achievement id (ACH-05). */
+  #achievementTexts(): Map<string, AchievementTexts> {
+    return new Map(
+      this.#database.db
+        .select()
+        .from(achievementTexts)
+        .where(eq(achievementTexts.eventId, this.#event.eventId))
+        .all()
+        .map((row) => [row.achievementId, { title: row.title, text: row.text, hint: row.hint }]),
+    );
+  }
+
+  /**
+   * Sets the admin's texts of a set's achievement (ACH-05): null or empty is the default. They are kept by the set's
+   * id, so they survive a new package while the id stays. Audited with the set id only.
+   */
+  setAchievementTexts(setId: string, texts: AchievementTexts, actor: Actor): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    if (!this.#setsOf(active).some((set) => set.id === setId)) {
+      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
+    }
+    const achievementId = setAchievementId(setId);
+    this.#database.db.transaction((tx) => {
+      tx.delete(achievementTexts)
+        .where(
+          and(
+            eq(achievementTexts.eventId, this.#event.eventId),
+            eq(achievementTexts.achievementId, achievementId),
+          ),
+        )
+        .run();
+      if (texts.title !== null || texts.text !== null || texts.hint !== null) {
+        tx.insert(achievementTexts)
+          .values({ eventId: this.#event.eventId, achievementId, ...texts })
+          .run();
+      }
+      this.#event.audit(actor, "achievement.texts", { set: setId }, tx);
+    });
+  }
+
+  /** The address the browser loads a file of a world from (MAP-10). */
+  #fileAddress(world: StoredWorld, path: string): string {
+    return `/api/world/${world.importId}/${path}`;
+  }
+
+  /**
+   * The collectible sets of a world with their labels and icons from `collectibles.json` and their items: first the
+   * sets of the file in its order, then sets that items name but the file does not have (listed by their id). A set
+   * without an item is left out.
+   */
+  #setsOf(world: StoredWorld): CollectibleSetInfo[] {
+    const items = new Map<string, string[]>();
+    for (const map of this.#objectsOf(world)) {
+      for (const item of map.collectibles) {
+        items.set(item.set, [...(items.get(item.set) ?? []), `${map.id}/${item.name}`]);
+      }
+    }
+    let declared: { id: string; label: string; icon: string }[] = [];
     try {
       const raw = JSON.parse(
         readFileSync(join(this.directory, world.importId, WORLD_COLLECTIBLES_FILE), "utf8"),
       ) as unknown;
       const parsed = worldCollectiblesSchema.safeParse(raw);
-      if (parsed.success) labels = new Map(parsed.data.sets.map((set) => [set.id, set.label]));
+      if (parsed.success) declared = parsed.data.sets;
     } catch {
       // A package without the file has no sets; an item that names a set is then listed by its id.
     }
-    return [...totals].map(([id, total]) => ({ id, label: labels.get(id) ?? id, total }));
+    const sets: CollectibleSetInfo[] = declared
+      .filter((set) => items.has(set.id))
+      .map((set) => ({
+        id: set.id,
+        label: set.label,
+        icon: set.icon,
+        items: items.get(set.id) ?? [],
+      }));
+    for (const [id, keys] of items) {
+      if (!sets.some((set) => set.id === id)) sets.push({ id, label: id, icon: null, items: keys });
+    }
+    return sets;
   }
 
   /**
@@ -385,7 +544,7 @@ export class WorldService {
   adminCollectibles(): WorldCollectiblesAdmin {
     const active = this.active();
     if (active === undefined) return { sets: [], guests: [] };
-    const sets = this.#collectibleSets(active);
+    const sets = this.#setsOf(active);
     const setOf = new Map<string, string>();
     for (const map of this.#objectsOf(active)) {
       for (const item of map.collectibles) setOf.set(`${map.id}/${item.name}`, item.set);
@@ -415,8 +574,24 @@ export class WorldService {
     }
     const sum = (guest: { found: Record<string, number> }): number =>
       Object.values(guest.found).reduce((a, b) => a + b, 0);
+    const texts = this.#achievementTexts();
+    const unlocks = new Map<string, number>();
+    for (const row of this.#database.db
+      .select({ id: achievementUnlocks.achievementId })
+      .from(achievementUnlocks)
+      .where(eq(achievementUnlocks.eventId, this.#event.eventId))
+      .all()) {
+      unlocks.set(row.id, (unlocks.get(row.id) ?? 0) + 1);
+    }
     return {
-      sets,
+      sets: sets.map((set) => ({
+        id: set.id,
+        label: set.label,
+        total: set.items.length,
+        icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
+        achievement: texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
+        unlocked: unlocks.get(setAchievementId(set.id)) ?? 0,
+      })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
       ),
@@ -430,16 +605,11 @@ export class WorldService {
   resetCollectibles(userId: number, setId: string, actor: Actor): void {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
-    if (!this.#collectibleSets(active).some((set) => set.id === setId)) {
+    const set = this.#setsOf(active).find((candidate) => candidate.id === setId);
+    if (set === undefined) {
       throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
     }
-    const items = new Set(
-      this.#objectsOf(active).flatMap((map) =>
-        map.collectibles
-          .filter((item) => item.set === setId)
-          .map((item) => `${map.id}/${item.name}`),
-      ),
-    );
+    const items = new Set(set.items);
     this.#database.db.transaction((tx) => {
       const rows = tx
         .select()
@@ -464,6 +634,16 @@ export class WorldService {
           )
           .run();
       }
+      // The set's achievement is locked again (ACH-03).
+      tx.delete(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+            eq(achievementUnlocks.achievementId, setAchievementId(setId)),
+          ),
+        )
+        .run();
       this.#event.audit(actor, "world.collectibles_reset", { user: userId, set: setId }, tx);
     });
   }

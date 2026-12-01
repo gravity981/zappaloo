@@ -1,10 +1,11 @@
 // Game world › Sammelobjekte (MAP-26; UX mock `admin-world`, variant "collectibles"): the guests with at least one
 // find, with the items found of each set of the active world, and per guest and set a hold-button that resets the
-// guest's finds of that set (audited). Story 6.2j adds the achievement texts of each set to this tab.
+// guest's finds of that set (audited). Above it, the texts of each set's achievement (ACH-05, story 6.2j).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { worldCollectiblesAdminSchema } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import AchievementTextsForm from "./AchievementTextsForm.tsx";
 import { HoldButton } from "./ui.tsx";
 
 const COLLECTIBLES_PATH = "/api/admin/world/collectibles";
@@ -54,82 +55,105 @@ export default function AdminWorldCollectibles() {
   }
 
   return (
-    <section className="card tight" aria-labelledby="collectibles-title">
-      <div className="row tight-head">
-        <b id="collectibles-title" className="grow">
-          {t("admin.world.collectibles.title", { count: data.guests.length })}
-        </b>
-        <span className="hint">{t("admin.world.collectibles.info")}</span>
-      </div>
-      {data.guests.length === 0 ? (
-        <p className="hint tight-foot">{t("admin.world.collectibles.none")}</p>
-      ) : (
-        <div className="scroll">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t("admin.world.collectibles.guest")}</th>
-                {data.sets.map((set) => (
-                  <th key={set.id}>{set.label}</th>
-                ))}
-                <th>
-                  <span className="visually-hidden">{t("admin.world.collectibles.actions")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.guests.map((guest) => (
-                <tr key={guest.userId}>
-                  <td>
-                    <b>{guest.displayName}</b>
-                  </td>
-                  {data.sets.map((set) => {
-                    const found = guest.found[set.id] ?? 0;
-                    return (
-                      <td key={set.id}>
-                        {t("admin.world.collectibles.progress", { found, total: set.total })}
-                        {found === set.total && (
-                          <>
-                            {" "}
-                            <span className="tag ok">{t("admin.world.collectibles.complete")}</span>
-                          </>
-                        )}
-                      </td>
-                    );
-                  })}
-                  <td>
-                    <div className="row">
-                      {data.sets
-                        .filter((set) => (guest.found[set.id] ?? 0) > 0)
-                        .map((set) => (
-                          <HoldButton
-                            key={set.id}
-                            className="btn ghost sm"
-                            disabled={busy}
-                            onConfirm={() => void reset(guest.userId, set.id)}
-                          >
-                            {t("admin.world.collectibles.reset", { set: set.label })}
-                          </HoldButton>
-                        ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <>
+      <section className="card" aria-labelledby="achievement-texts-title">
+        <div className="row">
+          <b id="achievement-texts-title" className="grow">
+            {t("admin.world.collectibles.achievements.title", { count: data.sets.length })}
+          </b>
+          <span className="hint">{t("admin.world.collectibles.achievements.info")}</span>
         </div>
-      )}
-      <p className="hint tight-foot">{t("admin.world.collectibles.hint")}</p>
-      {error && (
-        <p role="alert" className="error tight-foot">
-          {error}
-        </p>
-      )}
-      {saved && (
-        <p role="status" className="hint tight-foot">
-          {t("admin.world.collectibles.saved")}
-        </p>
-      )}
-    </section>
+        <span className="hint">{t("admin.world.collectibles.achievements.intro")}</span>
+        <div className="grid-2">
+          {data.sets.map((set) => (
+            <AchievementTextsForm
+              key={set.id}
+              set={set}
+              path={COLLECTIBLES_PATH}
+              onSaved={replace}
+            />
+          ))}
+        </div>
+      </section>
+      <section className="card tight" aria-labelledby="collectibles-title">
+        <div className="row tight-head">
+          <b id="collectibles-title" className="grow">
+            {t("admin.world.collectibles.title", { count: data.guests.length })}
+          </b>
+          <span className="hint">{t("admin.world.collectibles.info")}</span>
+        </div>
+        {data.guests.length === 0 ? (
+          <p className="hint tight-foot">{t("admin.world.collectibles.none")}</p>
+        ) : (
+          <div className="scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("admin.world.collectibles.guest")}</th>
+                  {data.sets.map((set) => (
+                    <th key={set.id}>{set.label}</th>
+                  ))}
+                  <th>
+                    <span className="visually-hidden">{t("admin.world.collectibles.actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.guests.map((guest) => (
+                  <tr key={guest.userId}>
+                    <td>
+                      <b>{guest.displayName}</b>
+                    </td>
+                    {data.sets.map((set) => {
+                      const found = guest.found[set.id] ?? 0;
+                      return (
+                        <td key={set.id}>
+                          {t("admin.world.collectibles.progress", { found, total: set.total })}
+                          {found === set.total && (
+                            <>
+                              {" "}
+                              <span className="tag ok">
+                                {t("admin.world.collectibles.complete")}
+                              </span>
+                            </>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td>
+                      <div className="row">
+                        {data.sets
+                          .filter((set) => (guest.found[set.id] ?? 0) > 0)
+                          .map((set) => (
+                            <HoldButton
+                              key={set.id}
+                              className="btn ghost sm"
+                              disabled={busy}
+                              onConfirm={() => void reset(guest.userId, set.id)}
+                            >
+                              {t("admin.world.collectibles.reset", { set: set.label })}
+                            </HoldButton>
+                          ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="hint tight-foot">{t("admin.world.collectibles.hint")}</p>
+        {error && (
+          <p role="alert" className="error tight-foot">
+            {error}
+          </p>
+        )}
+        {saved && (
+          <p role="status" className="hint tight-foot">
+            {t("admin.world.collectibles.saved")}
+          </p>
+        )}
+      </section>
+    </>
   );
 }

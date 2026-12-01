@@ -89,7 +89,6 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | MAP | MAP-23 – MAP-24, MAP-27 | 3 |
 | GAME | GAME-45 – GAME-48 | 4 |
 | HUNT | HUNT-01 – HUNT-07 | 7 |
-| ACH | ACH-01 – ACH-05 | 5 |
 | MG | MG-01 – MG-13 | 13 |
 | WEB | WEB-05, WEB-06 | 2 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-05, SCR-07 | 5 |
@@ -99,7 +98,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03, PERF-04 | 3 |
-| **Total** | | **70** |
+| **Total** | | **65** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 

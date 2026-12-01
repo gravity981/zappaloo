@@ -211,6 +211,11 @@ const PICKUP_HOLD_MS = 1000;
 const PICKUP_GROWTH = 4;
 const PICKUP_BURST_SPARKS = 28;
 const PICKUP_REDUCED_FADE_MS = 200;
+/**
+ * From the start of the burst until its last sparkle has faded: the sparkles start within 0.12 s and fade within
+ * 0.75 s (`#spark`). The card of an unlocked achievement waits that long (ACH-04, decided 2026-12-01).
+ */
+const PICKUP_BURST_MS = 1000;
 
 type ObjectPicture = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 
@@ -290,6 +295,11 @@ export class WorldScene extends Phaser.Scene {
   #activationBlocked = false;
   /** Enter or Space went down since the last frame, from the browser's event (GAME-51). */
   #activatePressed = false;
+  /**
+   * The player's figure waits while the host shows something over the running game (the card of an unlocked
+   * achievement, ACH-04): taps and keys do not move it or activate anything; the rest of the world goes on.
+   */
+  #held = false;
   /** Whether the walk to the current waypoint still gets nearer; a walk that is stuck is stopped (GAME-10). */
   readonly #walkWatch = new WalkWatch();
   /** The navigation grid of the map and the cells reachable from a start cell, kept while the player taps (GAME-23). */
@@ -358,6 +368,8 @@ export class WorldScene extends Phaser.Scene {
   /** The ids of the figures whose bubble is open in this frame: their labels are hidden while it is open (GAME-41). */
   #openBubbles: ReadonlySet<string> = new Set();
   readonly #onKeyDown = (event: KeyboardEvent): void => {
+    // While the player is held, the keys belong to what the host shows over the game.
+    if (this.#held) return;
     // The scroll and button keys are the game's only while it runs and no field or button of the page has the focus.
     if (
       this.sys.isActive() &&
@@ -1188,13 +1200,26 @@ export class WorldScene extends Phaser.Scene {
       area.objectId === undefined ? undefined : this.#objectSprites.get(area.objectId);
     const copy = picture === undefined ? undefined : this.#copyOf(picture);
     this.#removeObject(area.objectId);
-    this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
+    const collection = { mapId: map.id, object: area.name, set };
+    this.#host?.onCollect?.(collection);
+    // The host may show something after the animation, such as the card of an unlocked achievement (ACH-04): it is
+    // told when the last sparkle of the burst has faded, or the fade of reduced motion has ended.
+    const ended = (): void => {
+      this.#host?.onCollectEnd?.(collection);
+    };
     // The item's sound plays as the picture starts to fly (decided 2026-12-01, GAME-48).
     const sound = area.collectible?.sound;
     if (sound !== undefined) gameAudioOf(this.game)?.playPickup(sound);
     // A collectible has no action (decision 5): the animation is all there is, at the full frame rate (GAME-51).
     this.#actNow(PICKUP_FLIGHT_MS + PICKUP_HOLD_MS + SETTLE_MS);
-    if (copy !== undefined) this.#flyToMiddle(copy);
+    if (copy === undefined) {
+      ended();
+      return;
+    }
+    this.#flyToMiddle(copy, (burst) => {
+      if (burst) this.time.delayedCall(PICKUP_BURST_MS, ended);
+      else ended();
+    });
   }
 
   /** A second picture of a tile object, in the same place and size (anchored at its middle), for the pickup animation to move. */
@@ -1212,9 +1237,10 @@ export class WorldScene extends Phaser.Scene {
    * The pickup animation (GAME-47): the picture flies to the middle of the view and grows to four times its size
    * (0.6 s), stays a second at the middle once it has arrived, and bursts into sparkles. The middle is the camera's own, read at every
    * frame, so the picture keeps it while the view follows the player. With reduced motion the picture only fades
-   * out where it was. `done` runs when the animation is over.
+   * out where it was. `done` runs when the picture is gone: at the start of the burst (`burst` true), or at the end of
+   * the fade.
    */
-  #flyToMiddle(picture: Phaser.GameObjects.Image, done?: () => void): void {
+  #flyToMiddle(picture: Phaser.GameObjects.Image, done?: (burst: boolean) => void): void {
     if (prefersReducedMotion()) {
       this.tweens.add({
         targets: picture,
@@ -1222,7 +1248,7 @@ export class WorldScene extends Phaser.Scene {
         duration: PICKUP_REDUCED_FADE_MS,
         onComplete: () => {
           picture.destroy();
-          done?.();
+          done?.(false);
         },
       });
       return;
@@ -1251,7 +1277,7 @@ export class WorldScene extends Phaser.Scene {
           const size = { width: picture.displayWidth, height: picture.displayHeight };
           picture.destroy();
           this.#burst({ x: middle.centerX, y: middle.centerY }, size);
-          done?.();
+          done?.(true);
         });
       },
     });
@@ -1455,7 +1481,8 @@ export class WorldScene extends Phaser.Scene {
     const step = (size.width * SPEED_TILES_PER_SECOND * delta) / 1000;
 
     // The keys win over a walk to a point. Otherwise the walk heads for its next waypoint, skipping the ones reached.
-    let move = keyDirection(this.#keys());
+    // A held player stands: no keys, no walk, no activation (ACH-04).
+    let move = this.#held ? { x: 0, y: 0 } : keyDirection(this.#keys());
     const keysHeld = move.x !== 0 || move.y !== 0;
     if (keysHeld) {
       this.#path = [];
@@ -1468,7 +1495,12 @@ export class WorldScene extends Phaser.Scene {
       this.#activateKeys.map((key) => Phaser.Input.Keyboard.JustDown(key)).some((value) => value) ||
       this.#activatePressed;
     this.#activatePressed = false;
-    if (pressed && !this.#activationBlocked && !isTypingTarget(document.activeElement)) {
+    if (
+      pressed &&
+      !this.#held &&
+      !this.#activationBlocked &&
+      !isTypingTarget(document.activeElement)
+    ) {
       const area = clickableInReach(this.#interactiveMap(map), this.#position);
       if (area !== undefined) {
         this.#path = [];
@@ -2195,7 +2227,7 @@ export class WorldScene extends Phaser.Scene {
   /** Tap-to-move (GAME-10): walks around the blocked shapes to the tapped point, or into a portal. */
   #tapTo(point: Point): void {
     const map = this.#map;
-    if (map === undefined) return;
+    if (map === undefined || this.#held) return;
     const size = map.size;
     const portal = portalAt(map, point);
     // A tap on a clickable object walks to its approach point, where its action runs (GAME-16).
@@ -2576,6 +2608,20 @@ export class WorldScene extends Phaser.Scene {
     this.#shineKeys.clear();
   }
 
+  /**
+   * Holds the player's figure while the host shows something over the running game (ACH-04): it stops where it is,
+   * and taps and keys do nothing until it is let go. A key still held then (Enter that closed the card) does not
+   * activate an object.
+   */
+  setHeld(held: boolean): void {
+    if (this.#held === held) return;
+    this.#held = held;
+    this.#path = [];
+    this.#pending = undefined;
+    if (!held) this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
+    this.input.keyboard?.resetKeys();
+  }
+
   /** Stops the game while a page is open above it, and lets the keys reach the page (GAME-11). */
   setPaused(paused: boolean): void {
     const keyboard = this.input.keyboard;
@@ -2597,6 +2643,30 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** The clickable objects of the map the player is in, for the test hook and the host. */
+  /** The collectibles of the map the player is in: centre, approach point and whether picked up (test hook, GAME-47). */
+  collectibles(): {
+    name: string;
+    x: number;
+    y: number;
+    ax: number;
+    ay: number;
+    collected: boolean;
+  }[] {
+    const map = this.#map;
+    if (map === undefined) return [];
+    return map.collectibles.map((area) => {
+      const centre = polygonCentre(area.polygon);
+      return {
+        name: area.name,
+        x: centre.x,
+        y: centre.y,
+        ax: area.approach.x,
+        ay: area.approach.y,
+        collected: this.#collected.has(this.#collectibleKey(map, area)),
+      };
+    });
+  }
+
   clickables(): {
     name: string;
     x: number;

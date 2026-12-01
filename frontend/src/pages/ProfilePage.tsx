@@ -9,6 +9,7 @@ import { fieldText } from "../app/forms.ts";
 import { useInstall } from "../app/install.ts";
 import { useWorldActive } from "../app/gameEntry.ts";
 import { useSession } from "../app/session.ts";
+import Achievements from "../profile/Achievements.tsx";
 import OwnFigure from "../profile/OwnFigure.tsx";
 import ProfileEditor from "../profile/ProfileEditor.tsx";
 import ProfileTabs from "../profile/ProfileTabs.tsx";
@@ -191,6 +192,7 @@ export default function ProfilePage() {
               <span className="hint">{t("avatar.cardText")}</span>
             </section>
           )}
+          {world && <Achievements />}
 
           {canInstall && (
             <section className="card" aria-labelledby="app-card">

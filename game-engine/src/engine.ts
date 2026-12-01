@@ -248,6 +248,15 @@ export function setGamePaused(game: GameInstance, paused: boolean): void {
 }
 
 /**
+ * Holds the player's figure while the host shows something over the running game, such as the card of an unlocked
+ * achievement (ACH-04): it stops, and taps and keys do nothing, while the world, its figures and its sound go on.
+ */
+export function setGamePlayerHeld(game: GameInstance, held: boolean): void {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (scene instanceof WorldScene) scene.setHeld(held);
+}
+
+/**
  * The game's sound (GAME-48): `on` is the guest's choice (the speaker button), `hushed` a page open over the game
  * (GAME-11), which fades it out; an NPC dialogue does not hush it. Turning it on inside a click needs
  * `unlockGameSound` in that click as well (iOS).
@@ -261,6 +270,12 @@ export function setGameSound(game: GameInstance, sound: { on: boolean; hushed: b
 export { unlockGameSound } from "./game-audio.ts";
 
 /** The clickable objects of the current map: names and positions in map pixels (test hook). */
+/** The collectibles of the current map: positions in map pixels and whether picked up (test hook, GAME-47). */
+export function getGameCollectibles(game: GameInstance): ReturnType<WorldScene["collectibles"]> {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  return scene instanceof WorldScene ? scene.collectibles() : [];
+}
+
 export function getGameClickables(game: GameInstance): ReturnType<WorldScene["clickables"]> {
   const scene = game.scene.getScene(WORLD_SCENE_KEY);
   return scene instanceof WorldScene ? scene.clickables() : [];

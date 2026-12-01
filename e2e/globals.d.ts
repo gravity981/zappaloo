@@ -59,6 +59,14 @@ declare global {
           hidden: boolean;
           reachable: boolean;
         }[];
+        collectibles: () => {
+          name: string;
+          x: number;
+          y: number;
+          ax: number;
+          ay: number;
+          collected: boolean;
+        }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;
         setGuides: (guides: {
