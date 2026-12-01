@@ -35,7 +35,17 @@ declare global {
                 bubble: boolean;
               }[];
               atmosphere: { fog: boolean; clouds: number; birds: number };
-              tileAnimation: { objects: number; frames: number[] };
+              tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
+              walls: number[];
+              special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
+              sound: {
+                on: boolean;
+                audible: boolean;
+                music: string | null;
+                sounds: { name: string; gain: number; playing: boolean }[];
+                loaded: string[];
+                pickups: number;
+              };
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;
@@ -48,6 +58,14 @@ declare global {
           ay: number;
           hidden: boolean;
           reachable: boolean;
+        }[];
+        collectibles: () => {
+          name: string;
+          x: number;
+          y: number;
+          ax: number;
+          ay: number;
+          collected: boolean;
         }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;

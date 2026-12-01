@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { isSafePath } from "../../../backend/src/packages/archive.ts";
 import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
+import { AtlasPictureError, buildAtlases } from "../../../backend/src/world/atlas.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
-import { WORLD_BIRD_METADATA, type PublicWorld } from "@zappaloo/shared";
+import {
+  WORLD_BIRD_METADATA,
+  WORLD_LOADING_ANIMATION,
+  loadingSummary,
+  WORLD_LOADING_STILL,
+  type PublicWorld,
+} from "@zappaloo/shared";
 
 const PACKAGE_TTL_MS = 30 * 60 * 1000;
 
@@ -20,7 +27,10 @@ export interface PreviewPackage {
 export type PackageUpload =
   { ok: true; preview: PreviewPackage } | { ok: false; findings: WorldFinding[] };
 
-/** Keeps only validated package files in memory; no filesystem paths are accepted. */
+/**
+ * Keeps only validated package files in memory, with the atlases the platform would build at import (MAP-30), so the
+ * engine loads a preview as it loads the active world; no filesystem paths are accepted.
+ */
 export class PreviewPackageStore {
   #packages = new Map<string, StoredPackage>();
   /** The packages a preview shows: they are kept whatever their age (the status advertises them). */
@@ -36,13 +46,26 @@ export class PreviewPackageStore {
     this.#pinned.delete(token);
   }
 
-  upload(archive: Buffer): PackageUpload {
+  async upload(archive: Buffer): Promise<PackageUpload> {
     this.#expire();
     const result = checkWorldPackage(archive);
     if (!result.ok) return { ok: false, findings: result.findings };
+    const { files } = result.package;
+    let atlases: Map<string, Buffer>;
+    try {
+      atlases = await buildAtlases({
+        figures: result.package.figures,
+        mapIds: result.package.mapIds,
+        read: (path) => files.get(path),
+      });
+    } catch (error) {
+      // A picture that cannot be decoded is a finding, as at the import (story 6.2n).
+      if (error instanceof AtlasPictureError) return { ok: false, findings: [error.finding()] };
+      throw error;
+    }
 
     const token = randomUUID();
-    this.#packages.set(token, { files: result.package.files, lastUsedAt: Date.now() });
+    this.#packages.set(token, { files: new Map([...files, ...atlases]), lastUsedAt: Date.now() });
     return {
       ok: true,
       preview: {
@@ -55,9 +78,15 @@ export class PreviewPackageStore {
           tileHeight: result.package.manifest.tileHeight,
           maps: result.package.mapIds,
           figures: result.package.figures,
+          formatVersion: result.package.manifest.formatVersion,
           bird: result.package.files.has(WORLD_BIRD_METADATA),
+          loading: loadingSummary(
+            result.package.files.get(WORLD_LOADING_ANIMATION)?.toString("utf8"),
+            result.package.files.has(WORLD_LOADING_STILL),
+          ),
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],
+          collected: [],
           // ... and no dialogues: the NPCs show no speech bubble (GAME-37, CNT-09), and no dialogue names an object.
           npcs: [],
           dialogues: [],

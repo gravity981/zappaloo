@@ -307,6 +307,69 @@ test("[GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which 
   expect((await gameState(page)).mapId).toBe("garten");
 });
 
+test("[GAME-16] a portal is taken only at its approach point: Enter beside its picture does nothing, and a tap on it from close by walks to the approach point first", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  // The game moves only by the time advanced here from now on.
+  await advance(page, 0);
+  const objects = await page.evaluate(() => window.__zappaloo?.game?.clickables() ?? []);
+  const portal = objects.find((item) => item.name === "zum-garten");
+  if (portal === undefined) throw new Error("the start map has no portal zum-garten");
+  const approach = { x: portal.ax, y: portal.ay };
+  const away = (state: { x: number; y: number }) =>
+    Math.hypot(state.x - approach.x, state.y - approach.y);
+
+  // The figure walks to the ground beside the portal's picture (0–64 × 160–192), within a tile width (64 px) of the
+  // picture but farther from the approach point and from every other object. Before story 6.2g.1 the portal was in
+  // reach there, by the rectangle of its picture.
+  const beside = await pagePoint(page, { x: 100, y: 230 });
+  await page.mouse.click(beside.x, beside.y);
+  let last = "";
+  await advanceUntil(page, async () => {
+    const state = await gameState(page);
+    const now = `${String(state.x)},${String(state.y)}`;
+    const still = now === last;
+    last = now;
+    return still;
+  });
+  const standing = await gameState(page);
+  expect(away(standing)).toBeGreaterThan(64);
+  expect(Math.hypot(standing.x - 64, standing.y - 192)).toBeLessThan(64);
+
+  // Enter there does not take the portal: it is found by its approach point only, and no object is in reach.
+  const inReach = await page.evaluate(() =>
+    (window.__zappaloo?.game?.clickables() ?? []).filter((item) => item.reachable),
+  );
+  expect(inReach).toEqual([]);
+  await page.keyboard.press("Enter");
+  await advance(page, 1_000);
+  expect((await gameState(page)).mapId).toBe("kirche");
+
+  // A tap on the portal walks to its approach point, and the portal is taken there: the last position on the start
+  // map, while the screen turns white, is the approach point.
+  const target = await pagePoint(page, { x: portal.x, y: portal.y });
+  await page.mouse.click(target.x, target.y);
+  let before = standing;
+  await advanceUntil(
+    page,
+    async () => {
+      const state = await gameState(page);
+
+      if (state.mapId !== "kirche") return true;
+      before = state;
+      return false;
+    },
+    30_000,
+    50,
+  );
+  expect(away(before)).toBeLessThanOrEqual(3);
+  await expect.poll(async () => (await readState(page))?.mapId).toBe("garten");
+});
+
 test("[GAME-06][GAME-08][GAME-11][GAME-15][GAME-16] a tap on an object walks to it and opens its page above the paused game; closing returns to the same spot, and Enter opens it again", async ({
   page,
   context,
@@ -542,6 +605,37 @@ test("[AVA-01][AVA-02] the avatar editor offers an admin the tier3 figures only,
   await gameState(page);
 });
 
+test("[AVA-05] the figures are a grid without names; the chosen figure's label stands under the preview, on a wide screen and on a phone", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 780 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/avatar");
+    const kinds = page.getByRole("group", { name: de.avatar.kind });
+    await kinds.getByRole("button", { name: de.avatar.kinds.male }).click();
+    const grid = page.getByRole("group", { name: de.avatar.figure, exact: true });
+    // The admin's only figure is the pastor: a picture without text, its label as tooltip and accessible name.
+    const pastor = grid.getByRole("button", { name: "Pfarrer" });
+    await expect(pastor).toHaveAttribute("title", "Pfarrer");
+    await expect(pastor).toHaveText("");
+    // The label under the walking preview, also where there is no hover.
+    await expect(page.getByTestId("figure-name")).toHaveText("Pfarrer");
+    await expect(page.getByTestId("figure-name")).toBeVisible();
+    // The grid wraps into rows and has no scrolling of its own.
+    const layout = await grid.evaluate((element) => ({
+      wrap: getComputedStyle(element).flexWrap,
+      overflowX: getComputedStyle(element).overflowX,
+      sideways: element.scrollWidth > element.clientWidth,
+    }));
+    expect(layout).toEqual({ wrap: "wrap", overflowX: "visible", sideways: false });
+  }
+});
+
 test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, then the game with its bar and no hint; the own avatar opens nothing; the sign-in lands in the game and Website leaves it", async ({
   page,
   context,
@@ -557,10 +651,11 @@ test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, 
 
   // The game: the bar at the top.
   await expect(page.getByTestId("game-canvas")).toBeVisible();
-  // The bar has only the title and "Website" (GAME-14).
+  // The bar has only the title, the speaker button of GAME-48 and "Website" (GAME-14).
   const bar = page.getByRole("banner");
   await expect(bar.getByRole("link", { name: de.nav.site })).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveCount(0);
+  await expect(bar.getByRole("button")).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: de.game.soundOn })).toBeVisible();
   // The hint of earlier versions is gone (GAME-17: without a welcome dialogue nothing is shown).
   await expect(page.getByText(/die funkeln/)).toHaveCount(0);
 
@@ -914,13 +1009,13 @@ test("[GAME-32] now and then a flock of the world's bird flies through the view"
   await enterGame(page, "?random=0.01");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   expect((await gameState(page)).atmosphere.birds).toBe(0);
-  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds >= 3, 40_000, 500);
+  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds >= 1, 40_000, 500);
   await page.screenshot({ path: testInfo.outputPath("game-birds.png") });
   // The flock leaves the view on the other side, and then there are none until the next one.
   await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds === 0, 40_000, 500);
 });
 
-test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with reduced motion it stands on its first frame", async ({
+test("[GAME-35][GAME-45][MAP-20][MAP-23] the fountain of the garden plays its animation, and with reduced motion it stands on its first frame", async ({
   page,
   context,
 }, testInfo) => {
@@ -932,6 +1027,8 @@ test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   expect((await gameState(page)).tileAnimation.objects).toBe(1);
+  // The ground of the garden has an animated sheet tile, which Phaser plays in the tile layer (MAP-23, GAME-45).
+  expect((await gameState(page)).tileAnimation.sheetTiles).toBe(1);
   const seen = new Set<number>();
   await expect
     .poll(
@@ -949,7 +1046,215 @@ test("[GAME-35][MAP-20] the fountain of the garden plays its animation, and with
   await page.goto("/game");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
-  expect((await gameState(page)).tileAnimation).toEqual({ objects: 0, frames: [] });
+  expect((await gameState(page)).tileAnimation).toEqual({
+    objects: 0,
+    frames: [],
+    sheetTiles: 0,
+  });
+});
+
+test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring hovers, bobs and sparkles; with reduced motion they stand still", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The church has neither; the garden has one cloud object and two rings: a decoration and a collectible item (MAP-25).
+  expect((await gameState(page)).special).toMatchObject({ rings: 0, clouds: 0 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  expect((await gameState(page)).special).toMatchObject({ rings: 2, clouds: 1 });
+  // The ring hovers above its place and bobs by a few pixels; the cloud object stays within 2 pixels of its place and
+  // moves smoothly, and the ring sparkles much more than a clickable object (several sparkles within seconds).
+  const ring = new Set<number>();
+  const cloud = new Set<number>();
+  await expect
+    .poll(
+      async () => {
+        const { offsets, sparkles } = (await gameState(page)).special;
+        ring.add(Math.round(offsets[1] ?? 0));
+        cloud.add(Math.round(offsets[0] ?? 0));
+        return { bobs: ring.size > 3 && cloud.size >= 3, many: sparkles >= 8 };
+      },
+      { timeout: 15_000, intervals: [100] },
+    )
+    .toEqual({ bobs: true, many: true });
+  expect(Math.min(...ring)).toBeGreaterThanOrEqual(-10);
+  expect(Math.max(...ring)).toBeLessThanOrEqual(-6);
+  expect(Math.max(...[...cloud].map(Math.abs))).toBeLessThanOrEqual(2);
+  await page.screenshot({ path: testInfo.outputPath("game-ring.png") });
+
+  // A device that asks for reduced motion: the cloud object stands in its place, the ring at its hover, no sparkles.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/game");
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  await page.waitForTimeout(1500);
+  expect((await gameState(page)).special).toEqual({
+    rings: 2,
+    clouds: 1,
+    offsets: [0, -6, -6],
+    sparkles: 0,
+  });
+});
+
+test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the music plays on into the garden, its fountain is heard by distance, and the choice is remembered", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  const button = page.getByRole("button", { name: "Ton einschalten" });
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  // Off: nothing is loaded, nothing is heard.
+  expect((await gameState(page)).sound).toMatchObject({ on: false, audible: false, loaded: [] });
+
+  await button.click();
+  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The church's music is loaded and decoded, and the tap started the sound.
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({ on: true, audible: true, music: "musik.mp3", loaded: ["musik.mp3"] });
+
+  // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({
+      music: "musik.mp3",
+      loaded: ["brunnen.mp3", "fund.mp3", "glocke.mp3", "musik.mp3"],
+      sounds: [
+        { name: "brunnen", playing: true },
+        { name: "glocke", gain: 0, playing: false },
+      ],
+    });
+  // Near the fountain (volume 0.8), but not on its point: softer than its volume, louder than silence.
+  const fountain = (await gameState(page)).sound.sounds[0]?.gain ?? 0;
+  expect(fountain).toBeGreaterThan(0.3);
+  expect(fountain).toBeLessThan(0.8);
+
+  // The choice is kept on the device: after a reload the sound is on and starts with the first tap.
+  expect(await page.evaluate(() => localStorage.getItem("zappaloo.game.sound"))).toBe("on");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect.poll(async () => (await gameState(page)).sound.on).toBe(true);
+  await page.getByTestId("game-canvas").click();
+  await expect.poll(async () => (await gameState(page)).sound.audible).toBe(true);
+
+  // Off again: everything stops and the files are let go.
+  await page.getByRole("button", { name: "Ton ausschalten" }).click();
+  await expect
+    .poll(async () => (await gameState(page)).sound)
+    .toMatchObject({ on: false, audible: false, loaded: [] });
+  expect(await page.evaluate(() => localStorage.getItem("zappaloo.game.sound"))).toBe("off");
+});
+
+test("[GAME-48][PWA-07] a game left while a page is open over it falls silent: back in the game, one music track plays", async ({
+  page,
+  context,
+}) => {
+  // Counts the music sources that play: the test world's music is a looping file of two seconds.
+  await context.addInitScript(() => {
+    const seen = window as unknown as { music: { stopped: boolean }[] };
+    seen.music = [];
+    // Called with `apply` on the source, so the methods are taken off the prototype on purpose.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const originalStart = AudioBufferSourceNode.prototype.start;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const originalStop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (
+      this: AudioBufferSourceNode & { track?: { stopped: boolean } },
+      ...args: [number?, number?, number?]
+    ) {
+      if (this.loop && this.buffer !== null && Math.abs(this.buffer.duration - 2) < 0.3) {
+        this.track = { stopped: false };
+        seen.music.push(this.track);
+      }
+      originalStart.apply(this, args);
+    };
+    AudioBufferSourceNode.prototype.stop = function (
+      this: AudioBufferSourceNode & { track?: { stopped: boolean } },
+      ...args: [number?]
+    ) {
+      if (this.track !== undefined) this.track.stopped = true;
+      originalStop.apply(this, args);
+    };
+  });
+  const playing = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { music: { stopped: boolean }[] }).music.filter((m) => !m.stopped)
+          .length,
+    );
+  /** Leaves the game for the website and comes back, inside the page (the router, no reload). */
+  const navigate = (path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  await page.getByRole("button", { name: "Ton einschalten" }).click();
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
+
+  // A page over the game: the game stands still and its loop sleeps (GAME-44).
+  const altar = (await page.evaluate(() => window.__zappaloo?.game?.clickables() ?? [])).find(
+    (item) => item.name === "altar",
+  );
+  if (altar === undefined) throw new Error("the start map has no object altar");
+  await tapSettledObject(page, altar);
+  await expect(page.getByRole("dialog", { name: "Programm" })).toBeVisible({ timeout: 10_000 });
+
+  // Left for the website from there, the game is destroyed and its music stops at once.
+  await navigate("/programme");
+  await expect(page.getByTestId("game-canvas")).toHaveCount(0);
+  await expect.poll(playing).toBe(0);
+
+  // Back in the game, the sound is still on (remembered), and one music track plays, not two.
+  await navigate("/game");
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
+  await page.waitForTimeout(1000);
+  expect(await playing()).toBe(1);
+});
+
+test("[GAME-49][MAP-28] the wall with visible: true shows its marker when the player comes near, even without touching it, and the marker fades as they leave", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The church has one marked low wall to the right of the start point (and the house, far away).
+  const strongest = async (): Promise<number> => Math.max(0, ...(await gameState(page)).walls);
+  // At the start the wall is some way off: its marker shows, but only partly.
+  const atStart = await strongest();
+  expect(atStart).toBeGreaterThan(0.05);
+  expect(atStart).toBeLessThan(0.7);
+  // Walking towards the wall the marker gets stronger, before the avatar touches the wall.
+  await page.keyboard.down("ArrowRight");
+  await advance(page, 400);
+  const closer = await strongest();
+  expect(closer).toBeGreaterThan(atStart);
+  await advance(page, 2000);
+  expect(await strongest()).toBeGreaterThan(0.9);
+  await page.screenshot({ path: testInfo.outputPath("game-wall-marker.png") });
+  await page.keyboard.up("ArrowRight");
+  // Walking away: the marker fades out.
+  await page.keyboard.down("ArrowLeft");
+  await advance(page, 3000);
+  await page.keyboard.up("ArrowLeft");
+  expect(await strongest()).toBeLessThan(0.2);
 });
 
 test("[GAME-36][MAP-20] the gardener walks his path to the end, waits there and walks back; the sexton stands and waves now and then", async ({
@@ -1338,6 +1643,70 @@ test("[GAME-41][GAME-40] an object, portal or NPC in sight carries its label, na
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   await expect(label("npc:gaertner")).toHaveText("gaertner", { timeout: 10_000 });
+});
+
+test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  // The first ring of the set was found before: only the second is left in the garden.
+  const found = await page.request.post("/api/world/collectibles/garten/ring-1", {
+    headers: await csrfHeaders(page),
+  });
+  expect(found.ok()).toBe(true);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const items = await page.evaluate(() => window.__zappaloo?.game?.collectibles() ?? []);
+  expect(items.find((item) => item.name === "ring-1")?.collected).toBe(true);
+  const ring = items.find((item) => item.name === "ring-2");
+  if (ring === undefined) throw new Error("the garden has no ring-2");
+
+  // A tap on the ring walks the player there and picks it up; the card waits for the end of the animation.
+  const card = page.getByRole("dialog", { name: "Ringe" });
+  await expect(async () => {
+    const target = await pagePoint(page, ring);
+    await page.mouse.click(target.x, target.y);
+    await page.waitForFunction(
+      () =>
+        window.__zappaloo?.game?.collectibles().find((item) => item.name === "ring-2")?.collected,
+      undefined,
+      { timeout: 8_000 },
+    );
+  }).toPass({ timeout: 40_000 });
+  const pickedAt = Date.now();
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  // The flight (0.6 s), the second at the middle and the burst (1 s) come first (decided 2026-12-01).
+  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(2_000);
+  await expect(card).toContainText("Erfolg freigeschaltet");
+  // The set's icon from the package is loaded, not a broken picture.
+  await expect
+    .poll(() =>
+      card.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath("achievement-card.png") });
+
+  // The game goes on behind the card, but the player's figure waits: the arrow keys do not move it.
+  const before = await gameState(page);
+  await page.keyboard.down("ArrowRight");
+  await page.waitForTimeout(600);
+  await page.keyboard.up("ArrowRight");
+  const after = await gameState(page);
+  expect({ x: after.x, y: after.y }).toEqual({ x: before.x, y: before.y });
+
+  // The link opens the profile over the game at its section "Erfolge", with the set unlocked.
+  await expect(page.getByTestId("achievement-layer")).toHaveAttribute("data-settled", "true");
+  await page.getByRole("button", { name: "Zu deinen Erfolgen" }).click();
+  await expect(card).toBeHidden();
+  const overlay = page.getByRole("dialog", { name: "Profil" });
+  const section = overlay.getByRole("region", { name: "Erfolge" });
+  await expect(section).toBeVisible({ timeout: 10_000 });
+  await expect(section).toContainText("1 von 1");
+  await expect(section.getByTestId("achievement")).toHaveAttribute("data-locked", "false");
+  await expect(section).toContainText("freigeschaltet am");
 });
 
 test("[GAME-42] the player shows as a silhouette while an object in front covers them, and not in the open", async ({

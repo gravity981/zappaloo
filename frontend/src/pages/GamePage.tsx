@@ -12,15 +12,22 @@ import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
 import { useFirstEntry, useWorldEntry } from "../app/gameEntry.ts";
 import ProfileEditor from "../profile/ProfileEditor.tsx";
+import { unlockGameSound } from "@zappaloo/game-engine/sound";
 import GameBar from "../game/GameBar.tsx";
+import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-preference.ts";
 import DialogueBox from "../game/DialogueBox.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import type { Overlay } from "../game/GameOverlay.tsx";
+import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
 import { rsvpUnanswered } from "../rsvp/landing.ts";
 import { useHoldUpdate } from "../app/updateCheck.ts";
 
 const RSVP_PAGE = "rsvp";
+/** The profile, which the card of an unlocked achievement opens at its section "Erfolge" (ACH-04). */
+const PROFILE_PAGE = "profile";
+/** What the card's link opens: the profile as a page over the game. */
+const PROFILE_ACTION = { kind: "page", page: PROFILE_PAGE } as const;
 
 /** The colour of the game's frame (`.game-page` in styles.css): the page's own background while the game is open. */
 const GAME_BACKGROUND = "#111111";
@@ -79,15 +86,26 @@ export default function GamePage() {
   const [dialogue, setDialogue] = useState<string>();
   /** The welcome dialogue (GAME-17) waits here from the end of the first entry until nothing else is open. */
   const [welcomePending, setWelcomePending] = useState(false);
+  /** The game is entered: its loading screens are gone and the flash of the entry has played (GAME-17, GAME-30). */
+  const [entered, setEntered] = useState(false);
   const rsvpOpen = useRsvpOpen(rsvpEnabled, overlay);
   /** The second step of the first entry, "Sag hallo": the profile of a guest (GAME-13, PRES-09). */
   const [hello, setHello] = useState(false);
   const isVip = session.user?.roles.includes("vip") ?? false;
+  /** The game's sound (GAME-48): off until the guest turns it on, remembered on the device. */
+  const [sound, setSound] = useState(() => soundRemembered(deviceStorage()));
+  const toggleSound = () => {
+    const on = !sound;
+    // iOS starts sound only inside the click itself, not in an effect after it.
+    if (on) unlockGameSound();
+    rememberSound(on, deviceStorage());
+    setSound(on);
+  };
 
   const welcome = worldEntry?.welcomeDialogue ?? null;
   // The welcome opens once, after the guided steps: the RSVP overlay of the first entry closes first (GAME-13, GAME-17).
   const welcomeOpen =
-    welcomePending && firstEntry === false && overlay === undefined && welcome !== null;
+    welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
   useHoldUpdate(overlay !== undefined || shownDialogue !== undefined || firstEntry !== false);
@@ -156,11 +174,24 @@ export default function GamePage() {
   return (
     <div className="game-page">
       <div className="game-window guest">
-        <GameBar />
+        <GameBar sound={sound} onSound={toggleSound} />
         <div className="game-stage">
           <Suspense fallback={<GameLoading />}>
             <GameCanvas
               paused={overlay !== undefined || shownDialogue !== undefined}
+              // A page over the game silences it; a dialogue does not (decided 2026-12-01).
+              sound={{ on: sound, hushed: overlay !== undefined }}
+              onEntered={() => {
+                setEntered(true);
+              }}
+              // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
+              onOpenAchievements={() => {
+                setOverlay({
+                  action: PROFILE_ACTION,
+                  label: t("nav.profile"),
+                  section: ACHIEVEMENTS_SECTION,
+                });
+              }}
               onActivate={(activation) => {
                 // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
                 if (activation.action.kind === "dialog") {

@@ -3,17 +3,18 @@ import { atmospherePlan } from "./atmosphere-plan.ts";
 import {
   CLOUD_MIN_COUNT,
   CLOUD_OPACITY,
-  CLOUD_PER_WIDTH,
+  CLOUD_MAX_COUNT,
+  CLOUD_PER_AREA,
   CLOUD_SPEED,
   CloudField,
   cloudCount,
 } from "./clouds.ts";
 import {
   FLOCK_EVERY_MS,
-  FLOCK_SIZE,
+  FLOCK_SPEED,
   FlockSchedule,
-  birdPosition,
   flockGone,
+  flyFlock,
   makeFlock,
   nextFlockIn,
 } from "./birds.ts";
@@ -21,7 +22,9 @@ import {
   FOG_CELL,
   FOG_FADE_TILES,
   distanceOutsideBorders,
+  FOG_INSET_TILES,
   fogOpacity,
+  signedBorderDistance,
   fogRaster,
   insideBorders,
 } from "./fog.ts";
@@ -42,8 +45,8 @@ const sequence = (...values: number[]) => {
 };
 
 describe("the fog (GAME-33)", () => {
-  it("[GAME-33] inside the border the view is clear; outside it the fog thickens over about two tile widths and then covers everything", () => {
-    expect(FOG_FADE_TILES).toBe(2);
+  it("[GAME-33] inside the border the view is clear; outside it the fog thickens over about one tile width and then covers everything", () => {
+    expect(FOG_FADE_TILES).toBe(1);
     const fade = FOG_FADE_TILES * TILE;
     expect(fogOpacity(0, TILE)).toBe(0);
     expect(fogOpacity(-5, TILE)).toBe(0);
@@ -53,6 +56,12 @@ describe("the fog (GAME-33)", () => {
     // It thickens steadily: more fog, further out.
     const steps = [0.1, 0.3, 0.5, 0.7, 0.9].map((part) => fogOpacity(part * fade, TILE));
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+  });
+
+  it("[GAME-33] the signed distance to the border is negative inside and positive outside", () => {
+    expect(signedBorderDistance({ x: 100, y: 200 }, [square])).toBe(-100);
+    expect(signedBorderDistance({ x: 500, y: 200 }, [square])).toBe(100);
+    expect(signedBorderDistance({ x: 100, y: 200 }, [])).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("[GAME-33] a point inside a border is at distance 0, one outside has its distance from the border, the nearest of several borders counts", () => {
@@ -76,9 +85,14 @@ describe("the fog (GAME-33)", () => {
       return raster.alpha[row * raster.columns + column] ?? -1;
     };
     expect(at(200, 200)).toBe(0);
-    expect(at(10, 200)).toBe(0);
-    const near = at(-20, 200);
-    const further = at(-70, 200);
+    // The fog starts inside the border, half a tile width before the line: clear before that, thick at the line.
+    const inset = FOG_INSET_TILES * TILE;
+    expect(at(inset + 12, 200)).toBe(0);
+    expect(at(inset - 12, 200)).toBeGreaterThan(0);
+    expect(at(4, 200)).toBeGreaterThan(at(inset - 12, 200));
+    expect(at(4, 200)).toBeGreaterThan(80);
+    const near = at(-4, 200);
+    const further = at(-20, 200);
     const far = at(-FOG_FADE_TILES * TILE + 4, 200);
     expect(near).toBeGreaterThan(0);
     expect(further).toBeGreaterThan(near);
@@ -91,12 +105,16 @@ describe("the fog (GAME-33)", () => {
 describe("the cloud shadows (GAME-31)", () => {
   const bounds = { x: -300, y: 0, width: 2800, height: 1400 };
 
-  it("[GAME-31] a shadow is faint, and there are a few over a map, more over a wider one", () => {
+  it("[GAME-31] a shadow is faint, and there are more of them over a larger map, so that one is in view", () => {
     expect(CLOUD_OPACITY).toBeGreaterThan(0.05);
     expect(CLOUD_OPACITY).toBeLessThanOrEqual(0.15);
     expect(cloudCount({ ...bounds, width: 300 })).toBe(CLOUD_MIN_COUNT);
-    expect(cloudCount(bounds)).toBe(Math.ceil(bounds.width / CLOUD_PER_WIDTH));
-    expect(cloudCount({ ...bounds, width: 10 * CLOUD_PER_WIDTH })).toBe(10);
+    expect(cloudCount(bounds)).toBe(Math.ceil((bounds.width * bounds.height) / CLOUD_PER_AREA));
+    // A world of 100 × 100 tiles (6400 × 3200 pixels) has dozens, not five: a screen sees about one.
+    const large = cloudCount({ x: -3200, y: 0, width: 6400, height: 3200 });
+    expect(large).toBeGreaterThan(40);
+    expect(large).toBeLessThanOrEqual(CLOUD_MAX_COUNT);
+    expect(cloudCount({ x: 0, y: 0, width: 100_000, height: 100_000 })).toBe(CLOUD_MAX_COUNT);
   });
 
   it("[GAME-31] the shadows are spread over the map when it is entered, at random heights inside it", () => {
@@ -146,7 +164,8 @@ describe("the cloud shadows (GAME-31)", () => {
 });
 
 describe("the birds (GAME-32)", () => {
-  const view = { width: 800, height: 600 };
+  /** What the camera sees, in map pixels. */
+  const view = { x: 1000, y: 500, width: 400, height: 300 };
   const margin = 20;
 
   it("[GAME-32] a flock comes every 20 to 60 seconds", () => {
@@ -155,34 +174,45 @@ describe("the birds (GAME-32)", () => {
     expect(nextFlockIn(() => 0.5)).toBe(40_000);
   });
 
-  it("[GAME-32] a flock has 3 to 5 birds and flies to the right or to the left, at a height inside the view", () => {
-    const small = makeFlock(() => 0);
-    const large = makeFlock(() => 0.999999);
-    expect(small.birds).toHaveLength(FLOCK_SIZE.min);
-    expect(large.birds).toHaveLength(FLOCK_SIZE.max);
-    expect(small.direction).toBe("east");
-    expect(large.direction).toBe("west");
-    for (const flock of [small, large]) {
-      expect(flock.height).toBeGreaterThan(0);
-      expect(flock.height).toBeLessThan(1);
+  it("[GAME-32] a flock is one sprite that comes in from the side of the view, at a height inside it, in map pixels", () => {
+    const east = makeFlock(view, margin, () => 0);
+    const west = makeFlock(view, margin, () => 0.999999);
+    expect(east.direction).toBe("east");
+    expect(east.x).toBe(view.x - margin);
+    expect(west.direction).toBe("west");
+    expect(west.x).toBe(view.x + view.width + margin);
+    for (const flock of [east, west]) {
+      expect(flock.y).toBeGreaterThan(view.y);
+      expect(flock.y).toBeLessThan(view.y + view.height);
+      expect(flock.speed).toBeGreaterThanOrEqual(FLOCK_SPEED.min);
+      expect(flock.speed).toBeLessThanOrEqual(FLOCK_SPEED.max);
     }
   });
 
-  it("[GAME-32] a flock enters the view from one side and leaves it on the other", () => {
-    const east = { ...makeFlock(() => 0), travelled: 0 };
-    const bird = east.birds[0];
-    if (bird === undefined) throw new Error("no bird");
-    expect(birdPosition(east, { ...bird, dx: 0 }, view, margin).x).toBe(-margin);
-    east.travelled = view.width + margin;
-    expect(birdPosition(east, { ...bird, dx: 0 }, view, margin).x).toBe(view.width);
+  it("[GAME-32] a flock flies at a fixed place in the world: the view moving does not move it", () => {
+    const flock = makeFlock(view, margin, () => 0);
+    const height = flock.y;
+    flyFlock(flock, 1000);
+    expect(flock.x).toBe(view.x - margin + flock.speed);
+    expect(flock.y).toBe(height);
+    const west = makeFlock(view, margin, () => 0.99);
+    const started = west.x;
+    flyFlock(west, 2000);
+    expect(west.x).toBe(started - 2 * west.speed);
+  });
+
+  it("[GAME-32] a flock is gone when it has left the view on the other side", () => {
+    const east = makeFlock(view, margin, () => 0);
     expect(flockGone(east, view, margin)).toBe(false);
-    east.travelled = view.width + 2 * margin + 81;
+    east.x = view.x + view.width + margin;
+    expect(flockGone(east, view, margin)).toBe(false);
+    east.x = view.x + view.width + margin + 1;
     expect(flockGone(east, view, margin)).toBe(true);
-    const west = { ...makeFlock(() => 0.99), travelled: 0 };
-    expect(west.direction).toBe("west");
-    expect(birdPosition(west, { ...bird, dx: 0 }, view, margin).x).toBe(view.width + margin);
-    west.travelled = view.width + margin;
-    expect(birdPosition(west, { ...bird, dx: 0 }, view, margin).x).toBe(0);
+    const west = makeFlock(view, margin, () => 0.99);
+    west.x = view.x - margin + 1;
+    expect(flockGone(west, view, margin)).toBe(false);
+    west.x = view.x - margin - 1;
+    expect(flockGone(west, view, margin)).toBe(true);
   });
 
   it("[GAME-32] the schedule waits, then sends one flock at a time across the view, then waits again", () => {

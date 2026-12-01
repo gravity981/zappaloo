@@ -5,13 +5,30 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { initI18n } from "../i18n/i18n.ts";
 import { fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
 
+/** The stand-in tells the page that the game is entered, unless a test holds it back (GAME-17). */
+const canvas = { holdEntered: false };
 vi.mock("./GameCanvas.tsx", () => ({
   default: ({
     onActivate,
+    onEntered,
   }: {
     onActivate: (a: { mapId: string; object: string; action: unknown }) => void;
+    onEntered?: () => void;
   }) => (
-    <div data-testid="game-canvas">
+    <div
+      data-testid="game-canvas"
+      ref={() => {
+        if (!canvas.holdEntered) onEntered?.();
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onEntered?.();
+        }}
+      >
+        flash over
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -47,6 +64,7 @@ beforeAll(async () => {
   await initI18n();
 });
 beforeEach(() => {
+  canvas.holdEntered = false;
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -307,7 +325,7 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("[GAME-14] the bar has only the title and the Webseite button, whether the RSVP is open or answered", async () => {
+  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open or answered", async () => {
     for (const answered of [false, true]) {
       setup({ chosen: true, answered });
       renderAt("/game");
@@ -315,7 +333,11 @@ describe("entering the game", () => {
       expect(bar).toBeVisible();
       expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
       // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
-      expect(within(bar).queryAllByRole("button")).toHaveLength(0);
+      expect(
+        within(bar)
+          .getAllByRole("button")
+          .map((button) => button.getAttribute("aria-label")),
+      ).toEqual(["Ton einschalten"]);
       expect(within(bar).queryByRole("navigation")).toBeNull();
       expect(within(bar).queryByRole("status")).toBeNull();
       cleanup();
@@ -366,6 +388,17 @@ describe("entering the game", () => {
       expect(welcome).toHaveTextContent("Schön, dass ihr da seid!");
     });
     expect(screen.queryByText(/die funkeln/)).toBeNull();
+  });
+
+  it("[GAME-17][GAME-30] the welcome waits for the flash of the entry: it is not on the loading screen, and opens once the game is entered", async () => {
+    canvas.holdEntered = true;
+    welcomeSetup({ welcome: "willkommen" });
+    renderAt("/game");
+    await throughFirstEntry();
+    // The game is still loading: nothing pauses it behind the white screen.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    user.click(screen.getByRole("button", { name: "flash over" }));
+    expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
   });
 
   it("[GAME-17] without a welcome dialogue nothing opens after the first entry", async () => {

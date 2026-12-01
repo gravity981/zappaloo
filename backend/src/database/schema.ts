@@ -891,3 +891,73 @@ export const worldHiddenIndicators = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.eventId, table.mapId, table.objectName] })],
 );
+
+/**
+ * The collectibles a guest has picked up (sw-architecture.md 14.4, GAME-47): a row per user account, map id and
+ * object name, with the time of the find, so a find survives reloads, devices and a new import while the key
+ * exists. Finds of objects that are no longer in the active world are kept and not served.
+ */
+export const worldCollectibleFinds = sqliteTable(
+  "world_collectible_finds",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mapId: text("map_id").notNull(),
+    objectName: text("object_name").notNull(),
+    /**
+     * The set the item belonged to when it was found, so that a reset of the set (MAP-26) also deletes finds of items a
+     * newer package no longer has. Null for finds stored before story 6.2j (unreleased, development data only).
+     */
+    setId: text("set_id"),
+    foundAt: integer("found_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.mapId, table.objectName] }),
+    ofMembership(table),
+  ],
+);
+
+/**
+ * The achievements a user has unlocked (sw-architecture.md 3.9, ACH-02): a row per user account and achievement id
+ * (`collectibles:<set>` for a collectible set, ACH-03), with the time it was unlocked. An unlock stays when a new
+ * package adds items to the set; a reset of the guest's finds of the set (MAP-26) deletes it.
+ */
+export const achievementUnlocks = sqliteTable(
+  "achievement_unlocks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    achievementId: text("achievement_id").notNull(),
+    unlockedAt: integer("unlocked_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.achievementId] }),
+    ofMembership(table),
+  ],
+);
+
+/**
+ * The admin's texts of an achievement (ACH-05), by its id, so that they survive a new world package while the set's id
+ * stays. A null column means the default: the set's label as the title, no text, no hint.
+ */
+export const achievementTexts = sqliteTable(
+  "achievement_texts",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    achievementId: text("achievement_id").notNull(),
+    title: text("title"),
+    text: text("text"),
+    hint: text("hint"),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.achievementId] })],
+);

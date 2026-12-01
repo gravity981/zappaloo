@@ -707,7 +707,36 @@
       "startMarker": "★",
       "tabs": "Bereiche der Erlebniswelt",
       "tabObjects": "Objekte & Portale",
+      "tabCollectibles": "Sammelobjekte",
       "tabImport": "Welt & Import",
+      "collectibles": {
+        "noSets": "Die aktive Welt hat keine Sammelobjekte (oder es ist noch keine Welt importiert).",
+        "title": "Gefundene Sammelobjekte ({{count}})",
+        "info": "nur Gäste mit mindestens einem Fund",
+        "none": "Noch hat niemand ein Sammelobjekt gefunden.",
+        "guest": "Gast",
+        "actions": "Aktionen",
+        "progress": "{{found}} / {{total}}",
+        "complete": "komplett",
+        "reset": "{{set}} zurücksetzen",
+        "hint": "Zurücksetzen gibt dem Gast die Objekte des Satzes wieder in die Welt (Knopf gedrückt halten); der Erfolg des Satzes ist dann wieder gesperrt. Die Zurücksetzung wird protokolliert.",
+        "saved": "Zurückgesetzt.",
+        "achievements": {
+          "title": "Erfolge der Sätze ({{count}})",
+          "info": "ein Erfolg pro Satz",
+          "intro": "Wer alle Objekte eines Satzes gefunden hat, schaltet seinen Erfolg frei. Bild ist das Symbol des Satzes aus dem Paket. Die Texte bleiben bei einem neuen Paket erhalten, solange der Satz seine Kennung behält; Änderungen werden protokolliert.",
+          "meta_one": "Satz {{id}} · freigeschaltet von {{count}} Gast",
+          "meta_other": "Satz {{id}} · freigeschaltet von {{count}} Gästen",
+          "titleLabel": "Titel",
+          "titleHint": "Leer: der Name des Satzes aus dem Paket.",
+          "textLabel": "Text",
+          "textHint": "Steht im Profil unter dem Titel, sobald der Erfolg freigeschaltet ist. Leer: kein Text.",
+          "hintLabel": "Hinweis",
+          "hintHint": "Steht beim gesperrten Erfolg im Profil. Leer: kein Hinweis, nur ausgegraut.",
+          "save": "Speichern",
+          "saved": "Gespeichert."
+        }
+      },
       "objects": {
         "noWorld": "Es ist noch keine Welt importiert. Objekte und Portale erscheinen nach dem Import.",
         "maps": "Karten",
@@ -845,6 +874,22 @@
     "loadFailed": "Die digitale Erlebniswelt konnte nicht geladen werden.",
     "noWorld": "Die digitale Erlebniswelt ist noch nicht eingerichtet.",
     "mapLoading": "Wird geladen …",
+    "mapLoadingSteps": [
+      "Tschuff, tschuff, tschuff",
+      "Tschu-tschu!",
+      "Ratatam, ratatam, ratatam",
+      "Klack-klack, klack-klack",
+      "Düüüt-düüt!",
+      "Pffffff …",
+      "Rumpel, rumpel, rumpel",
+      "Ding-dong, bitte einsteigen",
+      "Quiiietsch …",
+      "Zisch …",
+      "Schnauf, schnauf, schnauf",
+      "Tuut-tuuut!",
+      "Kling-kling-kling",
+      "Tack-tack, tack-tack"
+    ],
     "loadingSteps": [
       "Bäume werden gepflanzt",
       "Strassen werden gewischt",
@@ -876,6 +921,8 @@
       "comingSoon": "Das gibt es hier bald."
     },
     "bubbleClose": "Sprechblase schliessen",
+    "soundOn": "Ton einschalten",
+    "soundOff": "Ton ausschalten",
     "defaultGreeting": "Hallo 🙂",
     "dialogue": {
       "failed": "Der Dialog konnte nicht geladen werden.",
@@ -1316,5 +1363,16 @@
     "with": "mit {{names}}",
     "withMore": "mit {{names}} und {{count}} weiteren",
     "places": "{{count}} Plätze"
+  },
+  "achievements": {
+    "title": "Erfolge",
+    "count": "{{unlocked}} von {{total}}",
+    "unlockedOn": "freigeschaltet am {{date}}",
+    "locked": "gesperrt",
+    "card": {
+      "title": "Erfolg freigeschaltet",
+      "link": "Zu deinen Erfolgen",
+      "close": "Tippen zum Schliessen"
+    }
   }
 }

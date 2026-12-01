@@ -4,6 +4,9 @@
 import {
   presetActionOf,
   tiledMapSchema,
+  WORLD_SPECIAL_ANIMATION_TYPES,
+  WORLD_SPECIAL_ANIMATIONS,
+  type WorldSpecialAnimation,
   type WorldObjectAction,
   type TiledLayer,
   type TiledObject,
@@ -15,11 +18,11 @@ import {
   type Point,
   type TileSize,
   tiledTileObjectToWorld,
-  tiledToWorld,
   tileToPixel,
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
 import type { Occluder } from "./draw-order.ts";
+import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
 /** A picture of a tile: the texture it comes from, the part of it to draw, and its guides in its own pixels. */
 export interface TileImage {
@@ -34,6 +37,8 @@ export interface TileImage {
   collection: boolean;
   /** Collision polygons of the tile, in the image's pixels. */
   collision: Point[][];
+  /** For each collision polygon whether it has the property `visible: true` and shows a marker when hit (GAME-49). */
+  collisionMarked?: boolean[];
   /** The trigger area of a portal tile (its polygon named `trigger`), in the image's pixels. */
   trigger?: Point[];
   /** The occlusion polyline of the tile, in the image's pixels. */
@@ -59,6 +64,8 @@ export interface TileDraw {
   depth: number;
   /** The Tiled id of a tile object (not of a ground tile): the effects of portals and clickables find it by this. */
   objectId?: number;
+  /** The object property `specialAnimation` (MAP-24, GAME-46): a `cloud` bobs, a `ring` hovers, glows and sparkles. */
+  special?: WorldSpecialAnimation;
 }
 
 /** A clickable object (14.2, GAME-05): where it is, where the avatar stops, and the preset of its action. */
@@ -76,6 +83,20 @@ export interface ClickableArea {
   approach: Point;
   /** The preset of the Tiled file; the admin's assignment replaces it (MAP-15). */
   preset?: WorldObjectAction;
+  /**
+   * Set on a portal of format version 3 (story 6.2c.2, 14.2): it is clicked like a clickable object, and taking it
+   * leads to `targetMap` at `targetSpawn`; a portal without a target does nothing.
+   */
+  portal?: { targetMap?: string; targetSpawn?: string };
+  /**
+   * Set on a collectible (format version 3, story 6.2d, 14.4): it belongs to `set`, has no sparkle, shine, label or
+   * indicator, and is picked up by walking onto it or by a tap and the walk to it (GAME-47).
+   */
+  collectible?: {
+    set: string;
+    /** The sound of the pickup (format version 3, GAME-47, GAME-48): an MP3 of `audio/` and its volume. */
+    sound?: MusicSpec;
+  };
 }
 
 /** An NPC (14.2, GAME-36): a figure at a point of the map, standing or walking along a path. */
@@ -125,15 +146,23 @@ export interface ParsedMap {
   /** The occlusion lines of visible tile objects, translated to world pixel coordinates. */
   occluders: Occluder[];
   obstacles: Obstacles;
+  /** The collision polygons with the property `visible: true` (a subset of the solids), which mark a hit (GAME-49). */
+  wallMarks: Point[][];
   spawns: Map<string, Point>;
   portals: PortalArea[];
   /** The wander areas (`type = wander`) in the map's pixel space, where guest figures walk (PRES-02). */
   wanders: Point[][];
   clickables: ClickableArea[];
+  /** The collectibles of the map (format version 3), apart from the clickable objects: they have no effects (GAME-47). */
+  collectibles: ClickableArea[];
   /** The NPCs of the map (format version 3, GAME-36). */
   npcs: NpcSpec[];
   /** Which effects the map has (format version 3, GAME-34): each is on unless the map property says `false`. */
   atmosphere: MapAtmosphere;
+  /** The `sound` objects of the map (format version 3, GAME-48). */
+  sounds: SoundSpec[];
+  /** The music that loops under the map (format version 3, the map property `music`), when it has one. */
+  music?: MusicSpec;
   /** The number of tile layers that are drawn (for the tests and the test hook). */
   drawnLayers: number;
 }
@@ -201,7 +230,7 @@ function tileSources(tilesets: TiledTileset[]): TileSource[] {
             height,
             crop: { x: 0, y: 0, width, height },
             collection: true,
-            collision: collisionOf(tile),
+            ...collisionOf(tile),
             trigger: triggerOf(tile),
             occlusion: occlusionOf(tile),
             ...animationOf(tile, byGid, set.firstgid),
@@ -263,18 +292,26 @@ function animationOf(
   return frames.length > 1 ? { animation: frames } : undefined;
 }
 
-/** The collision polygons of a collection tile: guides named `collision`, polygons or rectangles. */
-function collisionOf(tile: TiledTile): Point[][] {
-  const shapes: Point[][] = [];
+/**
+ * The collision polygons of a collection tile: guides named `collision`, polygons or rectangles, and for each whether
+ * it has the property `visible: true` (MAP-28).
+ */
+function collisionOf(tile: TiledTile): { collision: Point[][]; collisionMarked: boolean[] } {
+  const collision: Point[][] = [];
+  const collisionMarked: boolean[] = [];
   for (const guide of tile.objectgroup?.objects ?? []) {
     if (guide.name !== "collision") continue;
+    let shape: Point[] | undefined;
     if (guide.polygon !== undefined)
-      shapes.push(guide.polygon.map((p) => ({ x: guide.x + p.x, y: guide.y + p.y })));
+      shape = guide.polygon.map((p) => ({ x: guide.x + p.x, y: guide.y + p.y }));
     else if (guide.width !== undefined && guide.height !== undefined) {
-      shapes.push(rectangleToPolygon(guide.x, guide.y, guide.width, guide.height));
+      shape = rectangleToPolygon(guide.x, guide.y, guide.width, guide.height);
     }
+    if (shape === undefined) continue;
+    collision.push(shape);
+    collisionMarked.push(propertyOf(guide, "visible") === true);
   }
-  return shapes;
+  return { collision, collisionMarked };
 }
 
 /** The trigger area of a portal tile: its polygon named `trigger` (14.2, changed 2026-11-16). */
@@ -302,7 +339,11 @@ function propertyOf(object: TiledObject, name: string): unknown {
 }
 
 /** Parses and prepares a map of the world. `json` is the Tiled JSON as the server sends it. */
-export function parseMap(id: string, json: unknown): ParsedMap {
+export function parseMap(
+  id: string,
+  json: unknown,
+  options: { clickablePortals?: boolean; sound?: boolean } = {},
+): ParsedMap {
   const map = tiledMapSchema.parse(json);
   const size: TileSize = { width: map.tilewidth, height: map.tileheight };
   const sources = tileSources(map.tilesets);
@@ -355,15 +396,21 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const objects: TileDraw[] = [];
   const occluders: Occluder[] = [];
   const solids: Point[][] = [];
+  const wallMarks: Point[][] = [];
   const borders: Point[][] = [];
   const wanders: Point[][] = [];
   const spawns = new Map<string, Point>();
   const portals: PortalArea[] = [];
   const clickables: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
+  const collectibles: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
   const npcObjects: { object: TiledObject; position: Point }[] = [];
+  const sounds: SoundSpec[] = [];
   const paths = new Map<string, Point[]>();
   const points = new Map<string, Point>();
-  const toScreen = (x: number, y: number): Point => tiledToWorld({ x, y }, size);
+  // Tiled's object frame is half a tile width to the right of the projected tile corner, for every object: the
+  // anchor of a tile object has that offset too (below). Points, polylines and polygons (spawns, NPCs, paths, the
+  // border, wander areas) use it, so that they lie where Tiled shows them against the tile objects and the terrain.
+  const toScreen = (x: number, y: number): Point => tiledTileObjectToWorld({ x, y }, size);
   for (const layer of layers) {
     if (layer.type !== "objectgroup") continue;
     for (const object of layer.objects) {
@@ -375,6 +422,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         const x = anchor.x - image.width / 2;
         const y = anchor.y - image.height;
         const toPixel = (p: Point): Point => ({ x: x + p.x, y: y + p.y });
+        const special = specialAnimationOf(object, type);
         if (layer.visible !== false) {
           objects.push({
             image,
@@ -384,6 +432,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             height: image.height,
             depth: anchor.y,
             objectId: object.id,
+            ...(special === undefined ? {} : { special }),
           });
           if (image.occlusion !== undefined) {
             occluders.push({
@@ -393,8 +442,20 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             });
           }
         }
-        // A portal is a tile object: its tile's trigger polygon is the trigger area (14.2).
-        if (type === "portal" && image.trigger !== undefined) {
+        if (type === "portal" && options.clickablePortals === true) {
+          // Format version 3: a portal is clicked like a clickable object, with no arrow and no trigger area (14.2).
+          const targetMap = stringOf(propertyOf(object, "targetMap"));
+          const targetSpawn = stringOf(propertyOf(object, "targetSpawn"));
+          clickables.push({
+            ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
+            objectId: object.id,
+            portal: {
+              ...(targetMap === undefined ? {} : { targetMap }),
+              ...(targetSpawn === undefined ? {} : { targetSpawn }),
+            },
+          });
+        } else if (type === "portal" && image.trigger !== undefined) {
+          // Format version 2: a portal's tile is its arrow, and its trigger polygon is the trigger area (14.2).
           portals.push({
             name: object.name ?? "",
             objectId: object.id,
@@ -403,13 +464,32 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             targetSpawn: stringOf(propertyOf(object, "targetSpawn")),
           });
         }
+        if (type === "collectible") {
+          // A collectible without a set belongs to nothing and is not picked up (the validator refuses it).
+          const set = stringOf(propertyOf(object, "set"));
+          if (set !== undefined) {
+            // No action: a collectible takes only the label and the approach point (decision 5).
+            const area = clickableOf(object, rectangleToPolygon(x, y, image.width, image.height));
+            delete area.preset;
+            const sound = options.sound === true ? pickupSoundOf(object) : undefined;
+            collectibles.push({
+              ...area,
+              objectId: object.id,
+              collectible: { set, ...(sound === undefined ? {} : { sound }) },
+            });
+          }
+        }
         if (type === "clickable") {
           clickables.push({
             ...clickableOf(object, rectangleToPolygon(x, y, image.width, image.height)),
             objectId: object.id,
           });
         }
-        for (const shape of image.collision) solids.push(shape.map(toPixel));
+        for (const [index, shape] of image.collision.entries()) {
+          const placed = shape.map(toPixel);
+          solids.push(placed);
+          if (image.collisionMarked?.[index] === true) wallMarks.push(placed);
+        }
         continue;
       }
       const polygon = polygonOf(object, toScreen);
@@ -420,6 +500,9 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         points.set(object.name, toScreen(object.x, object.y));
       } else if (type === "npc" && object.point === true) {
         npcObjects.push({ object, position: toScreen(object.x, object.y) });
+      } else if (type === "sound" && object.point === true && options.sound === true) {
+        const sound = soundOf(object, toScreen(object.x, object.y));
+        if (sound !== undefined) sounds.push(sound);
       } else if (type === "path" && object.polyline !== undefined) {
         paths.set(
           object.name ?? "",
@@ -433,9 +516,20 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         borders.push(polygon);
       } else if (type === "collision" && polygon !== undefined) {
         solids.push(polygon);
+        if (propertyOf(object, "visible") === true) wallMarks.push(polygon);
       }
     }
   }
+
+  const withApproach = ({
+    approachName,
+    ...area
+  }: Omit<ClickableArea, "approach"> & { approachName?: string }): ClickableArea => ({
+    ...area,
+    approach:
+      (approachName === undefined ? undefined : points.get(approachName)) ??
+      belowOf(area.polygon, size),
+  });
 
   return {
     id,
@@ -448,15 +542,12 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     objects,
     occluders,
     obstacles: { size, columns: map.width, rows: map.height, blockedCells, solids, borders },
+    wallMarks,
     spawns,
     portals,
     wanders,
-    clickables: clickables.map(({ approachName, ...clickable }) => ({
-      ...clickable,
-      approach:
-        (approachName === undefined ? undefined : points.get(approachName)) ??
-        belowOf(clickable.polygon, size),
-    })),
+    clickables: clickables.map(withApproach),
+    collectibles: collectibles.map(withApproach),
     npcs: npcObjects.flatMap(({ object, position }) => {
       const figure = stringOf(propertyOf(object, "figure"));
       if (figure === undefined) return [];
@@ -478,8 +569,56 @@ export function parseMap(id: string, json: unknown): ParsedMap {
       ];
     }),
     atmosphere: atmosphereOf(map),
+    sounds,
+    ...(options.sound === true ? musicOf(map) : {}),
     drawnLayers,
   };
+}
+
+/** A volume set in Tiled (a sound's `volume`, the map's `musicVolume`): 0 to 1, default 1 (MAP-27). */
+function volumeOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+}
+
+/** The sound a collectible plays when it is picked up (`sound`, `volume`; decided 2026-12-01). */
+function pickupSoundOf(object: TiledObject): MusicSpec | undefined {
+  const file = stringOf(propertyOf(object, "sound"));
+  return file === undefined ? undefined : { file, volume: volumeOf(propertyOf(object, "volume")) };
+}
+
+/** A `sound` object (MAP-27): its file, radius, loop and volume; without a file or a radius it plays nothing. */
+function soundOf(object: TiledObject, position: Point): SoundSpec | undefined {
+  const file = stringOf(propertyOf(object, "file"));
+  const radius = propertyOf(object, "radius");
+  if (file === undefined || typeof radius !== "number" || !(radius > 0)) return undefined;
+  return {
+    name: object.name ?? "",
+    file,
+    position,
+    radius,
+    loop: propertyOf(object, "loop") !== false,
+    volume: volumeOf(propertyOf(object, "volume")),
+  };
+}
+
+/** The map's music (MAP-27): the map property `music` and its `musicVolume`. */
+function musicOf(map: { properties?: { name: string; value: unknown }[] | undefined }): {
+  music?: MusicSpec;
+} {
+  const value = (name: string): unknown =>
+    map.properties?.find((property) => property.name === name)?.value;
+  const file = stringOf(value("music"));
+  return file === undefined ? {} : { music: { file, volume: volumeOf(value("musicVolume")) } };
+}
+
+/**
+ * The special animation of a tile object (MAP-24): read from the object, not from its tile, and only on a decoration
+ * or a collectible. Another type or an unknown value gives none (the validator warns).
+ */
+function specialAnimationOf(object: TiledObject, type: string): WorldSpecialAnimation | undefined {
+  if (!(WORLD_SPECIAL_ANIMATION_TYPES as readonly string[]).includes(type)) return undefined;
+  const value = propertyOf(object, "specialAnimation");
+  return WORLD_SPECIAL_ANIMATIONS.find((item) => item === value);
 }
 
 /** The effects a map has: each is on unless the map property of the same name is `false` (GAME-34). */

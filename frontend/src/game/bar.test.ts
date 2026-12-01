@@ -72,3 +72,19 @@ describe("the bar floats over the game (GAME-14)", () => {
     expect(canvas).toContain(".game-bar");
   });
 });
+
+describe("the speaker button of the bar (GAME-48)", () => {
+  it("[GAME-48] is a square translucent box with a white border, left of Webseite, and takes taps", () => {
+    const sound = rule(styles, ".game-bar .game-bar-sound");
+    expect(sound).toContain("width: 40px");
+    expect(sound).toContain("height: 40px");
+    expect(sound).toContain("border-radius: 12px");
+    expect(sound).toContain("rgba(18, 18, 18, 0.45)");
+    expect(sound).toContain("border: 1.5px solid #fff");
+    expect(sound).toContain("pointer-events: auto");
+    const bar = read("GameBar.tsx");
+    expect(bar.indexOf('className="game-bar-sound"')).toBeLessThan(
+      bar.indexOf('className="game-bar-web"'),
+    );
+  });
+});

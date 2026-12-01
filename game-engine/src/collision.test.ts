@@ -9,7 +9,7 @@ import {
   walkable,
   type Obstacles,
 } from "./collision.ts";
-import type { Point } from "./geometry.ts";
+import { pointInPolygon, type Point } from "./geometry.ts";
 
 const size = { width: 64, height: 32 };
 
@@ -119,5 +119,101 @@ describe("collisions (GAME-02, MAP-02)", () => {
 
   it("[GAME-02] a point maps to its cell", () => {
     expect(cellOf(centre(2, 3), size)).toEqual({ column: 2, row: 3 });
+  });
+});
+
+/** The test of old, against every polygon of the map: what the index of the polygons must give as well. */
+function bruteForce(map: Obstacles, point: Point): boolean {
+  const ellipse = playerCollisionEllipse(point, size.width);
+  const { center, radiusX, radiusY } = ellipse;
+  const outline = (polygon: readonly Point[]): number => {
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i];
+      const b = polygon[(i + 1) % polygon.length];
+      if (a === undefined || b === undefined) continue;
+      const ax = (a.x - center.x) / radiusX;
+      const ay = (a.y - center.y) / radiusY;
+      const dx = (b.x - a.x) / radiusX;
+      const dy = (b.y - a.y) / radiusY;
+      const length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length));
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    return best;
+  };
+  return (
+    map.solids.some((solid) => pointInPolygon(center, solid) || outline(solid) < 1) ||
+    map.borders.some((border) => outline(border) < 1)
+  );
+}
+
+describe("the index of the polygons (story 6.2f.1a)", () => {
+  // A pseudo-random sequence, so the test is the same every time.
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+  it("[GAME-02] gives the same answer as testing every polygon, near and across the edges of its buckets", () => {
+    const solids: Point[][] = [];
+    for (let index = 0; index < 150; index++) {
+      const x = random() * 1800;
+      const y = random() * 900;
+      const w = 4 + random() * 60;
+      const h = 4 + random() * 40;
+      solids.push([
+        { x, y },
+        { x: x + w, y },
+        { x: x + w, y: y + h },
+        { x, y: y + h },
+      ]);
+    }
+    // One polygon that lies in many buckets, and a border.
+    solids.push([
+      { x: 100, y: 100 },
+      { x: 1500, y: 140 },
+      { x: 1500, y: 160 },
+      { x: 100, y: 120 },
+    ]);
+    const border = [
+      { x: 200, y: 300 },
+      { x: 900, y: 300 },
+      { x: 900, y: 700 },
+      { x: 200, y: 700 },
+    ];
+    const map: Obstacles = {
+      size,
+      columns: 60,
+      rows: 60,
+      blockedCells: new Set(),
+      solids,
+      borders: [border],
+    };
+    let differences = 0;
+    for (let n = 0; n < 4000; n++) {
+      const point = { x: 300 + random() * 1500, y: 100 + random() * 900 };
+      const ellipse = playerCollisionEllipse(point, size.width);
+      // The edge of the map blocks as before (the same call without polygons); the polygons are tested one by one.
+      const edge = blocked({ ...map, solids: [], borders: [] }, ellipse);
+      if (blocked(map, ellipse) !== (edge || bruteForce(map, point))) differences += 1;
+    }
+    expect(differences).toBe(0);
+  });
+
+  it("[GAME-02] follows a change of the polygon lists", () => {
+    const map = obstacles({ columns: 20, rows: 20 });
+    const at = { x: 400, y: 300 };
+    expect(blocked(map, footprint(at, size.width))).toBe(false);
+    const wall = [
+      { x: 380, y: 280 },
+      { x: 420, y: 280 },
+      { x: 420, y: 320 },
+      { x: 380, y: 320 },
+    ];
+    expect(blocked({ ...map, solids: [wall] }, footprint(at, size.width))).toBe(true);
+    // The same object with a new list is indexed again.
+    const mutable = { ...map, solids: [] as Point[][] };
+    expect(blocked(mutable, footprint(at, size.width))).toBe(false);
+    mutable.solids = [wall];
+    expect(blocked(mutable, footprint(at, size.width))).toBe(true);
   });
 });

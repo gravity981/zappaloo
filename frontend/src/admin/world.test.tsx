@@ -583,3 +583,90 @@ describe("game world › welcome dialogue (GAME-17)", () => {
     expect(calls.filter((call) => call.method === "PUT")[1]?.body).toEqual({ dialogue: null });
   });
 });
+
+describe("game world › Sammelobjekte", () => {
+  const ringe = (achievement = { title: null, text: null, hint: null } as object) => ({
+    id: "ringe",
+    label: "Ringe",
+    total: 2,
+    icon: "/api/world/w1/collectibles/ringe/icon.png",
+    achievement,
+    unlocked: 1,
+  });
+  const overview = (guests: unknown[]) => ({
+    status: 200,
+    body: { sets: [ringe()], guests },
+  });
+  const anna2 = { userId: 4, displayName: "Anna Meier", found: { ringe: 2 } };
+
+  it("[MAP-26] lists the guests with their finds per set and marks a complete set", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([anna2]),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    expect(await screen.findByText("Anna Meier")).toBeVisible();
+    expect(screen.getByText(/2 \/ 2/)).toBeVisible();
+    expect(screen.getByText("komplett")).toBeVisible();
+  });
+
+  it("[MAP-26] says so when nobody has found anything", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([]),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    expect(await screen.findByText("Noch hat niemand ein Sammelobjekt gefunden.")).toBeVisible();
+  });
+
+  it("[MAP-26] holding «zurücksetzen» resets the guest's finds of the set", async () => {
+    const calls: string[] = [];
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([anna2]),
+      "DELETE /api/admin/world/collectibles/4/ringe": () => {
+        calls.push("reset");
+        return overview([]);
+      },
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    user.click(await screen.findByRole("button", { name: "Ringe zurücksetzen" }));
+    expect(calls).toEqual([]);
+    hold(screen.getByRole("button", { name: "Ringe zurücksetzen" }));
+    expect(await screen.findByText("Noch hat niemand ein Sammelobjekt gefunden.")).toBeVisible();
+    expect(calls).toEqual(["reset"]);
+  });
+
+  it("[ACH-05] the admin sets title, text and hint of a set's achievement; the title shows the set's label until then", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([anna2]),
+      "PUT /api/admin/world/collectibles/ringe/achievement": () => ({
+        status: 200,
+        body: {
+          sets: [ringe({ title: null, text: "Alle gefunden", hint: "Im Garten" })],
+          guests: [anna2],
+        },
+      }),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    const form = await screen.findByTestId("achievement-texts");
+    expect(within(form).getByText("Satz ringe · freigeschaltet von 1 Gast")).toBeVisible();
+    const title = within(form).getByLabelText(/^Titel/);
+    expect(title).toHaveValue("");
+    expect(title).toHaveAttribute("placeholder", "Ringe");
+    fireEvent.change(within(form).getByLabelText(/^Text/), { target: { value: "Alle gefunden" } });
+    fireEvent.change(within(form).getByLabelText(/^Hinweis/), { target: { value: "Im Garten" } });
+    user.click(within(form).getByRole("button", { name: "Speichern" }));
+    expect(await within(form).findByText("Gespeichert.")).toBeVisible();
+    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({
+      title: null,
+      text: "Alle gefunden",
+      hint: "Im Garten",
+    });
+  });
+});

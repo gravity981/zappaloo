@@ -22,3 +22,22 @@ describe("the frame statistics of the diagnostics overlay (GAME-27)", () => {
     expect(stats.summary(1).frames).toBe(1);
   });
 });
+
+describe("the CPU time of a phase of the frame (GAME-27, 6.2f.1f)", () => {
+  it("[GAME-27] the average and the longest duration of the last second", async () => {
+    const { PhaseTimes } = await import("./frame-stats.ts");
+    const times = new PhaseTimes();
+    for (const [start, stop] of [
+      [0, 2],
+      [100, 106],
+      [200, 204],
+    ] as const) {
+      times.start(start);
+      times.stop(stop);
+    }
+    expect(times.summary()).toEqual({ averageMs: 4, maxMs: 6 });
+    times.start(2000);
+    times.stop(2001);
+    expect(times.summary()).toEqual({ averageMs: 1, maxMs: 1 });
+  });
+});

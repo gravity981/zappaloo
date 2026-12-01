@@ -56,7 +56,8 @@
         "backend/src/api/seating",
         "backend/src/api/world-access",
         "frontend/src/pages/SeatingPage",
-        "frontend/src/pages/AvatarPage"
+        "frontend/src/pages/AvatarPage",
+        "frontend/src/profile/Achievements"
       ],
       "specs": ["e2e/game-world.spec.ts", "e2e/game-preview.spec.ts", "e2e/skeleton.spec.ts"]
     },

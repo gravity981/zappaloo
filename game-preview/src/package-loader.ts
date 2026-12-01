@@ -1,7 +1,7 @@
 import { prepareWorld, type LoadedWorld } from "@zappaloo/game-engine";
 import {
   publicWorldSchema,
-  WORLD_BIRD_METADATA,
+  WORLD_ATLAS_INDEX,
   worldFindingSchema,
   type PublicWorld,
   type WorldFindingDto,
@@ -105,14 +105,17 @@ async function prepareAssets(world: LoadedWorld): Promise<() => void> {
   const objectUrls = new Set<string>();
   const bySourceUrl = new Map<string, string>();
   try {
-    for (const [key, sourceUrl] of world.images) {
-      let objectUrl = bySourceUrl.get(sourceUrl);
-      if (objectUrl === undefined) {
-        objectUrl = await loadAsset(sourceUrl);
-        bySourceUrl.set(sourceUrl, objectUrl);
-        objectUrls.add(objectUrl);
+    // The single pictures and the atlas pages (MAP-30), each decoded once before the game uses it.
+    for (const pictures of [world.images, world.atlases.pages]) {
+      for (const [key, sourceUrl] of pictures) {
+        let objectUrl = bySourceUrl.get(sourceUrl);
+        if (objectUrl === undefined) {
+          objectUrl = await loadAsset(sourceUrl);
+          bySourceUrl.set(sourceUrl, objectUrl);
+          objectUrls.add(objectUrl);
+        }
+        pictures.set(key, objectUrl);
       }
-      world.images.set(key, objectUrl);
     }
   } catch (error) {
     for (const url of objectUrls) URL.revokeObjectURL(url);
@@ -144,24 +147,12 @@ export async function loadPreviewSnapshot(
     for (const id of summary.maps) {
       maps.set(id, await fetchJson(packageFileUrl(token, `maps/${id}.json`)));
     }
-    const figureMetadata = new Map<string, unknown>();
-    for (const figure of summary.figures) {
-      if (!figureMetadata.has(figure.metadata)) {
-        figureMetadata.set(
-          figure.metadata,
-          await fetchJson(packageFileUrl(token, `avatar/${figure.metadata}`)),
-        );
-      }
-    }
-
-    const birdMetadata = summary.bird
-      ? await fetchJson(packageFileUrl(token, WORLD_BIRD_METADATA))
-      : undefined;
+    // The preview server packs the atlases like an import (MAP-30): the index names the frames of the figures.
+    const atlas = await fetchJson(packageFileUrl(token, WORLD_ATLAS_INDEX));
     const world = prepareWorld({
       summary,
       maps,
-      figureMetadata,
-      ...(birdMetadata === undefined ? {} : { birdMetadata }),
+      atlas,
       resolveAsset: (path) => packageFileUrl(token, path),
     });
     releaseAssets = await prepareAssets(world);

@@ -2,6 +2,8 @@ import {
   createGame,
   sampleGuests,
   setGameDiagnostics,
+  setGameSound,
+  unlockGameSound,
   setGamePaused,
   setGameGuides,
   setGameSelection,
@@ -44,6 +46,27 @@ interface PendingPreview {
 /** A load that a newer load replaced; it is dropped without a message. */
 class SupersededLoad extends Error {}
 
+/** The browser storage key of the last package path, so that it survives a reload or a restart of the preview. */
+export const ARCHIVE_PATH_STORAGE_KEY = "zappaloo-game-preview:archive-path";
+
+/** The remembered package path; storage can be blocked or empty, then the field starts empty. */
+function rememberedArchivePath(): string {
+  try {
+    return window.localStorage.getItem(ARCHIVE_PATH_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberArchivePath(path: string): void {
+  try {
+    if (path.trim() === "") window.localStorage.removeItem(ARCHIVE_PATH_STORAGE_KEY);
+    else window.localStorage.setItem(ARCHIVE_PATH_STORAGE_KEY, path);
+  } catch {
+    // The path is only a convenience; without storage it has to be entered again.
+  }
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -79,10 +102,13 @@ export default function App() {
   const [currentSelection, setCurrentSelection] = useState<GameSelection | null>(null);
   const [currentGuides, setCurrentGuides] = useState<GameGuides>(INITIAL_GUIDES);
   const [showFrames, setShowFrames] = useState(diagnostics.current);
+  /** The preview's own sound switch (GAME-48, MAP-18): off at each start, not remembered. */
+  const sound = useRef(false);
+  const [soundOn, setSoundOn] = useState(false);
   const [currentView, setCurrentView] = useState<GameView>(INITIAL_VIEW);
   const [readState, setReadState] = useState<GameStateReader | null>(null);
   const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
-  const [sourceArchivePath, setSourceArchivePath] = useState("");
+  const [sourceArchivePath, setSourceArchivePath] = useState(rememberedArchivePath);
   const [sourceBusy, setSourceBusy] = useState(false);
   const [sourceRequestError, setSourceRequestError] = useState<string>();
   const [selectionWarning, setSelectionWarning] = useState<string>();
@@ -91,6 +117,9 @@ export default function App() {
   const loadNumber = useRef(0);
   const loadSnapshotRef = useRef<(snapshot: unknown) => void>(() => undefined);
 
+  useEffect(() => {
+    rememberArchivePath(sourceArchivePath);
+  }, [sourceArchivePath]);
   useEffect(() => {
     isMounted.current = true;
     return () => {
@@ -214,6 +243,7 @@ export default function App() {
         view: view.current,
       });
       candidate.game = game;
+      setGameSound(game, { on: sound.current, hushed: false });
       await ready;
       window.clearTimeout(timeout);
       timeout = undefined;
@@ -407,6 +437,15 @@ export default function App() {
     setShowFrames(on);
     const game = activeGame.current;
     if (game !== null) setGameDiagnostics(game, on);
+  }
+
+  function updateSound(on: boolean): void {
+    // Browsers start sound only inside the gesture: the click on the checkbox.
+    if (on) unlockGameSound();
+    sound.current = on;
+    setSoundOn(on);
+    const game = activeGame.current;
+    if (game !== null) setGameSound(game, { on, hushed: false });
   }
 
   function updateView(next: GameView): void {
@@ -675,6 +714,16 @@ export default function App() {
                 type="checkbox"
               />
               Frame rate and canvas
+            </label>
+            <label>
+              <input
+                checked={soundOn}
+                onChange={(event) => {
+                  updateSound(event.currentTarget.checked);
+                }}
+                type="checkbox"
+              />
+              Sound
             </label>
             <label>
               <input

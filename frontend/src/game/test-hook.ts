@@ -3,6 +3,7 @@
 import {
   advanceGame,
   getGameClickables,
+  getGameCollectibles,
   getGameRenderStack,
   setGameGuides,
   fixGameRandom,
@@ -20,6 +21,8 @@ export interface GameTestHook {
   renderStack: () => { type: string; depth: number }[];
   /** The clickable objects of the current map: centre and approach point in map pixels. */
   clickables: () => ReturnType<typeof getGameClickables>;
+  /** The collectibles of the current map: centre, approach point and whether picked up (GAME-47). */
+  collectibles: () => ReturnType<typeof getGameCollectibles>;
   /**
    * Plays `ms` of game time in frames of 1/60 s. The first call stops the game's own clock for good: from then on the
    * game moves only by what a test advances, so that its time does not depend on the machine's load.
@@ -72,6 +75,7 @@ function publish(): void {
           state: () => read?.(),
           renderStack: () => getGameRenderStack(instance),
           clickables: () => getGameClickables(instance),
+          collectibles: () => getGameCollectibles(instance),
           advance: (ms) => {
             advanceGame(instance, ms);
           },

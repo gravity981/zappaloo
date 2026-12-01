@@ -7,17 +7,24 @@ import {
   entryPoint,
   setGameFigure,
   setGamePaused,
+  setGamePlayerHeld,
+  setGameSound,
   type GameActivation,
   type GameInstance,
   type LoadedWorld,
 } from "@zappaloo/game-engine";
 import {
   avatarResponseSchema,
+  collectResponseSchema,
   contentResponseSchema,
   guestFiguresResponseSchema,
 } from "@zappaloo/shared";
-import type { GuestFigure } from "@zappaloo/shared";
+import type { GuestFigure, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
+import { useSession } from "../app/session.ts";
+import AchievementCard from "./AchievementCard.tsx";
+import { AchievementCards } from "./achievement-cards.ts";
+import { CollectQueue } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { objectTitle } from "./titles.ts";
@@ -25,6 +32,15 @@ import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
 import GameLoadFailed from "./GameLoadFailed.tsx";
+
+/** The tab's storage, if the browser allows it (the finds still to send, GAME-47). */
+function tabStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The figure that applies to the signed-in player; undefined when it cannot be read. */
 async function ownFigure(): Promise<string | undefined> {
@@ -72,21 +88,39 @@ function silhouetteOption(element: Element): { silhouetteColor?: number } {
  */
 export default function GameCanvas({
   paused,
+  sound,
   onActivate,
+  onEntered,
+  onOpenAchievements,
 }: {
   paused: boolean;
+  /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
+  sound: { on: boolean; hushed: boolean };
   onActivate: (activation: GameActivation) => void;
+  /** The game is entered: the loading screens are gone and the flash has played (GAME-17). */
+  onEntered?: () => void;
+  /** Opens the profile's section "Erfolge" over the game, from the card of an unlocked achievement (ACH-04). */
+  onOpenAchievements?: () => void;
 }) {
   const { t } = useTranslation();
+  const { csrfToken, user } = useSession();
   const parent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const game = useRef<GameInstance>(null);
+  /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
+  const [cards, setCards] = useState<UnlockedAchievement[]>([]);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
+  const entered = useRef(onEntered);
   const translate = useRef(t);
+  const csrf = useRef(csrfToken);
+  const userId = useRef(user?.id);
   useEffect(() => {
+    userId.current = user?.id;
     activate.current = onActivate;
+    entered.current = onEntered;
     translate.current = t;
+    csrf.current = csrfToken;
   });
 
   useEffect(() => {
@@ -122,6 +156,32 @@ export default function GameCanvas({
     const selection = entryPoint(status.world, rememberedMap(status.world, storage));
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
+    // A find that unlocks an achievement shows its card after the pickup animation (ACH-04).
+    const unlocks = new AchievementCards((achievements) => {
+      setCards((waiting) => [...waiting, ...achievements]);
+    });
+    // The finds go to the server in the background and are sent again until it has them (GAME-47). A find the last
+    // game of this tab could not send waits in the tab: it is sent now, and its item stays gone meanwhile.
+    const tab = tabStorage();
+    const finds = new CollectQueue(
+      async (find) => {
+        const result = await apiRequest(
+          "POST",
+          `/api/world/collectibles/${encodeURIComponent(find.mapId)}/${encodeURIComponent(find.object)}`,
+          { csrfToken: csrf.current },
+        );
+        const parsed = collectResponseSchema.safeParse(result.body);
+        if (result.ok && parsed.success) {
+          unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
+        }
+        return result;
+      },
+      tab === undefined || userId.current === undefined
+        ? undefined
+        : { storage: tab, userId: userId.current },
+    );
+    for (const key of finds.waitingKeys) status.world.collected.add(key);
+    void finds.flush();
     const instance = createGame({
       parent: parent.current,
       world: status.world,
@@ -141,6 +201,15 @@ export default function GameCanvas({
           rememberMap(mapId, storage);
         },
         onStateChange: exposeState,
+        onEntered: () => {
+          entered.current?.();
+        },
+        onCollect: (collection) => {
+          finds.add({ mapId: collection.mapId, object: collection.object });
+        },
+        onCollectEnd: (collection) => {
+          unlocks.animationEnded(`${collection.mapId}/${collection.object}`);
+        },
         onActivate: (activation) => {
           // Every activation opens a page or a dialogue, over a game that stands still. The game stops now, before
           // React starts on the page, and not in the effect after its first commit: the page then opens without a
@@ -152,6 +221,7 @@ export default function GameCanvas({
       // The words the engine shows come from the app, in the guest's language.
       texts: {
         loading: translate.current("game.mapLoading"),
+        mapLoadingSteps: translate.current("game.mapLoadingSteps", { returnObjects: true }),
         loadingSteps: translate.current("game.loadingSteps", { returnObjects: true }),
         closeBubble: translate.current("game.bubbleClose"),
         defaultGreeting: translate.current("game.defaultGreeting"),
@@ -177,11 +247,24 @@ export default function GameCanvas({
     game.current = instance;
     exposeGame(instance);
     return () => {
+      finds.stop();
       exposeGame(null);
       game.current = null;
       instance.destroy(true);
     };
   }, [status]);
+
+  // The game's sound follows the speaker button and the page over the game (GAME-48).
+  const { on: soundOn, hushed } = sound;
+  useEffect(() => {
+    if (game.current) setGameSound(game.current, { on: soundOn, hushed });
+  }, [soundOn, hushed, status]);
+
+  // The player's figure waits while a card is open; the world goes on (ACH-04, decided 2026-12-01).
+  const cardOpen = cards.length > 0;
+  useEffect(() => {
+    if (game.current) setGamePlayerHeld(game.current, cardOpen);
+  }, [cardOpen, status]);
 
   // The game stands still while a page is open, and goes on at the same spot when it is closed.
   useEffect(() => {
@@ -201,5 +284,24 @@ export default function GameCanvas({
   if (status.kind === "loading") return <GameLoading />;
   if (status.kind === "none") return <p>{t("game.noWorld")}</p>;
   if (status.kind === "failed") return <GameLoadFailed />;
-  return <div ref={parent} className="game-canvas" data-testid="game-canvas" />;
+  const card = cards[0];
+  const closeCard = () => {
+    setCards((waiting) => waiting.slice(1));
+  };
+  return (
+    <>
+      <div ref={parent} className="game-canvas" data-testid="game-canvas" />
+      {card !== undefined && !paused && (
+        <AchievementCard
+          key={card.id}
+          achievement={card}
+          onClose={closeCard}
+          onOpenAchievements={() => {
+            closeCard();
+            onOpenAchievements?.();
+          }}
+        />
+      )}
+    </>
+  );
 }

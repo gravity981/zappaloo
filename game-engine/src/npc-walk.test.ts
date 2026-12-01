@@ -1,4 +1,4 @@
-// The behaviour of an NPC (GAME-36): its walk along a path with the waits at the ends, standing without a path, and
+// The behaviour of an NPC (GAME-36): its walk along a path with the waits at every point, standing without a path, and
 // the wave now and then.
 import { describe, expect, it } from "vitest";
 import {
@@ -33,10 +33,27 @@ describe("the walk of an NPC along a path", () => {
     expect(walker.position.y).toBe(0);
   });
 
+  it("[GAME-36] waits 3 to 8 seconds at a point in the middle of the path, not only at its ends, and walks on", () => {
+    const walker = new NpcWalker({ x: 0, y: 0 }, { path, random: middle });
+    // The corner is 100 px away: 10 s at 10 px per second.
+    run(walker, 10_100);
+    expect(walker.position).toEqual({ x: 100, y: 0 });
+    expect(walker.moving).toBe(false);
+    // The wait is 5.5 s with a middle random number: it stands still for that long.
+    run(walker, 5_000);
+    expect(walker.position).toEqual({ x: 100, y: 0 });
+    expect(walker.moving).toBe(false);
+    // Then it walks on to the next point, facing south.
+    run(walker, 1_000);
+    expect(walker.moving).toBe(true);
+    expect(walker.direction).toBe("south");
+    expect(walker.position.y).toBeGreaterThan(0);
+  });
+
   it("[GAME-36] goes round the corners point by point, waits 3 to 8 seconds at the end and walks back", () => {
     const walker = new NpcWalker({ x: 0, y: 0 }, { path, random: middle });
-    // 150 px of path at 10 px per second: 15 s.
-    run(walker, 15_100);
+    // 150 px of path at 10 px per second: 15 s, and the wait of 5.5 s at the corner.
+    run(walker, 20_600);
     expect(walker.position).toEqual({ x: 100, y: 50 });
     expect(walker.moving).toBe(false);
     // The wait at the end is 5.5 s with a middle random number: it stands still for that long.
@@ -69,7 +86,7 @@ describe("the walk of an NPC along a path", () => {
     const walker = new NpcWalker({ x: 0, y: 0 }, { path, random: middle });
     run(walker, 1_000);
     expect(walker.direction).toBe("east");
-    run(walker, 10_500);
+    run(walker, 15_500);
     expect(walker.direction).toBe("south");
   });
 

@@ -1,4 +1,4 @@
-// The bar over the top of the game (GAME-14, UX mock `game`): the event's name and "Webseite", which leaves the game, as translucent rounded pills. There
+// The bar over the top of the game (GAME-14, UX mock `game`): the event's name, the speaker button (GAME-48) and "Webseite", which leaves the game, as translucent rounded pills. There
 // are no further buttons on top of the game: the programme, the RSVP and the upload are reached through the objects
 // of the world (GAME-16).
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,15 @@ import { useEventFormat } from "../rsvp/format.ts";
 import { SITE_ICON_PATHS } from "../app/siteIconPaths.ts";
 import { SiteIcon } from "../app/siteIcons.tsx";
 
-export default function GameBar() {
+export default function GameBar({
+  sound,
+  onSound,
+}: {
+  /** Whether the game's sound is on (GAME-48). */
+  sound: boolean;
+  /** The speaker button was pressed; called inside the click, as browsers start sound only there. */
+  onSound: () => void;
+}) {
   const { t } = useTranslation();
   const name = useSiteName();
   const format = useEventFormat();
@@ -25,10 +33,22 @@ export default function GameBar() {
         </b>
         {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
       </div>
-      <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
-        <SiteIcon path={SITE_ICON_PATHS.home} />
-        {t("nav.site")}
-      </Link>
+      <div className="game-bar-end">
+        <button
+          type="button"
+          className="game-bar-sound"
+          aria-pressed={sound}
+          aria-label={t(sound ? "game.soundOff" : "game.soundOn")}
+          title={t(sound ? "game.soundOff" : "game.soundOn")}
+          onClick={onSound}
+        >
+          <SiteIcon path={sound ? SITE_ICON_PATHS.soundOn : SITE_ICON_PATHS.soundOff} />
+        </button>
+        <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
+          <SiteIcon path={SITE_ICON_PATHS.home} />
+          {t("nav.site")}
+        </Link>
+      </div>
     </header>
   );
 }

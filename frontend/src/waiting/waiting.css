@@ -147,3 +147,43 @@
   cursor: pointer;
   color: inherit;
 }
+
+/* Hover and pressed feedback (WEB-15, like the buttons in ui.css): the light buttons over the door
+   scene get lighter, the main button lighter under the pointer and darker when pressed. Hover only
+   where there is one; pressed moves a little, only without prefers-reduced-motion. */
+.waiting-menu :is(a, button),
+.waiting-hint button,
+.waiting-button {
+  transition: background-color 0.12s;
+}
+@media (hover: hover) {
+  .waiting-menu :is(a, button:not(:disabled)):hover {
+    background: rgba(255, 255, 255, 0.26);
+  }
+  .waiting-hint button:not(:disabled):hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .waiting-button:hover {
+    background: color-mix(in srgb, var(--w-button, #2a2420) 84%, white);
+  }
+}
+.waiting-menu :is(a, button:not(:disabled)):active {
+  background: rgba(255, 255, 255, 0.36);
+}
+.waiting-hint button:not(:disabled):active {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.waiting-button:active {
+  background: color-mix(in srgb, var(--w-button, #2a2420) 70%, black);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .waiting-menu :is(a, button:not(:disabled)):active {
+    transform: scale(0.95);
+  }
+  .waiting-hint button:not(:disabled):active {
+    transform: scale(0.92);
+  }
+  .waiting-button:active {
+    transform: translateY(1px);
+  }
+}

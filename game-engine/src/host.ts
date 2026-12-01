@@ -3,6 +3,7 @@ import type { NpcState } from "./npc-crowd.ts";
 import type { GuestState } from "./guest-crowd.ts";
 import type { LoadedWorld } from "./world-data.ts";
 import type { Point } from "./geometry.ts";
+import type { SoundState } from "./game-audio.ts";
 
 export const ENGINE_CONFIG_REGISTRY_KEY = "zappaloo.game-engine";
 /** The pause the page asked for (GAME-11), kept in the game registry until the scene runs. */
@@ -56,7 +57,13 @@ export interface GameState {
   /** The silhouettes that show behind objects: the player's, how many figures' in all, the target marker's (test hook, GAME-42). */
   silhouettes: { player: boolean; figures: number; marker: boolean };
   /** The animated tile objects of this map and the frame each shows now (test hook, GAME-35). */
-  tileAnimation: { objects: number; frames: number[] };
+  tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
+  /** The cloud objects and rings of this map, how far each is from its place and how many ring sparkles appeared (test hook, GAME-46). */
+  /** How much of the marker of each marked wall shows now, from 0 to 1 (test hook, GAME-49). */
+  walls: number[];
+  special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
+  /** The sound: the guest's choice, whether it is heard, the music and each sound's gain (test hook, GAME-48). */
+  sound: SoundState;
 }
 
 export type GameStateReader = () => GameState;
@@ -69,19 +76,43 @@ export interface GameActivation {
   action: WorldObjectAction;
 }
 
+/** What the player picked up: a collectible of a set (GAME-47). */
+export interface GameCollection {
+  mapId: string;
+  object: string;
+  set: string;
+}
+
 export interface GameHost {
   selection: GameSelection;
   rememberMap?: (mapId: string) => void;
   onStateChange?: (reader: GameStateReader | null) => void;
   onReady?: () => void;
+  /**
+   * The player has entered a map: its loading screens are gone and the flash of the entry (GAME-30) has played, or the
+   * entry has none. The host holds back what would pause the game, like the welcome dialogue (GAME-17), until then.
+   */
+  onEntered?: () => void;
   /** The player activated a clickable object; the host runs the action (overlay, reading panel, dialogue). */
   onActivate?: (activation: GameActivation) => void;
+  /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
+  onCollect?: (collection: GameCollection) => void;
+  /**
+   * The pickup animation of a collectible is over: the last sparkle of its burst has faded, or the fade of reduced
+   * motion has ended. The host shows what waited for it, such as the card of an unlocked achievement (ACH-04).
+   */
+  onCollectEnd?: (collection: GameCollection) => void;
 }
 
 /** The words the engine shows, which the host supplies in its own language; the engine has none of its own. */
 export interface GameTexts {
   /** Shown over the game while the map behind a portal is built (GAME-30). Without it, the overlay has no text. */
   loading?: string;
+  /**
+   * Playful texts for that overlay, one picked at random each time (never the same twice in a row), instead of
+   * `loading` (story 6.2c.2); without them `loading` shows.
+   */
+  mapLoadingSteps?: readonly string[];
   /** The playful texts of the start screen (GAME-43), one per step of the loading; without them only the bar shows. */
   loadingSteps?: readonly string[];
   /** The name of the cross of a pinned speech bubble, for screen readers (PRES-10). */

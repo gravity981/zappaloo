@@ -1,15 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { canvasBufferSize, canvasPixelRatio, snapToPixelGrid } from "./pixel-grid.ts";
+import {
+  canvasBufferSize,
+  canvasPixelRatio,
+  MAX_PIXEL_RATIO,
+  snapToPixelGrid,
+} from "./pixel-grid.ts";
 
 describe("the canvas's pixel grid (GAME-27)", () => {
-  it("[GAME-27] the pixel ratio is the device pixel ratio, from 1 to 3", () => {
+  it("[GAME-27] the canvas is drawn at one pixel per CSS pixel on every device (6.2f.1f)", () => {
+    expect(MAX_PIXEL_RATIO).toBe(1);
     expect(canvasPixelRatio(1)).toBe(1);
-    expect(canvasPixelRatio(2)).toBe(2);
-    expect(canvasPixelRatio(3)).toBe(3);
-    expect(canvasPixelRatio(1.25)).toBe(1.25);
-    expect(canvasPixelRatio(4)).toBe(3);
+    expect(canvasPixelRatio(2)).toBe(1);
+    expect(canvasPixelRatio(3)).toBe(1);
     expect(canvasPixelRatio(0.5)).toBe(1);
     expect(canvasPixelRatio(Number.NaN)).toBe(1);
+  });
+
+  it("[GAME-27] with a higher most ratio (the development switch), it is the device pixel ratio up to that", () => {
+    expect(canvasPixelRatio(2, 3)).toBe(2);
+    expect(canvasPixelRatio(3, 3)).toBe(3);
+    expect(canvasPixelRatio(1.25, 3)).toBe(1.25);
+    expect(canvasPixelRatio(4, 3)).toBe(3);
+    expect(canvasPixelRatio(3, 2)).toBe(2);
+    expect(canvasPixelRatio(0.5, 3)).toBe(1);
   });
 
   it("[GAME-27] the canvas buffer has the CSS size times the ratio, rounded to whole device pixels", () => {

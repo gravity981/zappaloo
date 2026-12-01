@@ -5,12 +5,18 @@ import {
   arrivedAt,
   clickableAt,
   clickableInReach,
+  collectibleUnder,
+  distanceToPicture,
   MAX_SPARKLES,
   nextShineDelay,
   nextSparkleDelay,
+  PICTURE_TAP_TOLERANCE,
+  type PlacedPicture,
+  PORTAL_ARRIVAL,
   shineGradient,
   TAP_TOLERANCE,
   visibleEdge,
+  visiblePoint,
 } from "./interaction.ts";
 import type { ClickableArea, ParsedMap } from "./map-model.ts";
 
@@ -58,6 +64,87 @@ describe("clickable objects in play (GAME-16, GAME-06, GAME-15, MAP-15)", () => 
     expect(arrivedAt(map, altar, { x: 25, y: 72 })).toBe(true);
     expect(arrivedAt(map, altar, { x: 70, y: 20 })).toBe(true);
     expect(arrivedAt(map, altar, { x: 200, y: 200 })).toBe(false);
+  });
+
+  // A train of 40 × 20 picture pixels at (100, 100), drawn 1:1: only a body (x 10–29, y 4–13) and a wheel two
+  // pixels wide (x 12–13, y 14–19) are visible; the rest of the canvas is transparent (story 6.2g.1).
+  const trainPicture: PlacedPicture = {
+    x: 100,
+    y: 100,
+    width: 40,
+    height: 20,
+    scaleX: 1,
+    scaleY: 1,
+    alphaAt: (x, y) =>
+      (x >= 10 && x <= 29 && y >= 4 && y <= 13) || (x >= 12 && x <= 13 && y >= 14 && y <= 19)
+        ? 255
+        : 0,
+  };
+  const train: ClickableArea = {
+    name: "zug",
+    hidden: false,
+    objectId: 7,
+    polygon: square(100, 100, 40).map((point) => ({ x: point.x, y: Math.min(point.y, 120) })),
+    approach: { x: 120, y: 160 },
+    portal: { targetMap: "bahnhof" },
+  };
+  const station: ParsedMap = { ...map, clickables: [altar, train] };
+  const pictures = (area: ClickableArea): PlacedPicture | undefined =>
+    area.name === "zug" ? trainPicture : undefined;
+
+  it("[GAME-16] a tap on the transparent canvas of a tile object's picture means no object (a walk on the ground); a tap on a visible pixel or within 4 px of one means the object", () => {
+    // On the empty corner of the canvas, inside the picture's rectangle: no object.
+    expect(clickableAt(station, { x: 102, y: 101 }, pictures)).toBeUndefined();
+    // Under the body beside the wheel, more than 4 px from any visible pixel: no object.
+    expect(clickableAt(station, { x: 125, y: 119 }, pictures)).toBeUndefined();
+    // On the body, on the thin wheel, and within 4 px left of the wheel (beyond 4 px: none).
+    expect(clickableAt(station, { x: 120, y: 108 }, pictures)?.name).toBe("zug");
+    expect(clickableAt(station, { x: 113, y: 117 }, pictures)?.name).toBe("zug");
+    expect(
+      clickableAt(station, { x: 112 - PICTURE_TAP_TOLERANCE + 0.5, y: 119.5 }, pictures)?.name,
+    ).toBe("zug");
+    expect(
+      clickableAt(station, { x: 112 - PICTURE_TAP_TOLERANCE - 0.5, y: 119.5 }, pictures),
+    ).toBeUndefined();
+    // Without a readable picture, the object counts by its rectangle and the 12 px tolerance, as before.
+    expect(clickableAt(station, { x: 102, y: 101 })?.name).toBe("zug");
+    // An object drawn as a shape keeps its shape and tolerance.
+    expect(clickableAt(station, { x: 40 + TAP_TOLERANCE - 1, y: 20 }, pictures)?.name).toBe(
+      "altar",
+    );
+  });
+
+  it("[GAME-16] the distance to a picture counts its visible pixels where it is drawn, scaled", () => {
+    const scaled = { ...trainPicture, scaleX: 2, scaleY: 2 };
+    // Pixel (10, 4) covers map pixels 120–122 × 108–110.
+    expect(distanceToPicture(scaled, { x: 121, y: 109 }, 4)).toBe(0);
+    expect(distanceToPicture(scaled, { x: 117, y: 109 }, 4)).toBe(3);
+    expect(distanceToPicture(scaled, { x: 110, y: 109 }, 4)).toBe(Infinity);
+  });
+
+  it("[GAME-26][GAME-16] the tap of an indicator aims at a visible pixel of the picture, near its middle", () => {
+    const point = visiblePoint(trainPicture);
+    expect(point).toBeDefined();
+    expect(distanceToPicture(trainPicture, point ?? { x: 0, y: 0 }, 0)).toBe(0);
+    expect(point).toEqual({ x: 119.5, y: 109.5 });
+    expect(visiblePoint({ ...trainPicture, alphaAt: () => 0 })).toBeUndefined();
+  });
+
+  it("[GAME-16] a portal is taken only on its approach point, not beside its picture; a clickable object still within a tile width", () => {
+    // Right beside the picture, but away from the approach point: not arrived, so the figure walks first.
+    expect(arrivedAt(station, train, { x: 120, y: 125 })).toBe(false);
+    expect(arrivedAt(station, train, { x: 120, y: 150 })).toBe(false);
+    expect(arrivedAt(station, train, { x: 120 + PORTAL_ARRIVAL - 1, y: 160 })).toBe(true);
+    // When the approach point cannot be reached, the walk's end takes its place.
+    expect(arrivedAt(station, train, { x: 140, y: 140 }, { x: 140, y: 141 })).toBe(true);
+    expect(arrivedAt(station, train, { x: 120, y: 160 }, { x: 140, y: 141 })).toBe(false);
+    // A clickable object keeps its tile width.
+    expect(arrivedAt(station, altar, { x: 70, y: 20 })).toBe(true);
+  });
+
+  it("[GAME-16] Enter beside a portal's picture but away from its approach point does not mean the portal", () => {
+    expect(clickableInReach(station, { x: 120, y: 95 })).toBeUndefined();
+    expect(clickableInReach(station, { x: 120, y: 175 })?.name).toBe("zug");
   });
 
   it("[MAP-15][GAME-06] an assignment of the admin replaces the preset; without either, nothing happens", () => {
@@ -122,5 +209,39 @@ describe("clickable objects in play (GAME-16, GAME-06, GAME-15, MAP-15)", () => 
     expect(edge).toContainEqual({ x: 4, y: 4 });
     // A fully transparent picture has no edge at all.
     expect(visibleEdge(() => 0, 20, 20)).toEqual([]);
+  });
+});
+
+describe("collectibles in play (GAME-47)", () => {
+  const ring: ClickableArea = {
+    name: "ring-1",
+    hidden: false,
+    polygon: [
+      { x: 100, y: 60 },
+      { x: 164, y: 60 },
+      { x: 164, y: 92 },
+      { x: 100, y: 92 },
+    ],
+    approach: { x: 132, y: 108 },
+    collectible: { set: "ringe" },
+  };
+
+  it("[GAME-47] walking onto an item's foot point (the bottom centre of its picture) picks it up", () => {
+    expect(collectibleUnder([ring], { x: 132, y: 90 }, 20)?.name).toBe("ring-1");
+    expect(collectibleUnder([ring], { x: 132, y: 92 }, 20)?.name).toBe("ring-1");
+  });
+
+  it("[GAME-47] standing beside or above the picture, away from its foot, does not", () => {
+    expect(collectibleUnder([ring], { x: 132, y: 60 }, 20)).toBeUndefined();
+    expect(collectibleUnder([ring], { x: 200, y: 92 }, 20)).toBeUndefined();
+  });
+
+  it("[GAME-47] the nearest of two items within reach is taken", () => {
+    const other = {
+      ...ring,
+      name: "ring-2",
+      polygon: ring.polygon.map((p) => ({ x: p.x + 20, y: p.y })),
+    };
+    expect(collectibleUnder([ring, other], { x: 146, y: 92 }, 20)?.name).toBe("ring-2");
   });
 });

@@ -240,6 +240,27 @@ body {
   white-space: nowrap;
   pointer-events: auto;
 }
+/* The speaker button (GAME-48, mock `game`): a square pill like "Webseite", left of it. */
+.game-bar .game-bar-end {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+.game-bar .game-bar-sound {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px solid #fff;
+  border-radius: 12px;
+  background: rgba(18, 18, 18, 0.45);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
 .game-stage {
   position: relative;
   flex: 1;

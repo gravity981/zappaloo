@@ -10,20 +10,20 @@ import { playerCollisionEllipse, walkable } from "./collision.ts";
 import { figureDepth } from "./draw-order.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
 import { walkFrameIndex } from "./figures.ts";
-import { cellCentre } from "./collision.ts";
 import type { Point } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
 import { SPEED_TILES_PER_SECOND } from "./movement.ts";
 
 /** The guest figures stroll: a quarter of the player's speed (decided 2026-11-18). */
 export const GUEST_SPEED_FACTOR = 0.25;
-import { startCells, walkRoute } from "./navigation.ts";
-import { cellKey, findPath, reachableCells, type Cell, type Grid } from "./pathfinding.ts";
+import { startCells, walkRoute, type NavigationGrid } from "./navigation.ts";
+import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
 import type { BubbleBoard, BubbleParticipant } from "./bubble-board.ts";
 import { directionOf } from "./movement.ts";
 import { drawNameTag } from "./name-tag.ts";
 import { snapToPixelGrid } from "./pixel-grid.ts";
 import { playerSpritePosition } from "./player-anchor.ts";
+import { pictureSprite, showPicture } from "./pictures.ts";
 import type { LoadedWorld } from "./world-data.ts";
 import { Wanderer, guestsOnMap, tagText, waitDuration, wanderCells } from "./wander.ts";
 
@@ -57,7 +57,7 @@ interface Member {
 
 export class GuestCrowd {
   readonly #map: ParsedMap;
-  readonly #grid: Grid;
+  readonly #grid: NavigationGrid;
   readonly #zoom: number;
   readonly #ratio: () => number;
   readonly #members: Member[] = [];
@@ -68,7 +68,7 @@ export class GuestCrowd {
     scene: Phaser.Scene,
     map: ParsedMap,
     world: LoadedWorld,
-    grid: Grid,
+    grid: NavigationGrid,
     guests: readonly GuestFigure[],
     zoom: number,
     ratio: () => number,
@@ -94,9 +94,9 @@ export class GuestCrowd {
         region = { keys, cells: cells.filter((cell) => keys.has(cellKey(cell))) };
         regions.push(region);
       }
-      const position = cellCentre(startCell.column, startCell.row, map.size);
+      const position = grid.centreOf(startCell);
       const wanderer = new Wanderer(position, gameRandom() * waitDuration(gameRandom));
-      const sprite = scene.add.sprite(0, 0, figure.standing.south).setOrigin(0.5, 1);
+      const sprite = pictureSprite(scene, 0, 0, figure.standing.south).setOrigin(0.5, 1);
       const shadow = scene.add.ellipse(0, 0, 1, 1, 0x000000, 1);
       // The tag is the pill of the edge-indicator labels, a texture of the name at this device's pixel ratio.
       const tagRatio = ratio();
@@ -125,6 +125,11 @@ export class GuestCrowd {
   /** The drawn figures, for their silhouettes behind objects (GAME-42). */
   get sprites(): Phaser.GameObjects.Sprite[] {
     return this.#members.map((member) => member.sprite);
+  }
+
+  /** The shadows of the figures, for the development switch `off=shadows` (6.2k.2a). */
+  get shadows(): Phaser.GameObjects.Ellipse[] {
+    return this.#members.map((member) => member.shadow);
   }
 
   /** The guests on this map, for the test hook. */
@@ -193,7 +198,7 @@ export class GuestCrowd {
     if (goal === undefined) return undefined;
     const path = findPath(this.#grid, startCells(this.#map, this.#grid, from), goal);
     if (path === undefined) return undefined;
-    return walkRoute(this.#map, from, path, cellCentre(goal.column, goal.row, this.#map.size));
+    return walkRoute(this.#map, this.#grid, from, path, this.#grid.centreOf(goal));
   }
 
   /** Puts the sprite, shadow and tag where the figure stands, on the device-pixel grid like the player. */
@@ -205,7 +210,7 @@ export class GuestCrowd {
       wanderer.moving && frames.length > 0
         ? frames[walkFrameIndex(member.clock, frames.length)]
         : figure.standing[wanderer.direction];
-    if (texture !== undefined && sprite.texture.key !== texture) sprite.setTexture(texture);
+    if (texture !== undefined) showPicture(sprite, texture);
     const ratio = this.#ratio();
     const at = playerSpritePosition(wanderer.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);

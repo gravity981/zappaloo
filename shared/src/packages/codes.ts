@@ -44,16 +44,28 @@ export const WORLD_FINDING_CODES = [
   "bird_frame",
   // The tile animations of format version 3
   "map_animation",
+  // The loading animation of format version 3
+  "loading_animation",
+  // The collectibles of format version 3
+  "collectibles_list",
+  "collectible_icon",
+  // The sound of format version 3
+  "audio_file",
   // Warnings of the package
   "property_unknown",
   "map_collision",
   "portal_no_target",
   "tileset_unused",
   "path_unused",
+  "loading_unused",
+  "collectible_unused",
+  "audio_unused",
   // Checked at import, against the installation (MAP-08)
   "preset_missing",
   "preset_minigame",
   "action_unmatched",
+  // Checked while the platform runs (MAP-30, story 6.2n)
+  "atlas_missing",
 ] as const;
 export type WorldFindingCode = (typeof WORLD_FINDING_CODES)[number];
 

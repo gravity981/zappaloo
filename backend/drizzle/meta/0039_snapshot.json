@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aa3a867d-6c09-4da0-b4ac-b740fb09f22a",
-  "prevId": "3fe225d1-fbf4-4b8b-a187-96b6db0f74c7",
+  "id": "6fe25e39-5cae-44e6-8c88-d3ff54d74d49",
+  "prevId": "1df997f6-51a5-4a9c-aa94-94f4d0653bfd",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -45,6 +45,137 @@
         "access_releases_event_id_key_pk": {
           "columns": ["event_id", "key"],
           "name": "access_releases_event_id_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "achievement_texts": {
+      "name": "achievement_texts",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "achievement_id": {
+          "name": "achievement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "achievement_texts_event_id_events_id_fk": {
+          "name": "achievement_texts_event_id_events_id_fk",
+          "tableFrom": "achievement_texts",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "achievement_texts_event_id_achievement_id_pk": {
+          "columns": ["event_id", "achievement_id"],
+          "name": "achievement_texts_event_id_achievement_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "achievement_unlocks": {
+      "name": "achievement_unlocks",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "achievement_id": {
+          "name": "achievement_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unlocked_at": {
+          "name": "unlocked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "achievement_unlocks_event_id_events_id_fk": {
+          "name": "achievement_unlocks_event_id_events_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "achievement_unlocks_user_id_users_id_fk": {
+          "name": "achievement_unlocks_user_id_users_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "achievement_unlocks",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "achievement_unlocks_event_id_user_id_achievement_id_pk": {
+          "columns": ["event_id", "user_id", "achievement_id"],
+          "name": "achievement_unlocks_event_id_user_id_achievement_id_pk"
         }
       },
       "uniqueConstraints": {},
@@ -2884,6 +3015,91 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "world_collectible_finds": {
+      "name": "world_collectible_finds",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "map_id": {
+          "name": "map_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "object_name": {
+          "name": "object_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "set_id": {
+          "name": "set_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "found_at": {
+          "name": "found_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "world_collectible_finds_event_id_events_id_fk": {
+          "name": "world_collectible_finds_event_id_events_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "world_collectible_finds_user_id_users_id_fk": {
+          "name": "world_collectible_finds_user_id_users_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "world_collectible_finds",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "world_collectible_finds_event_id_user_id_map_id_object_name_pk": {
+          "columns": ["event_id", "user_id", "map_id", "object_name"],
+          "name": "world_collectible_finds_event_id_user_id_map_id_object_name_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

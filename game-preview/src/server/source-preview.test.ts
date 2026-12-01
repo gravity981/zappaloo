@@ -20,6 +20,18 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/**
+ * Waits until the watcher has done what a change asks for: a reload packs the atlases (MAP-30), which takes longer on a
+ * busy machine than a fixed wait allows.
+ */
+async function until(done: () => boolean, timeout = 10_000): Promise<void> {
+  const end = Date.now() + timeout;
+  while (!done()) {
+    if (Date.now() > end) throw new Error("the preview did not finish in time");
+    await wait(25);
+  }
+}
+
 afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })),
@@ -40,7 +52,7 @@ describe("local world package preview (MAP-18)", () => {
     expect(firstToken).toBeDefined();
 
     await writeFile(archivePath, Buffer.from("not a package"));
-    await wait(450);
+    await until(() => preview.status().error !== undefined);
     expect(preview.status().error?.findings).toHaveLength(1);
     expect(preview.status().snapshot?.token).toBe(firstToken);
     expect(packages.file(firstToken ?? "", "maps/kirche.json")).toBeDefined();
@@ -48,7 +60,7 @@ describe("local world package preview (MAP-18)", () => {
     const replacementPath = `${archivePath}.new`;
     await writeFile(replacementPath, buildTestWorld());
     await rename(replacementPath, archivePath);
-    await wait(450);
+    await until(() => preview.status().revision === 2 && !preview.status().loading);
     const recovered = preview.status();
     expect(recovered.error).toBeUndefined();
     expect(recovered.revision).toBe(2);
@@ -70,7 +82,7 @@ describe("local world package preview (MAP-18)", () => {
     expect(missing.snapshot).toBeUndefined();
 
     await writeFile(archivePath, buildTestWorld());
-    await wait(450);
+    await until(() => preview.status().revision === 1 && !preview.status().loading);
     expect(preview.status().revision).toBe(1);
     expect(preview.status().error).toBeUndefined();
     preview.stop();

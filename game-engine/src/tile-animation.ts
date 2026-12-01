@@ -15,6 +15,38 @@ export function frameAt(frames: readonly TileAnimationFrame[], elapsed: number):
   return frames.length - 1;
 }
 
+/** The Tiled data of a map as far as the sheet animation needs it. */
+interface SheetAnimationSource {
+  tilesets: { image?: string | undefined; tiles?: { animation?: unknown }[] | undefined }[];
+}
+
+/**
+ * The animation of sheet tiles (MAP-23, GAME-45) is played by Phaser's tile layers, from the `animation` data of the
+ * sheet's tiles. This returns the map data to hand to Phaser and how many sheet tiles animate: with reduced motion the
+ * animation is taken out, so every cell shows the tile's own picture.
+ */
+export function sheetAnimationSource<T extends SheetAnimationSource>(
+  source: T,
+  reducedMotion: boolean,
+): { source: T; tiles: number } {
+  let tiles = 0;
+  const tilesets = source.tilesets.map((set) => {
+    // Only a sheet (a tileset with an image) animates here; the animation of image-collection tiles is the objects'.
+    if (set.image === undefined || set.tiles === undefined) return set;
+    const animated = set.tiles.filter((tile) => Array.isArray(tile.animation));
+    if (animated.length === 0) return set;
+    if (!reducedMotion) {
+      tiles += animated.length;
+      return set;
+    }
+    return {
+      ...set,
+      tiles: set.tiles.map((tile) => ({ ...tile, animation: undefined })),
+    };
+  });
+  return { source: { ...source, tilesets }, tiles };
+}
+
 /** An animated object: where its picture is shown and which frames it plays. */
 export interface AnimatedPicture {
   frames: readonly TileAnimationFrame[];

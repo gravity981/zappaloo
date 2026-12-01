@@ -208,9 +208,32 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.ground.every((draw) => draw.image.key === "tileset:boden")).toBe(true);
   });
 
+  it("[GAME-16][GAME-15] a portal of format version 3 is a clickable object with a target, not a walk-in trigger area with an arrow", () => {
+    const map = parseMap("kirche", tiledMap(), { clickablePortals: true });
+    expect(map.portals).toHaveLength(0);
+    const portal = map.clickables.find((area) => area.name === "zum-garten");
+    expect(portal).toMatchObject({
+      hidden: false,
+      objectId: 11,
+      portal: { targetMap: "garten", targetSpawn: "start" },
+    });
+    // Its shape is the picture's rectangle (64 × 32 here), and it has an approach point like any clickable object.
+    expect(portal?.polygon).toHaveLength(4);
+    expect(portal?.approach).toBeDefined();
+    // The picture is still drawn.
+    expect(map.objects.map((draw) => draw.objectId)).toContain(11);
+  });
+
+  it("[GAME-16] a portal of format version 2 keeps its trigger area and is no clickable object", () => {
+    const map = parseMap("kirche", tiledMap());
+    expect(map.portals).toHaveLength(1);
+    expect(map.clickables.find((area) => area.name === "zum-garten")).toBeUndefined();
+  });
+
   it("[MAP-02] the spawn points, the portals and the border are read from the objects", () => {
     const map = parseMap("kirche", tiledMap());
-    expect(map.spawns.get("start")).toEqual({ x: 32, y: 80 });
+    // The point lies half a tile width to the right of the projected tile corner, as Tiled shows it.
+    expect(map.spawns.get("start")).toEqual({ x: 64, y: 80 });
     expect(map.portals).toHaveLength(1);
     expect(map.portals[0]).toMatchObject({
       name: "zum-garten",
@@ -274,7 +297,7 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
       preset: { kind: "page", page: "programme" },
     });
     // The named approach point, in the map's pixel space.
-    expect(altar?.approach).toEqual({ x: -32, y: 144 });
+    expect(altar?.approach).toEqual({ x: 0, y: 144 });
     expect(egg?.hidden).toBe(true);
     expect(egg?.preset).toBeUndefined();
     // Without an approach point: below the object's bottom edge (14.2).
@@ -378,19 +401,19 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
       objectId: 21,
       figure: "herold",
       label: "Küster",
-      position: { x: 32, y: 80 },
+      position: { x: 64, y: 80 },
       preset: { kind: "page", page: "programme" },
     });
     // On a path the NPC starts at the polyline's first point and walks the points in order.
-    expect(map.npcs[1]?.position).toEqual({ x: 0, y: 0 });
+    expect(map.npcs[1]?.position).toEqual({ x: 32, y: 0 });
     expect(map.npcs[1]?.path).toEqual([
-      { x: 0, y: 0 },
-      { x: 64, y: 32 },
-      { x: 0, y: 64 },
+      { x: 32, y: 0 },
+      { x: 96, y: 32 },
+      { x: 32, y: 64 },
     ]);
     // A path of another name is no path: the NPC stands where its point is.
     expect(map.npcs[2]?.path).toBeUndefined();
-    expect(map.npcs[2]?.position).toEqual({ x: 32, y: 80 });
+    expect(map.npcs[2]?.position).toEqual({ x: 64, y: 80 });
     // NPCs are no clickable objects of the map: they have neither sparkles nor an edge indicator.
     expect(map.clickables).toEqual([]);
   });
@@ -504,5 +527,173 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
       },
     ];
     expect(parseMap("kirche", tiledMap({ layers })).ground).toHaveLength(4);
+  });
+});
+
+describe("special animations of objects (MAP-24, GAME-46)", () => {
+  const decoration = (id: number, properties: unknown[], type = "decoration", gid = 30) => ({
+    id,
+    name: "",
+    type,
+    gid,
+    x: 160,
+    y: 160,
+    width: 128,
+    height: 96,
+    rotation: 0,
+    properties,
+  });
+  const special = (value: unknown) => [{ name: "specialAnimation", type: "string", value }];
+  const withObjects = (objects: unknown[]) => tiledMap({ objects });
+
+  it("[GAME-46] a ring and a cloud object stay among the depth-sorted objects, with their guides, and are marked", () => {
+    const map = parseMap(
+      "kirche",
+      withObjects([
+        decoration(20, special("ring")),
+        decoration(21, special("cloud")),
+        decoration(22, []),
+      ]),
+    );
+    expect(map.objects.map((draw) => draw.special)).toEqual(["ring", "cloud", undefined]);
+    // The collision of the house's tile applies to all three.
+    expect(map.obstacles.solids).toHaveLength(3);
+  });
+
+  it("[MAP-24] the property of another type or with an unknown value is ignored", () => {
+    const map = parseMap(
+      "kirche",
+      withObjects([
+        decoration(20, special("spin")),
+        decoration(21, special("ring"), "clickable"),
+        decoration(22, special(true)),
+      ]),
+    );
+    expect(map.objects.map((draw) => draw.special)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("walls that mark a hit (MAP-28, GAME-49)", () => {
+  const wall = (id: number, properties: unknown[]) => ({
+    id,
+    name: "",
+    type: "collision",
+    x: 0,
+    y: 0,
+    width: 32,
+    height: 32,
+    properties,
+  });
+  const visible = (value: unknown) => [{ name: "visible", type: "bool", value }];
+
+  it("[MAP-28] only collision objects with visible: true are marked; all of them still block", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          wall(1, visible(true)),
+          wall(2, []),
+          wall(3, visible(false)),
+          wall(4, visible("yes")),
+        ],
+      }),
+    );
+    expect(map.obstacles.solids).toHaveLength(4);
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.wallMarks[0]).toBe(map.obstacles.solids[0]);
+  });
+
+  it("[MAP-28] a collision guide of a tile with visible: true marks the placed tile's wall", () => {
+    const json = tiledMap();
+    const house = json.tilesets.find((set) => set.name === "gebaeude") as {
+      tiles: { objectgroup: { objects: { properties?: unknown[] }[] } }[];
+    };
+    const guide = house.tiles[0]?.objectgroup.objects[0];
+    if (guide === undefined) throw new Error("no guide");
+    guide.properties = visible(true);
+    const map = parseMap("kirche", json);
+    // The decoration at (160, 160) is the house, with its one collision polygon.
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.obstacles.solids).toContain(map.wallMarks[0]);
+  });
+
+  it("[MAP-28] without the property nothing is marked", () => {
+    expect(parseMap("kirche", tiledMap()).wallMarks).toHaveLength(0);
+  });
+});
+
+describe("collectibles (MAP-25, GAME-47)", () => {
+  const item = (id: number, name: string, properties: unknown[]) => ({
+    id,
+    name,
+    type: "collectible",
+    gid: 30,
+    x: 160,
+    y: 160,
+    width: 128,
+    height: 96,
+    rotation: 0,
+    properties,
+  });
+  const prop = (name: string, value: string) => ({ name, type: "string", value });
+
+  it("[GAME-47] a collectible is no clickable object: it has a set, no indicator or effects, and its picture is drawn", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({ objects: [item(20, "ring-1", [prop("set", "ringe")])] }),
+    );
+    expect(map.clickables.find((area) => area.name === "ring-1")).toBeUndefined();
+    expect(map.collectibles).toHaveLength(1);
+    expect(map.collectibles[0]).toMatchObject({
+      name: "ring-1",
+      objectId: 20,
+      collectible: { set: "ringe" },
+    });
+    expect(map.collectibles[0]?.approach).toBeDefined();
+    expect(map.objects.map((draw) => draw.objectId)).toContain(20);
+  });
+
+  it("[MAP-25] the item takes a label and an approach point, and no action", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          item(20, "ring-1", [
+            prop("set", "ringe"),
+            prop("label", "Ring"),
+            prop("action", "dialog"),
+            prop("contentId", "ring-gefunden"),
+          ]),
+        ],
+      }),
+    );
+    expect(map.collectibles[0]).toMatchObject({ label: "Ring" });
+    expect(map.collectibles[0]?.preset).toBeUndefined();
+  });
+
+  it("[GAME-47][GAME-48] an item of version 3 reads the sound of its pickup and its volume (default 1)", () => {
+    const objects = [
+      item(20, "ring-1", [
+        prop("set", "ringe"),
+        prop("sound", "fund.mp3"),
+        { name: "volume", type: "float", value: 0.7 },
+      ]),
+      item(21, "ring-2", [prop("set", "ringe"), prop("sound", "fund.mp3")]),
+      item(22, "ring-3", [prop("set", "ringe")]),
+    ];
+    const map = parseMap("kirche", tiledMap({ objects }), { sound: true });
+    expect(map.collectibles.map((area) => area.collectible)).toEqual([
+      { set: "ringe", sound: { file: "fund.mp3", volume: 0.7 } },
+      { set: "ringe", sound: { file: "fund.mp3", volume: 1 } },
+      { set: "ringe" },
+    ]);
+    // Version 2 has no sound.
+    const old = parseMap("kirche", tiledMap({ objects }));
+    expect(old.collectibles[0]?.collectible).toEqual({ set: "ringe" });
+  });
+
+  it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
+    const map = parseMap("kirche", tiledMap({ objects: [item(20, "ring-1", [])] }));
+    expect(map.collectibles).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@
 // within the kind; a tab per person; "Fertig" waits until every person has a figure.
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AvatarFigure } from "@zappaloo/shared";
+import { WORLD_ATLAS_INDEX, type AvatarFigure } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
 import { anna, fakeBackend, renderAt, user } from "../test/backend.tsx";
 import { drawFigure } from "./draw.ts";
@@ -27,7 +27,7 @@ const figures: AvatarFigure[] = [
   { id: "kid", label: "Kind", type: "child" },
 ];
 
-/** The world the pictures come from: a figure's metadata names its standing pose and its walk. */
+/** The world the pictures come from: its atlas index names each figure's frames and where they lie (MAP-30). */
 const world = {
   version: "w1",
   name: "Testwelt",
@@ -44,21 +44,40 @@ const world = {
   actions: [],
 };
 const directions = ["south", "west", "east", "north"];
-const metadata = {
-  states: [
-    {
-      character: { size: { width: 16, height: 16 } },
-      frames: {
-        rotations: Object.fromEntries(directions.map((d) => [d, `Idle/rotations/${d}.png`])),
-        animations: {
-          walking: Object.fromEntries(
-            directions.map((d) => [d, [`walk/${d}/0.png`, `walk/${d}/1.png`]]),
-          ),
-        },
-      },
-    },
-  ],
-};
+/** One atlas page with every frame of every figure: a row per figure, standing poses first, then the walk. */
+const ATLAS_PAGE = "atlas/v2/figures-1.png";
+const atlasIndex = (() => {
+  const pictures: Record<
+    string,
+    { atlas: string; x: number; y: number; width: number; height: number }
+  > = {};
+  const lists: Record<string, unknown> = {};
+  figures.forEach((figure, row) => {
+    const folder = `avatar/${figure.id}`;
+    const standing = Object.fromEntries(
+      directions.map((d) => [d, `${folder}/Idle/rotations/${d}.png`]),
+    );
+    const walk = Object.fromEntries(
+      directions.map((d) => [d, [`${folder}/walk/${d}/0.png`, `${folder}/walk/${d}/1.png`]]),
+    );
+    const paths = [...Object.values(standing), ...Object.values(walk).flat()];
+    paths.forEach((path, column) => {
+      pictures[path] = {
+        atlas: ATLAS_PAGE,
+        x: 1 + column * 18,
+        y: 1 + row * 18,
+        width: 16,
+        height: 16,
+      };
+    });
+    lists[figure.id] = { size: { width: 16, height: 16 }, standing, walk };
+  });
+  return {
+    atlases: [{ file: ATLAS_PAGE, width: 12 * 18, height: figures.length * 18 }],
+    pictures,
+    figures: lists,
+  };
+})();
 
 interface Person {
   id: string;
@@ -159,6 +178,61 @@ describe("the avatar editor (AVA-01, AVA-02)", () => {
     );
     expect(screen.getByRole("button", { name: "Zufällig" })).toBeEnabled();
   });
+
+  it("[AVA-05] the grid shows the pictures without names; a figure's label is its tooltip and its accessible name", async () => {
+    setup([{ ...guest, chosen: true, figure: "tante" }]);
+    renderAt("/avatar");
+    const grid = await screen.findByRole("group", { name: "Figur" });
+    const buttons = within(grid).getAllByRole("button");
+    // No text under the pictures: a button holds only its picture.
+    for (const button of buttons) expect(button).toHaveTextContent(/^$/);
+    const tante = within(grid).getByRole("button", { name: "Tante" });
+    expect(tante).toHaveAttribute("title", "Tante");
+    expect(within(grid).getByRole("button", { name: "Gast" })).toHaveAttribute("title", "Gast");
+  });
+
+  it("[AVA-05] the chosen figure's label stands under the preview, follows the choice, and is empty for a figure without one", async () => {
+    setup([{ ...guest, chosen: true, figure: "tante" }]);
+    renderAt("/avatar");
+    const grid = await screen.findByRole("group", { name: "Figur" });
+    const name = screen.getByTestId("figure-name");
+    await waitFor(() => {
+      expect(name).toHaveTextContent("Tante");
+    });
+
+    user.click(within(grid).getByRole("button", { name: "Gast" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("figure-name")).toHaveTextContent("Gast");
+    });
+
+    // «Mann» has one figure, and it has no label: no name, no tooltip, and "ohne Name" for screen readers.
+    user.click(screen.getByRole("button", { name: "Mann" }));
+    await waitFor(() => {
+      expect(lastPut().body).toEqual({ figure: "male-guest" });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("figure-name")).toHaveTextContent(/^$/);
+    });
+    const unnamed = within(screen.getByRole("group", { name: "Figur" })).getByRole("button");
+    expect(unnamed).not.toHaveAttribute("title");
+    expect(unnamed).toHaveAccessibleName("ohne Name");
+  });
+
+  it("[MAP-30] the grid shows each figure's standing frame as its rectangle of the atlas page, from one index", async () => {
+    const calls = setup([{ ...guest, chosen: true, figure: "tante" }]);
+    renderAt("/avatar");
+    const grid = await screen.findByRole("group", { name: "Figur" });
+    const sprite = within(grid)
+      .getByRole("button", { name: "Tante" })
+      .querySelector<HTMLElement>(".figure-sprite");
+    // Tante is the third figure: row 2 of the page, her standing pose to the south in column 0; scale 3 (16 px → 48 px).
+    expect(sprite?.style.backgroundImage).toBe(`url("/api/world/w1/${ATLAS_PAGE}")`);
+    expect(sprite?.style.backgroundPosition).toBe("-3px -111px");
+    expect(sprite?.style.backgroundSize).toBe(`${String(12 * 18 * 3)}px ${String(4 * 18 * 3)}px`);
+    expect([sprite?.style.width, sprite?.style.height]).toEqual(["48px", "48px"]);
+    // No metadata file and no single frame is fetched.
+    expect(calls.filter((call) => call.path.includes("/avatar/"))).toEqual([]);
+  });
 });
 
 // --- A backend that follows the PUT calls of the editor ---
@@ -184,12 +258,7 @@ function setup(persons: Person[]) {
     "GET /api/avatar": () => ({ status: 200, body: { persons: state } }),
     "GET /api/world": () => ({ status: 200, body: world }),
   };
-  for (const figure of figures) {
-    handlers[`GET /api/world/w1/avatar/${figure.id}/metadata.json`] = () => ({
-      status: 200,
-      body: metadata,
-    });
-  }
+  handlers[`GET /api/world/w1/${WORLD_ATLAS_INDEX}`] = () => ({ status: 200, body: atlasIndex });
   const calls = fakeBackend(handlers);
   // The fake backend matches exact paths: each person's PUT is registered.
   for (const person of state) {
@@ -201,4 +270,5 @@ function setup(persons: Person[]) {
       return { status: 200, body: { persons: state } };
     };
   }
+  return calls;
 }

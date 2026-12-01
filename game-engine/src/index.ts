@@ -1,12 +1,16 @@
 export {
   createGame,
   getGameClickables,
+  getGameCollectibles,
   getGameRenderStack,
   setGameDiagnostics,
   setGameFigure,
   setGamePaused,
+  setGamePlayerHeld,
   setGameGuides,
   setGameSelection,
+  setGameSound,
+  unlockGameSound,
   setGameView,
   WORLD_SCENE_KEY,
 } from "./engine.ts";
@@ -14,6 +18,7 @@ export { entryPoint } from "./entry.ts";
 export type { GameInstance, GameMountOptions } from "./engine.ts";
 export type {
   GameActivation,
+  GameCollection,
   GameEngineOptions,
   GameGuides,
   GameHost,

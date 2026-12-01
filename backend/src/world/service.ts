@@ -8,9 +8,13 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import {
+  achievementTexts,
+  achievementUnlocks,
   contentPages,
   dialogues,
   eventSettings,
+  users,
+  worldCollectibleFinds,
   worldHiddenIndicators,
   worldObjectActions,
   worldPackages,
@@ -19,9 +23,16 @@ import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import {
   WORLD_BIRD_METADATA,
+  WORLD_COLLECTIBLES_FILE,
+  WORLD_LOADING_ANIMATION,
+  loadingSummary,
+  WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
+  WORLD_ATLAS_INDEX,
   worldActionSchema,
+  worldCollectiblesSchema,
+  setAchievementId,
 } from "@zappaloo/shared";
 import type {
   PublicNpc,
@@ -29,6 +40,10 @@ import type {
   WorldObjectAction,
   WorldActionOverride,
   WorldActive,
+  WorldCollectiblesAdmin,
+  Achievement,
+  AchievementTexts,
+  UnlockedAchievement,
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
@@ -42,6 +57,10 @@ import { mapSummaries } from "./summary.ts";
 import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
+import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
+import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
+
+type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 
 /** The name of the guest-access switch among the event's settings (MAP-19). */
 const GUEST_ACCESS_SETTING = "worldGuestAccess";
@@ -93,11 +112,12 @@ export interface StoredWorld {
 
 /**
  * The files a player's browser may load from a world: maps, tileset images, the metadata and frames of the figures
- * (in their folders under avatar/) and of the bird (under ambient/bird/). The manifest and the door scene are not served.
+ * (in their folders under avatar/), of the bird (under ambient/bird/), the loading animation (under loading/) and the
+ * atlases the platform built at import (under atlas/v<n>/, MAP-30). The manifest and the door scene are not served.
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json))$`,
+  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -118,6 +138,9 @@ function toStored(row: Row): StoredWorld {
   };
 }
 
+/** How long a request waits after a failed build of an import's atlases before it tries again. */
+export const ATLAS_RETRY_MS = 60_000;
+
 export class WorldService {
   readonly #database: Database;
   readonly #event: EventService;
@@ -127,6 +150,8 @@ export class WorldService {
   #queue: Promise<unknown> = Promise.resolve();
   /** The objects of each imported world, read once: the files of an import never change. */
   readonly #objectCache = new Map<string, MapObjects[]>();
+  /** When the last build of an import's atlases failed, by import id: a request tries again a minute later at most. */
+  readonly #atlasFailedAt = new Map<string, number>();
 
   constructor(
     database: Database,
@@ -255,7 +280,17 @@ export class WorldService {
               maps: active.maps,
               figures: active.figures.length,
               hasDoor: active.hasDoor,
-              warnings: active.warnings,
+              // Without its atlases the game and the figure picker cannot load (MAP-30): the admin sees why.
+              warnings: this.#hasAtlases(active.importId)
+                ? active.warnings
+                : [
+                    ...active.warnings,
+                    warningFinding(
+                      WORLD_ATLAS_INDEX,
+                      "atlas_missing",
+                      "the atlases of this world could not be built, so the game and the figure picker cannot load; they are built again on the next visit to the game or at the next start of the server (see the server log)",
+                    ),
+                  ],
             } satisfies WorldActive),
       previous:
         previous === undefined
@@ -265,7 +300,7 @@ export class WorldService {
   }
 
   /** What a player's browser loads (`GET /api/world`), or null while no world is active. */
-  publicWorld(): PublicWorld | null {
+  publicWorld(userId?: number): PublicWorld | null {
     const active = this.active();
     if (active === undefined) return null;
     return {
@@ -282,9 +317,357 @@ export class WorldService {
       greetings: this.#publicGreetings(active),
       welcomeDialogue: this.welcomeDialogue(),
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
+      formatVersion: active.formatVersion,
+      collected: userId === undefined ? [] : this.#collectedBy(active, userId),
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
+      // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
+      loading: this.#loadingOf(active),
     };
+  }
+
+  /** The loading animation of a world and its still image, when the package has them (MAP-29). */
+  #loadingOf(world: StoredWorld): ReturnType<typeof loadingSummary> {
+    const folder = join(this.directory, world.importId);
+    const file = join(folder, WORLD_LOADING_ANIMATION);
+    return loadingSummary(
+      existsSync(file) ? readFileSync(file, "utf8") : undefined,
+      existsSync(join(folder, WORLD_LOADING_STILL)),
+    );
+  }
+
+  /** The collectibles of the active world the user has picked up; finds of objects that are gone are not served. */
+  #collectedBy(world: StoredWorld, userId: number): { map: string; object: string }[] {
+    const existing = new Set(
+      this.#objectsOf(world).flatMap((map) =>
+        map.collectibles.map((item) => `${map.id}/${item.name}`),
+      ),
+    );
+    return this.#database.db
+      .select()
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .filter((row) => existing.has(`${row.mapId}/${row.objectName}`))
+      .map((row) => ({ map: row.mapId, object: row.objectName }));
+  }
+
+  /**
+   * Stores that the user picked up a collectible (GAME-47). Storing a find again changes nothing, so the game can
+   * repeat a request that may not have arrived; the first time of the find stays. Answers the achievements the find
+   * unlocked (ACH-03, ACH-04): the set it completed, usually none.
+   */
+  collect(userId: number, mapId: string, objectName: string): UnlockedAchievement[] {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    const item = this.#objectsOf(active)
+      .find((map) => map.id === mapId)
+      ?.collectibles.find((candidate) => candidate.name === objectName);
+    if (item === undefined) {
+      throw new WorldObjectError(
+        "object_not_found",
+        `the map ${mapId} has no collectible ${objectName}`,
+      );
+    }
+    const sets = this.#setsOf(active);
+    const unlocked = this.#database.db.transaction((tx) => {
+      tx.insert(worldCollectibleFinds)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          mapId,
+          objectName,
+          // Kept with the find, so that a reset of the set also reaches it once a package drops the item (MAP-26).
+          setId: item.set,
+          foundAt: this.#now(),
+        })
+        .onConflictDoNothing()
+        .run();
+      return this.#unlockCompleteSets(sets, userId, tx);
+    });
+    return listAchievements(
+      sets.filter((set) => unlocked.includes(set.id)),
+      this.#achievementTexts(),
+      new Map(),
+      (icon) => this.#fileAddress(active, icon),
+    ).map(({ id, title, picture }) => ({ id, title, picture }));
+  }
+
+  /**
+   * Stores the achievements of the sets the user has completed and that are not stored yet (ACH-02, ACH-03), with the
+   * time of the last find of the set, and answers their set ids. A set is also completed without a find when a new
+   * package drops the only item the guest had not found; and an unlock stays when a package adds items to the set.
+   */
+  #unlockCompleteSets(sets: readonly CollectibleSetInfo[], userId: number, tx: Tx): string[] {
+    const finds = tx
+      .select()
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all();
+    const foundAt = new Map(finds.map((row) => [`${row.mapId}/${row.objectName}`, row.foundAt]));
+    const stored = new Set(
+      tx
+        .select({ id: achievementUnlocks.achievementId })
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const fresh = completeSets(sets, new Set(foundAt.keys())).filter(
+      (setId) => !stored.has(setAchievementId(setId)),
+    );
+    for (const setId of fresh) {
+      const items = sets.find((set) => set.id === setId)?.items ?? [];
+      const last = Math.max(...items.map((item) => foundAt.get(item)?.getTime() ?? 0));
+      tx.insert(achievementUnlocks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          achievementId: setAchievementId(setId),
+          unlockedAt: new Date(last),
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+    return fresh;
+  }
+
+  /**
+   * The achievements of the event for the user (ACH-01): one per collectible set of the active world, none without a
+   * world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
+   */
+  achievements(userId: number): Achievement[] {
+    const active = this.active();
+    if (active === undefined) return [];
+    const sets = this.#setsOf(active);
+    if (sets.length === 0) return [];
+    this.#database.db.transaction((tx) => this.#unlockCompleteSets(sets, userId, tx));
+    const unlocked = new Map(
+      this.#database.db
+        .select()
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => [row.achievementId, row.unlockedAt]),
+    );
+    return listAchievements(sets, this.#achievementTexts(), unlocked, (icon) =>
+      this.#fileAddress(active, icon),
+    );
+  }
+
+  /** The admin's texts of the achievements by achievement id (ACH-05). */
+  #achievementTexts(): Map<string, AchievementTexts> {
+    return new Map(
+      this.#database.db
+        .select()
+        .from(achievementTexts)
+        .where(eq(achievementTexts.eventId, this.#event.eventId))
+        .all()
+        .map((row) => [row.achievementId, { title: row.title, text: row.text, hint: row.hint }]),
+    );
+  }
+
+  /**
+   * Sets the admin's texts of a set's achievement (ACH-05): null or empty is the default. They are kept by the set's
+   * id, so they survive a new package while the id stays. Audited with the set id only.
+   */
+  setAchievementTexts(setId: string, texts: AchievementTexts, actor: Actor): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    if (!this.#setsOf(active).some((set) => set.id === setId)) {
+      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
+    }
+    const achievementId = setAchievementId(setId);
+    this.#database.db.transaction((tx) => {
+      tx.delete(achievementTexts)
+        .where(
+          and(
+            eq(achievementTexts.eventId, this.#event.eventId),
+            eq(achievementTexts.achievementId, achievementId),
+          ),
+        )
+        .run();
+      if (texts.title !== null || texts.text !== null || texts.hint !== null) {
+        tx.insert(achievementTexts)
+          .values({ eventId: this.#event.eventId, achievementId, ...texts })
+          .run();
+      }
+      this.#event.audit(actor, "achievement.texts", { set: setId }, tx);
+    });
+  }
+
+  /** The address the browser loads a file of a world from (MAP-10). */
+  #fileAddress(world: StoredWorld, path: string): string {
+    return `/api/world/${world.importId}/${path}`;
+  }
+
+  /**
+   * The collectible sets of a world with their labels and icons from `collectibles.json` and their items: first the
+   * sets of the file in its order, then sets that items name but the file does not have (listed by their id). A set
+   * without an item is left out.
+   */
+  #setsOf(world: StoredWorld): CollectibleSetInfo[] {
+    const items = new Map<string, string[]>();
+    for (const map of this.#objectsOf(world)) {
+      for (const item of map.collectibles) {
+        items.set(item.set, [...(items.get(item.set) ?? []), `${map.id}/${item.name}`]);
+      }
+    }
+    let declared: { id: string; label: string; icon: string }[] = [];
+    try {
+      const raw = JSON.parse(
+        readFileSync(join(this.directory, world.importId, WORLD_COLLECTIBLES_FILE), "utf8"),
+      ) as unknown;
+      const parsed = worldCollectiblesSchema.safeParse(raw);
+      if (parsed.success) declared = parsed.data.sets;
+    } catch {
+      // A package without the file has no sets; an item that names a set is then listed by its id.
+    }
+    const sets: CollectibleSetInfo[] = declared
+      .filter((set) => items.has(set.id))
+      .map((set) => ({
+        id: set.id,
+        label: set.label,
+        icon: set.icon,
+        items: items.get(set.id) ?? [],
+      }));
+    for (const [id, keys] of items) {
+      if (!sets.some((set) => set.id === id)) sets.push({ id, label: id, icon: null, items: keys });
+    }
+    return sets;
+  }
+
+  /**
+   * The guests with at least one find, and how many items of each set they found (MAP-26), the guest with the most
+   * finds first. Finds of items that are no longer in the active world are not counted.
+   */
+  adminCollectibles(): WorldCollectiblesAdmin {
+    const active = this.active();
+    if (active === undefined) return { sets: [], guests: [] };
+    const sets = this.#setsOf(active);
+    const setOf = new Map<string, string>();
+    for (const map of this.#objectsOf(active)) {
+      for (const item of map.collectibles) setOf.set(`${map.id}/${item.name}`, item.set);
+    }
+    const rows = this.#database.db
+      .select({
+        userId: worldCollectibleFinds.userId,
+        mapId: worldCollectibleFinds.mapId,
+        objectName: worldCollectibleFinds.objectName,
+        displayName: users.displayName,
+      })
+      .from(worldCollectibleFinds)
+      .innerJoin(users, eq(users.id, worldCollectibleFinds.userId))
+      .where(eq(worldCollectibleFinds.eventId, this.#event.eventId))
+      .all();
+    const guests = new Map<number, WorldCollectiblesAdmin["guests"][number]>();
+    for (const row of rows) {
+      const set = setOf.get(`${row.mapId}/${row.objectName}`);
+      if (set === undefined) continue;
+      const guest = guests.get(row.userId) ?? {
+        userId: row.userId,
+        displayName: row.displayName,
+        found: {},
+      };
+      guest.found[set] = (guest.found[set] ?? 0) + 1;
+      guests.set(row.userId, guest);
+    }
+    const sum = (guest: { found: Record<string, number> }): number =>
+      Object.values(guest.found).reduce((a, b) => a + b, 0);
+    const texts = this.#achievementTexts();
+    const unlocks = new Map<string, number>();
+    for (const row of this.#database.db
+      .select({ id: achievementUnlocks.achievementId })
+      .from(achievementUnlocks)
+      .where(eq(achievementUnlocks.eventId, this.#event.eventId))
+      .all()) {
+      unlocks.set(row.id, (unlocks.get(row.id) ?? 0) + 1);
+    }
+    return {
+      sets: sets.map((set) => ({
+        id: set.id,
+        label: set.label,
+        total: set.items.length,
+        icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
+        achievement: texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
+        unlocked: unlocks.get(setAchievementId(set.id)) ?? 0,
+      })),
+      guests: [...guests.values()].sort(
+        (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
+      ),
+    };
+  }
+
+  /**
+   * Resets a guest's finds of one set (MAP-26): the items are in the world again for this guest. Finds of items that
+   * are no longer in the world go with it. The audit entry names the guest's account id and the set only.
+   */
+  resetCollectibles(userId: number, setId: string, actor: Actor): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    const set = this.#setsOf(active).find((candidate) => candidate.id === setId);
+    if (set === undefined) {
+      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
+    }
+    const items = new Set(set.items);
+    this.#database.db.transaction((tx) => {
+      const rows = tx
+        .select()
+        .from(worldCollectibleFinds)
+        .where(
+          and(
+            eq(worldCollectibleFinds.eventId, this.#event.eventId),
+            eq(worldCollectibleFinds.userId, userId),
+          ),
+        )
+        .all()
+        // The finds stored with the set, also of items the world no longer has, and the finds of the set's items now
+        // (a find stored before story 6.2j has no set).
+        .filter((row) => row.setId === setId || items.has(`${row.mapId}/${row.objectName}`));
+      for (const row of rows) {
+        tx.delete(worldCollectibleFinds)
+          .where(
+            and(
+              eq(worldCollectibleFinds.eventId, row.eventId),
+              eq(worldCollectibleFinds.userId, row.userId),
+              eq(worldCollectibleFinds.mapId, row.mapId),
+              eq(worldCollectibleFinds.objectName, row.objectName),
+            ),
+          )
+          .run();
+      }
+      // The set's achievement is locked again (ACH-03).
+      tx.delete(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+            eq(achievementUnlocks.achievementId, setAchievementId(setId)),
+          ),
+        )
+        .run();
+      this.#event.audit(actor, "world.collectibles_reset", { user: userId, set: setId }, tx);
+    });
   }
 
   /** The objects and NPCs of the world whose indicator and label the admin turned off. */
@@ -686,13 +1069,27 @@ export class WorldService {
     ];
 
     const summaries = mapSummaries(worldPackage.files);
+    // The atlases are derived files of the import (MAP-30), built before anything is written: a failed build fails
+    // the import like a failed write, and the world never becomes active without them. A picture whose header passed
+    // the validator but whose pixels cannot be decoded refuses the package with a finding that names it (story 6.2n).
+    let atlases: Map<string, Buffer>;
+    try {
+      atlases = await buildAtlases({
+        figures: worldPackage.figures,
+        mapIds: summaries.map((map) => map.id),
+        read: (path) => worldPackage.files.get(path),
+      });
+    } catch (error) {
+      if (error instanceof AtlasPictureError) throw new WorldRefused([error.finding()]);
+      throw error;
+    }
     const importId = randomUUID();
     const staging = join(this.directory, `staging-${importId}`);
     const target = join(this.directory, importId);
     const importedAt = this.#now();
     try {
       await mkdir(staging, { recursive: true });
-      for (const [path, data] of worldPackage.files) {
+      for (const [path, data] of [...worldPackage.files, ...atlases]) {
         await mkdir(dirname(join(staging, path)), { recursive: true });
         await writeFile(join(staging, path), data);
       }
@@ -772,6 +1169,69 @@ export class WorldService {
       hasDoor: worldPackage.door !== undefined,
       warnings,
     };
+  }
+
+  /**
+   * Builds the atlases of the active and the previous world when they have none (imports made before story 6.2k,
+   * MAP-30); the server calls it when it starts, before it answers requests. A world whose atlases exist is left as it
+   * is. Answers the import ids it built for, and those whose build failed, with the error.
+   */
+  ensureAtlases(): Promise<{ built: string[]; failed: { importId: string; error: unknown }[] }> {
+    return this.#exclusive(async () => {
+      const built: string[] = [];
+      const failed: { importId: string; error: unknown }[] = [];
+      for (const world of [this.active(), this.#role("previous")]) {
+        if (world === undefined) continue;
+        try {
+          if (await this.#buildAtlasesOf(world)) built.push(world.importId);
+        } catch (error) {
+          failed.push({ importId: world.importId, error });
+        }
+      }
+      return { built, failed };
+    });
+  }
+
+  /**
+   * Builds the atlases of the active or previous world whose index is missing, when a request asks for it (decided
+   * 2026-12-01, story 6.2n): a build that failed at the start heals without a restart. One build at a time (the
+   * imports' queue); after a failure, the next try waits a minute. Answers whether the index exists now.
+   */
+  repairAtlases(importId: string): Promise<boolean> {
+    if (this.#hasAtlases(importId)) return Promise.resolve(true);
+    const failedAt = this.#atlasFailedAt.get(importId);
+    if (failedAt !== undefined && this.#now().getTime() - failedAt < ATLAS_RETRY_MS) {
+      return Promise.resolve(false);
+    }
+    return this.#exclusive(async () => {
+      const world = [this.active(), this.#role("previous")].find(
+        (item) => item?.importId === importId,
+      );
+      if (world === undefined) return false;
+      try {
+        await this.#buildAtlasesOf(world);
+        this.#atlasFailedAt.delete(importId);
+        return true;
+      } catch {
+        this.#atlasFailedAt.set(importId, this.#now().getTime());
+        return false;
+      }
+    });
+  }
+
+  /** Whether an import has the atlas index of the current layout (MAP-30). */
+  #hasAtlases(importId: string): boolean {
+    return existsSync(join(this.directory, importId, WORLD_ATLAS_INDEX));
+  }
+
+  /** Builds the atlases of a stored world that has none; answers whether it built. */
+  #buildAtlasesOf(world: StoredWorld): Promise<boolean> {
+    const folder = join(this.directory, world.importId);
+    return ensureAtlases(
+      folder,
+      world.figures,
+      world.maps.map((map) => map.id),
+    );
   }
 
   /** Makes the previous world the active one again; the active one becomes the previous (MAP-09). */

@@ -128,8 +128,11 @@ export function coversOfTileLayer(layer: Phaser.Tilemaps.TilemapLayer, masks: Al
     covers.push({
       bounds: { x, y, width: tileset.tileWidth, height: tileset.tileHeight },
       depth: layer.depth,
+      // The tileset's coordinates are those of the whole texture (an atlas page, MAP-30, or a single image), so the
+      // pixel is read from the whole texture: the frame `__BASE`, not the texture's first frame, which in an atlas
+      // page is the first packed picture.
       opaqueAt: (px, py) =>
-        masks.alpha(image.key, undefined, coords.x + (px - x), coords.y + (py - y)) >= OPAQUE,
+        masks.alpha(image.key, "__BASE", coords.x + (px - x), coords.y + (py - y)) >= OPAQUE,
     });
   });
   return covers;

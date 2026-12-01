@@ -25,6 +25,8 @@ import RsvpPage from "../pages/RsvpPage.tsx";
 export interface Overlay {
   action: WorldObjectAction;
   label?: string;
+  /** The section of the page to show first, by its id (the profile's "erfolge", ACH-04). */
+  section?: string;
 }
 
 /** Closes the overlay when the page it shows leaves to the start page (the RSVP does, when it is done). */
@@ -197,7 +199,10 @@ export default function GameOverlay({
   const frame = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const { action } = overlay;
-  const page = action.kind === "page" ? action.page : undefined;
+  const page =
+    action.kind === "page"
+      ? `${action.page}${overlay.section === undefined ? "" : `#${overlay.section}`}`
+      : undefined;
 
   // The sheet takes the focus; the game window behind it is inert, so Tab does not reach it; the focus goes back
   // to the element that had it when the overlay closes.

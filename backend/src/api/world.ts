@@ -4,11 +4,16 @@
 import fp from "fastify-plugin";
 import { z } from "zod";
 import {
+  achievementsResponseSchema,
+  achievementTextsRequestSchema,
+  collectResponseSchema,
   publicWorldSchema,
+  WORLD_ATLAS_INDEX,
   WORLD_LIMITS,
   worldActionRequestSchema,
   worldGuestAccessRequestSchema,
   worldIndicatorRequestSchema,
+  worldCollectiblesAdminSchema,
   worldObjectsSchema,
   worldRefusalSchema,
   worldStatusSchema,
@@ -29,6 +34,8 @@ export const WORLD_MEDIA_TYPE = "application/vnd.zappaloo.world";
 const CONTENT_TYPES: Record<string, string> = {
   json: "application/json; charset=utf-8",
   png: "image/png",
+  gif: "image/gif",
+  mp3: "audio/mpeg",
 };
 
 interface WorldOptions {
@@ -232,7 +239,118 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
       preHandler: worldGuestAccess(world),
       schema: { querystring: noQuery, response: { 200: publicWorldSchema.nullable() } },
     },
-    () => world.publicWorld(),
+    (request) => world.publicWorld(signedIn(request).user.id),
+  );
+
+  // The guests' finds per set, and the reset of a guest's finds of one set (MAP-26, audited).
+  app.get(
+    "/api/admin/world/collectibles",
+    {
+      ...admin,
+      schema: { querystring: noQuery, response: { 200: worldCollectiblesAdminSchema } },
+    },
+    () => world.adminCollectibles(),
+  );
+
+  app.delete(
+    "/api/admin/world/collectibles/:user/:set",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({
+          user: z.coerce.number().int().positive(),
+          set: z.string().max(60),
+        }),
+        body: noBody,
+        response: {
+          200: worldCollectiblesAdminSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.resetCollectibles(request.params.user, request.params.set, actor(request));
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return await reply.send(world.adminCollectibles());
+    },
+  );
+
+  // The guest picked up a collectible (GAME-47). Repeating it is harmless: the first find stays.
+  app.post(
+    "/api/world/collectibles/:map/:object",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ map: z.string().max(60), object: z.string().max(60) }),
+        body: noBody,
+        response: {
+          200: collectResponseSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const unlocked = world.collect(
+          signedIn(request).user.id,
+          request.params.map,
+          request.params.object,
+        );
+        return await reply.send({ unlocked });
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // The achievements of the event for the signed-in user (ACH-01): only their own, none without a world, and closed
+  // while guest access to the world is off (MAP-19).
+  app.get(
+    "/api/achievements",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: { querystring: noQuery, response: { 200: achievementsResponseSchema } },
+    },
+    (request) => ({ achievements: world.achievements(signedIn(request).user.id) }),
+  );
+
+  // The admin's title, text and hint of a set's achievement (ACH-05, audited).
+  app.put(
+    "/api/admin/world/collectibles/:set/achievement",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ set: z.string().max(60) }),
+        body: achievementTextsRequestSchema,
+        response: {
+          200: worldCollectiblesAdminSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.setAchievementTexts(request.params.set, request.body, actor(request));
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return await reply.send(world.adminCollectibles());
+    },
   );
 
   // The files of a world: maps, tileset images, and the figures' metadata and frames, by the import id (the
@@ -241,9 +359,18 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
   app.get<{ Params: { importId: string; "*": string } }>(
     "/api/world/:importId/*",
     { preHandler: worldGuestAccess(world), schema: { params: fileParams, querystring: noQuery } },
-    (request, reply) => {
+    async (request, reply) => {
+      const { importId } = request.params;
       const path = request.params["*"];
-      const bytes = world.file(request.params.importId, path);
+      let bytes = world.file(importId, path);
+      // A world whose atlases failed to build at the start gets them on the request for their index (story 6.2n).
+      if (
+        bytes === undefined &&
+        path === WORLD_ATLAS_INDEX &&
+        (await world.repairAtlases(importId))
+      ) {
+        bytes = world.file(importId, path);
+      }
       if (bytes === undefined) return reply.status(404).send();
       const extension = path.split(".").pop() ?? "";
       return reply

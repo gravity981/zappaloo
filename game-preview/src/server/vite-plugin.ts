@@ -79,7 +79,7 @@ async function handleRequest(
     return;
   }
   if (pathname === `${API_PREFIX}/packages` && method === "POST") {
-    const upload = store.upload(await readArchive(request));
+    const upload = await store.upload(await readArchive(request));
     if (!upload.ok) {
       sendJson(response, 422, { findings: upload.findings });
       return;
@@ -149,7 +149,9 @@ async function handleRequest(
       ? "application/json; charset=utf-8"
       : path.endsWith(".png")
         ? "image/png"
-        : "application/octet-stream";
+        : path.endsWith(".mp3")
+          ? "audio/mpeg"
+          : "application/octet-stream";
     response.writeHead(200, {
       "Cache-Control": "no-store",
       "Content-Type": contentType,

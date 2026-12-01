@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionOf, keyDirection, stepPosition, WalkWatch } from "./movement.ts";
+import { directionOf, keyDirection, stepPosition, walkLength, WalkWatch } from "./movement.ts";
 
 describe("walks that get stuck (GAME-16)", () => {
   it("[GAME-16] a walk that gets no nearer is stuck after 500 ms; a walk that gets nearer is not", () => {
@@ -53,5 +53,32 @@ describe("movement (GAME-02, GAME-09)", () => {
     expect(directionOf({ x: 0, y: -1 })).toBe("north");
     expect(directionOf({ x: -1, y: 0 })).toBe("west");
     expect(directionOf({ x: 0.9, y: 0.5 })).toBe("east");
+  });
+});
+
+describe("arriving at a waypoint (GAME-10)", () => {
+  it("[GAME-10] a long frame next to a waypoint ends on the waypoint without a change of direction", () => {
+    const waypoint = { x: 103, y: 50 };
+    let position = { x: 100, y: 50 };
+    const directions: string[] = [];
+    // A step of 8 px (a slow frame) towards a waypoint 3 px away: it must land on the waypoint, not past it.
+    for (let frame = 0; frame < 3; frame++) {
+      const dx = waypoint.x - position.x;
+      const dy = waypoint.y - position.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= 1) break;
+      const move = { x: dx / distance, y: dy / distance };
+      const length = walkLength(8, distance);
+      directions.push(directionOf(move));
+      position = stepPosition(position, { x: move.x * length, y: move.y * length }, () => true);
+    }
+    expect(position).toEqual(waypoint);
+    expect(directions).toEqual(["east"]);
+  });
+
+  it("[GAME-10] a step far from the waypoint keeps its length; without a waypoint it is the full step", () => {
+    expect(walkLength(3, 100)).toBe(3);
+    expect(walkLength(3, undefined)).toBe(3);
+    expect(walkLength(3, 0.5)).toBe(0.5);
   });
 });

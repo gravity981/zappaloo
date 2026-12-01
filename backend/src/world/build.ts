@@ -59,8 +59,11 @@ function base64(width: number, height: number, tile: (x: number, y: number) => n
 /** The gid of the portal tile: an arrow of 64 × 32 whose trigger area is its diamond (14.2, changed 2026-11-16). */
 const PORTAL = 80;
 
-/** The image-collection tileset `portale`: the portal tile, with its `trigger` polygon. */
-function portals() {
+/**
+ * The image-collection tileset `portale`: the portal tile. In format version 2 it has its `trigger` polygon; in
+ * version 3 a portal is clicked like a clickable object and the tile has no guide (story 6.2c.2, 14.2).
+ */
+function portals(version: TestWorldVersion) {
   return {
     firstgid: PORTAL,
     name: "portale",
@@ -75,25 +78,29 @@ function portals() {
         image: "../tilesets/portal.png",
         imagewidth: TILE_WIDTH,
         imageheight: TILE_HEIGHT,
-        objectgroup: {
-          type: "objectgroup",
-          name: "",
-          draworder: "index",
-          objects: [
-            {
-              id: 1,
-              name: "trigger",
-              x: 0,
-              y: 0,
-              polygon: [
-                { x: 32, y: 0 },
-                { x: 64, y: 16 },
-                { x: 32, y: 32 },
-                { x: 0, y: 16 },
-              ],
-            },
-          ],
-        },
+        ...(version >= 3
+          ? {}
+          : {
+              objectgroup: {
+                type: "objectgroup",
+                name: "",
+                draworder: "index",
+                objects: [
+                  {
+                    id: 1,
+                    name: "trigger",
+                    x: 0,
+                    y: 0,
+                    polygon: [
+                      { x: 32, y: 0 },
+                      { x: 64, y: 16 },
+                      { x: 32, y: 32 },
+                      { x: 0, y: 16 },
+                    ],
+                  },
+                ],
+              },
+            }),
       },
     ],
   };
@@ -110,7 +117,14 @@ interface TiledProperty {
 }
 
 function property(name: string, value: string | number | boolean): TiledProperty {
-  const type = typeof value === "boolean" ? "bool" : typeof value === "number" ? "int" : "string";
+  const type =
+    typeof value === "boolean"
+      ? "bool"
+      : typeof value === "number"
+        ? Number.isInteger(value)
+          ? "int"
+          : "float"
+        : "string";
   return { name, type, value };
 }
 
@@ -138,7 +152,9 @@ function object(
     id,
     name,
     type: kind,
-    ...tiledVector(box.x, box.y),
+    // Tiled's object frame lies half a tile width to the right of the game's projection (GAME-20): a tile object's
+    // anchor has that offset built in, the position of every other object is moved back by it.
+    ...tiledVector("gid" in extra ? box.x : box.x - TILE_WIDTH / 2, box.y),
     width: box.width ?? 0,
     height: box.height ?? 0,
     rotation: 0,
@@ -227,7 +243,7 @@ function groupLayer(id: number, name: string, layers: unknown[]) {
 }
 
 /** An embedded sheet tileset of one image in `tilesets/`. */
-function sheet(firstgid: number, name: string, columns: number, rows: number) {
+function sheet(firstgid: number, name: string, columns: number, rows: number, tiles?: unknown[]) {
   return {
     firstgid,
     name,
@@ -241,8 +257,12 @@ function sheet(firstgid: number, name: string, columns: number, rows: number) {
     tileheight: TILE_HEIGHT,
     tilecount: columns * rows,
     columns,
+    ...(tiles === undefined ? {} : { tiles }),
   };
 }
+
+/** How long a frame of the animated ground of the garden shows in the test world, in milliseconds (MAP-23). */
+export const GROUND_FRAME_MS = 300;
 
 /** How long a frame of the fountain shows in the test world, in milliseconds. */
 export const FOUNTAIN_FRAME_MS = 150;
@@ -289,6 +309,8 @@ function collection(firstgid: number, version: TestWorldVersion) {
               name: "collision",
               x: 0,
               y: 0,
+              // The walls of the house show a marker when the player runs into them (format version 3, MAP-28).
+              ...(version >= 3 ? { properties: [property("visible", true)] } : {}),
               polygon: [
                 { x: 8, y: 80 },
                 { x: 64, y: 96 },
@@ -370,7 +392,7 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
       sheet(17, "dekor", 4, 2),
       sheet(25, "objekte", 3, 1),
       collection(30, version),
-      portals(),
+      portals(version),
     ],
     [
       groupLayer(1, "Terrain", [
@@ -405,6 +427,14 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
             // The edge of the world: the border along the map, inside which the guests walk and outside which the
             // fog lies (GAME-33).
             object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(12, 10))),
+            // A low wall to the right of the start that shows a red line and a stripe when the player is near (format version 3, MAP-28).
+            ...(version >= 3
+              ? [
+                  object(40, "", "collision", { x: 260, y: 184, width: 32, height: 32 }, [
+                    property("visible", true),
+                  ]),
+                ]
+              : []),
             // The sexton stands in a quiet corner and waves now and then; a tap on him opens the programme (GAME-36).
             ...(version >= 3
               ? [
@@ -479,14 +509,37 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
         ),
       ]),
     ],
-    [property("name", "Kirche")],
+    [
+      property("name", "Kirche"),
+      // The same music as the garden: it plays on through the portal (format version 3, GAME-48).
+      ...(version >= 3 ? [property("music", "musik.mp3")] : []),
+    ],
   );
 
   // Garten: portals to the church and the hall, a wander area with a polygon, a minigame.
   const garten = tiledMap(
     14,
     10,
-    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), collection(30, version), portals()],
+    [
+      // In format version 3 the first ground tile of the garden is animated: it plays the tiles 0, 1 and 2 (MAP-23).
+      sheet(
+        1,
+        "boden",
+        4,
+        4,
+        version >= 3
+          ? [
+              {
+                id: 0,
+                animation: [0, 1, 2].map((tileid) => ({ tileid, duration: GROUND_FRAME_MS })),
+              },
+            ]
+          : undefined,
+      ),
+      sheet(17, "dekor", 4, 2),
+      collection(30, version),
+      portals(version),
+    ],
     [
       tiledLayer(
         1,
@@ -499,6 +552,22 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),
         object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(14, 10))),
+        // A fountain that is heard around the start, and a bell that rings once when the player comes near
+        // (format version 3, MAP-27, GAME-48).
+        ...(version >= 3
+          ? [
+              point(40, "brunnen", "sound", 64, 96, [
+                property("file", "brunnen.mp3"),
+                property("radius", 4),
+                property("volume", 0.8),
+              ]),
+              point(41, "glocke", "sound", 256, 256, [
+                property("file", "glocke.mp3"),
+                property("radius", 2),
+                property("loop", false),
+              ]),
+            ]
+          : []),
         // The gardener walks to and fro along a path (format version 3, GAME-36).
         ...(version >= 3
           ? [
@@ -552,20 +621,54 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
           property("label", "Bank"),
         ]),
         tileObject(7, "", "decoration", { x: 96, y: 160, width: 64, height: 32 }, 17),
-        // The fountain plays its animation (format version 3 only, GAME-35).
+        // The fountain plays its animation (format version 3 only, GAME-35). A cloud drifts across the map and a ring
+        // bobs and glints (format version 3 only, GAME-46); the property is read from the object (MAP-24).
         ...(version >= 3
-          ? [tileObject(8, "", "decoration", { x: 224, y: 160, width: 32, height: 32 }, 36)]
+          ? [
+              tileObject(8, "", "decoration", { x: 224, y: 160, width: 32, height: 32 }, 36),
+              tileObject(30, "", "decoration", { x: 64, y: 112, width: 64, height: 32 }, 17, [
+                property("specialAnimation", "cloud"),
+              ]),
+              tileObject(31, "", "decoration", { x: 256, y: 96, width: 64, height: 32 }, 17, [
+                property("specialAnimation", "ring"),
+              ]),
+              // Two items of the set `ringe` (MAP-25, GAME-47): a plain one, and one that is a ring.
+              tileObject(
+                32,
+                "ring-1",
+                "collectible",
+                { x: 120, y: 208, width: 64, height: 32 },
+                17,
+                [
+                  property("set", "ringe"),
+                  // The sound of the pickup (format version 3, GAME-47, GAME-48).
+                  property("sound", "fund.mp3"),
+                  property("volume", 0.7),
+                ],
+              ),
+              tileObject(
+                33,
+                "ring-2",
+                "collectible",
+                { x: 176, y: 144, width: 64, height: 32 },
+                17,
+                [property("set", "ringe"), property("specialAnimation", "ring")],
+              ),
+            ]
           : []),
       ]),
     ],
-    [property("name", "Garten")],
+    [
+      property("name", "Garten"),
+      ...(version >= 3 ? [property("music", "musik.mp3"), property("musicVolume", 0.5)] : []),
+    ],
   );
 
   // Saal: the banquet hall (an indoor map: no clouds, birds or fog), a wander area and a dialogue sign.
   const saal = tiledMap(
     12,
     10,
-    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), portals()],
+    [sheet(1, "boden", 4, 4), sheet(17, "dekor", 4, 2), portals(version)],
     [
       tiledLayer(
         1,
@@ -837,11 +940,64 @@ export function testWorldFiles(version: TestWorldVersion = 3): Record<string, Bu
     ...(version >= 3 ? figure("herold", [0xd0, 0x90, 0x20], "waving") : {}),
     // The bird belongs to format version 3.
     ...(version === 3 ? bird() : {}),
+    // The loading animation belongs to format version 3 (MAP-29).
+    ...(version === 3 ? loadingFiles() : {}),
+    ...(version === 3 ? collectibles() : {}),
+    ...(version === 3 ? audioFiles() : {}),
   };
   for (const [id, map] of Object.entries(maps(version))) {
     files[`maps/${id}.json`] = json(map);
   }
   return files;
+}
+
+/**
+ * `seconds` of silence as an MP3 (MPEG-1 layer III, 128 kbit/s, 44.1 kHz, mono): frames whose side information is all
+ * zero, which every decoder plays as silence. The test world has no encoder; a real sound is checked by hand.
+ */
+export function silentMp3(seconds = 1): Buffer {
+  const frameBytes = Math.floor((144 * 128_000) / 44_100);
+  const frames = Math.ceil((seconds * 44_100) / 1152);
+  const frame = Buffer.alloc(frameBytes);
+  frame.set([0xff, 0xfb, 0x90, 0xc0]);
+  return Buffer.concat(Array.from({ length: frames }, () => frame));
+}
+
+/** The sound files of format version 3 (MAP-27): the music of the church and the garden, the fountain, the bell and a find. */
+function audioFiles(): Record<string, Buffer> {
+  return {
+    "audio/musik.mp3": silentMp3(2),
+    "audio/brunnen.mp3": silentMp3(1),
+    "audio/glocke.mp3": silentMp3(1),
+    "audio/fund.mp3": silentMp3(1),
+  };
+}
+
+/** The collectible set of format version 3 and its icon (MAP-25). */
+function collectibles(): Record<string, Buffer> {
+  return {
+    "collectibles/collectibles.json": json({
+      sets: [{ id: "ringe", kind: "items", label: "Ringe", icon: "collectibles/ringe/icon.png" }],
+    }),
+    "collectibles/ringe/icon.png": encodePng(16, 16, [0xf2, 0xd3, 0x8a]),
+  };
+}
+
+/** The loading animation of format version 3: `frames` PNG frames (default two) of `side` pixels, and its still image. */
+export function loadingFiles(side = 16, frames = 2): Record<string, Buffer> {
+  const names = Array.from({ length: frames }, (_, index) => `frame-${String(index + 1)}.png`);
+  return {
+    "loading/animation.json": json({
+      frames: names.map((file) => ({ file, duration: 300 })),
+    }),
+    ...Object.fromEntries(
+      names.map((file, index) => [
+        `loading/frames/${file}`,
+        encodePng(side, side, [0xf2 - index * 8, 0xd3, 0x8a]),
+      ]),
+    ),
+    "loading/still.png": encodePng(16, 16, [0xf2, 0xd3, 0x8a]),
+  };
 }
 
 /** The test world as a `tar.gz` package. The same bytes on every run. */

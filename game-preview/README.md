@@ -13,7 +13,7 @@ event. A failed replacement leaves the current world running.
 
 To preview a local world package, enter its absolute path in **Local world
 package** and select **Preview and watch**. Use the path as seen by the preview
-server (for example, `/path/to/world.tar.gz`); no environment variable is needed. The preview watches the
+server (for example, `/path/to/world.tar.gz`); no environment variable is needed. The browser remembers the last path entered (in its local storage), so it is filled in again after a reload or a restart of the preview; watching still starts only when you select **Preview and watch**. The preview watches the
 package's containing directory and reloads after in-place edits or atomic file
 replacement. A failed read or validation keeps the last valid world running
 and displays the error.
@@ -50,6 +50,16 @@ rate on the phone.
 - The preview has no guests, so it shows two sample figures with made-up names (`Guest 1`, …) in the wander areas of every map that has one; they check the areas and their collisions (PRES-02). Some carry a made-up greeting, badge and line, so the speech bubbles can be checked too (no photos: the initials).
 - Expand **Guides and view** to toggle collision, border, spawn, portal,
   and grid guides, or **Artwork only** to hide gameplay elements.
+- Tick **Sound** under **Guides and view** to hear the sounds and the music of a
+  world of format version 3 (GAME-48); it is off at each start of the preview.
+  Walk around to check each sound's `radius` and `volume` and the map's
+  `musicVolume`, which are set in Tiled.
+- Collectibles of a world of format version 3 can be picked up as in the game
+  (GAME-47), to test their placement; the preview has no server, so a pickup
+  lasts until the package or the map is loaded again.
+- The preview packs the figures and the collection tiles into atlases when a
+  package is loaded and on every change of a watched file, as an import does
+  (MAP-30); a picture whose pixels cannot be decoded is shown as a finding.
 - Set zoom to 1×, 2×, or 3×. **Reset camera** returns the scene to the selected
   spawn with the selected view settings.
 - Validation findings and asset-loading errors are shown in the page; package

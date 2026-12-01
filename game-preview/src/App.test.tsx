@@ -122,4 +122,35 @@ describe("standalone world preview (MAP-18)", () => {
       JSON.stringify({ archivePath: "/workspaces/hz-event-assets/world.tar.gz" }),
     );
   });
+
+  it("[MAP-18] remembers the entered package path in the browser, so that it is there after a reload", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))),
+    );
+    window.localStorage.clear();
+    const first = render(<App />);
+    fireEvent.change(screen.getByLabelText("Local world package path"), {
+      target: { value: "/workspaces/hz-event-assets/world.tar.gz" },
+    });
+    first.unmount();
+    render(<App />);
+    expect(screen.getByLabelText("Local world package path")).toHaveValue(
+      "/workspaces/hz-event-assets/world.tar.gz",
+    );
+    window.localStorage.clear();
+  });
+
+  it("[MAP-18] starts with an empty path when the browser storage cannot be read", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))),
+    );
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<App />);
+    expect(screen.getByLabelText("Local world package path")).toHaveValue("");
+    vi.restoreAllMocks();
+  });
 });

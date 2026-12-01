@@ -1,11 +1,19 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PublicWorld, WorldObjects, WorldStatus } from "@zappaloo/shared";
+import type {
+  AchievementsResponse,
+  CollectResponse,
+  PublicWorld,
+  WorldCollectiblesAdmin,
+  WorldObjects,
+  WorldStatus,
+} from "@zappaloo/shared";
+import { WORLD_ATLAS_DIR, WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
-import { WorldService } from "../world/service.ts";
+import { ATLAS_RETRY_MS, WorldService } from "../world/service.ts";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 
@@ -252,6 +260,84 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(frame.headers["content-type"]).toBe("image/png");
   });
 
+  it("[MAP-29] the loading animation of the world is served as a GIF and named in the public world", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const world = await ctx.app.inject({ url: "/api/world", headers: player });
+    expect(world.json<PublicWorld>().loading).toEqual({
+      frames: [
+        { file: "loading/frames/frame-1.png", duration: 300 },
+        { file: "loading/frames/frame-2.png", duration: 300 },
+      ],
+      still: true,
+    });
+    const frame = await ctx.app.inject({
+      url: `/api/world/${id}/loading/frames/frame-1.png`,
+      headers: player,
+    });
+    expect(frame.statusCode).toBe(200);
+    expect(frame.headers["content-type"]).toBe("image/png");
+    const animation = await ctx.app.inject({
+      url: `/api/world/${id}/loading/animation.json`,
+      headers: player,
+    });
+    expect(animation.statusCode).toBe(200);
+    const still = await ctx.app.inject({
+      url: `/api/world/${id}/loading/still.png`,
+      headers: player,
+    });
+    expect(still.headers["content-type"]).toBe("image/png");
+    // Nothing else of the folder is served.
+    const other = await ctx.app.inject({
+      url: `/api/world/${id}/loading/frames/deep/other.png`,
+      headers: player,
+    });
+    expect(other.statusCode).toBe(404);
+  });
+
+  it("[MAP-27] the MP3s of audio/ are served as audio/mpeg, and nothing below it", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const music = await ctx.app.inject({
+      url: `/api/world/${id}/audio/musik.mp3`,
+      headers: player,
+    });
+    expect(music.statusCode).toBe(200);
+    expect(music.headers["content-type"]).toBe("audio/mpeg");
+    expect(music.headers["cache-control"]).toContain("immutable");
+    const nested = await ctx.app.inject({
+      url: `/api/world/${id}/audio/deep/musik.mp3`,
+      headers: player,
+    });
+    expect(nested.statusCode).toBe(404);
+  });
+
+  it("[MAP-29] a world without the loading files says so in the public world", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const files = Object.fromEntries(
+      Object.entries(testWorldFiles()).filter(([path]) => !path.startsWith("loading/")),
+    );
+    await upload(ctx, admin, buildArchive(files));
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const world = await ctx.app.inject({ url: "/api/world", headers: player });
+    expect(world.json<PublicWorld>().loading).toEqual({ frames: [], still: false });
+  });
+
   it("[MAP-10] nothing else of a world is served: the door folder, the manifest, other import ids", async () => {
     context = await createTestApp();
     const ctx = context;
@@ -298,6 +384,144 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
       headers: player,
     });
     expect(frame.statusCode).toBe(200);
+  });
+
+  it("[MAP-30][MAP-10] the atlases built at import are served under the import id, cached for a year", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const response = await ctx.app.inject({
+      url: `/api/world/${id}/${WORLD_ATLAS_INDEX}`,
+      headers: player,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/json");
+    expect(response.headers["cache-control"]).toContain("immutable");
+    const index = worldAtlasIndexSchema.parse(response.json());
+    expect(index.pictures["avatar/wedding-guest/Idle/rotations/south.png"]?.atlas).toBe(
+      `${WORLD_ATLAS_DIR}figures-1.png`,
+    );
+    for (const atlas of index.atlases) {
+      const page = await ctx.app.inject({ url: `/api/world/${id}/${atlas.file}`, headers: player });
+      expect(page.statusCode, atlas.file).toBe(200);
+      expect(page.headers["content-type"]).toBe("image/png");
+      expect(page.headers["cache-control"]).toContain("immutable");
+    }
+    // Only the index and the pages are served from atlas/.
+    const other = await ctx.app.inject({
+      url: `/api/world/${id}/${WORLD_ATLAS_DIR}other.json`,
+      headers: player,
+    });
+    expect(other.statusCode).toBe(404);
+  });
+
+  it("[MAP-30] imports without atlases get them when the server starts; a second start changes nothing", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, namedWorld("Erste"));
+    await upload(ctx, admin, namedWorld("Zweite"));
+    const service = new WorldService(ctx.database, ctx.event, ctx.paths.events);
+    const ids = worldFolders(ctx);
+    expect(ids).toHaveLength(2);
+    // As an import made before the atlases existed: the active and the previous world have none.
+    for (const folder of ids) rmSync(join(service.directory, folder, "atlas"), { recursive: true });
+
+    const first = await service.ensureAtlases();
+    expect(first.failed).toEqual([]);
+    expect([...first.built].sort()).toEqual([...ids].sort());
+    const index = (folder: string) => join(service.directory, folder, WORLD_ATLAS_INDEX);
+    const times = ids.map((folder) => statSync(index(folder)).mtimeMs);
+
+    expect(await service.ensureAtlases()).toEqual({ built: [], failed: [] });
+    expect(ids.map((folder) => statSync(index(folder)).mtimeMs)).toEqual(times);
+  });
+
+  it("[MAP-30] a world without atlases warns the admin and gets them on the request for their index", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const id =
+      bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld())).active?.importId ?? "";
+    // As a build at the server's start that failed: the active world has no atlases.
+    rmSync(join(ctx.paths.events, "event1", "world", id, "atlas"), { recursive: true });
+    const warned = bodyOf<WorldStatus>(
+      await ctx.app.inject({ url: "/api/admin/world", headers: admin }),
+    );
+    expect(warned.active?.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "atlas_missing",
+        severity: "warning",
+        file: WORLD_ATLAS_INDEX,
+      }),
+    );
+
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const index = await ctx.app.inject({
+      url: `/api/world/${id}/${WORLD_ATLAS_INDEX}`,
+      headers: player,
+    });
+    expect(index.statusCode).toBe(200);
+    worldAtlasIndexSchema.parse(index.json());
+    const healed = bodyOf<WorldStatus>(
+      await ctx.app.inject({ url: "/api/admin/world", headers: admin }),
+    );
+    expect(healed.active?.warnings.map((warning) => warning.code)).not.toContain("atlas_missing");
+  });
+
+  it("[MAP-30] after a failed build on request, the next try waits a minute", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const id =
+      bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld())).active?.importId ?? "";
+    let now = Date.parse("2026-12-01T12:00:00Z");
+    const service = new WorldService(
+      ctx.database,
+      ctx.event,
+      ctx.paths.events,
+      () => new Date(now),
+    );
+    const folder = join(service.directory, id);
+    rmSync(join(folder, "atlas"), { recursive: true });
+    // A figure frame that cannot be decoded makes the build fail.
+    const frame = join(folder, "avatar/wedding-guest/Idle/rotations/south.png");
+    const good = readFileSync(frame);
+    writeFileSync(frame, Buffer.concat([good.subarray(0, 33), Buffer.from("broken")]));
+    expect(await service.repairAtlases(id)).toBe(false);
+
+    writeFileSync(frame, good);
+    now += 30_000;
+    expect(await service.repairAtlases(id)).toBe(false);
+    now += ATLAS_RETRY_MS;
+    expect(await service.repairAtlases(id)).toBe(true);
+    expect(existsSync(join(folder, WORLD_ATLAS_INDEX))).toBe(true);
+    // An unknown import is never built.
+    expect(await service.repairAtlases("unknown")).toBe(false);
+  });
+
+  it("[MAP-30][MAP-06] a picture whose header passes but whose pixels cannot be decoded refuses the package, naming the file", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const files = testWorldFiles();
+    const path = "avatar/wedding-guest/Idle/rotations/south.png";
+    const good = files[path];
+    if (good === undefined) throw new Error("the test world has no such frame");
+    files[path] = Buffer.concat([good.subarray(0, 33), Buffer.from("broken")]);
+    const refused = await upload(ctx, admin, buildArchive(files));
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toMatchObject({
+      error: { code: "world_refused" },
+      findings: [{ file: path, code: "image_not_png", severity: "error" }],
+    });
+    expect(worldFolders(ctx)).toEqual([]);
   });
 
   it("[ACS-07][MAP-10] WorldService.file() returns nothing outside the active world's folder", async () => {
@@ -1113,5 +1337,367 @@ describe("the edge indicator and label of an object or NPC (GAME-26, GAME-41)", 
     expect((await world(ctx, admin)).indicators).toEqual([
       { map: "kirche", object: "kuester", showIndicator: false },
     ]);
+  });
+});
+
+describe("the collectibles a guest picked up (GAME-47)", () => {
+  let context: TestContext | undefined;
+  afterEach(async () => {
+    await context?.close();
+    context = undefined;
+  });
+
+  const find = (ctx: TestContext, headers: Headers, map: string, object: string) =>
+    ctx.app.inject({
+      method: "POST",
+      url: `/api/world/collectibles/${map}/${object}`,
+      headers,
+    });
+  const open = (ctx: TestContext, admin: Headers) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: true },
+    });
+  const collected = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers })).collected;
+
+  it("[GAME-47] a find is stored per account, repeating it changes nothing, and other guests do not see it", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const other = await signIn(ctx, "andere", ["vip"]);
+    expect(await collected(ctx, guest)).toEqual([]);
+
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+    expect(await collected(ctx, guest)).toEqual([{ map: "garten", object: "ring-1" }]);
+    expect(await collected(ctx, other)).toEqual([]);
+  });
+
+  it("[GAME-47] only a collectible of the active world can be found", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    await open(ctx, admin);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(404);
+    await upload(ctx, admin, buildTestWorld());
+    expect((await find(ctx, guest, "garten", "gibt-es-nicht")).statusCode).toBe(404);
+    expect((await find(ctx, guest, "kirche", "altar")).statusCode).toBe(404);
+    expect(await collected(ctx, guest)).toEqual([]);
+  });
+
+  const overview = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<WorldCollectiblesAdmin>(
+      await ctx.app.inject({ url: "/api/admin/world/collectibles", headers }),
+    );
+
+  it("[MAP-26] the admin sees per guest the items found of each set, only guests with a find", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    await signIn(ctx, "andere", ["vip"]);
+    expect(await overview(ctx, admin)).toMatchObject({
+      sets: [{ id: "ringe", label: "Ringe", total: 2 }],
+      guests: [],
+    });
+    await find(ctx, guest, "garten", "ring-1");
+    const list = await overview(ctx, admin);
+    expect(list.guests).toHaveLength(1);
+    expect(list.guests[0]).toMatchObject({ found: { ringe: 1 } });
+    expect(
+      (await ctx.app.inject({ url: "/api/admin/world/collectibles", headers: guest })).statusCode,
+    ).toBe(403);
+  });
+
+  it("[MAP-26] a reset gives the guest's items back, leaves other guests alone, and is audited with ids only", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const other = await signIn(ctx, "andere", ["vip"]);
+    await find(ctx, guest, "garten", "ring-1");
+    await find(ctx, guest, "garten", "ring-2");
+    await find(ctx, other, "garten", "ring-1");
+    const before = await overview(ctx, admin);
+    const target = before.guests.find((item) => item.found.ringe === 2);
+    expect(target).toBeDefined();
+    const reset = (user: number, set: string, headers: Headers) =>
+      ctx.app.inject({
+        method: "DELETE",
+        url: `/api/admin/world/collectibles/${String(user)}/${set}`,
+        headers,
+      });
+    expect((await reset(target?.userId ?? 0, "ringe", guest)).statusCode).toBe(403);
+    expect((await reset(target?.userId ?? 0, "gibt-es-nicht", admin)).statusCode).toBe(404);
+    const response = await reset(target?.userId ?? 0, "ringe", admin);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf<WorldCollectiblesAdmin>(response).guests).toHaveLength(1);
+    expect(await collected(ctx, guest)).toEqual([]);
+    expect(await collected(ctx, other)).toEqual([{ map: "garten", object: "ring-1" }]);
+    const entries = ctx.event
+      .auditEntries()
+      .filter((item) => item.action === "world.collectibles_reset");
+    expect(entries.map((item) => item.details)).toEqual([{ user: target?.userId, set: "ringe" }]);
+  });
+});
+
+describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
+  let context: TestContext | undefined;
+  afterEach(async () => {
+    await context?.close();
+    context = undefined;
+  });
+
+  const find = (ctx: TestContext, headers: Headers, object: string) =>
+    ctx.app.inject({ method: "POST", url: `/api/world/collectibles/garten/${object}`, headers });
+  const achievements = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<AchievementsResponse>(await ctx.app.inject({ url: "/api/achievements", headers }))
+      .achievements;
+  const overview = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<WorldCollectiblesAdmin>(
+      await ctx.app.inject({ url: "/api/admin/world/collectibles", headers }),
+    );
+  const setTexts = (ctx: TestContext, headers: Headers, set: string, payload: object) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: `/api/admin/world/collectibles/${set}/achievement`,
+      headers,
+      payload,
+    });
+
+  /** A copy of the test world whose garden's collectibles are changed. */
+  function withGardenItems(change: (objects: { name: string; id: number; x: number }[]) => void) {
+    const files = testWorldFiles();
+    interface Layer {
+      objects?: { name: string; id: number; x: number }[];
+      layers?: Layer[];
+    }
+    const map = JSON.parse(files["maps/garten.json"]?.toString("utf8") ?? "{}") as {
+      layers: Layer[];
+    };
+    const visit = (layers: Layer[]): void => {
+      for (const layer of layers) {
+        if (layer.objects?.some((item) => item.name === "ring-2")) change(layer.objects);
+        if (layer.layers) visit(layer.layers);
+      }
+    };
+    visit(map.layers);
+    files["maps/garten.json"] = Buffer.from(JSON.stringify(map));
+    return buildArchive(files);
+  }
+
+  async function setUp() {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: true },
+    });
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    return { ctx, admin, guest };
+  }
+
+  it("[ACH-03][ACH-04][ACH-02] the find of the last item of a set unlocks its achievement once, with the set's label and icon", async () => {
+    const { ctx, guest } = await setUp();
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-1"))).toEqual({ unlocked: [] });
+    const last = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
+    expect(last.unlocked).toHaveLength(1);
+    expect(last.unlocked[0]).toMatchObject({ id: "collectibles:ringe", title: "Ringe" });
+    expect(last.unlocked[0]?.picture).toMatch(
+      /^\/api\/world\/[^/]+\/collectibles\/ringe\/icon\.png$/,
+    );
+    // The picture is served as a file of the world (MAP-10).
+    const icon = await ctx.app.inject({ url: last.unlocked[0]?.picture ?? "", headers: guest });
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers["content-type"]).toBe("image/png");
+    // Finding it again unlocks nothing new.
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"))).toEqual({ unlocked: [] });
+    const [achievement] = await achievements(ctx, guest);
+    expect(achievement).toMatchObject({ id: "collectibles:ringe", text: null, hint: null });
+    expect(achievement?.unlockedAt).not.toBeNull();
+  });
+
+  it("[ACH-01] the guest sees every set's achievement, the locked ones with no hint by default, and only their own unlocks", async () => {
+    const { ctx, guest } = await setUp();
+    const other = await signIn(ctx, "andere", ["vip"]);
+    expect(await achievements(ctx, guest)).toEqual([
+      expect.objectContaining({
+        id: "collectibles:ringe",
+        title: "Ringe",
+        hint: null,
+        unlockedAt: null,
+      }),
+    ]);
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
+    expect((await achievements(ctx, other))[0]?.unlockedAt).toBeNull();
+  });
+
+  it("[ACH-01] there are no achievements without a world, and none while guest access is off", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    expect(await achievements(ctx, guest)).toEqual([]);
+    await upload(ctx, admin, buildTestWorld());
+    // The first import turns guest access on; the admin turns it off again.
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: false },
+    });
+    expect((await ctx.app.inject({ url: "/api/achievements", headers: guest })).statusCode).toBe(
+      403,
+    );
+  });
+
+  it("[ACH-03] an unlock stays when a new package adds an item to the set, and a set completed by a package that drops the missing item unlocks", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    await upload(
+      ctx,
+      admin,
+      withGardenItems((objects) => {
+        const ring = objects.find((item) => item.name === "ring-2");
+        if (ring) objects.push({ ...ring, name: "ring-3", id: 900, x: ring.x + 64 });
+      }),
+    );
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
+    expect((await overview(ctx, admin)).sets[0]).toMatchObject({ total: 3, unlocked: 1 });
+
+    const other = await signIn(ctx, "andere", ["vip"]);
+    await find(ctx, other, "ring-1");
+    await find(ctx, other, "ring-2");
+    expect((await achievements(ctx, other))[0]?.unlockedAt).toBeNull();
+    await upload(
+      ctx,
+      admin,
+      withGardenItems((objects) => {
+        const index = objects.findIndex((item) => item.name === "ring-2");
+        objects.splice(index, 1);
+      }),
+    );
+    // ring-3 is gone again and "andere" has found every item that is left.
+    expect((await achievements(ctx, other))[0]?.unlockedAt).not.toBeNull();
+  });
+
+  it("[MAP-26] a reset also deletes the guest's finds of the set's items that the world no longer has", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    const target = (await overview(ctx, admin)).guests[0]?.userId ?? 0;
+    // A package without ring-2; the reset happens while it is gone.
+    await upload(
+      ctx,
+      admin,
+      withGardenItems((objects) => {
+        objects.splice(
+          objects.findIndex((item) => item.name === "ring-2"),
+          1,
+        );
+      }),
+    );
+    const reset = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/collectibles/${String(target)}/ringe`,
+      headers: admin,
+    });
+    expect(reset.statusCode).toBe(200);
+    // ring-2 is back with the next package, and back in the world for the guest too.
+    await upload(ctx, admin, buildTestWorld());
+    const world = bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers: guest }));
+    expect(world.collected).toEqual([]);
+  });
+
+  it("[ACH-03] a reset of the guest's finds of a set locks its achievement again, and a new find unlocks it again", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    const target = (await overview(ctx, admin)).guests[0]?.userId ?? 0;
+    await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/collectibles/${String(target)}/ringe`,
+      headers: admin,
+    });
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).toBeNull();
+    expect((await overview(ctx, admin)).sets[0]?.unlocked).toBe(0);
+    await find(ctx, guest, "ring-1");
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toHaveLength(1);
+  });
+
+  it("[ACH-05] the admin sets title, text and hint of a set's achievement, blank is the default, and it is audited", async () => {
+    const { ctx, admin, guest } = await setUp();
+    expect((await overview(ctx, admin)).sets[0]).toMatchObject({
+      icon: expect.stringMatching(/collectibles\/ringe\/icon\.png$/) as unknown,
+      achievement: { title: null, text: null, hint: null },
+      unlocked: 0,
+    });
+    const saved = await setTexts(ctx, admin, "ringe", {
+      title: " Alle Ringe ",
+      text: "Du hast sie alle.",
+      hint: "Schau im Garten.",
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(bodyOf<WorldCollectiblesAdmin>(saved).sets[0]?.achievement).toEqual({
+      title: "Alle Ringe",
+      text: "Du hast sie alle.",
+      hint: "Schau im Garten.",
+    });
+    expect((await achievements(ctx, guest))[0]).toMatchObject({
+      title: "Alle Ringe",
+      text: "Du hast sie alle.",
+      hint: "Schau im Garten.",
+    });
+    await setTexts(ctx, admin, "ringe", { title: "", text: null, hint: "  " });
+    expect((await achievements(ctx, guest))[0]).toMatchObject({
+      title: "Ringe",
+      text: null,
+      hint: null,
+    });
+    const entries = ctx.event.auditEntries().filter((item) => item.action === "achievement.texts");
+    expect(entries.map((item) => item.details)).toEqual([{ set: "ringe" }, { set: "ringe" }]);
+  });
+
+  it("[ACH-05] the texts survive a new package while the set's id stays; only an admin may change them, within their limits", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await setTexts(ctx, admin, "ringe", { title: null, text: null, hint: "Im Garten" });
+    await upload(ctx, admin, buildTestWorld());
+    expect((await achievements(ctx, guest))[0]?.hint).toBe("Im Garten");
+    expect(
+      (await setTexts(ctx, guest, "ringe", { title: null, text: null, hint: null })).statusCode,
+    ).toBe(403);
+    expect(
+      (await setTexts(ctx, admin, "gibt-es-nicht", { title: null, text: null, hint: null }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (await setTexts(ctx, admin, "ringe", { title: "x".repeat(41), text: null, hint: null }))
+        .statusCode,
+    ).toBe(400);
+    expect((await setTexts(ctx, admin, "ringe", { title: null })).statusCode).toBe(400);
   });
 });

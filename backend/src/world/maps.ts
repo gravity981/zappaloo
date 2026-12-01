@@ -5,10 +5,13 @@
 import {
   tiledMapSchema,
   WORLD_ACTIONS,
+  WORLD_AUDIO_NAME_PATTERN,
   WORLD_BUILTIN_PAGES,
   WORLD_ID_PATTERN,
   WORLD_LIMITS,
   WORLD_MAP_SWITCHES,
+  WORLD_SPECIAL_ANIMATION_TYPES,
+  WORLD_SPECIAL_ANIMATIONS,
 } from "@zappaloo/shared";
 import type {
   TiledLayer,
@@ -36,6 +39,10 @@ export interface MapContext {
   formatVersion?: number;
   /** The ids of the figures of the package, to check what an NPC names; unknown when the figures are invalid. */
   figureIds?: ReadonlySet<string>;
+  /** The ids of the collectible sets of the package (format version 3), to check what a collectible names. */
+  collectibleSetIds?: ReadonlySet<string>;
+  /** The names of the files in `audio/` (format version 3), to check what a sound and the map's music name. */
+  audioFiles?: ReadonlySet<string>;
 }
 
 /** A portal of a valid map, with its target; checked against the other maps by `checkMapReferences`. */
@@ -53,6 +60,10 @@ export interface MapInfo {
   portals: PortalInfo[];
   /** The names (without `.png`) of the tileset images the map uses, sheets and collection tiles. */
   tilesetImages: Set<string>;
+  /** The ids of the collectible sets the map's collectibles name (format version 3). */
+  collectibleSets: Set<string>;
+  /** The names of the files of `audio/` that the map's sounds and its music name (format version 3, MAP-27). */
+  audioFiles: Set<string>;
 }
 
 export interface MapResult {
@@ -81,6 +92,8 @@ const SHAPES: Record<string, Shape[]> = {
   spawn: ["point"],
   portal: ["tile"],
   clickable: ["rectangle", "polygon", "tile"],
+  collectible: ["tile"],
+  sound: ["point"],
   decoration: ["rectangle", "polygon", "tile", "point"],
   seat: ["point"],
   npc: ["point"],
@@ -98,6 +111,8 @@ const PROPERTIES: Record<string, string[]> = {
   // The label and the approach of a portal are not used (14.2): a portal with them is a warning, not a refusal.
   portal: ["targetMap", "targetSpawn"],
   clickable: ["label", "approach", "action", "page", "contentId", "minigameId", "hidden"],
+  collectible: ["set", "label", "approach", "sound", "volume"],
+  sound: ["file", "radius", "loop", "volume"],
   decoration: [],
   seat: ["table"],
   npc: ["figure", "label", "path", "action", "page", "contentId", "minigameId"],
@@ -110,7 +125,7 @@ const PROPERTIES: Record<string, string[]> = {
 };
 
 /** The object types of format version 3 only (14.2, story 6g). */
-const V3_TYPES: readonly string[] = ["npc", "path"];
+const V3_TYPES: readonly string[] = ["npc", "path", "collectible", "sound"];
 
 /** The property each action of a clickable object needs (14.2). */
 const ACTION_PROPERTY: Record<string, "page" | "contentId" | "minigameId"> = {
@@ -409,9 +424,14 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   const tileGuides = new Map<number, TileGuides>();
   for (const tileset of map.tilesets) {
     for (const tile of tileset.tiles ?? []) {
-      // A sheet's tiles carry only properties, class, probability and animation (14.2): those are ignored.
-      // Guides are read from image-collection tiles only, so a guide on a sheet tile is refused.
+      // A sheet's tiles carry only properties, class, probability and animation (14.2): those are ignored, except
+      // the animation in format version 3 (MAP-23). Guides are read from image-collection tiles only, so a guide on a
+      // sheet tile is refused.
       if (tileset.image !== undefined) {
+        if (tile.animation !== undefined && (context.formatVersion ?? 2) >= 3) {
+          const range = ranges.find((item) => item.name === tileset.name);
+          checkSheetAnimation(tile, tileset, range, file, findings);
+        }
         if ((tile.objectgroup?.objects ?? []).length > 0) {
           findings.push(
             errorFinding(
@@ -436,7 +456,10 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
           ),
         );
       }
-      tileGuides.set(tileset.firstgid + tile.id, checkTileGuides(tile, tileset, file, findings));
+      tileGuides.set(
+        tileset.firstgid + tile.id,
+        checkTileGuides(tile, tileset, file, findings, (context.formatVersion ?? 2) >= 3),
+      );
     }
   }
 
@@ -499,6 +522,25 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   const switches: readonly string[] = (context.formatVersion ?? 2) >= 3 ? WORLD_MAP_SWITCHES : [];
   for (const key of mapProperties.keys()) {
     if (key === "name") continue;
+    // The music of format version 3 loops under the whole map (MAP-27).
+    if (key === "music" && (context.formatVersion ?? 2) >= 3) {
+      checkAudioName(mapProperties.get(key), "music", file, findings, context, objects.audioFiles);
+      continue;
+    }
+    // The volume of the music, set in Tiled (decided 2026-12-01); without music it has nothing to set.
+    if (key === "musicVolume" && (context.formatVersion ?? 2) >= 3) {
+      checkVolume(mapProperties.get(key), "musicVolume", file, findings);
+      if (!mapProperties.has("music")) {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            "the map property musicVolume is not used without music",
+          ),
+        );
+      }
+      continue;
+    }
     // The switches of format version 3 are properties of the platform: an effect is on unless it is `false`.
     if (switches.includes(key)) {
       if (typeof mapProperties.get(key) !== "boolean") {
@@ -532,7 +574,14 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   }
 
   return {
-    info: { id, spawns: objects.spawns, portals: objects.portals, tilesetImages },
+    info: {
+      id,
+      spawns: objects.spawns,
+      portals: objects.portals,
+      tilesetImages,
+      collectibleSets: objects.collectibleSets,
+      audioFiles: objects.audioFiles,
+    },
     findings,
   };
 }
@@ -860,11 +909,62 @@ function checkTileAnimation(
   }
 }
 
+/**
+ * The animation of a sheet tile (format version 3, MAP-23, GAME-45): 1 to 32 frames, each a tile of the same sheet
+ * (an id from 0 to the last tile of the image), and a duration per frame. Frames share the tile size by definition.
+ */
+function checkSheetAnimation(
+  tile: TiledTile,
+  tileset: TiledTileset,
+  range: TileRange | undefined,
+  file: string,
+  findings: WorldFinding[],
+): void {
+  const frames = tile.animation ?? [];
+  const where = `${tileset.name} tile ${String(tile.id)}`;
+  const { tileAnimationFrames: count, tileAnimationDuration: duration } = WORLD_LIMITS;
+  if (frames.length < count.min || frames.length > count.max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_animation",
+        `a tile animation has ${String(count.min)} to ${String(count.max)} frames, not ${String(frames.length)}`,
+        where,
+      ),
+    );
+    return;
+  }
+  const tiles = range === undefined ? undefined : range.last - range.first + 1;
+  for (const frame of frames) {
+    if (frame.duration < duration.min || frame.duration > duration.max) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_animation",
+          `a frame lasts ${String(duration.min)} to ${String(duration.max)} milliseconds, not ${String(frame.duration)}`,
+          where,
+        ),
+      );
+    }
+    if (tiles !== undefined && frame.tileid >= tiles) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_animation",
+          `the frame ${String(frame.tileid)} is no tile of the sheet, which has ${String(tiles)} tiles`,
+          where,
+        ),
+      );
+    }
+  }
+}
+
 function checkTileGuides(
   tile: TiledTile,
   tileset: TiledTileset,
   file: string,
   findings: WorldFinding[],
+  hiddenGuidesApply: boolean,
 ): TileGuides {
   let blocks = false;
   let trigger = false;
@@ -872,7 +972,8 @@ function checkTileGuides(
   const label = `${tileset.name} tile ${String(tile.id)}`;
   for (const guide of tile.objectgroup?.objects ?? []) {
     const shape = shapeOf(guide);
-    if (guide.visible === false) {
+    // Format version 3 applies a hidden guide like a visible one (MAP-22); version 2 refuses it.
+    if (guide.visible === false && !hiddenGuidesApply) {
       findings.push(
         errorFinding(
           file,
@@ -884,6 +985,8 @@ function checkTileGuides(
     }
     if (guide.name === "collision" && (shape === "polygon" || shape === "rectangle")) {
       blocks = true;
+      const visible = propertyTable(guide.properties).get("visible");
+      if (hiddenGuidesApply && visible !== undefined) checkVisible(visible, file, findings, label);
     } else if (guide.name === "trigger" && (shape === "polygon" || shape === "rectangle")) {
       if (trigger) {
         findings.push(
@@ -1004,6 +1107,10 @@ interface ObjectsResult {
   npcs: { label: string; figure: string | undefined; path: string | undefined }[];
   /** The names of the paths of the map. */
   paths: Set<string>;
+  /** The ids of the collectible sets the collectibles of the map name. */
+  collectibleSets: Set<string>;
+  /** The files of `audio/` that the sounds of the map name (and, added later, its music). */
+  audioFiles: Set<string>;
   /** Whether a collision rectangle, polygon or border is on the map. */
   collision: boolean;
   /** Whether a tile with a collision guide is placed on the map. */
@@ -1026,6 +1133,8 @@ function checkObjects(
     approaches: [],
     npcs: [],
     paths: new Set(),
+    collectibleSets: new Set(),
+    audioFiles: new Set(),
     collision: false,
     placedBlocking: false,
   };
@@ -1125,6 +1234,12 @@ function checkObject(
 
   const properties = propertyTable(object.properties);
   for (const key of properties.keys()) {
+    // `specialAnimation` is read in format version 3 only, from the object; its own check reports the rest (MAP-24).
+    if (key === "specialAnimation" && v3) continue;
+    // The property `visible` of a collision polygon makes it show a marker when hit (format version 3, MAP-28).
+    if (key === "visible" && type === "collision" && v3) continue;
+    // A portal of format version 3 is clicked like a clickable object and may name an approach point (6.2c.2).
+    if (key === "approach" && type === "portal" && v3) continue;
     if (!(PROPERTIES[type] ?? []).includes(key)) {
       findings.push(
         warningFinding(file, "property_unknown", `property ${key} is not used by a ${type}`, label),
@@ -1132,12 +1247,21 @@ function checkObject(
     }
   }
 
+  if (v3 && type === "collision" && properties.has("visible")) {
+    checkVisible(properties.get("visible"), file, findings, label);
+  }
+  if (v3 && properties.has("specialAnimation")) {
+    checkSpecialAnimation(type, label, file, findings, properties.get("specialAnimation"));
+  }
+
   if (
     type === "spawn" ||
     type === "portal" ||
     type === "clickable" ||
     type === "npc" ||
-    type === "path"
+    type === "path" ||
+    type === "collectible" ||
+    type === "sound"
   ) {
     if (!WORLD_ID_PATTERN.test(name)) {
       findings.push(
@@ -1153,7 +1277,7 @@ function checkObject(
         errorFinding(
           file,
           "map_object",
-          "the name is used by another spawn, portal, clickable object, NPC or path",
+          "the name is used by another spawn, portal, clickable object, NPC, path, collectible or sound",
           label,
         ),
       );
@@ -1172,9 +1296,13 @@ function checkObject(
   if (type === "spawn") {
     result.spawns.add(name);
   } else if (type === "portal") {
-    checkPortal(object, label, file, findings, result, properties, tileGuides);
+    checkPortal(object, label, file, findings, result, properties, tileGuides, v3);
   } else if (type === "clickable") {
     checkClickable(label, file, findings, properties);
+  } else if (type === "collectible") {
+    checkCollectible(label, file, findings, properties, context, result);
+  } else if (type === "sound") {
+    checkSound(label, file, findings, properties, context, result);
   } else if (type === "npc") {
     checkNpc(label, file, findings, properties, context, result);
   } else if (type === "path") {
@@ -1194,6 +1322,177 @@ function checkObject(
     }
   } else if (type === "collision" || type === "border") {
     result.collision = true;
+  }
+}
+
+/** The property `visible` of a collision polygon: true or false (MAP-28). */
+function checkVisible(value: unknown, file: string, findings: WorldFinding[], label: string): void {
+  if (typeof value !== "boolean") {
+    findings.push(errorFinding(file, "map_property", "visible is not true or false", label));
+  }
+}
+
+/**
+ * The object property `specialAnimation` (format version 3, MAP-24): `cloud` or `ring`, on a decoration or a
+ * collectible. Anything else is a warning and the object stands still.
+ */
+function checkSpecialAnimation(
+  type: string,
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  value: unknown,
+): void {
+  const warn = (detail: string): void => {
+    findings.push(warningFinding(file, "property_unknown", detail, label));
+  };
+  if (!(WORLD_SPECIAL_ANIMATION_TYPES as readonly string[]).includes(type)) {
+    warn(`property specialAnimation is not used by a ${type}; the object stands still`);
+    return;
+  }
+  if (
+    typeof value !== "string" ||
+    !(WORLD_SPECIAL_ANIMATIONS as readonly string[]).includes(value)
+  ) {
+    warn("specialAnimation is not cloud or ring; the object stands still");
+  }
+}
+
+/**
+ * A collectible (format version 3, MAP-25): it names the set it belongs to, which `collectibles.json` defines, and
+ * takes an optional label and approach point; it has no action (decided 2026-11-30), so the action properties are
+ * unknown on it. Whether it can be reached is not checked.
+ */
+function checkCollectible(
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  properties: Map<string, unknown>,
+  context: MapContext,
+  result: ObjectsResult,
+): void {
+  const set = stringProperty(properties.get("set"));
+  if (set === undefined || !WORLD_ID_PATTERN.test(set)) {
+    findings.push(errorFinding(file, "map_property", "set is missing or not a set id", label));
+  } else {
+    result.collectibleSets.add(set);
+    if (context.collectibleSetIds !== undefined && !context.collectibleSetIds.has(set)) {
+      findings.push(
+        errorFinding(file, "map_reference", `set ${set} is no set of collectibles.json`, label),
+      );
+    }
+  }
+  checkLabel(properties, label, file, findings);
+  // The sound of the pickup (decided 2026-12-01, story 6.2g): an MP3 of `audio/` and its volume.
+  if (properties.has("sound")) {
+    checkAudioName(
+      properties.get("sound"),
+      "sound",
+      file,
+      findings,
+      context,
+      result.audioFiles,
+      label,
+    );
+  }
+  if (properties.has("volume")) {
+    checkVolume(properties.get("volume"), "volume", file, findings, label);
+    if (!properties.has("sound")) {
+      findings.push(
+        warningFinding(file, "property_unknown", "volume is not used without sound", label),
+      );
+    }
+  }
+}
+
+/**
+ * A sound (format version 3, MAP-27): the MP3 of `audio/` it plays, the radius within which it is heard (in tiles,
+ * measured on the ground, 14.4 "Sound") and whether it loops (default `true`).
+ */
+function checkSound(
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  properties: Map<string, unknown>,
+  context: MapContext,
+  result: ObjectsResult,
+): void {
+  checkAudioName(properties.get("file"), "file", file, findings, context, result.audioFiles, label);
+  const radius = properties.get("radius");
+  const { min, max } = WORLD_LIMITS.audio.radius;
+  if (typeof radius !== "number" || !Number.isFinite(radius) || radius < min || radius > max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `radius is missing or not a number of tiles from ${String(min)} to ${String(max)}`,
+        label,
+      ),
+    );
+  }
+  if (properties.has("loop") && typeof properties.get("loop") !== "boolean") {
+    findings.push(errorFinding(file, "map_property", "loop is not true or false", label));
+  }
+  if (properties.has("volume"))
+    checkVolume(properties.get("volume"), "volume", file, findings, label);
+}
+
+/** A volume set in Tiled, a sound's `volume` or the map's `musicVolume`: a number from 0 to 1 (MAP-27). */
+function checkVolume(
+  value: unknown,
+  property: "volume" | "musicVolume",
+  file: string,
+  findings: WorldFinding[],
+  label?: string,
+): void {
+  const { min, max } = WORLD_LIMITS.audio.volume;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `${property} is not a number from ${String(min)} to ${String(max)}`,
+        label,
+      ),
+    );
+  }
+}
+
+/**
+ * The name of a sound file, as a sound's `file` or the map's `music` gives it: an MP3 name of `audio/` (MAP-27). A
+ * name the folder does not hold is a reference error; a file that `checkAudio` refused is reported there only.
+ */
+function checkAudioName(
+  value: unknown,
+  property: "file" | "music" | "sound",
+  file: string,
+  findings: WorldFinding[],
+  context: MapContext,
+  used: Set<string>,
+  label?: string,
+): void {
+  const what = property === "music" ? "the map property music" : property;
+  if (typeof value !== "string" || !WORLD_AUDIO_NAME_PATTERN.test(value)) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `${what} is missing or not the name of an MP3 file`,
+        label,
+      ),
+    );
+    return;
+  }
+  used.add(value);
+  if (context.audioFiles !== undefined && !context.audioFiles.has(value)) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_reference",
+        `${what} names audio/${value}, which is not in the package`,
+        label,
+      ),
+    );
   }
 }
 
@@ -1233,6 +1532,7 @@ function checkPortal(
   result: ObjectsResult,
   properties: Map<string, unknown>,
   tileGuides: Map<number, TileGuides>,
+  v3: boolean,
 ): void {
   const targetMap = stringProperty(properties.get("targetMap"));
   const targetSpawn = stringProperty(properties.get("targetSpawn"));
@@ -1258,10 +1558,11 @@ function checkPortal(
       );
     }
   }
-  // The arrow is the tile itself; its trigger area is the tile's trigger guide (14.2).
+  // Version 2: the arrow is the tile itself; its trigger area is the tile's trigger guide (14.2). Version 3: the
+  // portal is clicked like a clickable object and needs no trigger area (story 6.2c.2).
   const trigger =
     object.gid !== undefined && tileGuides.get(object.gid & TILE_ID_MASK)?.trigger === true;
-  if (!trigger) {
+  if (!trigger && !v3) {
     findings.push(
       errorFinding(
         file,

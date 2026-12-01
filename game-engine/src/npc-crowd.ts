@@ -19,6 +19,7 @@ import { NpcWalker, waveFrameIndex, waveLength } from "./npc-walk.ts";
 import { playerSpritePosition } from "./player-anchor.ts";
 import { actionOf } from "./interaction.ts";
 import { waitDuration } from "./wander.ts";
+import { pictureSprite, showPicture } from "./pictures.ts";
 import type { FigureData, LoadedWorld } from "./world-data.ts";
 
 /** The longest step of one frame, so that a stalled tab does not make the NPCs jump across the map. */
@@ -86,7 +87,7 @@ export class NpcCrowd {
         waveDuration: waveLength(figure),
         random: gameRandom,
       });
-      const sprite = scene.add.sprite(0, 0, figure.standing.south).setOrigin(0.5, 1);
+      const sprite = pictureSprite(scene, 0, 0, figure.standing.south).setOrigin(0.5, 1);
       const shadow = scene.add.ellipse(0, 0, 1, 1, 0x000000, 1);
       const area = this.#areaOf(spec, figure, walker, world);
       const texts = world.npcs.get(npcKey(map.id, spec.name));
@@ -124,6 +125,11 @@ export class NpcCrowd {
   /** The drawn figures, for their silhouettes behind objects (GAME-42). */
   get sprites(): Phaser.GameObjects.Sprite[] {
     return this.#members.map((member) => member.sprite);
+  }
+
+  /** The shadows of the figures, for the development switch `off=shadows` (6.2k.2a). */
+  get shadows(): Phaser.GameObjects.Ellipse[] {
+    return this.#members.map((member) => member.shadow);
   }
 
   /** The NPCs on this map, for the test hook. */
@@ -252,7 +258,7 @@ export class NpcCrowd {
       const frames = figure.walk[direction];
       texture = frames[walkFrameIndex(member.clock, frames.length)] ?? texture;
     }
-    if (sprite.texture.key !== texture) sprite.setTexture(texture);
+    showPicture(sprite, texture);
     const ratio = this.#ratio();
     const at = playerSpritePosition(walker.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);

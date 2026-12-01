@@ -2,7 +2,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { WORLD_LIMITS } from "@zappaloo/shared";
 import { buildArchive, encodePng } from "../packages/build.ts";
-import { buildTestWorld, testWorldFiles } from "./build.ts";
+import { buildTestWorld, loadingFiles, silentMp3, testWorldFiles } from "./build.ts";
 import { checkWorldPackage } from "./validate.ts";
 import type { WorldFinding } from "./findings.ts";
 
@@ -812,15 +812,34 @@ describe("the objects (MAP-02, MAP-06)", () => {
     expectRefused(files, "map_object");
   });
 
-  it("[MAP-06] refuses a portal whose tile has no trigger polygon", () => {
-    const files = edit(world(), "maps/kirche.json", (m) => {
+  it("[MAP-06] refuses a portal whose tile has no trigger polygon (format version 2)", () => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       objectNamed(m, "zum-garten").gid = 25;
     });
     expectRefused(files, "map_object");
   });
 
-  it("[MAP-06] accepts a trigger area that is a rectangle, as well as a polygon", () => {
+  it("[MAP-06] a portal of format version 3 needs no trigger polygon: it is clicked like a clickable object (story 6.2c.2)", () => {
     const files = edit(world(), "maps/kirche.json", (m) => {
+      const portals = tilesetNamed(m, "portale");
+      expect(tileAt(portals, 0).objectgroup).toBeUndefined();
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-06] a portal of format version 3 may name an approach point, which a portal of version 2 may not", () => {
+    const v3 = edit(world(), "maps/kirche.json", (m) => {
+      setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
+    });
+    expect(codes(expectAccepted(v3), "warning")).not.toContain("property_unknown");
+    const v2 = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
+      setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
+    });
+    expect(codes(expectAccepted(v2), "warning")).toContain("property_unknown");
+  });
+
+  it("[MAP-06] accepts a trigger area that is a rectangle, as well as a polygon", () => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
       const group = (tileAt(portals, 0).objectgroup as Json).objects as Json[];
       group[0] = { id: 1, name: "trigger", x: 0, y: 0, width: 64, height: 32 };
@@ -829,7 +848,7 @@ describe("the objects (MAP-02, MAP-06)", () => {
   });
 
   it("[MAP-06] refuses a tile with two trigger polygons", () => {
-    const files = edit(world(), "maps/kirche.json", (m) => {
+    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
       const tile = tileAt(portals, 0);
       const group = (tile.objectgroup as Json).objects as Json[];
@@ -1012,6 +1031,35 @@ describe("tile guides: collision, trigger and occlusion (MAP-02, GAME-19)", () =
     expectRefused(files, "map_guide");
   });
 
+  const hiddenCollisionGuide = (m: Json): void => {
+    tileAt(tilesetNamed(m, "gebaeude"), 0).objectgroup = {
+      type: "objectgroup",
+      name: "",
+      objects: [
+        {
+          id: 1,
+          name: "collision",
+          x: 0,
+          y: 0,
+          visible: false,
+          polygon: [
+            { x: 0, y: 0 },
+            { x: 8, y: 0 },
+            { x: 0, y: 8 },
+          ],
+        },
+      ],
+    };
+  };
+
+  it("[MAP-22] version 3 accepts a tile guide that is hidden in Tiled", () => {
+    expectAccepted(edit(testWorldFiles(3), "maps/kirche.json", hiddenCollisionGuide));
+  });
+
+  it("[MAP-22][MAP-06] version 2 still refuses a hidden tile guide", () => {
+    expectRefused(edit(testWorldFiles(2), "maps/kirche.json", hiddenCollisionGuide), "map_guide");
+  });
+
   it("[MAP-02][GAME-19] accepts image-local occlusion polylines", () => {
     const files = edit(world(), "maps/kirche.json", (m) => {
       const collection = tilesetNamed(m, "gebaeude");
@@ -1172,14 +1220,31 @@ describe("the figures (AVA-01, AVA-02, MAP-16)", () => {
     expectRefused(files, "figure_list");
   });
 
-  it("[MAP-06] refuses more than 50 figures", () => {
-    const files = edit(world(), "avatar/figures.json", (f) => {
+  const manyFigures = (count: number) => (f: Json) => {
+    f.figures = Array.from({ length: count }, (_, index) => ({
+      id: `figur-${String(index)}`,
+      type: "other",
+      tier: index === 0 ? "tier1" : "npc",
+      metadata: "male-guest/metadata.json",
+    }));
+  };
+
+  it("[MAP-06] version 2 refuses more than 50 figures", () => {
+    const files = edit(testWorldFiles(2), "avatar/figures.json", (f) => {
       f.figures = Array.from({ length: 51 }, (_, index) => ({
         id: `figur-${String(index)}`,
+        type: "other",
+        tier: "tier1",
         metadata: "male-guest/metadata.json",
       }));
     });
     expectRefused(files, "figure_list");
+  });
+
+  it("[MAP-22] version 3 accepts 100 figures and refuses 101", () => {
+    const hundred = edit(world(), "avatar/figures.json", manyFigures(100));
+    expect(codes(checkWorldPackage(archive(hundred)).findings)).not.toContain("figure_list");
+    expectRefused(edit(world(), "avatar/figures.json", manyFigures(101)), "figure_list");
   });
 
   it("[AVA-01][MAP-06] refuses a figure without a tier", () => {
@@ -1570,11 +1635,77 @@ describe("format version 3: tile animations (MAP-20, GAME-35)", () => {
     }
   });
 
-  it("[GAME-35][MAP-20] ignores the animation of a sheet tile, like the other data of a sheet tile", () => {
-    const files = edit(world(), "maps/garten.json", (m) => {
-      tilesetNamed(m, "boden").tiles = [{ id: 0, animation: [{ tileid: 1, duration: 100 }] }];
+  it("[GAME-35][MAP-23] version 2 ignores the animation of a sheet tile, like the other data of a sheet tile", () => {
+    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
+      tilesetNamed(m, "boden").tiles = [{ id: 0, animation: [{ tileid: 99, duration: 1 }] }];
     });
     expectAccepted(files);
+  });
+});
+
+describe("format version 3: animated sheet tiles (MAP-23, GAME-45)", () => {
+  const changeGround = (change: (tile: Json) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      const tile = (tilesetNamed(m, "boden").tiles as Json[])[0];
+      if (tile === undefined) throw new Error("no animated ground tile");
+      change(tile);
+    });
+
+  it("[MAP-23] accepts the animated ground tile of the test world", () => {
+    const tile = (tilesetNamed(read(world(), "maps/garten.json"), "boden").tiles as Json[])[0];
+    expect((tile?.animation as Json[]).map((frame) => frame.tileid)).toEqual([0, 1, 2]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-23] refuses an animation without frames or with more than 32", () => {
+    expectRefused(
+      changeGround((tile) => {
+        tile.animation = [];
+      }),
+      "map_animation",
+    );
+    expectRefused(
+      changeGround((tile) => {
+        tile.animation = Array.from({ length: 33 }, () => ({ tileid: 1, duration: 100 }));
+      }),
+      "map_animation",
+    );
+  });
+
+  it("[MAP-23] accepts 32 frames", () => {
+    expectAccepted(
+      changeGround((tile) => {
+        tile.animation = Array.from({ length: 32 }, (_, index) => ({
+          tileid: index % 16,
+          duration: 100,
+        }));
+      }),
+    );
+  });
+
+  it("[MAP-23] refuses a frame that is no tile of the sheet", () => {
+    const files = changeGround((tile) => {
+      tile.animation = [
+        { tileid: 1, duration: 100 },
+        { tileid: 16, duration: 100 },
+      ];
+    });
+    const findings = expectRefused(files, "map_animation");
+    expect(findings.some((finding) => finding.detail.includes("16"))).toBe(true);
+  });
+
+  it("[MAP-23] refuses a frame shorter than 20 or longer than 10 000 milliseconds", () => {
+    for (const duration of [10, 10_001]) {
+      expectRefused(
+        changeGround((tile) => {
+          tile.animation = [
+            { tileid: 0, duration },
+            { tileid: 1, duration: 100 },
+          ];
+        }),
+        "map_animation",
+      );
+    }
   });
 });
 
@@ -1711,5 +1842,608 @@ describe("format version 3: NPCs, paths and the wave (MAP-20, GAME-36)", () => {
     const wrong = world();
     wrong["avatar/herold/Idle/animations/waving/south/frame_001.png"] = encodePng(8, 8, [0, 0, 0]);
     expectRefused(wrong, "figure_frame");
+  });
+});
+
+describe("format version 3: collectibles (MAP-25)", () => {
+  const RING_1 = 32;
+  /** Edits the object with this Tiled id in the garden of the test world. */
+  const changeItem = (change: (object: Json) => void, files = world()): Files =>
+    edit(files, "maps/garten.json", (m) => {
+      const item = allObjects(m.layers as Json[]).find((object) => object.id === RING_1);
+      if (item === undefined) throw new Error("the test world has no item");
+      change(item);
+    });
+  const sets = (files: Files, list: unknown[]): Files => {
+    files["collectibles/collectibles.json"] = json({ sets: list });
+    return files;
+  };
+  const SET = { id: "ringe", kind: "items", label: "Ringe", icon: "collectibles/ringe/icon.png" };
+  const properties = (item: Json): Json[] => item.properties as Json[];
+
+  it("[MAP-25] the test world's items, set and icon pass without a finding", () => {
+    expectAccepted(world());
+  });
+
+  it("[MAP-25] a package without collectibles.json and items is fine", () => {
+    const files = world();
+    delete files["collectibles/collectibles.json"];
+    delete files["collectibles/ringe/icon.png"];
+    edit(files, "maps/garten.json", (m) => {
+      for (const layer of m.layers as Json[]) {
+        if (Array.isArray(layer.objects)) {
+          layer.objects = (layer.objects as Json[]).filter(
+            (object) => object.type !== "collectible",
+          );
+        }
+      }
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-25] refuses an item without a set, and one that names a set the file lacks", () => {
+    expectRefused(
+      changeItem((item) => {
+        item.properties = properties(item).filter((property) => property.name !== "set");
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeItem((item) => {
+        for (const property of properties(item)) {
+          if (property.name === "set") property.value = "unbekannt";
+        }
+      }),
+      "map_reference",
+    );
+  });
+
+  it("[MAP-25] refuses an item that has no set when the package has no sets file at all", () => {
+    const files = world();
+    delete files["collectibles/collectibles.json"];
+    delete files["collectibles/ringe/icon.png"];
+    expectRefused(files, "map_reference");
+  });
+
+  it("[MAP-25] an item is a tile object with a name unique among the named objects", () => {
+    expectRefused(
+      changeItem((item) => {
+        item.gid = undefined;
+        item.point = true;
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeItem((item) => {
+        item.name = "spiel";
+      }),
+      "map_object",
+    );
+  });
+
+  it("[MAP-25] an item takes a label, and its action properties are unknown (a warning)", () => {
+    const ok = changeItem((item) => {
+      properties(item).push({ name: "label", type: "string", value: "Ring" });
+    });
+    expectAccepted(ok);
+    const withAction = changeItem((item) => {
+      properties(item).push(
+        { name: "action", type: "string", value: "minigame" },
+        { name: "minigameId", type: "string", value: "quiz-01" },
+      );
+    });
+    expect(codes(expectAccepted(withAction), "warning")).toContain("property_unknown");
+  });
+
+  it("[MAP-25] refuses a set of the kind stamps, an unknown field and a set listed twice", () => {
+    expectRefused(sets(world(), [{ ...SET, kind: "stamps" }]), "collectibles_list");
+    expectRefused(sets(world(), [{ ...SET, reward: "gold" }]), "json_field");
+    expectRefused(sets(world(), [SET, SET]), "collectibles_list");
+    expectRefused(sets(world(), []), "collectibles_list");
+    const broken = world();
+    broken["collectibles/collectibles.json"] = Buffer.from("{");
+    expectRefused(broken, "json_invalid");
+  });
+
+  it("[MAP-25] the icon of a set exists and is at most 64 × 64 pixels", () => {
+    const missing = world();
+    delete missing["collectibles/ringe/icon.png"];
+    expectRefused(missing, "collectible_icon");
+    const large = world();
+    large["collectibles/ringe/icon.png"] = encodePng(65, 16, [1, 2, 3]);
+    expectRefused(large, "collectible_icon");
+  });
+
+  it("[MAP-25] a set no item names and an icon no set names are warnings", () => {
+    const files = sets(world(), [SET, { ...SET, id: "kronen", label: "Kronen" }]);
+    files["collectibles/kronen/icon.png"] = encodePng(16, 16, [1, 2, 3]);
+    const result = checkWorldPackage(archive(files));
+    expect(result.ok).toBe(true);
+    const warnings = result.findings.filter((finding) => finding.code === "collectible_unused");
+    expect(warnings.map((finding) => finding.file).sort()).toEqual([
+      "collectibles/collectibles.json",
+      "collectibles/kronen/icon.png",
+    ]);
+  });
+
+  it("[MAP-25] a special animation is allowed on an item", () => {
+    expectAccepted(
+      changeItem((item) => {
+        properties(item).push({ name: "specialAnimation", type: "string", value: "ring" });
+      }),
+    );
+  });
+
+  it("[MAP-25] still refuses collectible files and objects in format version 2", () => {
+    const files = testWorldFiles(2);
+    files["collectibles/collectibles.json"] = Buffer.from("{}");
+    expectRefused(files, "file_not_in_layout");
+  });
+});
+
+describe("format version 3: special animations (MAP-24, GAME-46)", () => {
+  const CLOUD = 30;
+  const RING = 31;
+  /** Edits the object with this Tiled id in the garden of the test world. */
+  const changeObject = (id: number, change: (object: Json) => void, files = world()): Files =>
+    edit(files, "maps/garten.json", (m) => {
+      const found = allObjects(m.layers as Json[]).find((object) => object.id === id);
+      if (found === undefined) throw new Error(`no object ${String(id)}`);
+      change(found);
+    });
+  const warnings = (files: Files): WorldFinding[] =>
+    checkWorldPackage(archive(files)).findings.filter((finding) => finding.severity === "warning");
+
+  it("[MAP-24] accepts a cloud and a ring on decorations without a finding", () => {
+    const garden = read(world(), "maps/garten.json");
+    const specials = allObjects(garden.layers as Json[]).flatMap((object) =>
+      ((object.properties ?? []) as Json[])
+        .filter((property) => property.name === "specialAnimation")
+        .map((property) => property.value),
+    );
+    expect(specials).toEqual(["cloud", "ring", "ring"]);
+    expect(warnings(world()).filter((finding) => finding.code === "property_unknown")).toEqual([]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-24] warns about an unknown value and still accepts the package", () => {
+    const files = changeObject(RING, (object) => {
+      setProperty(object, "specialAnimation", "spin");
+    });
+    const found = warnings(files).filter((finding) => finding.code === "property_unknown");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.detail).toContain("cloud or ring");
+    expectAccepted(files);
+  });
+
+  it("[MAP-24] warns about a special animation on another type", () => {
+    const files = changeObject(CLOUD, (object) => {
+      object.type = "clickable";
+      object.name = "schild";
+    });
+    expect(
+      warnings(files).some(
+        (finding) =>
+          finding.code === "property_unknown" && finding.detail.includes("specialAnimation"),
+      ),
+    ).toBe(true);
+    expectAccepted(files);
+  });
+
+  it("[MAP-24] version 2 does not read the property: it is reported as unknown", () => {
+    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
+      const decoration = allObjects(m.layers as Json[]).find(
+        (object) => object.type === "decoration",
+      );
+      if (decoration === undefined) throw new Error("no decoration");
+      setProperty(decoration, "specialAnimation", "ring");
+    });
+    expect(warnings(files).some((finding) => finding.detail.includes("specialAnimation"))).toBe(
+      true,
+    );
+  });
+});
+
+describe("format version 3: walls that mark a hit (MAP-28, GAME-49)", () => {
+  /** The first collision guide of the house tile of the church's collection. */
+  const houseGuide = (map: Json): Json => {
+    const tile = tileAt(tilesetNamed(map, "gebaeude"), 0);
+    const found = ((tile.objectgroup as Json).objects as Json[]).find(
+      (guide) => guide.name === "collision",
+    );
+    if (found === undefined) throw new Error("no collision guide");
+    return found;
+  };
+  const guideVisible = (value: unknown): Files =>
+    edit(world(), "maps/kirche.json", (m) => {
+      setProperty(houseGuide(m), "visible", value, typeof value === "boolean" ? "bool" : "string");
+    });
+
+  it("[MAP-28] accepts visible: true on the collision guide of a tile, as the test world has it", () => {
+    const guide = houseGuide(read(world(), "maps/kirche.json"));
+    expect((guide.properties as Json[]).map((property) => property.value)).toEqual([true]);
+    expectAccepted(world());
+  });
+
+  it("[MAP-28] refuses a visible that is not true or false, on a guide and on a collision object", () => {
+    expectRefused(guideVisible("yes"), "map_property");
+    const object = edit(world(), "maps/kirche.json", (m) => {
+      const wall = allObjects(m.layers as Json[]).find((item) => item.type === "collision");
+      const target =
+        wall ?? allObjects(m.layers as Json[]).find((item) => item.type === "decoration");
+      if (target === undefined) throw new Error("no object");
+      target.type = "collision";
+      delete target.gid;
+      target.width = 16;
+      target.height = 16;
+      setProperty(target, "visible", "yes");
+    });
+    expectRefused(object, "map_property");
+  });
+
+  it("[MAP-28] accepts visible: true on a collision object without a warning", () => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
+      const target = allObjects(m.layers as Json[]).find((item) => item.type === "decoration");
+      if (target === undefined) throw new Error("no object");
+      target.type = "collision";
+      delete target.gid;
+      target.width = 16;
+      target.height = 16;
+      setProperty(target, "visible", true, "bool");
+    });
+    expectAccepted(files);
+    expect(
+      checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
+    ).toEqual([]);
+  });
+});
+
+describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
+  const ANIMATION = "loading/animation.json";
+  const FRAME = "loading/frames/frame-1.png";
+  const STILL = "loading/still.png";
+  /** A package without one file. */
+  const without = (files: Files, path: string): Files =>
+    Object.fromEntries(Object.entries(files).filter(([name]) => name !== path));
+  /** A package without `loading/`. */
+  const withoutLoading = (): Files =>
+    Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("loading/")));
+  /** The world with another `animation.json`. */
+  const animated = (document: unknown): Files => ({
+    ...world(),
+    [ANIMATION]: Buffer.from(JSON.stringify(document)),
+  });
+  const detail = (files: Files, file: string): string | undefined =>
+    expectRefused(files, "loading_animation").find((f) => f.file === file)?.detail;
+
+  it("[MAP-29] the loading animation is optional: the test world has it, and a package without it is accepted", () => {
+    expect(world()[ANIMATION]).toBeDefined();
+    expect(world()[FRAME]).toBeDefined();
+    expectAccepted(world());
+    expectAccepted(withoutLoading());
+    // An animation without a still image is fine too: reduced motion then shows the text alone.
+    expectAccepted(without(world(), STILL));
+  });
+
+  it("[MAP-29] animation.json lists 1 to 60 frames, each a PNG name and a duration of 20 to 10 000 ms, and nothing else", () => {
+    const frame = { file: "frame-1.png", duration: 100 };
+    expectAccepted(animated({ frames: [frame] }));
+    expectAccepted(animated({ frames: [frame, frame, frame] }));
+    expectRefused({ ...world(), [ANIMATION]: Buffer.from("{") }, "json_invalid");
+    expectRefused(animated({ frames: [] }), "loading_animation");
+    expectRefused(animated({}), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 19 }] }), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 10_001 }] }), "loading_animation");
+    expectRefused(animated({ frames: [{ ...frame, duration: 1.5 }] }), "loading_animation");
+    expectRefused(
+      animated({ frames: [{ file: "../still.png", duration: 100 }] }),
+      "loading_animation",
+    );
+    expectRefused(
+      animated({ frames: [{ file: "frame-1.gif", duration: 100 }] }),
+      "loading_animation",
+    );
+    expectRefused(animated({ frames: [{ ...frame, loop: true }] }), "json_field");
+    expectRefused(animated({ frames: [frame], loop: true }), "json_field");
+    const many = Array.from({ length: WORLD_LIMITS.loading.frames + 1 }, () => frame);
+    expectRefused(animated({ frames: many }), "loading_animation");
+    expectAccepted(animated({ frames: many.slice(1) }));
+  });
+
+  it("[MAP-29] every frame named exists, and all frames are PNGs of the same size of at most 300 × 300 pixels", () => {
+    expect(
+      detail(animated({ frames: [{ file: "missing.png", duration: 100 }] }), ANIMATION),
+    ).toMatch(/loading\/frames\/missing\.png does not exist/);
+    const differs = { ...world(), "loading/frames/frame-2.png": encodePng(20, 16, [1, 2, 3]) };
+    expect(detail(differs, "loading/frames/frame-2.png")).toMatch(/one size/);
+    const wide = {
+      ...world(),
+      "loading/frames/frame-1.png": encodePng(301, 16, [1, 2, 3]),
+      "loading/frames/frame-2.png": encodePng(301, 16, [1, 2, 3]),
+    };
+    expect(detail(wide, "loading/frames/frame-1.png")).toMatch(/301 × 16/);
+    const biggest = {
+      ...world(),
+      "loading/frames/frame-1.png": encodePng(300, 300, [1, 2, 3]),
+      "loading/frames/frame-2.png": encodePng(300, 300, [1, 2, 3]),
+    };
+    expectAccepted(biggest);
+    expectRefused(
+      { ...world(), "loading/frames/frame-1.png": Buffer.from("not a png") },
+      "image_not_png",
+    );
+  });
+
+  it("[MAP-29] all frames together over 300 KB are a warning, over 600 KB an error", () => {
+    // Padding after the end of a PNG is part of the file; the size is still read from the header.
+    const padded = (bytes: number): Buffer => {
+      const png = world()[FRAME] as Buffer;
+      return Buffer.concat([png, Buffer.alloc(bytes - png.length)]);
+    };
+    const warned = checkWorldPackage(archive({ ...world(), [FRAME]: padded(350 * 1024) }));
+    expect(warned.ok).toBe(true);
+    expect(warned.findings.map((f) => [f.code, f.severity])).toEqual([
+      ["loading_animation", "warning"],
+    ]);
+    expectRefused(
+      { ...world(), [FRAME]: padded(WORLD_LIMITS.loading.framesBytes + 1) },
+      "loading_animation",
+    );
+  });
+
+  it("[MAP-29] the still image is a PNG of at most 300 × 300 pixels and 300 KB", () => {
+    expectRefused({ ...world(), [STILL]: encodePng(301, 10, [1, 2, 3]) }, "loading_animation");
+    expectRefused({ ...world(), [STILL]: Buffer.from("GIF89a") }, "image_not_png");
+    expectAccepted({ ...world(), [STILL]: encodePng(300, 300, [1, 2, 3]) });
+  });
+
+  it("[MAP-29] a still image without animation.json, and a frame it does not name, are warnings; every other file in loading/ is refused", () => {
+    const onlyStill = without(
+      without(without(world(), ANIMATION), FRAME),
+      "loading/frames/frame-2.png",
+    );
+    const result = checkWorldPackage(archive(onlyStill));
+    expect(result.ok).toBe(true);
+    expect(result.findings.map((f) => [f.file, f.code, f.severity])).toEqual([
+      [STILL, "loading_unused", "warning"],
+    ]);
+    const unnamed = checkWorldPackage(
+      archive({ ...world(), "loading/frames/extra.png": encodePng(16, 16, [1, 2, 3]) }),
+    );
+    expect(unnamed.ok).toBe(true);
+    expect(unnamed.findings.map((f) => [f.file, f.code, f.severity])).toEqual([
+      ["loading/frames/extra.png", "loading_unused", "warning"],
+    ]);
+    const orphan = checkWorldPackage(
+      archive({ ...without(world(), ANIMATION), [STILL]: world()[STILL] as Buffer }),
+    );
+    expect(orphan.findings.filter((f) => f.code === "loading_unused").length).toBeGreaterThan(0);
+    expectRefused({ ...world(), "loading/notes.txt": Buffer.from("x") }, "file_not_in_layout");
+    expectRefused(
+      { ...world(), "loading/loading.gif": Buffer.from("GIF89a") },
+      "file_not_in_layout",
+    );
+    expectRefused(
+      { ...world(), "loading/frames/deep/x.png": encodePng(8, 8, [1, 2, 3]) },
+      "file_not_in_layout",
+    );
+  });
+
+  it("[MAP-29] version 2 has no loading folder", () => {
+    const v2 = { ...testWorldFiles(2), ...loadingFiles() };
+    expectRefused(v2, "file_not_in_layout");
+  });
+});
+
+describe("the sound of format version 3 (MAP-27)", () => {
+  /** Changes the sound `name` of the garden. */
+  const changeSound = (name: string, change: (sound: Json) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      change(objectNamed(m, name));
+    });
+  /** Changes the map properties of the garden. */
+  const changeGarden = (change: (properties: Json[]) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      change(m.properties as Json[]);
+    });
+  const mapProperty = (properties: Json[], name: string): Json => {
+    const found = properties.find((property) => property.name === name);
+    if (found === undefined) throw new Error(`no map property ${name}`);
+    return found;
+  };
+
+  it("[MAP-27] the test world's sounds, music and MP3s pass without a finding", () => {
+    expect(checkWorldPackage(archive(world())).findings).toEqual([]);
+  });
+
+  it("[MAP-27] a file in audio/ is an MP3: an MPEG layer III frame, also after an ID3v2 tag", () => {
+    const files = world();
+    const id3 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4]);
+    files["audio/brunnen.mp3"] = Buffer.concat([id3, silentMp3(1)]);
+    expectAccepted(files);
+    const notMp3 = world();
+    notMp3["audio/brunnen.mp3"] = Buffer.from("OggS\u0000\u0002not an mp3");
+    expect(expectRefused(notMp3, "audio_file").map((finding) => finding.file)).toContain(
+      "audio/brunnen.mp3",
+    );
+    const png = world();
+    png["audio/brunnen.mp3"] = encodePng(4, 4, [0, 0, 0]);
+    expectRefused(png, "audio_file");
+  });
+
+  it("[MAP-27] refuses a file over 3 MB and files over 15 MB together", () => {
+    const large = world();
+    const big = silentMp3(200);
+    large["audio/brunnen.mp3"] = big;
+    expect(big.length).toBeGreaterThan(3 * MB);
+    // Up to 3 MB is fine.
+    const fits = world();
+    fits["audio/brunnen.mp3"] = silentMp3(180);
+    expect(fits["audio/brunnen.mp3"].length).toBeGreaterThan(2 * MB);
+    expectAccepted(fits);
+    expectRefused(large, "audio_file");
+    const many = world();
+    for (let index = 0; index < 9; index++)
+      many[`audio/extra-${String(index)}.mp3`] = silentMp3(110);
+    const findings = expectRefused(many, "audio_file");
+    expect(findings.some((finding) => finding.file === "audio/")).toBe(true);
+  });
+
+  it("[MAP-27] only MP3s directly in audio/ are part of the layout", () => {
+    const ogg = world();
+    ogg["audio/wind.ogg"] = Buffer.from("OggS");
+    expectRefused(ogg, "file_not_in_layout");
+    const nested = world();
+    nested["audio/innen/wind.mp3"] = silentMp3(1);
+    expectRefused(nested, "file_not_in_layout");
+  });
+
+  it("[MAP-27] an MP3 that no sound and no music names is a warning", () => {
+    const files = world();
+    files["audio/wind.mp3"] = silentMp3(1);
+    const findings = expectAccepted(files);
+    expect(findings).toEqual([
+      expect.objectContaining({
+        file: "audio/wind.mp3",
+        code: "audio_unused",
+        severity: "warning",
+      }),
+    ]);
+  });
+
+  it("[MAP-27] a sound is a point with a unique name, a file of audio/ and a radius of 1 to 64 tiles", () => {
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        sound.point = undefined;
+        sound.width = 16;
+        sound.height = 16;
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        sound.name = "glocke";
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        removeProperty(sound, "file");
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        setProperty(sound, "file", "wind.mp3");
+      }),
+      "map_reference",
+    );
+    for (const radius of [0.5, 64.5, "3"]) {
+      expectRefused(
+        changeSound("brunnen", (sound) => {
+          setProperty(sound, "radius", radius, typeof radius === "number" ? "float" : "string");
+        }),
+        "map_property",
+      );
+    }
+    expectAccepted(
+      changeSound("brunnen", (sound) => {
+        setProperty(sound, "radius", 2.5, "float");
+      }),
+    );
+  });
+
+  it("[MAP-27] loop is a boolean and volume a number from 0 to 1, both optional", () => {
+    expectRefused(
+      changeSound("glocke", (sound) => {
+        setProperty(sound, "loop", "nein");
+      }),
+      "map_property",
+    );
+    for (const volume of [-0.1, 1.5]) {
+      expectRefused(
+        changeSound("brunnen", (sound) => {
+          setProperty(sound, "volume", volume, "float");
+        }),
+        "map_property",
+      );
+    }
+    expectAccepted(
+      changeSound("brunnen", (sound) => {
+        removeProperty(sound, "volume");
+        setProperty(sound, "volume", 0, "int");
+      }),
+    );
+  });
+
+  it("[MAP-27] the music names an MP3 of audio/; musicVolume is 0 to 1 and a warning without music", () => {
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "music").value = "fehlt.mp3";
+      }),
+      "map_reference",
+    );
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "music").value = "musik.ogg";
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "musicVolume").value = 2;
+      }),
+      "map_property",
+    );
+    const withoutMusic = edit(world(), "maps/saal.json", (m) => {
+      (m.properties as Json[]).push({ name: "musicVolume", type: "float", value: 0.5 });
+    });
+    expect(codes(expectAccepted(withoutMusic), "warning")).toEqual(["property_unknown"]);
+  });
+
+  it("[MAP-27][MAP-25] a collectible may name the MP3 of its pickup and its volume; volume alone is a warning", () => {
+    expectRefused(
+      changeSound("ring-1", (item) => {
+        setProperty(item, "sound", "fehlt.mp3");
+      }),
+      "map_reference",
+    );
+    expectRefused(
+      changeSound("ring-1", (item) => {
+        setProperty(item, "volume", 3, "int");
+      }),
+      "map_property",
+    );
+    const alone = changeSound("ring-1", (item) => {
+      removeProperty(item, "sound");
+    });
+    const findings = expectAccepted(alone);
+    // Without its sound, the item's volume is unused, and so is the file only it named.
+    expect(codes(findings, "warning").sort()).toEqual(["audio_unused", "property_unknown"]);
+  });
+
+  it("[MAP-27] version 2 has no audio folder, no sound type and no music", () => {
+    const folder = { ...testWorldFiles(2), "audio/musik.mp3": silentMp3(1) };
+    expectRefused(folder, "file_not_in_layout");
+    const sound = edit(testWorldFiles(2), "maps/saal.json", (m) => {
+      const layer = allLayers(m.layers as Json[]).find((item) => Array.isArray(item.objects));
+      (layer?.objects as Json[]).push({
+        id: 99,
+        name: "ton",
+        type: "sound",
+        x: 64,
+        y: 64,
+        point: true,
+        properties: [
+          { name: "file", type: "string", value: "musik.mp3" },
+          { name: "radius", type: "int", value: 64 },
+        ],
+      });
+    });
+    expectRefused(sound, "map_object");
+    const music = edit(testWorldFiles(2), "maps/saal.json", (m) => {
+      (m.properties as Json[]).push({ name: "music", type: "string", value: "musik.mp3" });
+    });
+    expect(codes(expectAccepted(music), "warning")).toContain("property_unknown");
   });
 });

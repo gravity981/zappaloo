@@ -4,6 +4,7 @@
 // area read the same rules.
 import { z } from "zod";
 import { doorSheetSchema } from "./waiting.ts";
+import { achievementTextsSchema } from "./achievements.ts";
 
 /**
  * The format versions the platform reads (14.4, MAP-20). Version 1 was never released and is not read; version 2 stays
@@ -26,8 +27,10 @@ export const WORLD_LIMITS = {
   mapSide: 200,
   /** The size of one tile in pixels, width and height separately (isometric tiles are 2:1). */
   tileSide: { min: 8, max: 128 },
-  /** The number of figures a world offers (decided 2026-11-15). */
+  /** The number of figures a world offers in format version 2 (decided 2026-11-15). */
   figures: 50,
+  /** The number of figures in format version 3; the extra ones are `npc` (MAP-22, decided 2026-11-29). */
+  figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
   figureFrameSide: { min: 8, max: 256 },
   /** The walk frames of one direction of a figure. */
@@ -37,6 +40,30 @@ export const WORLD_LIMITS = {
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
+  /** The loading animation of a map change (format version 3, MAP-29): PNG frames and a still PNG, 300 × 300 px at most. */
+  loading: {
+    side: 300,
+    /** The still image, at most. */
+    bytes: 300 * 1024,
+    /** All frames together, at most. */
+    framesBytes: 600 * 1024,
+    /** All frames together over this size are a warning: the game loads them before the first portal is taken. */
+    warnBytes: 300 * 1024,
+    frames: 60,
+    /** The time one frame is shown, in milliseconds. */
+    duration: { min: 20, max: 10_000 },
+  },
+  /** The side of a collectible set's icon in pixels, at most (format version 3, MAP-25). */
+  collectibleIconSide: 64,
+  /** The sound of format version 3 (MAP-27, decision 6 of epic 6.2): MP3 files, each and together at most; the radius of a `sound` in tiles (decided 2026-12-01). */
+  audio: {
+    /** At most 3 MB per file (changed 2026-12-01 at the project owner's request; decision 6 had 2 MB). */
+    fileBytes: 3 * 1024 * 1024,
+    totalBytes: 15 * 1024 * 1024,
+    radius: { min: 1, max: 64 },
+    /** A sound's `volume` and a map's `musicVolume`, set in Tiled (decided 2026-12-01): the gain, default 1. */
+    volume: { min: 0, max: 1 },
+  },
   /** Length of the names: the id of a map, an object, a figure; the label of a figure. */
   idLength: 40,
   labelLength: 30,
@@ -75,6 +102,13 @@ export const WORLD_OBJECT_TYPES = [
 ] as const;
 export type WorldObjectType = (typeof WORLD_OBJECT_TYPES)[number];
 
+/** The values of the object property `specialAnimation` (14.2, MAP-24). */
+export const WORLD_SPECIAL_ANIMATIONS = ["cloud", "ring"] as const;
+export type WorldSpecialAnimation = (typeof WORLD_SPECIAL_ANIMATIONS)[number];
+
+/** The object types that may carry `specialAnimation` (MAP-24). */
+export const WORLD_SPECIAL_ANIMATION_TYPES = ["decoration", "collectible"] as const;
+
 /** The actions a clickable object can carry as preset (14.2). */
 export const WORLD_ACTIONS = ["page", "content", "dialog", "minigame"] as const;
 export type WorldAction = (typeof WORLD_ACTIONS)[number];
@@ -83,6 +117,32 @@ export type WorldAction = (typeof WORLD_ACTIONS)[number];
 export const WORLD_DIRECTIONS = ["south", "west", "east", "north"] as const;
 
 const idSchema = z.string().regex(WORLD_ID_PATTERN, "1–40 characters of a–z, 0–9 and -");
+
+/** The collectibles of format version 3 (MAP-25): the sets file and the folder of their icons. */
+export const WORLD_COLLECTIBLES_FILE = "collectibles/collectibles.json";
+export const WORLD_COLLECTIBLES_DIR = "collectibles/";
+
+/** One set of `collectibles.json`: the items of a map belong to it by its id (14.4). `stamps` is not read. */
+export const worldCollectibleSetSchema = z.strictObject({
+  id: idSchema,
+  kind: z.literal("items"),
+  label: z.string().trim().min(1).max(WORLD_LIMITS.labelLength),
+  /** The path of a PNG in the set's folder, e.g. `collectibles/wedding-rings/icon.png`. */
+  icon: z
+    .string()
+    .regex(
+      /^collectibles\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*\.png$/,
+      "the path of a PNG below collectibles/",
+    ),
+});
+export type WorldCollectibleSet = z.infer<typeof worldCollectibleSetSchema>;
+
+/** `collectibles/collectibles.json`: the sets of collectibles of the world; a set carries no reward (decision 5, epic 6.2). */
+export const worldCollectiblesSchema = z.strictObject({
+  $schema: z.string().optional(),
+  sets: z.array(worldCollectibleSetSchema).min(1),
+});
+export type WorldCollectibles = z.infer<typeof worldCollectiblesSchema>;
 
 /** `manifest.json` of one format version: exactly these fields (14.4). `$schema` only names the schema. */
 const manifestOf = <V extends WorldFormatVersion>(formatVersion: V) =>
@@ -164,7 +224,7 @@ export type WorldFiguresV2 = z.infer<typeof worldFiguresSchema>;
 /** `avatar/figures.json` of format version 3. */
 export const worldFiguresV3Schema = z.strictObject({
   $schema: z.string().optional(),
-  figures: z.array(worldFigureV3Schema).min(1).max(WORLD_LIMITS.figures),
+  figures: z.array(worldFigureV3Schema).min(1).max(WORLD_LIMITS.figuresV3),
 });
 export type WorldFigures = z.infer<typeof worldFiguresV3Schema>;
 
@@ -250,6 +310,63 @@ export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
 /** The folder and the metadata of the bird in a package of format version 3 (14.4). */
 export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
+
+/** The loading animation (a PNG per frame and a JSON with the delays) and its still image in a package of format version 3 (14.4, MAP-29). */
+export const WORLD_LOADING_ANIMATION = "loading/animation.json";
+export const WORLD_LOADING_FRAMES_DIR = "loading/frames/";
+export const WORLD_LOADING_STILL = "loading/still.png";
+
+/** The folder of the sound files of format version 3 (14.4, MAP-27): MP3s, no sub-folders. */
+export const WORLD_AUDIO_DIR = "audio/";
+
+/** The name of a sound file in `audio/`, as a `sound` object's `file` and the map property `music` name it. */
+export const WORLD_AUDIO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.mp3$/;
+
+/** One frame of `loading/animation.json`: a PNG in `loading/frames/` and the time it is shown. */
+export const worldLoadingFrameSchema = z.strictObject({
+  file: z
+    .string()
+    .regex(WORLD_FILE_SEGMENT, "a file name of letters, digits, . _ and -")
+    .endsWith(".png", "a PNG file"),
+  duration: z
+    .number()
+    .int()
+    .min(WORLD_LIMITS.loading.duration.min)
+    .max(WORLD_LIMITS.loading.duration.max),
+});
+
+/** `loading/animation.json`: the frames of the loading animation, in the order they are shown; the animation is endless. */
+export const worldLoadingAnimationSchema = z.strictObject({
+  $schema: z.string().optional(),
+  frames: z.array(worldLoadingFrameSchema).min(1).max(WORLD_LIMITS.loading.frames),
+});
+export type WorldLoadingAnimation = z.infer<typeof worldLoadingAnimationSchema>;
+
+/**
+ * The loading animation as the public world and the preview say it (MAP-29): the frames in order, each with the
+ * package path of its PNG, and whether the world has a still image. The package was validated, so an unreadable file
+ * is only possible for a world that was changed on disk; it counts as no animation.
+ */
+export function loadingSummary(
+  animation: string | undefined,
+  still: boolean,
+): { frames: { file: string; duration: number }[]; still: boolean } {
+  let frames: { file: string; duration: number }[] = [];
+  if (animation !== undefined) {
+    try {
+      const parsed = worldLoadingAnimationSchema.safeParse(JSON.parse(animation));
+      if (parsed.success) {
+        frames = parsed.data.frames.map((frame) => ({
+          file: `${WORLD_LOADING_FRAMES_DIR}${frame.file}`,
+          duration: frame.duration,
+        }));
+      }
+    } catch {
+      // No animation.
+    }
+  }
+  return { frames, still };
+}
 
 /**
  * The stored choice of a guest's figure (AVA-02, 7.3): `{ "figure": "<id>" }`. An id that the active
@@ -651,6 +768,39 @@ export const publicNpcSchema = z.object({
 });
 export type PublicNpc = z.infer<typeof publicNpcSchema>;
 
+/** A collectible the signed-in guest has picked up: the map id and the object name are its key (GAME-47). */
+export const worldCollectedSchema = z.object({ map: z.string(), object: z.string() });
+export type WorldCollected = z.infer<typeof worldCollectedSchema>;
+
+/**
+ * `GET /api/admin/world/collectibles`: the sets of the active world and, per guest with at least one find, how many
+ * items of each set the guest has found (MAP-26). Finds of items that are no longer in the world are not counted.
+ */
+export const worldCollectiblesAdminSchema = z.object({
+  sets: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      total: z.number().int(),
+      /** The address of the set's icon, null when the package has none (story 6.2j). */
+      icon: z.string().nullable(),
+      /** The admin's texts of the set's achievement, null where the default applies (ACH-05). */
+      achievement: achievementTextsSchema,
+      /** How many guests have unlocked the set's achievement (ACH-03). */
+      unlocked: z.number().int(),
+    }),
+  ),
+  guests: z.array(
+    z.object({
+      userId: z.number().int(),
+      displayName: z.string(),
+      /** Items found, per set id; a set without a find is missing. */
+      found: z.record(z.string(), z.number().int()),
+    }),
+  ),
+});
+export type WorldCollectiblesAdmin = z.infer<typeof worldCollectiblesAdminSchema>;
+
 /** `GET /api/world`: what a player's browser needs to load the world (MAP-10). `version` is the import id. */
 export const publicWorldSchema = z.object({
   version: z.string(),
@@ -681,8 +831,19 @@ export const publicWorldSchema = z.object({
   indicators: z.array(worldIndicatorSettingSchema).default([]),
   /** The id of the welcome dialogue that opens once on the first entry (GAME-17); null: nothing opens. */
   welcomeDialogue: z.string().nullable().default(null),
+  /** The format version of the package: version 3 portals are clicked like clickable objects (story 6.2c.2, 14.2). */
+  formatVersion: z.number().int().default(2),
   /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
   bird: z.boolean().default(false),
+  /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */
+  loading: z
+    .object({
+      frames: z.array(z.object({ file: z.string(), duration: z.number() })),
+      still: z.boolean(),
+    })
+    .default({ frames: [], still: false }),
+  /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
+  collected: z.array(worldCollectedSchema).default([]),
 });
 export type PublicWorld = z.infer<typeof publicWorldSchema>;
 

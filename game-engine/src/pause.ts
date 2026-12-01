@@ -41,3 +41,15 @@ export function setLoopAsleep(loop: DrawLoop, paused: boolean, manual: boolean):
     loop.wake();
   }
 }
+
+/**
+ * Wakes a sleeping loop after `game.destroy()`, which only marks the game and tears it down in its next frame: asleep
+ * behind a page (GAME-44), a game that is left from that page would never be torn down, and its WebGL context never
+ * released (PWA-07, story 6.2g.2). A game that has not booted runs its first frame anyway, and one a test plays by hand
+ * is left alone.
+ */
+export function wakeToFinish(loop: DrawLoop, booted: boolean, manual: boolean): void {
+  if (!booted || manual || loop.running) return;
+  loop.resetDelta();
+  loop.wake();
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   WAIT_MAX_MS,
   WAIT_MIN_MS,
+  WANDER_SPACING,
   Wanderer,
   guestMapOf,
   hashOf,
@@ -53,17 +54,27 @@ describe("the map of a guest (PRES-02)", () => {
 });
 
 describe("where a figure may walk (PRES-02)", () => {
-  it("[PRES-02] the wander cells are the walkable cells whose centre lies in a wander area", () => {
+  it("[PRES-02] the wander cells are the walkable cells of a 32 px lattice whose centre lies in a wander area", () => {
     const centre = cellCentre(2, 2, size);
     const area = [
-      { x: centre.x - 5, y: centre.y - 5 },
-      { x: centre.x + 5, y: centre.y - 5 },
-      { x: centre.x + 5, y: centre.y + 5 },
-      { x: centre.x - 5, y: centre.y + 5 },
+      { x: centre.x - 40, y: centre.y - 40 },
+      { x: centre.x + 40, y: centre.y - 40 },
+      { x: centre.x + 40, y: centre.y + 40 },
+      { x: centre.x - 40, y: centre.y + 40 },
     ];
     const map = openMap([area]);
-    const cells = wanderCells(map, navigationGrid(map));
-    expect(cells).toEqual([{ column: 2, row: 2 }]);
+    const grid = navigationGrid(map);
+    const cells = wanderCells(map, grid);
+    // An 80 × 80 px area holds 2 or 3 lattice points of 32 px per side, so 4 to 9 cells in all.
+    expect(cells.length).toBeGreaterThanOrEqual(4);
+    expect(cells.length).toBeLessThanOrEqual(9);
+    for (const cell of cells) {
+      expect(cell.column % WANDER_SPACING).toBe(0);
+      expect(cell.row % WANDER_SPACING).toBe(0);
+      const point = grid.centreOf(cell);
+      expect(Math.abs(point.x - centre.x)).toBeLessThan(40);
+      expect(Math.abs(point.y - centre.y)).toBeLessThan(40);
+    }
   });
 
   it("[PRES-02] a cell behind a collision is not a wander cell", () => {
@@ -82,10 +93,16 @@ describe("where a figure may walk (PRES-02)", () => {
       { x: centre.x - 4, y: centre.y + 4 },
     ];
     map.obstacles.solids.push(wall as never);
-    const cells = wanderCells(map, navigationGrid(map));
-    expect(cells.some((cell: Cell) => cell.column === 2 && cell.row === 2)).toBe(false);
+    const grid = navigationGrid(map);
+    const cells = wanderCells(map, grid);
+    const wallCell = grid.cellAt(centre);
+    expect(
+      cells.some((cell: Cell) => cell.column === wallCell.column && cell.row === wallCell.row),
+    ).toBe(false);
     expect(cells.length).toBeGreaterThan(10);
-    const { reachable } = reachableWanderCells(navigationGrid(map), cells, { column: 0, row: 0 });
+    const first = cells[0];
+    if (first === undefined) throw new Error("no wander cell");
+    const { reachable } = reachableWanderCells(grid, cells, first);
     expect(reachable.length).toBe(cells.length);
   });
 });
