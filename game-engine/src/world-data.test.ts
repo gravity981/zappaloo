@@ -3,6 +3,25 @@ import { prepareWorld } from "./world-data.ts";
 
 const directions = ["south", "west", "east", "north"] as const;
 
+/** An atlas index without packed pictures (MAP-30): the frame lists only, so every frame stays a single file. */
+const EMPTY_ATLAS = { atlases: [], pictures: {}, figures: {} };
+
+/** The frame lists of a figure whose frames lie in `folder`, as the atlas index names them. */
+function figureFrames(folder: string, wave?: (direction: string) => string[]) {
+  return {
+    size: { width: 16, height: 24 },
+    standing: Object.fromEntries(directions.map((d) => [d, `${folder}/${d}.png`])),
+    walk: Object.fromEntries(directions.map((d) => [d, [`${folder}/walk-${d}.png`]])),
+    ...(wave === undefined
+      ? {}
+      : {
+          wave: Object.fromEntries(
+            directions.map((d) => [d, wave(d).map((f) => `${folder}/${f}`)]),
+          ),
+        }),
+  };
+}
+
 describe("preparing world input (MAP-10, AVA-02)", () => {
   it("[MAP-10] prepares maps and resolves all figure textures through the host", () => {
     const summary = {
@@ -24,28 +43,10 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       layers: [],
       tilesets: [],
     };
-    const metadata = {
-      states: [
-        {
-          character: { size: { width: 16, height: 24 } },
-          frames: {
-            rotations: Object.fromEntries(
-              directions.map((direction) => [direction, `${direction}.png`]),
-            ),
-            animations: {
-              walking: Object.fromEntries(
-                directions.map((direction) => [direction, [`walk-${direction}.png`]]),
-              ),
-            },
-          },
-        },
-      ],
-    };
-
     const world = prepareWorld({
       summary,
       maps: new Map([["courtyard", map]]),
-      figureMetadata: new Map([["guests/metadata.json", metadata]]),
+      atlas: { ...EMPTY_ATLAS, figures: { guest: figureFrames("avatar/guests") } },
       resolveAsset: (path) => `/preview/${path}`,
     });
 
@@ -111,7 +112,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
         figures: [],
       },
       maps: new Map([["courtyard", map]]),
-      figureMetadata: new Map(),
+      atlas: EMPTY_ATLAS,
       resolveAsset: (path) => `/preview/${path}`,
     });
     expect(world.images.get("tileset:brunnen-1")).toBe("/preview/tilesets/brunnen-1.png");
@@ -142,7 +143,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       prepareWorld({
         summary: { ...base, ...(collected === undefined ? {} : { collected }) },
         maps: new Map([["garten", map]]),
-        figureMetadata: new Map(),
+        atlas: EMPTY_ATLAS,
         resolveAsset: (path) => path,
       });
     expect(prepare().collected.size).toBe(0);
@@ -201,7 +202,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           formatVersion,
         },
         maps: new Map([["garten", map]]),
-        figureMetadata: new Map(),
+        atlas: EMPTY_ATLAS,
         resolveAsset: (path) => `/files/${path}`,
       });
     const world = prepare(3);
@@ -227,19 +228,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(old.audio.size).toBe(0);
   });
 
-  it("[GAME-36] reads the wave of a figure from the animation its metadata names, and loads its frames", () => {
-    const state = {
-      character: { size: { width: 16, height: 24 } },
-      frames: {
-        rotations: Object.fromEntries(directions.map((d) => [d, `${d}.png`])),
-        animations: {
-          walking: Object.fromEntries(directions.map((d) => [d, [`walk-${d}.png`]])),
-          waving: Object.fromEntries(
-            directions.map((d) => [d, [`wave-${d}-0.png`, `wave-${d}-1.png`]]),
-          ),
-        },
-      },
-    };
+  it("[GAME-36] reads the wave of a figure from the atlas index, and loads its frames", () => {
     const world = prepareWorld({
       summary: {
         version: "import-1",
@@ -274,10 +263,13 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           },
         ],
       ]),
-      figureMetadata: new Map([
-        ["herold/metadata.json", { states: [state] }],
-        ["guest/metadata.json", { states: [state] }],
-      ]),
+      atlas: {
+        ...EMPTY_ATLAS,
+        figures: {
+          herold: figureFrames("avatar/herold", (d) => [`wave-${d}-0.png`, `wave-${d}-1.png`]),
+          guest: figureFrames("avatar/guest"),
+        },
+      },
       resolveAsset: (path) => `/preview/${path}`,
     });
     const herold = world.figures.find((figure) => figure.id === "herold");
@@ -288,7 +280,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(world.images.get("frame:herold:wave-south-1.png")).toBe(
       "/preview/avatar/herold/wave-south-1.png",
     );
-    // A figure that names no wave has none, though its metadata has the animation.
+    // A figure that names no wave has none (the packer lists a wave only for a figure that names one).
     expect(world.figures.find((figure) => figure.id === "guest")?.wave).toBeUndefined();
   });
 
@@ -319,7 +311,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           },
         ],
       ]),
-      figureMetadata: new Map(),
+      atlas: EMPTY_ATLAS,
       resolveAsset: (path) => path,
     });
     expect(world.showIndicator).toEqual(new Map([["courtyard/altar", false]]));
@@ -339,7 +331,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       prepareWorld({
         summary: { ...base, ...(loading === undefined ? {} : { loading }) },
         maps: new Map(),
-        figureMetadata: new Map(),
+        atlas: EMPTY_ATLAS,
         resolveAsset: (path) => `/world/${path}`,
       }).loading;
     const frames = [

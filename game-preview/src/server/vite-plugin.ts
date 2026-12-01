@@ -79,7 +79,7 @@ async function handleRequest(
     return;
   }
   if (pathname === `${API_PREFIX}/packages` && method === "POST") {
-    const upload = store.upload(await readArchive(request));
+    const upload = await store.upload(await readArchive(request));
     if (!upload.ok) {
       sendJson(response, 422, { findings: upload.findings });
       return;

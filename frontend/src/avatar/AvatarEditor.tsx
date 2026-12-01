@@ -8,7 +8,7 @@ import { avatarResponseSchema } from "@zappaloo/shared";
 import type { AvatarResponse } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
-import { loadFigureArt } from "./figure-art.ts";
+import { loadFigureArt, pictureKey } from "./figure-art.ts";
 import type { FigureArt } from "./figure-art.ts";
 import { drawFigure, KINDS } from "./draw.ts";
 import type { Kind } from "./draw.ts";
@@ -59,7 +59,7 @@ export default function AvatarEditor({
   }, []);
 
   if (failed) return <p role="alert">{t("avatar.loadFailed")}</p>;
-  if (!data || !art) return <p>{t("avatar.loading")}</p>;
+  if (!data || !art) return <p className="avatar-loading">{t("avatar.loading")}</p>;
   const person = data.persons.find((item) => item.id === who) ?? data.persons[0];
   if (!person) return null;
   if (person.figures.length === 0) return <p>{t("avatar.noFigures")}</p>;
@@ -120,7 +120,7 @@ export default function AvatarEditor({
         <div className="stack">
           <div className="avatar-stage">
             {shown ? (
-              <FigurePreview key={shown.stand} art={shown} />
+              <FigurePreview key={pictureKey(shown.stand)} art={shown} />
             ) : (
               <span className="hint">{t("avatar.chooseKindFirst")}</span>
             )}
@@ -175,7 +175,7 @@ export default function AvatarEditor({
                       void choose(figure.id);
                     }}
                   >
-                    <FigureImage url={art.get(figure.id)?.stand} />
+                    <FigureImage picture={art.get(figure.id)?.stand} />
                     {figure.label !== undefined && <small>{figure.label}</small>}
                   </button>
                 ))}

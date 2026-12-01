@@ -1,9 +1,6 @@
 // Common preparation for production and preview adapters: validated public data becomes the plain data the scene
 // draws. Transport and the mapping from asset paths to URLs belong to the host.
 import {
-  pixelLabBirdSchema,
-  pixelLabDirectionsSchema,
-  pixelLabMetadataSchema,
   publicWorldSchema,
   worldAtlasIndexSchema,
   WORLD_DIRECTIONS,
@@ -11,8 +8,6 @@ import {
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
-  type WorldAtlasFigure,
-  type WorldAtlasIndex,
   type WorldObjectAction,
 } from "@zappaloo/shared";
 import type { Direction } from "./movement.ts";
@@ -93,15 +88,8 @@ export interface LoadedWorld {
 export interface WorldSource {
   summary: unknown;
   maps: ReadonlyMap<string, unknown>;
-  /** The atlas index of the world (`atlas/index.json`, MAP-30): the figures' frame lists and the packed pictures. */
-  atlas?: unknown;
-  /**
-   * Without an atlas index, the figures' PixelLab metadata by their paths in `avatar/`, and the bird's: the game
-   * preview reads them until it packs its packages too (story 6.2k.3).
-   */
-  figureMetadata?: ReadonlyMap<string, unknown>;
-  /** The bird's PixelLab metadata (`ambient/bird/metadata.json`), when the summary says the world has a bird. */
-  birdMetadata?: unknown;
+  /** The atlas index of the world (`atlas/v<n>/index.json`, MAP-30): the figures' and the bird's frame lists and the packed pictures. */
+  atlas: unknown;
   resolveAsset: (path: string) => string;
 }
 
@@ -120,60 +108,6 @@ function keyIn(owner: string, folder: string): (path: string) => string {
   return (path) => {
     if (!path.startsWith(`${folder}/`)) throw new Error(`The frame ${path} is outside ${folder}`);
     return `frame:${owner}:${path.slice(folder.length + 1)}`;
-  };
-}
-
-/** The frame lists of a figure from its PixelLab metadata, as paths in the package (as the atlas index has them). */
-function framesOfMetadata(
-  figure: PublicWorld["figures"][number],
-  metadata: ReadonlyMap<string, unknown> | undefined,
-): WorldAtlasFigure | undefined {
-  if (!metadata?.has(figure.metadata))
-    throw new Error(`Missing figure metadata ${figure.metadata}`);
-  const state = pixelLabMetadataSchema.parse(metadata.get(figure.metadata)).states[0];
-  if (state === undefined) return undefined;
-  const folder = figure.metadata.includes("/")
-    ? `avatar/${figure.metadata.slice(0, figure.metadata.lastIndexOf("/"))}`
-    : "avatar";
-  const path = (frame: string) => `${folder}/${frame}`;
-  const byDirection = <T>(of: (direction: Direction) => T) =>
-    Object.fromEntries(WORLD_DIRECTIONS.map((direction) => [direction, of(direction)])) as Record<
-      Direction,
-      T
-    >;
-  // The animation the figure names as its wave, in the four directions (validated on import).
-  const wave =
-    figure.wave === undefined
-      ? undefined
-      : pixelLabDirectionsSchema.safeParse(
-          (state.frames.animations as Record<string, unknown>)[figure.wave],
-        );
-  return {
-    size: { width: state.character.size.width, height: state.character.size.height },
-    standing: byDirection((direction) => path(state.frames.rotations[direction])),
-    walk: byDirection((direction) => state.frames.animations.walking[direction].map(path)),
-    ...(wave?.success ? { wave: byDirection((direction) => wave.data[direction].map(path)) } : {}),
-  };
-}
-
-/** The flight of the bird to the east and the west, as paths in the package: from the atlas index, or its metadata. */
-function birdFlight(
-  atlas: WorldAtlasIndex | undefined,
-  metadata: unknown,
-): { size: { width: number; height: number }; east: string[]; west: string[] } | undefined {
-  if (atlas !== undefined) {
-    return atlas.bird === undefined
-      ? undefined
-      : { size: atlas.bird.size, east: atlas.bird.flying.east, west: atlas.bird.flying.west };
-  }
-  if (metadata === undefined) return undefined;
-  const state = pixelLabBirdSchema.parse(metadata).states[0];
-  if (state === undefined) return undefined;
-  const path = (frame: string) => `${BIRD_FOLDER}/${frame}`;
-  return {
-    size: { width: state.character.size.width, height: state.character.size.height },
-    east: state.frames.animations.flying.east.map(path),
-    west: state.frames.animations.flying.west.map(path),
   };
 }
 
@@ -204,7 +138,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     );
   }
 
-  const atlas = source.atlas === undefined ? undefined : worldAtlasIndexSchema.parse(source.atlas);
+  const atlas = worldAtlasIndexSchema.parse(source.atlas);
   // The folder of the frames of each figure and of the bird, as the path in the package.
   const figureFolders = new Map<string, string>();
   const figures: FigureData[] = [];
@@ -213,10 +147,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
       ? `avatar/${figure.metadata.slice(0, figure.metadata.lastIndexOf("/"))}`
       : "avatar";
     figureFolders.set(figure.id, folder);
-    const frames =
-      atlas === undefined
-        ? framesOfMetadata(figure, source.figureMetadata)
-        : atlas.figures[figure.id];
+    const frames = atlas.figures[figure.id];
     if (frames === undefined) throw new Error(`Missing frames of figure ${figure.id}`);
     const key = keyIn(figure.id, folder);
     const byDirection = <T, U>(lists: Record<Direction, T>, of: (value: T) => U) =>
@@ -236,13 +167,12 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
 
   // The bird: only the frames of its flight to the east and the west are drawn.
   let bird: BirdData | undefined;
-  const flight = summary.bird ? birdFlight(atlas, source.birdMetadata) : undefined;
-  if (flight !== undefined) {
+  if (summary.bird && atlas.bird !== undefined) {
     figureFolders.set(BIRD_ID, BIRD_FOLDER);
     const key = keyIn(BIRD_ID, BIRD_FOLDER);
     bird = {
-      size: flight.size,
-      flying: { east: flight.east.map(key), west: flight.west.map(key) },
+      size: atlas.bird.size,
+      flying: { east: atlas.bird.flying.east.map(key), west: atlas.bird.flying.west.map(key) },
     };
   }
 
@@ -262,13 +192,13 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
   }
   for (const key of [...(bird?.flying.east ?? []), ...(bird?.flying.west ?? [])]) keys.add(key);
   const atlases: AtlasPictures = { pages: new Map(), frames: new Map() };
-  for (const page of atlas?.atlases ?? []) {
+  for (const page of atlas.atlases) {
     atlases.pages.set(atlasTextureKey(page.file), source.resolveAsset(page.file));
   }
   for (const key of keys) {
     const path = assetPathOf(key, figureFolders);
     if (path === undefined) continue;
-    const packed = atlas?.pictures[path];
+    const packed = atlas.pictures[path];
     if (packed === undefined) {
       images.set(key, source.resolveAsset(path));
       continue;

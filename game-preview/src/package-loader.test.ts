@@ -1,4 +1,5 @@
 import { prepareWorld } from "@zappaloo/game-engine";
+import { WORLD_ATLAS_INDEX } from "@zappaloo/shared";
 import { buildTestWorld } from "../../backend/src/world/build.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PreviewPackageStore } from "./server/package-store.ts";
@@ -8,6 +9,7 @@ vi.mock("@zappaloo/game-engine", () => ({
     maps: new Map(),
     figures: [],
     images: new Map(),
+    atlases: { pages: new Map(), frames: new Map() },
   })),
 }));
 
@@ -18,9 +20,9 @@ afterEach(() => {
 });
 
 describe("standalone preview snapshot loading (MAP-18)", () => {
-  it("[MAP-18][MAP-06][MAP-16] prepares local-package snapshots through the shared world loader", async () => {
+  it("[MAP-18][MAP-06][MAP-16][MAP-30] prepares local-package snapshots through the shared world loader", async () => {
     const packages = new PreviewPackageStore();
-    const upload = packages.upload(buildTestWorld());
+    const upload = await packages.upload(buildTestWorld());
     if (!upload.ok) throw new Error("the generated public world must pass validation");
 
     const requests: { url: string; method: string | undefined }[] = [];
@@ -38,12 +40,9 @@ describe("standalone preview snapshot loading (MAP-18)", () => {
     expect(prepareWorld).toHaveBeenCalledWith(
       expect.objectContaining({ summary: upload.preview.summary }),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(
-      upload.preview.summary.maps.length +
-        new Set(upload.preview.summary.figures.map((figure) => figure.metadata)).size +
-        // The bird of a world of format version 3 is one more file (its metadata).
-        (upload.preview.summary.bird ? 1 : 0),
-    );
+    // The maps and the atlas index (MAP-30): no metadata file of a figure or of the bird.
+    expect(fetchMock).toHaveBeenCalledTimes(upload.preview.summary.maps.length + 1);
+    expect(requests.some(({ url }) => url.endsWith(WORLD_ATLAS_INDEX))).toBe(true);
     expect(requests.some(({ method }) => method === "DELETE" || method === "POST")).toBe(false);
     preview.releaseAssets();
   });

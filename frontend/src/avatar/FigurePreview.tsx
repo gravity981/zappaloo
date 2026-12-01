@@ -2,15 +2,50 @@
 // frames, one after the other at 8 frames per second, like the game plays them; still when the guest prefers
 // reduced motion).
 import { useEffect, useState } from "react";
-import type { FigureArt } from "./figure-art.ts";
+import type { FigureArt, FigurePicture } from "./figure-art.ts";
 
 const FRAMES_PER_SECOND = 8;
 
-/** A pixel-art picture, scaled up without smoothing. */
-export function FigureImage({ url, scale = 3 }: { url: string | undefined; scale?: number }) {
-  if (url === undefined) return <span className="figure-missing" />;
+/**
+ * A pixel-art frame, scaled up without smoothing to a height of `scale` × 16 px. A frame on an atlas page (MAP-30) is
+ * the page as the background of a box of the frame's size, moved so that only the frame shows; a frame of its own is
+ * an image.
+ */
+export function FigureImage({
+  picture,
+  scale = 3,
+}: {
+  picture: FigurePicture | undefined;
+  scale?: number;
+}) {
+  if (picture === undefined) return <span className="figure-missing" />;
+  const height = scale * 16;
+  const { page } = picture;
+  if (page === undefined) {
+    return (
+      <img
+        className="figure-img"
+        src={picture.url}
+        alt=""
+        style={{ height: `${String(height)}px` }}
+      />
+    );
+  }
+  const factor = height / picture.height;
+  const px = (value: number) => `${String(value * factor)}px`;
   return (
-    <img className="figure-img" src={url} alt="" style={{ height: `${String(scale * 16)}px` }} />
+    <span className="figure-img">
+      <span
+        className="figure-sprite"
+        style={{
+          width: px(picture.width),
+          height: px(picture.height),
+          backgroundImage: `url("${picture.url}")`,
+          backgroundSize: `${px(page.width)} ${px(page.height)}`,
+          backgroundPosition: `-${px(page.x)} -${px(page.y)}`,
+        }}
+      />
+    </span>
   );
 }
 
@@ -29,5 +64,5 @@ export function FigurePreview({ art }: { art: FigureArt }) {
       window.clearInterval(timer);
     };
   }, [art]);
-  return <FigureImage url={art.walk[frame] ?? art.stand} scale={8} />;
+  return <FigureImage picture={art.walk[frame] ?? art.stand} scale={8} />;
 }

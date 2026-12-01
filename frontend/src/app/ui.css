@@ -1565,6 +1565,16 @@ button {
   image-rendering: pixelated;
   display: block;
 }
+/* The picker's wait for the figures, centred (story 6.2k.3). */
+:is(.admin, .guest) .avatar-loading {
+  text-align: center;
+}
+/* A frame on an atlas page (MAP-30): the page as background, moved so that only the frame shows. */
+:is(.admin, .guest) .figure-sprite {
+  image-rendering: pixelated;
+  display: block;
+  background-repeat: no-repeat;
+}
 :is(.admin, .guest) .figure-grid {
   display: flex;
   gap: 8px;

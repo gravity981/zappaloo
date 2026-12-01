@@ -162,7 +162,12 @@ export class LocalPackagePreview {
         }
         if (!this.#isCurrent(archivePath, generation)) continue;
 
-        const uploaded = this.#packages.upload(archive);
+        const uploaded = await this.#packages.upload(archive);
+        // Packing the atlases takes a moment: a newer change of the file wins.
+        if (uploaded.ok && !this.#isCurrent(archivePath, generation)) {
+          this.#packages.delete(uploaded.preview.token);
+          continue;
+        }
         if (!uploaded.ok) {
           this.#setError(
             new Error("The selected world package does not pass validation."),

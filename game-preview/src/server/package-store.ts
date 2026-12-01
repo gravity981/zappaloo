@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isSafePath } from "../../../backend/src/packages/archive.ts";
 import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
+import { buildAtlases } from "../../../backend/src/world/atlas.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
 import {
   WORLD_BIRD_METADATA,
@@ -26,7 +27,10 @@ export interface PreviewPackage {
 export type PackageUpload =
   { ok: true; preview: PreviewPackage } | { ok: false; findings: WorldFinding[] };
 
-/** Keeps only validated package files in memory; no filesystem paths are accepted. */
+/**
+ * Keeps only validated package files in memory, with the atlases the platform would build at import (MAP-30), so the
+ * engine loads a preview as it loads the active world; no filesystem paths are accepted.
+ */
 export class PreviewPackageStore {
   #packages = new Map<string, StoredPackage>();
   /** The packages a preview shows: they are kept whatever their age (the status advertises them). */
@@ -42,13 +46,19 @@ export class PreviewPackageStore {
     this.#pinned.delete(token);
   }
 
-  upload(archive: Buffer): PackageUpload {
+  async upload(archive: Buffer): Promise<PackageUpload> {
     this.#expire();
     const result = checkWorldPackage(archive);
     if (!result.ok) return { ok: false, findings: result.findings };
+    const { files } = result.package;
+    const atlases = await buildAtlases({
+      figures: result.package.figures,
+      mapIds: result.package.mapIds,
+      read: (path) => files.get(path),
+    });
 
     const token = randomUUID();
-    this.#packages.set(token, { files: result.package.files, lastUsedAt: Date.now() });
+    this.#packages.set(token, { files: new Map([...files, ...atlases]), lastUsedAt: Date.now() });
     return {
       ok: true,
       preview: {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTestWorld } from "../../../backend/src/world/build.ts";
+import { WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
 import { PreviewPackageStore } from "./package-store.ts";
 
 afterEach(() => {
@@ -7,28 +8,28 @@ afterEach(() => {
 });
 
 describe("validated preview package storage (MAP-06, MAP-16)", () => {
-  it("[MAP-06] a shown package is kept after the idle time; an unpinned one expires", () => {
+  it("[MAP-06] a shown package is kept after the idle time; an unpinned one expires", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-17T10:00:00Z") });
     const store = new PreviewPackageStore();
-    const shown = store.upload(buildTestWorld());
-    const idle = store.upload(buildTestWorld());
+    const shown = await store.upload(buildTestWorld());
+    const idle = await store.upload(buildTestWorld());
     if (!shown.ok || !idle.ok) throw new Error("the generated public world must pass validation");
     store.pin(shown.preview.token);
     // More than the 30 minutes of idle time later, the next upload clears the expired packages.
     vi.setSystemTime(new Date("2026-11-17T10:31:00Z"));
-    store.upload(buildTestWorld());
+    await store.upload(buildTestWorld());
     expect(store.file(shown.preview.token, "manifest.json")).toBeDefined();
     expect(store.file(idle.preview.token, "manifest.json")).toBeUndefined();
     // Once the preview has replaced it, the package expires like any other.
     store.unpin(shown.preview.token);
     vi.setSystemTime(new Date("2026-11-17T11:05:00Z"));
-    store.upload(buildTestWorld());
+    await store.upload(buildTestWorld());
     expect(store.file(shown.preview.token, "manifest.json")).toBeUndefined();
   });
 
-  it("[MAP-06][MAP-16] stores only validated package files and scopes reads to that package", () => {
+  it("[MAP-06][MAP-16] stores only validated package files and scopes reads to that package", async () => {
     const store = new PreviewPackageStore();
-    const upload = store.upload(buildTestWorld());
+    const upload = await store.upload(buildTestWorld());
     expect(upload.ok).toBe(true);
     if (!upload.ok) throw new Error("the generated public world must pass validation");
 
@@ -44,9 +45,9 @@ describe("validated preview package storage (MAP-06, MAP-16)", () => {
     expect(store.file(upload.preview.token, `maps/${mapId}.json`)).toBeUndefined();
   });
 
-  it("[MAP-06] refuses invalid archives without storing files", () => {
+  it("[MAP-06] refuses invalid archives without storing files", async () => {
     const store = new PreviewPackageStore();
-    const upload = store.upload(Buffer.from("not a gzip archive"));
+    const upload = await store.upload(Buffer.from("not a gzip archive"));
 
     expect(upload.ok).toBe(false);
     if (upload.ok) throw new Error("an invalid package must be refused");
@@ -54,5 +55,20 @@ describe("validated preview package storage (MAP-06, MAP-16)", () => {
       file: "(archive)",
       severity: "error",
     });
+  });
+
+  it("[MAP-30] an upload is packed like an import: the atlas index and its pages are files of the package", async () => {
+    const store = new PreviewPackageStore();
+    const upload = await store.upload(buildTestWorld());
+    if (!upload.ok) throw new Error("the generated public world must pass validation");
+    const bytes = store.file(upload.preview.token, WORLD_ATLAS_INDEX);
+    if (bytes === undefined) throw new Error("the preview must have the atlas index");
+    const index = worldAtlasIndexSchema.parse(JSON.parse(bytes.toString("utf8")));
+    expect(Object.keys(index.figures).sort()).toEqual(
+      upload.preview.summary.figures.map((figure) => figure.id).sort(),
+    );
+    for (const atlas of index.atlases) {
+      expect(store.file(upload.preview.token, atlas.file), atlas.file).toBeDefined();
+    }
   });
 });
