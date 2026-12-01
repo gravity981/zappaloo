@@ -127,6 +127,11 @@ export class NpcCrowd {
     return this.#members.map((member) => member.sprite);
   }
 
+  /** The shadows of the figures, for the development switch `off=shadows` (6.2k.2a). */
+  get shadows(): Phaser.GameObjects.Ellipse[] {
+    return this.#members.map((member) => member.shadow);
+  }
+
   /** The NPCs on this map, for the test hook. */
   get states(): NpcState[] {
     return this.#members.map(({ spec, walker, area }) => ({

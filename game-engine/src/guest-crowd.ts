@@ -127,6 +127,11 @@ export class GuestCrowd {
     return this.#members.map((member) => member.sprite);
   }
 
+  /** The shadows of the figures, for the development switch `off=shadows` (6.2k.2a). */
+  get shadows(): Phaser.GameObjects.Ellipse[] {
+    return this.#members.map((member) => member.shadow);
+  }
+
   /** The guests on this map, for the test hook. */
   get states(): GuestState[] {
     return this.#members.map(({ guest, wanderer }) => ({

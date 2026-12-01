@@ -623,6 +623,12 @@ export class WorldScene extends Phaser.Scene {
           },
         );
         this.#glowNpcs(this.#npcs);
+        // Development switch (6.2k.2a): without the figures' shadows, to see what they cost on a device.
+        if (this.#debug.off.has("shadows")) {
+          for (const shadow of [this.#shadow, ...this.#crowd.shadows, ...this.#npcs.shadows]) {
+            shadow?.setVisible(false);
+          }
+        }
         // The fog, the cloud shadows and the birds, unless the map or the device switches them off (GAME-34).
         this.#atmosphere = new Atmosphere(
           this,

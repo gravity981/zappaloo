@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  WORLD_ATLAS_DIR,
   WORLD_ATLAS_INDEX,
   WORLD_ATLAS_PAGE_SIDE,
   worldAtlasIndexSchema,
@@ -81,7 +82,7 @@ describe("world atlases", () => {
     const atlases = await buildAtlases({ figures, mapIds, read: (path) => files.get(path) });
     const index = indexOf(atlases);
 
-    // One atlas per figure, with every frame the engine draws: standing, walk and wave.
+    // The figures share their pages, with every frame the engine draws: standing, walk and wave.
     expect(Object.keys(index.figures).sort()).toEqual(figures.map((figure) => figure.id).sort());
     for (const figure of figures) {
       const frames = index.figures[figure.id];
@@ -94,7 +95,7 @@ describe("world atlases", () => {
       expect(all.length).toBeGreaterThan(4);
       for (const path of all) {
         expect(files.has(path), path).toBe(true);
-        expect(index.pictures[path]?.atlas).toBe(`atlas/figure-${figure.id}-1.png`);
+        expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);
       }
     }
     expect(index.figures.herold?.wave).toBeDefined();
@@ -102,10 +103,10 @@ describe("world atlases", () => {
       "avatar/wedding-guest/Idle/rotations/south.png",
     );
 
-    // The bird: its own atlas, with its flight.
+    // The bird: on the figures' pages, with its flight.
     expect(index.bird?.flying.east.length).toBeGreaterThan(0);
     for (const path of [...(index.bird?.flying.east ?? []), ...(index.bird?.flying.west ?? [])]) {
-      expect(index.pictures[path]?.atlas).toBe("atlas/bird-1.png");
+      expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);
     }
 
     // The image-collection tiles share the tile pages; sheets, the loading animation and the icons are not packed.
@@ -116,7 +117,9 @@ describe("world atlases", () => {
       "gebaeude-brunnen-1",
       "gebaeude-brunnen-3",
     ]) {
-      expect(index.pictures[`tilesets/${name}.png`]?.atlas, name).toBe("atlas/tiles-1.png");
+      expect(index.pictures[`tilesets/${name}.png`]?.atlas, name).toBe(
+        `${WORLD_ATLAS_DIR}tiles-1.png`,
+      );
     }
     const packed = Object.keys(index.pictures);
     expect(packed).not.toContain("tilesets/boden.png");
@@ -231,6 +234,34 @@ describe("world atlases", () => {
     }
   });
 
+  it("[MAP-30] a figure stays whole on one page; a unit that no longer fits starts the next page, one larger than a page is split", () => {
+    // Cells of 102 px: 20 in a row and 20 rows, 400 on a page of 2048 px.
+    const pictures = Array.from({ length: 1000 }, () => ({ width: 100, height: 100 }));
+    const units = Array.from({ length: 9 }, (_, unit) =>
+      Array.from({ length: 50 }, (_, frame) => unit * 50 + frame),
+    );
+    // One unit larger than a page.
+    units.push(Array.from({ length: 550 }, (_, frame) => 450 + frame));
+    const { pages } = packPages(pictures, units);
+    const pageOf = new Map(
+      pages.flatMap((page, number) => page.placements.map(({ index }) => [index, number] as const)),
+    );
+    expect(pageOf.size).toBe(1000);
+    for (const unit of units.slice(0, 9)) {
+      expect(new Set(unit.map((index) => pageOf.get(index))).size).toBe(1);
+    }
+    // All cells are equally tall, so the units keep their order: eight fill page 1, the ninth starts page 2, and the
+    // large one does not fit there, starts page 3 and goes on to page 4.
+    expect(units.slice(0, 8).every((unit) => pageOf.get(unit[0] ?? -1) === 0)).toBe(true);
+    expect(pageOf.get(units[8]?.[0] ?? -1)).toBe(1);
+    expect(new Set(units[9]?.map((index) => pageOf.get(index)))).toEqual(new Set([2, 3]));
+    for (const page of pages) {
+      expect(page.width).toBeLessThanOrEqual(WORLD_ATLAS_PAGE_SIDE);
+      expect(page.height).toBeLessThanOrEqual(WORLD_ATLAS_PAGE_SIDE);
+    }
+    expect(pages).toHaveLength(4);
+  });
+
   it("[MAP-30] an import folder without atlases gets them; a second run changes nothing", async () => {
     const folder = mkdtempSync(join(tmpdir(), "zappaloo-atlas-"));
     folders.push(folder);
@@ -258,5 +289,30 @@ describe("world atlases", () => {
     const before = statSync(indexPath).mtimeMs;
     expect(await ensureAtlases(folder, figures, mapIds)).toBe(false);
     expect(statSync(indexPath).mtimeMs).toBe(before);
+  });
+
+  it("[MAP-30] the atlases of an older layout are replaced by those of the current one", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "zappaloo-atlas-"));
+    folders.push(folder);
+    const files = testWorldFiles(2);
+    for (const [path, bytes] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), bytes);
+    }
+    // The layout of story 6.2k.1: one atlas per figure, its index directly in atlas/.
+    mkdirSync(join(folder, "atlas"));
+    writeFileSync(join(folder, "atlas", "index.json"), "{}");
+    writeFileSync(join(folder, "atlas", "figure-kid-1.png"), "old");
+    const figures = worldFiguresV3Schema.parse(
+      JSON.parse(files["avatar/figures.json"]?.toString() ?? ""),
+    ).figures;
+    const mapIds = Object.keys(files)
+      .filter((path) => path.startsWith("maps/"))
+      .map((path) => path.slice(5, -5));
+
+    expect(await ensureAtlases(folder, figures, mapIds)).toBe(true);
+    expect(existsSync(join(folder, WORLD_ATLAS_INDEX))).toBe(true);
+    expect(existsSync(join(folder, "atlas", "index.json"))).toBe(false);
+    expect(existsSync(join(folder, "atlas", "figure-kid-1.png"))).toBe(false);
   });
 });

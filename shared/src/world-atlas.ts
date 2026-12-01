@@ -1,14 +1,24 @@
-// The atlases of an imported world (sw-architecture.md 14.4 "Atlases", MAP-30): the platform packs the frames of each
-// figure and of the bird, and the images of the image-collection tiles, into atlas pages when a world is imported. The
-// package does not change; the atlases are derived files of the import, in `atlas/` beside the package's files. The
+// The atlases of an imported world (sw-architecture.md 14.4 "Atlases", MAP-30): the platform packs the frames of the
+// figures and of the bird, and the images of the image-collection tiles, into shared atlas pages when a world is
+// imported. The package does not change; the atlases are derived files of the import, in `atlas/v<n>/` beside the
+// package's files. The
 // index names every page, the rectangle of every packed picture by its package path, and the frame lists of the
 // figures and of the bird, so that neither the game nor the figure picker reads the metadata files.
 import { z } from "zod";
 import { WORLD_DIRECTIONS } from "./world.ts";
 
-/** The folder of the atlases in an import, and their index. */
-export const WORLD_ATLAS_DIR = "atlas/";
-export const WORLD_ATLAS_INDEX = "atlas/index.json";
+/** The folder of all atlases in an import. */
+export const WORLD_ATLAS_ROOT = "atlas/";
+
+/**
+ * The version of the layout of the atlases (story 6.2k.2a: shared pages for the figures). It is part of the folder, so
+ * that a new layout has new URLs and no browser keeps an index of the old one from its year-long cache.
+ */
+export const WORLD_ATLAS_VERSION = 2;
+
+/** The folder of the atlases of the current layout, and their index. */
+export const WORLD_ATLAS_DIR = `${WORLD_ATLAS_ROOT}v${String(WORLD_ATLAS_VERSION)}/`;
+export const WORLD_ATLAS_INDEX = `${WORLD_ATLAS_DIR}index.json`;
 
 /** The largest side of an atlas page in pixels: safe for WebGL on every iPhone. A larger picture stays single. */
 export const WORLD_ATLAS_PAGE_SIDE = 2048;
@@ -60,7 +70,7 @@ export const worldAtlasBirdSchema = z.strictObject({
 
 /** `atlas/index.json`. A picture that is not listed (larger than a page, or of a sheet tileset) is a single file. */
 export const worldAtlasIndexSchema = z.strictObject({
-  /** The pages, by their paths in the import (`atlas/<group>-<n>.png`). */
+  /** The pages, by their paths in the import (`atlas/v<n>/<group>-<page>.png`, the group `figures` or `tiles`). */
   atlases: z.array(
     z.strictObject({
       file: z.string(),

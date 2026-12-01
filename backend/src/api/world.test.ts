@@ -10,7 +10,7 @@ import type {
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
-import { worldAtlasIndexSchema } from "@zappaloo/shared";
+import { WORLD_ATLAS_DIR, WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { WorldService } from "../world/service.ts";
@@ -396,7 +396,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     const player = await signIn(ctx, "gast", ["vip"]);
 
     const response = await ctx.app.inject({
-      url: `/api/world/${id}/atlas/index.json`,
+      url: `/api/world/${id}/${WORLD_ATLAS_INDEX}`,
       headers: player,
     });
     expect(response.statusCode).toBe(200);
@@ -404,7 +404,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(response.headers["cache-control"]).toContain("immutable");
     const index = worldAtlasIndexSchema.parse(response.json());
     expect(index.pictures["avatar/wedding-guest/Idle/rotations/south.png"]?.atlas).toBe(
-      "atlas/figure-wedding-guest-1.png",
+      `${WORLD_ATLAS_DIR}figures-1.png`,
     );
     for (const atlas of index.atlases) {
       const page = await ctx.app.inject({ url: `/api/world/${id}/${atlas.file}`, headers: player });
@@ -414,7 +414,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     }
     // Only the index and the pages are served from atlas/.
     const other = await ctx.app.inject({
-      url: `/api/world/${id}/atlas/other.json`,
+      url: `/api/world/${id}/${WORLD_ATLAS_DIR}other.json`,
       headers: player,
     });
     expect(other.statusCode).toBe(404);
@@ -435,7 +435,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     const first = await service.ensureAtlases();
     expect(first.failed).toEqual([]);
     expect([...first.built].sort()).toEqual([...ids].sort());
-    const index = (folder: string) => join(service.directory, folder, "atlas", "index.json");
+    const index = (folder: string) => join(service.directory, folder, WORLD_ATLAS_INDEX);
     const times = ids.map((folder) => statSync(index(folder)).mtimeMs);
 
     expect(await service.ensureAtlases()).toEqual({ built: [], failed: [] });
