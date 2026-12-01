@@ -20,6 +20,13 @@ export const HUSH_FADE_S = 0.3;
 export const MAP_FADE_S = 1;
 /** The share of its volume the music keeps while a portal is taken, until the flash of the entry (decided 2026-12-01). */
 export const MUSIC_DIP = 0.1;
+/**
+ * The fade when the game is left (decided 2026-12-01, story 6.2g.1): the sound fades out over this time and stops
+ * only then, because a source cut off at full volume crackles.
+ */
+export const LEAVE_FADE_S = 1;
+/** The games that are gone but whose sound still fades out: the page's context rests only after them. */
+let fadingOut = 0;
 /** How quickly a sound's gain follows the player's steps (a time constant, so steps do not crackle). */
 const FOLLOW_S = 0.05;
 
@@ -338,18 +345,42 @@ export class GameAudio {
     };
   }
 
-  /** The game is gone: everything stops at once and the page's context rests if no other game plays. */
+  /**
+   * The game is gone: it starts nothing more, its sound fades out over {@link LEAVE_FADE_S} and stops then (at once
+   * when nothing is audible), and the page's context rests if no other game plays.
+   */
   destroy(): void {
     if (this.#destroyed) return;
     this.#destroyed = true;
     musicOrder.splice(musicOrder.indexOf(this), 1);
     clearTimeout(this.#offTimer);
-    this.#tearDown();
-    this.#master?.disconnect();
-    this.#master = undefined;
     this.#buffers.clear();
     games.delete(this);
-    if (!anyOn()) void pageContext?.suspend();
+    const audio = pageContext;
+    const master = this.#master;
+    this.#master = undefined;
+    const finish = (): void => {
+      this.#tearDown();
+      master?.disconnect();
+      if (!anyOn() && fadingOut === 0) void pageContext?.suspend();
+    };
+    // A source cut off while it is loud crackles: the sound fades out first. Under a page or in the background it is
+    // silent already, and it stops at once.
+    if (
+      audio === undefined ||
+      master === undefined ||
+      audio.state !== "running" ||
+      master.gain.value === 0
+    ) {
+      finish();
+      return;
+    }
+    rampTo(master.gain, 0, LEAVE_FADE_S, audio.currentTime);
+    fadingOut += 1;
+    setTimeout(() => {
+      fadingOut -= 1;
+      finish();
+    }, LEAVE_FADE_S * 1000);
   }
 
   #applyMaster(seconds: number): void {

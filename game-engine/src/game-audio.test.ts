@@ -50,12 +50,16 @@ let contexts: FakeContext[] = [];
 class FakeContext {
   state: AudioContextState = "suspended";
   currentTime = 0;
+  /** The gain nodes made, in order: a game's first is its master. */
+  gains: FakeGain[] = [];
   destination = {};
   constructor() {
     contexts.push(this);
   }
   createGain(): FakeGain {
-    return new FakeGain();
+    const gain = new FakeGain();
+    this.gains.push(gain);
+    return gain;
   }
   createBufferSource(): FakeSource {
     return new FakeSource();
@@ -287,7 +291,8 @@ describe("the game's sound", () => {
   });
 
   it("[GAME-48] only one music track plays on the page: a newer game owns it, the older one plays again only when the newer is gone", async () => {
-    const { GameAudio, unlockGameSound } = await load();
+    vi.useFakeTimers();
+    const { GameAudio, LEAVE_FADE_S, unlockGameSound } = await load();
     const older = new GameAudio(URLS);
     older.enter("kirche", [], MUSIK, TILE);
     unlockGameSound();
@@ -310,14 +315,16 @@ describe("the game's sound", () => {
     expect(playing).toHaveLength(1);
     // The newer game goes and the older one stays (the preview drops a reload that failed): it plays again.
     newer.destroy();
+    vi.advanceTimersByTime(LEAVE_FADE_S * 1000);
     older.update({ x: 0, y: 0 });
     expect(
       sources.filter((source) => source.buffer?.file === "musik.mp3" && !source.stopped),
     ).toHaveLength(1);
   });
 
-  it("[GAME-48][PWA-07] a destroyed game is silent at once and stays so", async () => {
-    const { GameAudio, unlockGameSound } = await load();
+  it("[GAME-48][PWA-07] a game that is left fades out over a second, stops then and starts nothing more; the context rests", async () => {
+    vi.useFakeTimers();
+    const { GameAudio, LEAVE_FADE_S, unlockGameSound } = await load();
     const audio = new GameAudio(URLS);
     audio.enter("garten", [BRUNNEN], MUSIK, TILE);
     unlockGameSound();
@@ -325,8 +332,16 @@ describe("the game's sound", () => {
     await settle();
     audio.update({ x: 0, y: 0 });
     expect(sources.length).toBeGreaterThan(0);
+    const master = contexts[0]?.gains[0];
+    expect(master?.gain.value).toBe(1);
     audio.destroy();
+    // Not cut off while loud (that crackles): the master fades to silence, and the sources play on meanwhile.
+    expect(master?.gain.value).toBe(0);
+    expect(sources.some((source) => source.stopped)).toBe(false);
+    expect(contexts[0]?.state).toBe("running");
+    vi.advanceTimersByTime(LEAVE_FADE_S * 1000);
     expect(sources.every((source) => source.stopped)).toBe(true);
+    expect(contexts[0]?.state).toBe("suspended");
     const started = sources.length;
     audio.destroy();
     audio.setOn(true);
