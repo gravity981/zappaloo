@@ -307,6 +307,69 @@ test("[GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which 
   expect((await gameState(page)).mapId).toBe("garten");
 });
 
+test("[GAME-16] a portal is taken only at its approach point: Enter beside its picture does nothing, and a tap on it from close by walks to the approach point first", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  // The game moves only by the time advanced here from now on.
+  await advance(page, 0);
+  const objects = await page.evaluate(() => window.__zappaloo?.game?.clickables() ?? []);
+  const portal = objects.find((item) => item.name === "zum-garten");
+  if (portal === undefined) throw new Error("the start map has no portal zum-garten");
+  const approach = { x: portal.ax, y: portal.ay };
+  const away = (state: { x: number; y: number }) =>
+    Math.hypot(state.x - approach.x, state.y - approach.y);
+
+  // The figure walks to the ground beside the portal's picture (0–64 × 160–192), within a tile width (64 px) of the
+  // picture but farther from the approach point and from every other object. Before story 6.2g.1 the portal was in
+  // reach there, by the rectangle of its picture.
+  const beside = await pagePoint(page, { x: 100, y: 230 });
+  await page.mouse.click(beside.x, beside.y);
+  let last = "";
+  await advanceUntil(page, async () => {
+    const state = await gameState(page);
+    const now = `${String(state.x)},${String(state.y)}`;
+    const still = now === last;
+    last = now;
+    return still;
+  });
+  const standing = await gameState(page);
+  expect(away(standing)).toBeGreaterThan(64);
+  expect(Math.hypot(standing.x - 64, standing.y - 192)).toBeLessThan(64);
+
+  // Enter there does not take the portal: it is found by its approach point only, and no object is in reach.
+  const inReach = await page.evaluate(() =>
+    (window.__zappaloo?.game?.clickables() ?? []).filter((item) => item.reachable),
+  );
+  expect(inReach).toEqual([]);
+  await page.keyboard.press("Enter");
+  await advance(page, 1_000);
+  expect((await gameState(page)).mapId).toBe("kirche");
+
+  // A tap on the portal walks to its approach point, and the portal is taken there: the last position on the start
+  // map, while the screen turns white, is the approach point.
+  const target = await pagePoint(page, { x: portal.x, y: portal.y });
+  await page.mouse.click(target.x, target.y);
+  let before = standing;
+  await advanceUntil(
+    page,
+    async () => {
+      const state = await gameState(page);
+
+      if (state.mapId !== "kirche") return true;
+      before = state;
+      return false;
+    },
+    30_000,
+    50,
+  );
+  expect(away(before)).toBeLessThanOrEqual(3);
+  await expect.poll(async () => (await readState(page))?.mapId).toBe("garten");
+});
+
 test("[GAME-06][GAME-08][GAME-11][GAME-15][GAME-16] a tap on an object walks to it and opens its page above the paused game; closing returns to the same spot, and Enter opens it again", async ({
   page,
   context,

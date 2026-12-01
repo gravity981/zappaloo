@@ -13,13 +13,98 @@ export function distanceTo(area: ClickableArea, point: Point): number {
   return pointInPolygon(point, area.polygon) ? 0 : distanceToOutline(point, area.polygon);
 }
 
-/** The clickable object a tap at the point means: the nearest one within the tolerance (GAME-16). */
-export function clickableAt(map: ParsedMap, point: Point): ClickableArea | undefined {
+/**
+ * How far beside a visible pixel of a tile object's picture a tap still means the object, in map pixels (story
+ * 6.2g.1): 8 CSS pixels at the zoom of 2, so that thin parts such as wheels can be hit with a finger.
+ */
+export const PICTURE_TAP_TOLERANCE = 4;
+
+/**
+ * How near a portal's approach point the figure must stand for the portal to be taken, in map pixels (story 6.2g.1):
+ * on it, or on the point the walk to it ended at when the approach point cannot be reached.
+ */
+export const PORTAL_ARRIVAL = 4;
+
+/**
+ * A tile object's picture where it is drawn now (story 6.2g.1): its top left in map pixels, its size in its own
+ * pixels, the map pixels per picture pixel, and the alpha (0 to 255) of each of its pixels.
+ */
+export interface PlacedPicture {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleX: number;
+  scaleY: number;
+  alphaAt: (x: number, y: number) => number;
+}
+
+/**
+ * The distance of a point from the nearest visible pixel (alpha above 0) of a placed picture, in map pixels: 0 on a
+ * visible pixel, Infinity when none lies within `max`. Only the pixels within `max` of the point are read.
+ */
+export function distanceToPicture(picture: PlacedPicture, point: Point, max: number): number {
+  const { x, y, width, height, scaleX, scaleY } = picture;
+  const left = Math.max(0, Math.floor((point.x - max - x) / scaleX));
+  const right = Math.min(width - 1, Math.floor((point.x + max - x) / scaleX));
+  const top = Math.max(0, Math.floor((point.y - max - y) / scaleY));
+  const bottom = Math.min(height - 1, Math.floor((point.y + max - y) / scaleY));
+  let best = Infinity;
+  for (let py = top; py <= bottom; py++) {
+    for (let px = left; px <= right; px++) {
+      if (picture.alphaAt(px, py) <= 0) continue;
+      // The distance to the pixel's square, 0 inside it.
+      const x0 = x + px * scaleX;
+      const y0 = y + py * scaleY;
+      const dx = Math.max(x0 - point.x, 0, point.x - (x0 + scaleX));
+      const dy = Math.max(y0 - point.y, 0, point.y - (y0 + scaleY));
+      best = Math.min(best, Math.hypot(dx, dy));
+    }
+  }
+  return best <= max ? best : Infinity;
+}
+
+/**
+ * The point of a picture that a tap on its indicator or bubble taps (story 6.2g.1, GAME-26): the centre of the
+ * visible pixel nearest the picture's centre, in map pixels; undefined when the picture has no visible pixel.
+ */
+export function visiblePoint(picture: PlacedPicture): Point | undefined {
+  const { x, y, width, height, scaleX, scaleY } = picture;
+  let best: Point | undefined;
+  let bestDistance = Infinity;
+  for (let py = 0; py < height; py++) {
+    for (let px = 0; px < width; px++) {
+      if (picture.alphaAt(px, py) <= 0) continue;
+      const distance = Math.hypot(px + 0.5 - width / 2, py + 0.5 - height / 2);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = { x: x + (px + 0.5) * scaleX, y: y + (py + 0.5) * scaleY };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The clickable object a tap at the point means (GAME-16): the nearest one within the tolerance. A tile object counts
+ * by the visible pixels of its picture where it is drawn now (`pictureOf`, story 6.2g.1), so a tap on its transparent
+ * canvas means the ground; an object without a picture, or whose picture cannot be read, counts by its shape.
+ */
+export function clickableAt(
+  map: ParsedMap,
+  point: Point,
+  pictureOf: (area: ClickableArea) => PlacedPicture | undefined = () => undefined,
+): ClickableArea | undefined {
   let best: ClickableArea | undefined;
-  let bestDistance = TAP_TOLERANCE;
+  let bestDistance = Infinity;
   for (const area of map.clickables) {
-    const distance = distanceTo(area, point);
-    if (distance <= bestDistance) {
+    const picture = area.objectId === undefined ? undefined : pictureOf(area);
+    const distance =
+      picture === undefined
+        ? distanceTo(area, point)
+        : distanceToPicture(picture, point, PICTURE_TAP_TOLERANCE);
+    const tolerance = picture === undefined ? TAP_TOLERANCE : PICTURE_TAP_TOLERANCE;
+    if (distance <= tolerance && distance <= bestDistance) {
       best = area;
       bestDistance = distance;
     }
@@ -28,18 +113,17 @@ export function clickableAt(map: ParsedMap, point: Point): ClickableArea | undef
 }
 
 /**
- * The clickable object in front of the avatar, for Enter or Space (GAME-16): the nearest one whose shape is
- * within one tile width of the avatar's feet.
+ * The clickable object in front of the avatar, for Enter or Space (GAME-16): the nearest one whose shape or approach
+ * point is within one tile width of the avatar's feet. A portal counts by its approach point only (story 6.2g.1).
  */
 export function clickableInReach(map: ParsedMap, feet: Point): ClickableArea | undefined {
   const reach = map.size.width;
   let best: ClickableArea | undefined;
   let bestDistance = reach;
   for (const area of map.clickables) {
-    const distance = Math.min(
-      distanceTo(area, feet),
-      Math.hypot(area.approach.x - feet.x, area.approach.y - feet.y),
-    );
+    const toApproach = Math.hypot(area.approach.x - feet.x, area.approach.y - feet.y);
+    const distance =
+      area.portal === undefined ? Math.min(distanceTo(area, feet), toApproach) : toApproach;
     if (distance <= bestDistance) {
       best = area;
       bestDistance = distance;
@@ -50,9 +134,18 @@ export function clickableInReach(map: ParsedMap, feet: Point): ClickableArea | u
 
 /**
  * Whether a walk to an object has ended where the action may run: at the approach point, or, when something
- * blocked the way, still within one tile width of the object itself.
+ * blocked the way, still within one tile width of the object itself. A portal is taken only on the spot the walk
+ * led to (`goal`: its approach point, or the nearest reachable point when that cannot be reached), story 6.2g.1.
  */
-export function arrivedAt(map: ParsedMap, area: ClickableArea, feet: Point): boolean {
+export function arrivedAt(
+  map: ParsedMap,
+  area: ClickableArea,
+  feet: Point,
+  goal: Point = area.approach,
+): boolean {
+  if (area.portal !== undefined) {
+    return Math.hypot(goal.x - feet.x, goal.y - feet.y) <= PORTAL_ARRIVAL;
+  }
   const reach = map.size.width;
   return (
     Math.hypot(area.approach.x - feet.x, area.approach.y - feet.y) <= reach ||

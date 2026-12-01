@@ -194,7 +194,7 @@ Mock screens: game (sound button in the game bar).
 Requirements: MAP-27, GAME-48.
 Re-verified: PWA-07, GAME-14.
 
-### Story 6.2g.1 – Taps on the visible picture, and portals only from their approach point
+### Story 6.2g.1 – Taps on the visible picture, and portals only from their approach point — Built (2026-12-01), check on the event's world open
 
 Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number keeps the letters of 6.2i – 6.2k. Found in the event's world: a tap on the empty, transparent part of the train portal's picture took the portal, and the portal was taken without the figure walking to its approach point.
 
@@ -209,6 +209,8 @@ Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number
 - Spec: GAME-16 (the tap means the visible picture of a tile object; a portal is taken only at its approach point) and 14.2 "Portals in format version 3".
 - Tests: a tap on a transparent part of a tile object's picture walks to the ground and activates nothing, a tap on or within 4 px of a visible pixel means the object; a tap on a portal from near its picture walks to the approach point before it is taken; Enter beside the picture but away from the approach point does not take it.
 - Check: the trains of the event's world in the game preview and on the iPhone.
+- Built (2026-12-01): `interaction.ts` has `PlacedPicture`, `distanceToPicture`, `visiblePoint`, `PICTURE_TAP_TOLERANCE` (4) and `PORTAL_ARRIVAL` (4 px from where the walk to the portal ends); `clickableAt` takes the pictures of the tile objects, `clickableInReach` and `arrivedAt` treat a portal by its approach point (or the walk's end) only. `GameScene` reads the alpha of each texture frame once (`#alphaMaskOf`, from the sprite where it is drawn now, so a bobbing ring and a tile animation's frame count), falls back to the rectangle when the pixels cannot be read or the object has no drawn picture (a hidden layer), walks to a portal on Enter, and aims the taps of indicators, object greetings and the test hooks' `x`/`y` (`clickables()`, `collectibles()`) at a visible pixel near the middle. Tests: five new unit tests in `interaction.test.ts` and the e2e test "[GAME-16] a portal is taken only at its approach point …" (game world spec), which fails without the change (the portal was in reach beside its picture). The test world's pictures are opaque, so the transparent canvas is covered by the unit tests only.
+- Open: the check of the trains in the game preview and on the iPhone (with story 6.2i or before).
 Requirements: GAME-16.
 Re-verified: GAME-06, GAME-15, GAME-25, GAME-26, GAME-47.
 

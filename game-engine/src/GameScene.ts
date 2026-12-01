@@ -25,14 +25,7 @@ import { npcTitle, npcKey } from "./npc-texts.ts";
 import { GuestCrowd } from "./guest-crowd.ts";
 import type { GuestFigure } from "@zappaloo/shared";
 import { figureDepth, figureOcclusionSegment, occlusionSegmentRelation } from "./draw-order.ts";
-import {
-  distanceToRect,
-  interiorPoint,
-  mapBounds,
-  type Point,
-  polygonCentre,
-  tileToPixel,
-} from "./geometry.ts";
+import { distanceToRect, interiorPoint, mapBounds, type Point, tileToPixel } from "./geometry.ts";
 import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
 import {
   navigationGrid,
@@ -65,6 +58,8 @@ import {
   nextSparkleDelay,
   shineGradient,
   visibleEdge,
+  visiblePoint,
+  type PlacedPicture,
 } from "./interaction.ts";
 import { playerSpritePosition } from "./player-anchor.ts";
 import {
@@ -145,8 +140,8 @@ interface IndicatorSource {
   /** Its bounds and centre in map pixels. */
   bounds: Rect;
   centre: Point;
-  /** The point a tap on the indicator taps: the same as a tap on the object itself. */
-  tap: Point;
+  /** The point a tap on the indicator taps, where the object is now: the same as a tap on the object itself. */
+  tap: () => Point;
   /** How far the label lifts above the top of the bounds: a portal's arrow bobs above its picture (GAME-41, 6.1f). */
   lift: number;
 }
@@ -219,6 +214,13 @@ const PICKUP_BURST_MS = 1000;
 
 type ObjectPicture = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 
+/** The alpha (0 to 255) of each pixel of a picture, row by row (story 6.2g.1). */
+interface AlphaMask {
+  width: number;
+  height: number;
+  alpha: Uint8ClampedArray;
+}
+
 /** A glow with its sprite; `lit` is false while the glow is dark and needs no filter pass (6.2f.1f). */
 interface GlowTarget {
   glow: Phaser.Filters.Glow;
@@ -259,6 +261,8 @@ export class WorldScene extends Phaser.Scene {
   #mapLoadingText: string | undefined;
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
   #pending: ClickableArea | undefined;
+  /** Where the walk to `#pending` ends: its approach point, or the nearest reachable point (story 6.2g.1). */
+  #pendingGoal: Point | undefined;
   /**
    * The collectibles picked up, as `<map>/<object>` (GAME-47): the guest's finds from the server (`LoadedWorld.collected`)
    * and those of this run. The preview has no server and keeps the finds of the running game only.
@@ -286,6 +290,8 @@ export class WorldScene extends Phaser.Scene {
   readonly #shineKeys = new Set<string>();
   /** The visible edge of each tile object's picture in map pixels, by object name (GAME-15). */
   #edges = new Map<string, Point[]>();
+  /** The alpha of the pictures of the tile objects, by texture and frame, read once for the tap (story 6.2g.1). */
+  #alphaMasks = new Map<string, AlphaMask | null>();
   #sparkleTimer: Phaser.Time.TimerEvent | undefined;
   #shineTimer: Phaser.Time.TimerEvent | undefined;
   #activateKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -492,6 +498,7 @@ export class WorldScene extends Phaser.Scene {
     this.#sparkles = 0;
     this.#activeSparkles = 0;
     this.#edges = new Map();
+    this.#alphaMasks = new Map();
     this.#sparkleTimer = undefined;
     this.#shineTimer = undefined;
     this.#transitioning = false;
@@ -792,8 +799,7 @@ export class WorldScene extends Phaser.Scene {
           openTiles: GREETING_BUBBLE_OPEN_TILES,
           closeTiles: GREETING_BUBBLE_CLOSE_TILES,
           onTap: () => {
-            if (this.sys.isActive() && !this.#transitioning)
-              this.#tapTo(interiorPoint(area.polygon));
+            if (this.sys.isActive() && !this.#transitioning) this.#tapTo(this.#tapPointOf(area));
           },
         },
       ];
@@ -828,7 +834,7 @@ export class WorldScene extends Phaser.Scene {
             x: portalBox.x + portalBox.width / 2,
             y: portalBox.y + portalBox.height / 2,
           },
-          tap: interiorPoint(area.polygon),
+          tap: () => this.#tapPointOf(area),
           lift: 0,
         });
         continue;
@@ -845,7 +851,7 @@ export class WorldScene extends Phaser.Scene {
         label: options.titleOf?.(action) ?? area.label ?? area.name,
         bounds: box,
         centre: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-        tap: interiorPoint(area.polygon),
+        tap: () => this.#tapPointOf(area),
         lift: 0,
       });
     }
@@ -859,7 +865,7 @@ export class WorldScene extends Phaser.Scene {
         label: world.maps.get(portal.targetMap ?? "")?.name ?? portal.targetMap ?? portal.name,
         bounds: box,
         centre: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-        tap: interiorPoint(portal.polygon),
+        tap: () => interiorPoint(portal.polygon),
         // The label clears the highest point of the bobbing arrow, not only the picture's top (decision 7).
         lift: PORTAL_ARROW_RISE,
       });
@@ -872,7 +878,7 @@ export class WorldScene extends Phaser.Scene {
         (item) => item.id === id,
       );
       if (source !== undefined && this.sys.isActive() && !this.#transitioning)
-        this.#tapTo(source.tap);
+        this.#tapTo(source.tap());
     });
   }
 
@@ -906,7 +912,7 @@ export class WorldScene extends Phaser.Scene {
           ),
           bounds,
           centre: { x: x + bounds.width / 2, y: y + bounds.height / 2 },
-          tap: interiorPoint(body.polygon),
+          tap: () => interiorPoint(body.polygon),
           lift: 0,
         };
       });
@@ -1505,7 +1511,9 @@ export class WorldScene extends Phaser.Scene {
       if (area !== undefined) {
         this.#path = [];
         this.#pending = undefined;
-        this.#activate(area);
+        // A portal is taken only on its approach point: the figure walks there first (story 6.2g.1).
+        if (area.portal === undefined) this.#activate(area);
+        else this.#walkToObject(map, area);
       }
     }
     let toWaypoint: number | undefined;
@@ -1598,7 +1606,7 @@ export class WorldScene extends Phaser.Scene {
     const pending = this.#pending;
     if (pending !== undefined && this.#path.length === 0) {
       this.#pending = undefined;
-      if (arrivedAt(map, pending, this.#position)) this.#activate(pending);
+      if (arrivedAt(map, pending, this.#position, this.#pendingGoal)) this.#activate(pending);
     }
 
     // Walking onto an item picks it up (GAME-47).
@@ -2231,7 +2239,11 @@ export class WorldScene extends Phaser.Scene {
     const size = map.size;
     const portal = portalAt(map, point);
     // A tap on a clickable object walks to its approach point, where its action runs (GAME-16).
-    const area = portal === undefined ? clickableAt(this.#interactiveMap(map), point) : undefined;
+    // A tile object means its visible picture, not the transparent canvas around it (story 6.2g.1).
+    const area =
+      portal === undefined
+        ? clickableAt(this.#interactiveMap(map), point, (item) => this.#pictureOf(item))
+        : undefined;
     this.#pending = undefined;
     this.#feedbackEvent({ type: "tap" });
     if (area !== undefined) {
@@ -2309,7 +2321,11 @@ export class WorldScene extends Phaser.Scene {
     return reachable;
   }
 
-  /** Walks to the approach point of an object; stands already there, the action runs at once. */
+  /**
+   * Walks to the approach point of an object; stands already there, the action runs at once. A portal is taken only
+   * on its approach point, however near the figure stands (story 6.2g.1); a clickable object or an NPC runs its
+   * action within one tile width of it.
+   */
   #walkToObject(map: ParsedMap, area: ClickableArea): void {
     if (arrivedAt(map, area, this.#position)) {
       this.#path = [];
@@ -2319,6 +2335,7 @@ export class WorldScene extends Phaser.Scene {
     const grid = this.#navigationOf(map).grid;
     const start = startCells(map, grid, this.#position);
     const cells = findPath(grid, start, grid.cellAt(area.approach));
+    let goal = area.approach;
     let route =
       cells === undefined ? undefined : walkRoute(map, grid, this.#position, cells, area.approach);
     if (route === undefined) {
@@ -2332,12 +2349,77 @@ export class WorldScene extends Phaser.Scene {
       );
       const toCell = target === undefined ? undefined : findPath(grid, start, target.cell);
       if (target === undefined || toCell === undefined) return;
+      goal = target.point;
       route = walkRoute(map, grid, this.#position, toCell, target.point);
     }
     if (route === undefined) return;
     this.#path = route;
     this.#pending = area;
+    this.#pendingGoal = goal;
     this.#beginFeedback(area.objectId);
+  }
+
+  /**
+   * A tile object's picture where it is drawn now, for the tap (story 6.2g.1): undefined for an object without a
+   * drawn picture (a rectangle, a polygon, an NPC, or a tile object of a hidden layer) or whose pixels cannot be read.
+   */
+  #pictureOf(area: ClickableArea): PlacedPicture | undefined {
+    const sprite = area.objectId === undefined ? undefined : this.#objectSprites.get(area.objectId);
+    const mask = sprite === undefined ? undefined : this.#alphaMaskOf(sprite);
+    if (sprite === undefined || mask === undefined) return undefined;
+    // Where the picture is drawn: the top left of the sprite, as Phaser places it (a bobbing ring included).
+    const topLeft = sprite.getTopLeft();
+    return {
+      x: topLeft.x,
+      y: topLeft.y,
+      width: mask.width,
+      height: mask.height,
+      scaleX: sprite.displayWidth / mask.width,
+      scaleY: sprite.displayHeight / mask.height,
+      alphaAt: (x, y) => mask.alpha[y * mask.width + x] ?? 0,
+    };
+  }
+
+  /** The alpha of a picture's current frame, read once per texture frame; undefined when it cannot be read. */
+  #alphaMaskOf(sprite: ObjectPicture): AlphaMask | undefined {
+    const frame = sprite.frame;
+    const key = `${sprite.texture.key}\n${frame.name}`;
+    const known = this.#alphaMasks.get(key);
+    if (known !== undefined) return known ?? undefined;
+    let mask: AlphaMask | null = null;
+    try {
+      const width = frame.cutWidth;
+      const height = frame.cutHeight;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (context !== null && width > 0 && height > 0) {
+        const image = sprite.texture.getSourceImage(frame.name) as CanvasImageSource;
+        context.drawImage(image, frame.cutX, frame.cutY, width, height, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        const alpha = new Uint8ClampedArray(width * height);
+        for (let index = 0; index < alpha.length; index++)
+          alpha[index] = pixels[index * 4 + 3] ?? 0;
+        mask = { width, height, alpha };
+      }
+    } catch {
+      // The pixels cannot be read: the object counts by its rectangle, as before.
+      mask = null;
+    }
+    this.#alphaMasks.set(key, mask);
+    return mask ?? undefined;
+  }
+
+  /**
+   * The point a tap on an object's indicator or bubble taps (GAME-26, story 6.2g.1): a visible pixel of its picture
+   * near the middle, else a point inside its shape.
+   */
+  #tapPointOf(area: ClickableArea): Point {
+    const picture = this.#pictureOf(area);
+    return (
+      (picture === undefined ? undefined : visiblePoint(picture)) ?? interiorPoint(area.polygon)
+    );
   }
 
   /** Ends a walk where it is: its path and the object it was walking to (GAME-10). */
@@ -2642,8 +2724,10 @@ export class WorldScene extends Phaser.Scene {
     keyboard?.resetKeys();
   }
 
-  /** The clickable objects of the map the player is in, for the test hook and the host. */
-  /** The collectibles of the map the player is in: centre, approach point and whether picked up (test hook, GAME-47). */
+  /**
+   * The collectibles of the map the player is in (test hook, GAME-47): the point a tap on one means (a visible pixel of
+   * its picture near the middle, story 6.2g.1), its approach point and whether it is picked up.
+   */
   collectibles(): {
     name: string;
     x: number;
@@ -2655,11 +2739,11 @@ export class WorldScene extends Phaser.Scene {
     const map = this.#map;
     if (map === undefined) return [];
     return map.collectibles.map((area) => {
-      const centre = polygonCentre(area.polygon);
+      const tap = this.#tapPointOf(area);
       return {
         name: area.name,
-        x: centre.x,
-        y: centre.y,
+        x: tap.x,
+        y: tap.y,
         ax: area.approach.x,
         ay: area.approach.y,
         collected: this.#collected.has(this.#collectibleKey(map, area)),
@@ -2667,6 +2751,10 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * The clickable objects of the map the player is in (test hook): the point a tap on one means (a visible pixel of a
+   * tile object's picture near the middle, story 6.2g.1), its approach point, and whether Enter would activate it.
+   */
   clickables(): {
     name: string;
     x: number;
@@ -2683,11 +2771,11 @@ export class WorldScene extends Phaser.Scene {
         ? undefined
         : clickableInReach(this.#interactiveMap(map), this.#position)?.name;
     return (map?.clickables ?? []).map((area) => {
-      const centre = polygonCentre(area.polygon);
+      const tap = this.#tapPointOf(area);
       return {
         name: area.name,
-        x: centre.x,
-        y: centre.y,
+        x: tap.x,
+        y: tap.y,
         ax: area.approach.x,
         ay: area.approach.y,
         hidden: area.hidden,
