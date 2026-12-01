@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Living-world pilot | 6.1 | `feature/epic-6.2-world-game-engine-upgrade` |
+| done | Living-world pilot | 6.1 | `feature/epic-6.2-world-game-engine-upgrade` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -358,4 +358,84 @@ Re-verified: MAP-06, MAP-23, MAP-24.
 
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-01)
+
+**Summary:** The event's own world package now imports and plays: rivers and other sheet tiles animate, rings hover and sparkle, clouds bob, marked walls warn the player, portals such as the train are taken by a tap at their approach point, guests pick up collectibles and unlock an achievement for each complete set ("Erfolge" in the profile, a card in the game), and the world plays ambient sound and music behind a speaker button. The game loads in about 6 s instead of 17 s (atlases built at import), walks through narrow passages without freezing, stays cooler on the iPhone (frame limit, culling, pixel ratio 1), shows a loading animation that keeps moving, and the figure picker is a grid. Every button of the website and the admin area answers hover and press.
+
+**Stories:**
+- 6.2a The event's package passes the validator (100 figures, hidden tile guides) – done
+- 6.2b Animated sheet tiles – done (iPhone check passed)
+- 6.2c Special animations `cloud` and `ring` – changed: `cloud` was first a drifting shadow, corrected to a bobbing tile object; marked walls (`visible: true`, MAP-28, GAME-49) added at the project owner's request; iPhone check passed
+- 6.2c.1 Loading animation on map changes – done (inserted); changed in 6.2f.1e from a GIF to PNG frames animated by the compositor
+- 6.2c.2 Clickable portals and NPC pauses at every node – done (inserted)
+- 6.2d Collectibles in the package – changed: the sets file and the icons moved into `collectibles/`; a set without an item is a warning
+- 6.2e Collecting in the game – done (iPhone check passed)
+- 6.2f Collectibles in the admin area – changed: collectibles have no action (decision 5), so the admin lists the finds per guest and resets them
+- 6.2f.1 Walking and findings from the check on the event's world – done (inserted; substories a – f: tap without the freeze, a finer navigation grid, no flipping on arrival, the pickup burst's size, the loading animation on the iPhone, battery and heat)
+- 6.2g Ambient sound and music – changed: the radius is in tiles, loudness is set in Tiled, MP3s up to 3 MB, collectibles may play a pickup sound
+- 6.2g.1 Taps on the visible picture, portals only from their approach point – done (inserted)
+- 6.2g.2 One music track, and the music dips through a portal – done (inserted)
+- 6.2h Falling petals – dropped in the refinement (decision 3)
+- 6.2i The event's world in the platform – changed: imported into the dev server and checked on the iPhone over Tailscale; the import on staging moves to the next release candidate (staging runs only release candidates from `main`)
+- 6.2j Achievements for collectible sets – done (added, decision 9)
+- 6.2k Atlases for figures and tiles, built at import – done (added; substories k.1, k.2, k.2a, k.3)
+- 6.2l Figure picker as a grid – done (added)
+- 6.2m Hover and pressed feedback for buttons – done (added)
+- 6.2n Fixes from the epic review – done (added after the review)
+- None moved.
+
+**Requirements:** 23 of 23 planned for this epic, all with passing tests (requirement report): MAP-22 – MAP-30, GAME-45 – GAME-51, ACH-01 – ACH-05, AVA-05, WEB-15; GAME-10, GAME-15, GAME-16, GAME-22, GAME-23, GAME-25 – GAME-27, GAME-36 changed and re-verified. Overall: 266 of 324 active requirements implemented (255 passing; the other 11 are the deployment test's, see below); 58 not yet implemented.
+
+**Tests** (full run on 2026-12-01, before story 6.2n):
+- Vitest: 1,959 tests in 196 files, 1,958 passed. Eight tests timed out under load (three review agents ran at the same time) and passed when re-run alone (165 of 165 in their 7 files); they are not tagged `@flaky`, since the cause was the load of the run, not the tests. The one real failure, LANG-01 (a literal in JSX from story 6.2j), was fixed in 6.2n.
+- Playwright: 93 passed, 0 failed, 0 flaky, 33 skipped. The skips are deliberate (each test is limited to some browser projects: "phones only", "desktop only", "one profile only" …). No test is tagged `@flaky`.
+- Story 6.2n: `npm run precommit` passed (Prettier, ESLint, `tsc`, 1,433 related unit tests with 8 new ones) and the e2e test of ACH-04, which picks up items. CI runs the whole suite on the pull request.
+- Lint, typecheck and format check of the repository: pass. (Locally, ESLint also reports an unused variable in the world project's own tooling under the ignored `world/` folder, which is not in the repository; CI does not see it.)
+- Requirement report: errors only for LANG-01 (fixed in 6.2n) and the deployment test (`infrastructure/deploy/deploy.test.ts`), whose results in `reports/vitest-deploy.json` are from 2026-11-17; it runs on CI only, and CI must confirm it.
+- Manual checks on the project owner's iPhone, recorded in `spec/manual-test-protocol.md`: MAP-23, MAP-24, MAP-27, MAP-29, MAP-30, GAME-16, GAME-36, GAME-45 – GAME-48, GAME-50, ACH-01 – ACH-04 and WEB-15 (story 6.2i gathered them).
+
+**Review (2026-12-01).** A review of the whole epic (completeness, consistency, correctness, security, quality, design decisions; three reviewers on format and backend, engine, and frontend and spec, every finding of medium or higher checked against the code) found:
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 1 | high | A find picked up while another was being sent was never sent; the last item of a set lost its achievement | fixed in 6.2n |
+| 2 | high | LANG-01 failed (a literal in JSX) | fixed in 6.2n |
+| 3 | medium | A one-shot sound did not play when the player stood in its range as the map was entered or sound was turned on | fixed in 6.2n |
+| 4 | medium | Version-2 worlds play sheet animations and read `specialAnimation`, against MAP-23 and 14.4 | spec changed (decided: the spec follows the engine) |
+| 5 | medium | A failed atlas build at the server's start broke the game, with only a log line | fixed in 6.2n (admin warning, built on request) |
+| 6 | medium | A PNG with a valid header but broken pixels gave a 500 at import | fixed in 6.2n (refused with a finding) |
+| 7 | medium | Finds waiting to be sent were lost when the game closed | fixed in 6.2n (kept in the tab) |
+| 8 | medium | Commit messages against the release-note rules (`fix:` on unreleased code, a duplicate `feat:`, a bare "update spec") | reworded by the project owner's exception (2026-12-01) |
+| 9 | medium (plausible) | A page opened in the 250 ms after a portal's white-out leaves the game on the white screen | follow-up |
+| 10 | low | The atlas build decodes every picture at once, with no pixel budget (admin-only; also at every start) | follow-up |
+| 11 | low | The achievement card is lost when the map restarts during the 2.6 s pickup animation (the unlock is stored) | follow-up |
+| 12 | low | The loading veil is not removed when a game is destroyed (the preview can show a stale veil up to 20 s) | follow-up |
+| 13 – 15 | low | Rule text and change log of format 3, engine and preview READMEs, spec topic table, epic status | fixed in 6.2n |
+| 16 | low | Stale comments and texts (2 MB audio, "GIF" in a test title, "4 px" samples, the tween clock in 6.2f.1f), a reset of an unknown user is audited, no 403 test for collecting with guest access off, the speaker button's `aria-pressed` with a changing label, the card without `aria-modal`, small mock/code text drift, wall-clock waits in new e2e tests, a collectible's collision stays after pickup | follow-ups |
+
+Verified sound: authorisation and object-level access on the five new endpoints, input limits, audit entries with ids only, path-safe file serving, MP3 parsing, validator limits equal to the spec, additive migrations 0037 – 0039 (only the newest snapshot kept), idempotent and atomic collecting, the game preview and the debug switches kept out of production, one frame loop under the frame limit, idempotent audio teardown.
+
+**Spec changes and deviations:**
+- Format version 3 extended in place (decision 1, unreleased): MAP-22 – MAP-30; the change log of format 3 lists every change.
+- Collectibles have no action (decision 5) and a complete set unlocks an achievement (decision 9, new topic ACH, sw-architecture.md 3.9), separate from the treasure hunt; epics 7 and 8 name their own achievement triggers.
+- Changed during the epic: GAME-10, GAME-22, GAME-23 and 3.5 (a navigation grid of 8 px cells), GAME-14 (the speaker button), GAME-16 (taps on the visible picture; portals only at their approach point), GAME-27 (pixel ratio 1), GAME-30 (a white veil, train words), GAME-47 (burst size; finds kept in the tab), MAP-25 (the sets file in `collectibles/`), MAP-27 (radius in tiles, volumes, 3 MB), MAP-29 (PNG frames instead of a GIF), ACH-05 (no default hint). New: GAME-49 – GAME-51, MAP-28 – MAP-30, AVA-05, WEB-15.
+- MAP-23, MAP-24 and 14.4: the validator of version 2 checks neither the sheet animation nor `specialAnimation`, and the engine plays and reads them in either version (6.2n).
+- 14.4 "Atlases": the warning `atlas_missing` and the build on request (6.2n); the rule `atlas.missing` is in the format documents of both versions as an installation rule (platform behaviour, not a package change).
+- 6.2i: the import on staging moves to the next release candidate.
+
+**Remaining requirements by epic** (requirement report): 1 – 1 (a deployment-test requirement, checked on CI); 7 – 30; 8 – 22; 9 – 2; 10 – 3. Total 58.
+
+**Waiting on the project owner:**
+- The force-push of the reworded branch, then the pull request.
+- The release: the Living-world pilot (after epic 6.2) is due; the release is the project owner's to start (runbook). The deployment test must pass on CI first, and the event's world is imported on staging with the release candidate (6.2i). The first deploy builds the atlases of production's v2.0.0 world at the start: check the admin's Erlebniswelt for the warning `atlas_missing` afterwards.
+- Decide the follow-ups 9 – 12 and 16 of the review (candidate story: "Game robustness after the review"; recommended before the event, not before the pilot).
+- The world project fetches the format documents again from `main` once this epic is merged (C4).
+- Next epics: epics 7 and 8 have their dependencies done but are open, not refined. No refined epic waits for 6.2.
+
+**Risks and notes:**
+- The frame clock wraps Phaser's `game.step`, a Phaser internal: check it at every Phaser upgrade (covered by unit tests on a simulated limit only).
+- A decoded 3 MB MP3 takes about 60 MB of memory; the event's world passed on the iPhone, but many large files on one map could exhaust a phone.
+- 50 fps on a 60 Hz screen skips one refresh in six; not seen on the iPhone so far.
+- Phaser binds one texture per batch on phones (`autoMobileTextures`); switching it off is open, to decide with a measurement (6.2k.2a). The figures' shadows cause most draw calls (proposed: a shadow sprite on the figures' page).
+- The vitest timeouts under load point to a slow machine when several agents run at once; one agent should run the full suite alone.
+- Lint: the ESLint configuration does not ignore the local `world/` folder, so a local `npm run lint` reports the world project's tooling.

@@ -39,7 +39,7 @@ The order is the priority: of the epics that are **ready**, the highest one in t
 | [5.4](epics/epic-5.4-menus-rsvp-improvements.md) | Children's menus and RSVP improvements: "Anmeldung", landing on it after redeeming, remarks, clearer admin tables | 5.3 | done |
 | [6](epics/epic-6-living-world.md) | Living world: guest figures, speech bubbles, table finder, dialogues, NPCs, atmosphere, animated objects | 5 | done |
 | [6.1](epics/epic-6.1-living-world-polish.md) | Living world polish: own figure, silhouettes, dialogues and speech bubbles, welcome dialogue, loading, app updates and smoothness on iOS | 6 | done |
-| [6.2](epics/epic-6.2-world-game-engine-upgrade.md) | World and game engine upgrade: the format additions the event's world package needs (animated sheet tiles, collectibles, up to 100 figures, special animations, ambient sound) and achievements for complete collectible sets | 6.1 | in progress |
+| [6.2](epics/epic-6.2-world-game-engine-upgrade.md) | World and game engine upgrade: the format additions the event's world package needs (animated sheet tiles, collectibles, up to 100 figures, special animations, ambient sound) and achievements for complete collectible sets | 6.1 | done |
 | ▶ | **Living-world pilot** | | open |
 | [7](epics/epic-7-contributions-event-screen.md) | Contributions and event screen | 5 | open |
 | [8](epics/epic-8-minigames-treasure-hunt.md) | Minigames, treasure hunt and highscores (story 8b also needs 7e) | 5 | open |
