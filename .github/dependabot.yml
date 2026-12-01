@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # One lockfile at the root covers every workspace (shared, backend, frontend, …)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Actions used in .github/workflows/*.yml
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Base images: node in the app image, devcontainers/base + node in the devcontainer
+  - package-ecosystem: "docker"
+    directories:
+      - "/infrastructure/docker"
+      - "/.devcontainer"
+    schedule:
+      interval: "weekly"
+
+  # caddy and mailpit in the deployment bundle
+  - package-ecosystem: "docker-compose"
+    directory: "/infrastructure/deploy"
+    schedule:
+      interval: "weekly"
+
+  # Features in .devcontainer/devcontainer.json
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: "weekly"
