@@ -245,6 +245,23 @@ describe("the game's sound", () => {
     expect(audio.state.loaded).toEqual(["anders.mp3"]);
   });
 
+  it("[GAME-47][GAME-48] a picked-up item plays its sound once at its volume, only with sound on and its file loaded", async () => {
+    const { GameAudio, unlockGameSound } = await load();
+    const audio = new GameAudio(new Map([...URLS, ["fund.mp3", "/a/fund.mp3"]]));
+    const fund = { file: "fund.mp3", volume: 0.7 };
+    audio.enter("garten", [], undefined, TILE, [fund]);
+    audio.playPickup(fund);
+    expect(audio.state.pickups).toBe(0);
+    unlockGameSound();
+    audio.setOn(true);
+    await settle();
+    expect(fetched).toEqual(["/a/fund.mp3"]);
+    audio.playPickup(fund);
+    expect(audio.state.pickups).toBe(1);
+    const source = sources.find((item) => item.buffer?.file === "fund.mp3");
+    expect(source?.loop).toBe(false);
+  });
+
   it("[GAME-48] off fades out, stops everything and lets the files go", async () => {
     vi.useFakeTimers();
     const { GameAudio, HUSH_FADE_S, unlockGameSound } = await load();

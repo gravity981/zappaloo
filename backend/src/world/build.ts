@@ -639,7 +639,12 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
                 "collectible",
                 { x: 120, y: 208, width: 64, height: 32 },
                 17,
-                [property("set", "ringe")],
+                [
+                  property("set", "ringe"),
+                  // The sound of the pickup (format version 3, GAME-47, GAME-48).
+                  property("sound", "fund.mp3"),
+                  property("volume", 0.7),
+                ],
               ),
               tileObject(
                 33,
@@ -958,12 +963,13 @@ export function silentMp3(seconds = 1): Buffer {
   return Buffer.concat(Array.from({ length: frames }, () => frame));
 }
 
-/** The sound files of format version 3 (MAP-27): the music of the church and the garden, the fountain and the bell. */
+/** The sound files of format version 3 (MAP-27): the music of the church and the garden, the fountain, the bell and a find. */
 function audioFiles(): Record<string, Buffer> {
   return {
     "audio/musik.mp3": silentMp3(2),
     "audio/brunnen.mp3": silentMp3(1),
     "audio/glocke.mp3": silentMp3(1),
+    "audio/fund.mp3": silentMp3(1),
   };
 }
 

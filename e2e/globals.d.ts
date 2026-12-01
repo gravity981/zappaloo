@@ -44,6 +44,7 @@ declare global {
                 music: string | null;
                 sounds: { name: string; gain: number; playing: boolean }[];
                 loaded: string[];
+                pickups: number;
               };
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }

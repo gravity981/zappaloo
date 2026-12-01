@@ -210,6 +210,9 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
         .flatMap((map) => [
           ...(map.music === undefined ? [] : [map.music.file]),
           ...map.sounds.map((sound) => sound.file),
+          ...map.collectibles.flatMap((item) =>
+            item.collectible?.sound === undefined ? [] : [item.collectible.sound.file],
+          ),
         ])
         .map((name) => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)]),
     ),

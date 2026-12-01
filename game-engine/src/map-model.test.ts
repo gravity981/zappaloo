@@ -671,6 +671,27 @@ describe("collectibles (MAP-25, GAME-47)", () => {
     expect(map.collectibles[0]?.preset).toBeUndefined();
   });
 
+  it("[GAME-47][GAME-48] an item of version 3 reads the sound of its pickup and its volume (default 1)", () => {
+    const objects = [
+      item(20, "ring-1", [
+        prop("set", "ringe"),
+        prop("sound", "fund.mp3"),
+        { name: "volume", type: "float", value: 0.7 },
+      ]),
+      item(21, "ring-2", [prop("set", "ringe"), prop("sound", "fund.mp3")]),
+      item(22, "ring-3", [prop("set", "ringe")]),
+    ];
+    const map = parseMap("kirche", tiledMap({ objects }), { sound: true });
+    expect(map.collectibles.map((area) => area.collectible)).toEqual([
+      { set: "ringe", sound: { file: "fund.mp3", volume: 0.7 } },
+      { set: "ringe", sound: { file: "fund.mp3", volume: 1 } },
+      { set: "ringe" },
+    ]);
+    // Version 2 has no sound.
+    const old = parseMap("kirche", tiledMap({ objects }));
+    expect(old.collectibles[0]?.collectible).toEqual({ set: "ringe" });
+  });
+
   it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
     const map = parseMap("kirche", tiledMap({ objects: [item(20, "ring-1", [])] }));
     expect(map.collectibles).toEqual([]);

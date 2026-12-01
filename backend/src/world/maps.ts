@@ -111,7 +111,7 @@ const PROPERTIES: Record<string, string[]> = {
   // The label and the approach of a portal are not used (14.2): a portal with them is a warning, not a refusal.
   portal: ["targetMap", "targetSpawn"],
   clickable: ["label", "approach", "action", "page", "contentId", "minigameId", "hidden"],
-  collectible: ["set", "label", "approach"],
+  collectible: ["set", "label", "approach", "sound", "volume"],
   sound: ["file", "radius", "loop", "volume"],
   decoration: [],
   seat: ["table"],
@@ -1383,6 +1383,26 @@ function checkCollectible(
     }
   }
   checkLabel(properties, label, file, findings);
+  // The sound of the pickup (decided 2026-12-01, story 6.2g): an MP3 of `audio/` and its volume.
+  if (properties.has("sound")) {
+    checkAudioName(
+      properties.get("sound"),
+      "sound",
+      file,
+      findings,
+      context,
+      result.audioFiles,
+      label,
+    );
+  }
+  if (properties.has("volume")) {
+    checkVolume(properties.get("volume"), "volume", file, findings, label);
+    if (!properties.has("sound")) {
+      findings.push(
+        warningFinding(file, "property_unknown", "volume is not used without sound", label),
+      );
+    }
+  }
 }
 
 /**
@@ -1444,14 +1464,14 @@ function checkVolume(
  */
 function checkAudioName(
   value: unknown,
-  property: "file" | "music",
+  property: "file" | "music" | "sound",
   file: string,
   findings: WorldFinding[],
   context: MapContext,
   used: Set<string>,
   label?: string,
 ): void {
-  const what = property === "music" ? "the map property music" : "file";
+  const what = property === "music" ? "the map property music" : property;
   if (typeof value !== "string" || !WORLD_AUDIO_NAME_PATTERN.test(value)) {
     findings.push(
       errorFinding(

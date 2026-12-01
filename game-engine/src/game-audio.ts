@@ -33,6 +33,8 @@ export interface SoundState {
   sounds: { name: string; gain: number; playing: boolean }[];
   /** The files that are decoded and ready. */
   loaded: string[];
+  /** How many pickup sounds have started in this game (GAME-47). */
+  pickups: number;
 }
 
 let pageContext: AudioContext | undefined;
@@ -140,6 +142,9 @@ export class GameAudio {
   #mapId?: string;
   #voices: Voice[] = [];
   #music?: Music;
+  /** The sounds of the map's collectibles, played when one is picked up. */
+  #pickups: MusicSpec[] = [];
+  #pickupsPlayed = 0;
   #player?: Point;
   readonly #buffers = new Map<string, AudioBuffer>();
   readonly #loading = new Set<string>();
@@ -199,8 +204,10 @@ export class GameAudio {
     sounds: readonly SoundSpec[],
     music: MusicSpec | undefined,
     size: TileSize,
+    pickups: readonly MusicSpec[] = [],
   ): void {
     if (mapId === this.#mapId) return;
+    this.#pickups = [...pickups];
     this.#leaveSounds();
     this.#changeMusic(music);
     this.#mapId = mapId;
@@ -221,6 +228,28 @@ export class GameAudio {
     if (!musicPlaysOn(this.#music?.spec, nextMusic)) this.#changeMusic(undefined);
     this.#mapId = undefined;
     this.#voices = [];
+  }
+
+  /**
+   * A collectible was picked up (GAME-47): its sound plays once at its volume, not by distance (the player is at the
+   * item). Without sound, or before its file is there, nothing plays; under a page it is hushed like every sound.
+   */
+  playPickup(sound: MusicSpec): void {
+    const audio = this.#on ? pageContext : undefined;
+    const buffer = this.#buffers.get(sound.file);
+    if (audio === undefined || this.#master === undefined || buffer === undefined) return;
+    const node = audio.createGain();
+    node.gain.value = sound.volume;
+    node.connect(this.#master);
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(node);
+    source.onended = () => {
+      source.disconnect();
+      node.disconnect();
+    };
+    source.start();
+    this.#pickupsPlayed += 1;
   }
 
   /** The player's feet moved: each sound's gain follows the distance; loops start and stop with the range (GAME-48). */
@@ -276,6 +305,7 @@ export class GameAudio {
         playing: voice.source !== undefined,
       })),
       loaded: [...this.#buffers.keys()].sort(),
+      pickups: this.#pickupsPlayed,
     };
   }
 
@@ -403,10 +433,15 @@ export class GameAudio {
 
   /** The files the map needs now. */
   #needed(): string[] {
-    return filesOf(
-      this.#voices.map((voice) => voice.spec),
-      this.#music?.spec,
-    );
+    return [
+      ...new Set([
+        ...filesOf(
+          this.#voices.map((voice) => voice.spec),
+          this.#music?.spec,
+        ),
+        ...this.#pickups.map((sound) => sound.file),
+      ]),
+    ];
   }
 
   /** Lets the decoded files go that the map does not need (the map that was left). */

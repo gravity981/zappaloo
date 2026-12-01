@@ -91,7 +91,7 @@ export function checkAudio(files: Map<string, Buffer>): {
   return { findings, names };
 }
 
-/** The MP3s that no `sound` object and no map's `music` names (a warning, MAP-27). */
+/** The MP3s that no `sound` object, no map's `music` and no collectible's `sound` names (a warning, MAP-27). */
 export function checkAudioUsed(
   names: ReadonlySet<string>,
   used: ReadonlySet<string>,
@@ -102,7 +102,7 @@ export function checkAudioUsed(
       warningFinding(
         `${WORLD_AUDIO_DIR}${name}`,
         "audio_unused",
-        "no sound object and no map's music names this file",
+        "no sound object, no map's music and no collectible names this file",
       ),
     );
 }

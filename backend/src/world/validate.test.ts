@@ -2396,6 +2396,27 @@ describe("the sound of format version 3 (MAP-27)", () => {
     expect(codes(expectAccepted(withoutMusic), "warning")).toEqual(["property_unknown"]);
   });
 
+  it("[MAP-27][MAP-25] a collectible may name the MP3 of its pickup and its volume; volume alone is a warning", () => {
+    expectRefused(
+      changeSound("ring-1", (item) => {
+        setProperty(item, "sound", "fehlt.mp3");
+      }),
+      "map_reference",
+    );
+    expectRefused(
+      changeSound("ring-1", (item) => {
+        setProperty(item, "volume", 3, "int");
+      }),
+      "map_property",
+    );
+    const alone = changeSound("ring-1", (item) => {
+      removeProperty(item, "sound");
+    });
+    const findings = expectAccepted(alone);
+    // Without its sound, the item's volume is unused, and so is the file only it named.
+    expect(codes(findings, "warning").sort()).toEqual(["audio_unused", "property_unknown"]);
+  });
+
   it("[MAP-27] version 2 has no audio folder, no sound type and no music", () => {
     const folder = { ...testWorldFiles(2), "audio/musik.mp3": silentMp3(1) };
     expectRefused(folder, "file_not_in_layout");

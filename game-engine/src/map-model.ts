@@ -92,7 +92,11 @@ export interface ClickableArea {
    * Set on a collectible (format version 3, story 6.2d, 14.4): it belongs to `set`, has no sparkle, shine, label or
    * indicator, and is picked up by walking onto it or by a tap and the walk to it (GAME-47).
    */
-  collectible?: { set: string };
+  collectible?: {
+    set: string;
+    /** The sound of the pickup (format version 3, GAME-47, GAME-48): an MP3 of `audio/` and its volume. */
+    sound?: MusicSpec;
+  };
 }
 
 /** An NPC (14.2, GAME-36): a figure at a point of the map, standing or walking along a path. */
@@ -467,10 +471,11 @@ export function parseMap(
             // No action: a collectible takes only the label and the approach point (decision 5).
             const area = clickableOf(object, rectangleToPolygon(x, y, image.width, image.height));
             delete area.preset;
+            const sound = options.sound === true ? pickupSoundOf(object) : undefined;
             collectibles.push({
               ...area,
               objectId: object.id,
-              collectible: { set },
+              collectible: { set, ...(sound === undefined ? {} : { sound }) },
             });
           }
         }
@@ -573,6 +578,12 @@ export function parseMap(
 /** A volume set in Tiled (a sound's `volume`, the map's `musicVolume`): 0 to 1, default 1 (MAP-27). */
 function volumeOf(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+}
+
+/** The sound a collectible plays when it is picked up (`sound`, `volume`; decided 2026-12-01). */
+function pickupSoundOf(object: TiledObject): MusicSpec | undefined {
+  const file = stringOf(propertyOf(object, "sound"));
+  return file === undefined ? undefined : { file, volume: volumeOf(propertyOf(object, "volume")) };
 }
 
 /** A `sound` object (MAP-27): its file, radius, loop and volume; without a file or a radius it plays nothing. */

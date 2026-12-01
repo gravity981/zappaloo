@@ -1033,7 +1033,7 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
     .toMatchObject({
       music: "musik.mp3",
-      loaded: ["brunnen.mp3", "glocke.mp3", "musik.mp3"],
+      loaded: ["brunnen.mp3", "fund.mp3", "glocke.mp3", "musik.mp3"],
       sounds: [
         { name: "brunnen", playing: true },
         { name: "glocke", gain: 0, playing: false },

@@ -659,6 +659,7 @@ export class WorldScene extends Phaser.Scene {
           music: null,
           sounds: [],
           loaded: [],
+          pickups: 0,
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {
@@ -1129,7 +1130,15 @@ export class WorldScene extends Phaser.Scene {
     // The map's sounds and music fade in as the veil comes down (GAME-48).
     const map = this.#map;
     if (map !== undefined) {
-      gameAudioOf(this.game)?.enter(map.id, map.sounds, map.music, map.size);
+      gameAudioOf(this.game)?.enter(
+        map.id,
+        map.sounds,
+        map.music,
+        map.size,
+        map.collectibles.flatMap((item) =>
+          item.collectible?.sound === undefined ? [] : [item.collectible.sound],
+        ),
+      );
       gameAudioOf(this.game)?.update(this.#position);
     }
     const entries = (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0;
@@ -1178,6 +1187,9 @@ export class WorldScene extends Phaser.Scene {
     const copy = picture === undefined ? undefined : this.#copyOf(picture);
     this.#removeObject(area.objectId);
     this.#host?.onCollect?.({ mapId: map.id, object: area.name, set });
+    // The item's sound plays as the picture starts to fly (decided 2026-12-01, GAME-48).
+    const sound = area.collectible?.sound;
+    if (sound !== undefined) gameAudioOf(this.game)?.playPickup(sound);
     // A collectible has no action (decision 5): the animation is all there is, at the full frame rate (GAME-51).
     this.#actNow(PICKUP_FLIGHT_MS + PICKUP_HOLD_MS + SETTLE_MS);
     if (copy !== undefined) this.#flyToMiddle(copy);
