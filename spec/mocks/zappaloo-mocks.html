@@ -601,6 +601,58 @@ select.m-input { appearance: auto; }
   .te-pals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .m-modcard, .m-switch::after { transition: none; } }
+
+/* Hover and pressed feedback for every button of the website and the admin area (WEB-15, story 6.2m).
+   One rule per surface: a filled button gets lighter under the pointer and darker when pressed; a light or
+   transparent one gets a shade of its own text colour. Hover only where there is one (no hover left on after a
+   tap); pressed everywhere; a disabled button shows neither. Pressed also moves a little (press-in), except with
+   prefers-reduced-motion. The buttons over the game (game bar, bubbles, cards) are left as they are. */
+:is(.m-btn, .m-chip, .m-iconbtn, .m-seg button, .m-subtabs button, .m-tab, .m-topnav button, .m-anav button,
+  .m-switch, .m-figure, .m-sw, .m-templates canvas, .m-li.link, .m-modbtns .r, .m-modbtns .u) {
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
+}
+@media (hover: hover) {
+  .m-btn:not(:disabled):hover { background: color-mix(in srgb, var(--w-dark) 84%, white); border-color: color-mix(in srgb, var(--w-dark) 84%, white); }
+  .m-btn.soft:not(:disabled):hover { background: color-mix(in srgb, var(--w-fill) 92%, black); border-color: color-mix(in srgb, var(--w-fill) 92%, black); }
+  .m-btn:is(.ghost, .danger):not(:disabled):hover { background: color-mix(in srgb, currentColor 8%, transparent); border-color: currentColor; }
+  .m-chip:not(:disabled):hover { border-color: color-mix(in srgb, var(--w-line) 45%, var(--w-ink)); background: color-mix(in srgb, white 70%, var(--w-fill)); }
+  .m-chip.on:not(:disabled):hover { background: color-mix(in srgb, var(--w-ink) 84%, white); border-color: color-mix(in srgb, var(--w-ink) 84%, white); }
+  .m-iconbtn:not(:disabled):hover { background: color-mix(in srgb, var(--w-fill) 90%, black); }
+  :is(.m-seg button, .m-subtabs button, .m-tab, .m-topnav button, .m-anav button):not(:disabled):hover { color: var(--w-ink); }
+  :is(.m-seg button, .m-topnav button, .m-anav button):not(.on):not(:disabled):hover { background: color-mix(in srgb, var(--w-ink) 6%, transparent); }
+  .m-subtabs button:not(.on):not(:disabled):hover { border-bottom-color: var(--w-line); }
+  .m-switch:not(:disabled):hover { background: color-mix(in srgb, var(--w-line) 88%, black); }
+  .m-switch.on:not(:disabled):hover { background: color-mix(in srgb, var(--w-ok) 88%, black); }
+  .m-figure:not(:disabled):hover canvas, .m-templates canvas:hover { border-color: color-mix(in srgb, var(--w-line) 40%, var(--w-ink)); }
+  .m-sw:hover { box-shadow: 0 0 0 1.5px var(--w-muted); }
+  .m-modbtns :is(.r, .u):not(:disabled):hover { filter: brightness(1.25); }
+}
+.m-btn:not(:disabled):active { background: color-mix(in srgb, var(--w-dark) 70%, black); border-color: color-mix(in srgb, var(--w-dark) 70%, black); transform: translateY(1px); }
+.m-btn.soft:not(:disabled):active { background: color-mix(in srgb, var(--w-fill) 82%, black); border-color: color-mix(in srgb, var(--w-fill) 82%, black); }
+.m-btn:is(.ghost, .danger):not(:disabled):active { background: color-mix(in srgb, currentColor 16%, transparent); border-color: currentColor; }
+.m-chip:not(:disabled):active { background: var(--w-fill); border-color: color-mix(in srgb, var(--w-line) 45%, var(--w-ink)); transform: scale(0.96); }
+.m-chip.on:not(:disabled):active { background: color-mix(in srgb, var(--w-ink) 70%, black); border-color: color-mix(in srgb, var(--w-ink) 70%, black); }
+.m-iconbtn:not(:disabled):active { background: color-mix(in srgb, var(--w-fill) 78%, black); transform: scale(0.92); }
+:is(.m-seg button, .m-subtabs button, .m-tab, .m-topnav button, .m-anav button):not(:disabled):active { color: var(--w-ink); background: color-mix(in srgb, var(--w-ink) 12%, transparent); }
+.m-subtabs button:not(:disabled):active, .m-tab:not(:disabled):active { border-radius: 8px 8px 0 0; }
+.m-tab:not(:disabled):active { border-radius: 10px; }
+.m-switch:not(:disabled):active { background: color-mix(in srgb, var(--w-line) 75%, black); }
+.m-switch.on:not(:disabled):active { background: color-mix(in srgb, var(--w-ok) 75%, black); }
+.m-figure:not(:disabled):active canvas, .m-templates canvas:active { background: color-mix(in srgb, var(--w-fill) 85%, black); transform: scale(0.95); }
+.m-sw:active { transform: scale(0.9); }
+.m-li.link:active { background: color-mix(in srgb, var(--w-line) 85%, black); margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 8px; }
+.m-modbtns :is(.r, .u):not(:disabled):active { filter: brightness(0.8); transform: scale(0.94); }
+.m-btn.hold:active { transform: none; }
+/* The waiting page: light buttons over the dark door scene (open in the review: in scope or not). */
+@media (hover: hover) {
+  .m-wait-top button:hover { background: rgba(255,255,255,0.26); }
+  .m-wait-hint button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+}
+.m-wait-top button:active { background: rgba(255,255,255,0.36); transform: scale(0.95); }
+.m-wait-hint button:active { background: color-mix(in srgb, currentColor 22%, transparent); transform: scale(0.92); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.m-btn, .m-chip, .m-iconbtn, .m-figure canvas, .m-templates canvas, .m-sw, .m-modbtns .r, .m-modbtns .u, .m-wait-top button, .m-wait-hint button):active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -619,6 +671,9 @@ select.m-input { appearance: auto; }
 <script>
 (() => {
 "use strict";
+
+/* Safari on iOS shows :active only under a touch listener (WEB-15); React has one on its root, the mock adds its own. */
+document.addEventListener("touchstart", () => {}, { passive: true });
 
 /* ---------- icons ---------- */
 const P = {
