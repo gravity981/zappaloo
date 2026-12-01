@@ -298,12 +298,12 @@ select.m-input { appearance: auto; }
 .m-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-sw { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--w-line); cursor: pointer; }
 .m-sw.on { box-shadow: 0 0 0 2.5px var(--w-ink); }
-.m-templates { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.m-templates { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-templates canvas { background: var(--w-fill); border-radius: 10px; border: 1.5px solid var(--w-line); cursor: pointer; flex: none; image-rendering: pixelated; }
 .m-figure { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; flex: none; font: inherit; color: inherit; }
 .m-figure canvas { background: var(--w-fill); border-radius: 10px; border: 1.5px solid var(--w-line); image-rendering: pixelated; }
 .m-figure.on canvas { border-color: currentColor; }
-.m-figure small { font-size: 12px; }
+.m-figname { font-size: 13px; text-align: center; min-height: 1.3em; }
 .m-avatar-stage { background: repeating-conic-gradient(#e3e3dc 0 25%, #ecece6 0 50%) 0 0 / 24px 24px; border-radius: 14px; display: grid; place-items: center; padding: 18px; border: 1px solid var(--w-line); }
 .m-avatar-stage canvas { image-rendering: pixelated; }
 .m-person-tabs { display: flex; gap: 8px; }
@@ -1228,15 +1228,15 @@ add({
 
 /* ===== Game ===== */
 add({
-  id: "onboard-avatar", group: "game", title: "First entry 1 · Avatar", path: "/game (first entry)", reqs: ["GAME-13", "AVA-01", "AVA-02", "AVA-03", "PRES-07"],
+  id: "onboard-avatar", group: "game", title: "First entry 1 · Avatar", path: "/game (first entry)", reqs: ["GAME-13", "AVA-01", "AVA-02", "AVA-03", "AVA-05", "PRES-07"],
   variants: [["start", "Nichts gewählt"], ["chosen", "Alle gewählt"]],
-  shows: ["Step 1 of the guided first entry. The same editor is reused from the profile.", "Stage 5 (decided 2026-11-14): step 2 «Sag hallo» comes with the profiles in stage 6. Until then «Weiter» leads to the RSVP overlay while the RSVP is open, otherwise into the game, and the progress counts the steps that are shown.", "Two choices, one after the other (decided 2026-11-17). First the kind of figure: «Mann», «Frau», «Kind» or «Andere». Only the kinds for which the active world has at least one figure get a button (here «Andere» is missing). The kind of each figure comes from the world package (avatar/figures.json). Choosing a kind picks a random figure of that kind at once.", "Then the figures of that kind are shown as a grid with their labels (a figure without a label shows no name), and the guest can pick another one. «Zufällig» draws again, but only from the figures of the chosen kind (it is off when the kind has one figure only). Choosing another kind picks a new random figure of that kind.", "A walking preview of the chosen figure. Tabs per person: the guest and each companion choose their own kind and figure; a tab with a figure is marked.", "The figures a person may choose depend on the tiers of the figures and the roles of the user (decided 2026-11-17): tier1 for vip, tier2 for staff, tier3 for admin, exact; a user with several roles gets the union; companions always tier1. A kind appears only if the person may choose a figure of it. «Weiter» is off until every person has a figure. There is no skip. Both states are on the State chips; all of it is live and clickable here."],
+  shows: ["Step 1 of the guided first entry. The same editor is reused from the profile.", "Stage 5 (decided 2026-11-14): step 2 «Sag hallo» comes with the profiles in stage 6. Until then «Weiter» leads to the RSVP overlay while the RSVP is open, otherwise into the game, and the progress counts the steps that are shown.", "Two choices, one after the other (decided 2026-11-17). First the kind of figure: «Mann», «Frau», «Kind» or «Andere». Only the kinds for which the active world has at least one figure get a button (here «Andere» is missing). The kind of each figure comes from the world package (avatar/figures.json). Choosing a kind picks a random figure of that kind at once.", "Then the figures of that kind are shown as a grid (see below for the labels), and the guest can pick another one. «Zufällig» draws again, but only from the figures of the chosen kind (it is off when the kind has one figure only). Choosing another kind picks a new random figure of that kind.", "A walking preview of the chosen figure. Tabs per person: the guest and each companion choose their own kind and figure; a tab with a figure is marked.", "The figures a person may choose depend on the tiers of the figures and the roles of the user (decided 2026-11-17): tier1 for vip, tier2 for staff, tier3 for admin, exact; a user with several roles gets the union; companions always tier1. A kind appears only if the person may choose a figure of it. «Weiter» is off until every person has a figure. There is no skip. Both states are on the State chips; all of it is live and clickable here.", "The figures of the kind are a grid that wraps into rows; the page scrolls, the grid has none of its own, and the tiles keep their size (AVA-05, decided 2026-12-01, story 6.2l). No names under the pictures: a figure's label is its tooltip on mouse hover (the browser's own) and its accessible name. The chosen figure's label stands under the walking preview, on every device, as phones have no hover; a figure without a label shows no name. «Frau» has enough figures here to show the rows. The profile reaches the same editor (Avatar bearbeiten)."],
   qs: [{ q: "Can a guest skip the avatar step?", p: "No (decided 2026-11-17): «Weiter» waits until every person has a figure. Choosing a kind already picks a figure, so it takes two taps." }, { n: 66, q: "How does the world package say what kind a figure is?", p: "Proposal: a field `type` per figure in avatar/figures.json with the values male, female, child or other. The editor shows a kind only if a figure has it." }, { n: 67, q: "Must a companion get a figure before the guest may continue?", p: "Mock: yes, every tab needs a figure; the tabs show who is still missing." }, { n: 68, q: "What if a person has a figure that they may no longer choose (their role was revoked)?", p: "Proposal: it falls back to the first figure they may choose, like a figure that the world no longer has (AVA-02)." }],
   render: (v) => flow("Willkommen in der Erlebniswelt", 1, 3, `
     <h1 class="m-h1">Wie siehst du aus?</h1>
     <div class="m-person-tabs" data-single data-avperson>${[["me", "Du"], ["mia", "Mia"]].map(([k, n], i) => `<button type="button" class="m-chip ${i === 0 ? "on" : ""}" data-who="${k}">${n}<span class="m-av-done" data-done="${k}" hidden> ✓</span></button>`).join("")}</div>
     <div class="m-grid-d2" data-avstate="${v || "start"}">
-      <div class="m-stack"><div class="m-avatar-stage"><canvas data-avatar="edit" data-p="14"></canvas><span class="m-hint" data-avempty>Wähle zuerst die Art der Figur.</span></div><button type="button" class="m-btn soft sm" data-avrandom style="align-self:center">Zufällig</button></div>
+      <div class="m-stack"><div class="m-avatar-stage"><canvas data-avatar="edit" data-p="14"></canvas><span class="m-hint" data-avempty>Wähle zuerst die Art der Figur.</span></div><span class="m-figname" data-avname></span><button type="button" class="m-btn soft sm" data-avrandom style="align-self:center">Zufällig</button></div>
       <div class="m-stack" data-aveditor></div>
     </div>`, `<button class="m-btn" data-avnext data-go="onboard-profile" disabled>Weiter</button>`, "game"),
 });
@@ -2514,6 +2514,15 @@ const FIGURES = [
   { id: "guest-3", label: "Tante", type: "female", cfg: { skin: 0, hair: 4, style: 2, clothes: 1, top: 4, acc: 3 } },
   { id: "guest-4", type: "male", cfg: { skin: 3, hair: 1, style: 3, clothes: 0, top: 3, acc: 1 } },
   { id: "guest-5", label: "Kind", type: "child", cfg: { skin: 2, hair: 3, style: 1, clothes: 1, top: 1, acc: 0 } },
+  // More figures of one kind, so that the grid wraps into rows (AVA-05); one has no label.
+  { id: "guest-6", label: "Salbeikleid", type: "female", cfg: { skin: 3, hair: 1, style: 0, clothes: 1, top: 1, acc: 0 } },
+  { id: "guest-7", label: "Rosenkleid", type: "female", cfg: { skin: 1, hair: 0, style: 3, clothes: 1, top: 3, acc: 2 } },
+  { id: "guest-8", label: "Strohhut", type: "female", cfg: { skin: 2, hair: 2, style: 2, clothes: 1, top: 0, acc: 1 } },
+  { id: "guest-9", type: "female", cfg: { skin: 0, hair: 3, style: 1, clothes: 1, top: 2, acc: 0 } },
+  { id: "guest-10", label: "Sonnenblume", type: "female", cfg: { skin: 3, hair: 4, style: 3, clothes: 1, top: 4, acc: 1 } },
+  { id: "guest-11", label: "Brautjungfer", type: "female", cfg: { skin: 1, hair: 1, style: 2, clothes: 1, top: 1, acc: 3 } },
+  { id: "guest-12", label: "Grossmutter", type: "female", cfg: { skin: 0, hair: 4, style: 0, clothes: 1, top: 3, acc: 2 } },
+  { id: "guest-13", label: "Tanzkleid", type: "female", cfg: { skin: 2, hair: 0, style: 1, clothes: 1, top: 2, acc: 0 } },
 ];
 function mountAvatars(root) {
   root.querySelectorAll("canvas[data-avatar]").forEach((cv) => { if (cv.dataset.avatar !== "edit") paintAvatar(cv, FIGURES[0].cfg, +cv.dataset.p); });
@@ -2524,6 +2533,7 @@ function mountAvatars(root) {
   const state = { me: { type: null, fig: null }, mia: { type: null, fig: null } };
   if (root.querySelector("[data-avstate]").dataset.avstate === "chosen") { state.me = { type: "female", fig: 0 }; state.mia = { type: "child", fig: 4 }; }
   const prev = root.querySelector('canvas[data-avatar="edit"]');
+  const name = root.querySelector("[data-avname]");
   const empty = root.querySelector("[data-avempty]"), random = root.querySelector("[data-avrandom]"), next = root.querySelector("[data-avnext]");
   const kinds = FIGURE_KINDS.filter(([k]) => FIGURES.some((g) => g.type === k));
   const pool = (type) => FIGURES.map((g, i) => [g, i]).filter(([g]) => g.type === type).map(([, i]) => i);
@@ -2534,6 +2544,8 @@ function mountAvatars(root) {
     const picked = st.fig !== null;
     prev.style.visibility = picked ? "visible" : "hidden";
     empty.hidden = picked;
+    // The chosen figure's label under the preview, on every device (AVA-05); none for a figure without a label.
+    name.textContent = picked ? FIGURES[st.fig].label || "" : "";
     clearInterval(prev._walk);
     if (picked) {
       paintAvatar(prev, FIGURES[st.fig].cfg, +prev.dataset.p);
@@ -2542,7 +2554,7 @@ function mountAvatars(root) {
     }
     random.disabled = !picked || pool(st.type).length < 2;
     ed.innerHTML = `<div class="m-field"><span>Art der Figur</span><div class="m-chips" data-single>${kinds.map(([k, n]) => `<button type="button" class="m-chip ${st.type === k ? "on" : ""}" data-kind="${k}">${n}</button>`).join("")}</div></div>
-      ${picked ? `<div class="m-field"><span>Figur</span><div class="m-templates">${pool(st.type).map((i) => `<button type="button" class="m-figure ${st.fig === i ? "on" : ""}" data-fig="${i}" aria-label="${FIGURES[i].label || "ohne Name"}"><canvas data-fcv="${i}" width="50" height="70"></canvas><small>${FIGURES[i].label || "–"}</small></button>`).join("")}</div></div>` : ""}
+      ${picked ? `<div class="m-field"><span>Figur</span><div class="m-templates">${pool(st.type).map((i) => `<button type="button" class="m-figure ${st.fig === i ? "on" : ""}" data-fig="${i}" aria-label="${FIGURES[i].label || "ohne Name"}"${FIGURES[i].label ? ` title="${FIGURES[i].label}"` : ""}><canvas data-fcv="${i}" width="50" height="70"></canvas></button>`).join("")}</div></div>` : ""}
       <span class="m-hint">${picked ? "Figuren sind fertige Pixelfiguren aus der aktiven Welt. «Zufällig» wählt nur unter den Figuren dieser Art." : "Danach wird gleich eine Figur dieser Art für dich ausgewählt."}</span>`;
     ed.querySelectorAll("canvas[data-fcv]").forEach((c) => paintAvatar(c, FIGURES[+c.dataset.fcv].cfg, 5));
     for (const k of ["me", "mia"]) root.querySelector(`[data-done="${k}"]`).hidden = state[k].fig === null;
