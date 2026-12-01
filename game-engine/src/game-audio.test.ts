@@ -30,7 +30,12 @@ class FakeSource {
   onended: (() => void) | null = null;
   started = false;
   stopped = false;
-  connect = (): undefined => undefined;
+  /** The gain node it plays through. */
+  node?: FakeGain;
+  connect = (node: FakeGain): undefined => {
+    this.node = node;
+    return undefined;
+  };
   disconnect = (): undefined => undefined;
   start(): void {
     this.started = true;
@@ -260,6 +265,74 @@ describe("the game's sound", () => {
     expect(audio.state.pickups).toBe(1);
     const source = sources.find((item) => item.buffer?.file === "fund.mp3");
     expect(source?.loop).toBe(false);
+  });
+
+  it("[GAME-48][GAME-30] the music that plays on dips to a tenth while a portal is taken and comes back at the entry", async () => {
+    const { GameAudio, MUSIC_DIP, unlockGameSound } = await load();
+    const audio = new GameAudio(URLS);
+    audio.enter("kirche", [], MUSIK, TILE);
+    unlockGameSound();
+    audio.setOn(true);
+    await settle();
+    audio.update({ x: 0, y: 0 });
+    const music = sources.find((source) => source.buffer?.file === "musik.mp3");
+    expect(music?.node?.gain.value).toBe(0.5);
+    audio.leave(MUSIK, 0.35);
+    expect(music?.node?.gain.value).toBeCloseTo(0.5 * MUSIC_DIP);
+    expect(music?.stopped).toBe(false);
+    audio.enter("garten", [], MUSIK, TILE, [], 0.45);
+    audio.update({ x: 0, y: 0 });
+    expect(music?.node?.gain.value).toBe(0.5);
+    expect(sources.filter((source) => source.buffer?.file === "musik.mp3")).toHaveLength(1);
+  });
+
+  it("[GAME-48] only one music track plays on the page: a newer game owns it, the older one plays again only when the newer is gone", async () => {
+    const { GameAudio, unlockGameSound } = await load();
+    const older = new GameAudio(URLS);
+    older.enter("kirche", [], MUSIK, TILE);
+    unlockGameSound();
+    older.setOn(true);
+    await settle();
+    older.update({ x: 0, y: 0 });
+    const first = sources.find((source) => source.buffer?.file === "musik.mp3");
+    expect(first?.stopped).toBe(false);
+    // A second game, as when the first is left behind a page or React mounts the game twice.
+    const newer = new GameAudio(URLS);
+    expect(first?.stopped).toBe(true);
+    newer.enter("kirche", [], MUSIK, TILE);
+    newer.setOn(true);
+    await settle();
+    older.update({ x: 0, y: 0 });
+    newer.update({ x: 0, y: 0 });
+    const playing = sources.filter(
+      (source) => source.buffer?.file === "musik.mp3" && !source.stopped,
+    );
+    expect(playing).toHaveLength(1);
+    // The newer game goes and the older one stays (the preview drops a reload that failed): it plays again.
+    newer.destroy();
+    older.update({ x: 0, y: 0 });
+    expect(
+      sources.filter((source) => source.buffer?.file === "musik.mp3" && !source.stopped),
+    ).toHaveLength(1);
+  });
+
+  it("[GAME-48][PWA-07] a destroyed game is silent at once and stays so", async () => {
+    const { GameAudio, unlockGameSound } = await load();
+    const audio = new GameAudio(URLS);
+    audio.enter("garten", [BRUNNEN], MUSIK, TILE);
+    unlockGameSound();
+    audio.setOn(true);
+    await settle();
+    audio.update({ x: 0, y: 0 });
+    expect(sources.length).toBeGreaterThan(0);
+    audio.destroy();
+    expect(sources.every((source) => source.stopped)).toBe(true);
+    const started = sources.length;
+    audio.destroy();
+    audio.setOn(true);
+    audio.update({ x: 0, y: 0 });
+    audio.playPickup({ file: "brunnen.mp3", volume: 1 });
+    expect(sources).toHaveLength(started);
   });
 
   it("[GAME-48] off fades out, stops everything and lets the files go", async () => {

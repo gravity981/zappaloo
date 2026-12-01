@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PAUSED_REGISTRY_KEY } from "./host.ts";
-import { rememberPause, setLoopAsleep, startsPaused, type PauseStore } from "./pause.ts";
+import {
+  rememberPause,
+  setLoopAsleep,
+  startsPaused,
+  wakeToFinish,
+  type PauseStore,
+} from "./pause.ts";
 
 /** A registry like Phaser's data manager, kept in a map. */
 function registry(): PauseStore & { values: Map<string, unknown> } {
@@ -75,5 +81,21 @@ describe("the game loop behind a page (GAME-44)", () => {
     setLoopAsleep(l, false, true);
     setLoopAsleep(l, true, true);
     expect(l.calls).toEqual([]);
+  });
+
+  it("[PWA-07][GAME-48] a game destroyed while its loop sleeps wakes it, so that Phaser tears it down in its next frame", () => {
+    const asleep = loop(false);
+    wakeToFinish(asleep, true, false);
+    expect(asleep.calls).toEqual(["resetDelta", "wake"]);
+    // A running loop tears it down by itself, a game that has not booted runs its first frame anyway, and a loop a
+    // test plays by hand is left alone.
+    for (const [l, booted, manual] of [
+      [loop(true), true, false],
+      [loop(false), false, false],
+      [loop(false), true, true],
+    ] as const) {
+      wakeToFinish(l, booted, manual);
+      expect(l.calls).toEqual([]);
+    }
   });
 });

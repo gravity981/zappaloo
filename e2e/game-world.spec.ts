@@ -1062,6 +1062,77 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
   expect(await page.evaluate(() => localStorage.getItem("zappaloo.game.sound"))).toBe("off");
 });
 
+test("[GAME-48][PWA-07] a game left while a page is open over it falls silent: back in the game, one music track plays", async ({
+  page,
+  context,
+}) => {
+  // Counts the music sources that play: the test world's music is a looping file of two seconds.
+  await context.addInitScript(() => {
+    const seen = window as unknown as { music: { stopped: boolean }[] };
+    seen.music = [];
+    // Called with `apply` on the source, so the methods are taken off the prototype on purpose.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const originalStart = AudioBufferSourceNode.prototype.start;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const originalStop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (
+      this: AudioBufferSourceNode & { track?: { stopped: boolean } },
+      ...args: [number?, number?, number?]
+    ) {
+      if (this.loop && this.buffer !== null && Math.abs(this.buffer.duration - 2) < 0.3) {
+        this.track = { stopped: false };
+        seen.music.push(this.track);
+      }
+      originalStart.apply(this, args);
+    };
+    AudioBufferSourceNode.prototype.stop = function (
+      this: AudioBufferSourceNode & { track?: { stopped: boolean } },
+      ...args: [number?]
+    ) {
+      if (this.track !== undefined) this.track.stopped = true;
+      originalStop.apply(this, args);
+    };
+  });
+  const playing = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { music: { stopped: boolean }[] }).music.filter((m) => !m.stopped)
+          .length,
+    );
+  /** Leaves the game for the website and comes back, inside the page (the router, no reload). */
+  const navigate = (path: string) =>
+    page.evaluate((to) => {
+      history.pushState({}, "", to);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  await page.getByRole("button", { name: "Ton einschalten" }).click();
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
+
+  // A page over the game: the game stands still and its loop sleeps (GAME-44).
+  const altar = (await page.evaluate(() => window.__zappaloo?.game?.clickables() ?? [])).find(
+    (item) => item.name === "altar",
+  );
+  if (altar === undefined) throw new Error("the start map has no object altar");
+  await tapSettledObject(page, altar);
+  await expect(page.getByRole("dialog", { name: "Programm" })).toBeVisible({ timeout: 10_000 });
+
+  // Left for the website from there, the game is destroyed and its music stops at once.
+  await navigate("/programme");
+  await expect(page.getByTestId("game-canvas")).toHaveCount(0);
+  await expect.poll(playing).toBe(0);
+
+  // Back in the game, the sound is still on (remembered), and one music track plays, not two.
+  await navigate("/game");
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
+  await page.waitForTimeout(1000);
+  expect(await playing()).toBe(1);
+});
+
 test("[GAME-49][MAP-28] the wall with visible: true shows its marker when the player comes near, even without touching it, and the marker fades as they leave", async ({
   page,
   context,

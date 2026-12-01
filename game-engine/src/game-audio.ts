@@ -18,6 +18,8 @@ import {
 export const HUSH_FADE_S = 0.3;
 /** The fade of a change of map: out when the portal is taken, in when the veil comes down (decided 2026-12-01). */
 export const MAP_FADE_S = 1;
+/** The share of its volume the music keeps while a portal is taken, until the flash of the entry (decided 2026-12-01). */
+export const MUSIC_DIP = 0.1;
 /** How quickly a sound's gain follows the player's steps (a time constant, so steps do not crackle). */
 const FOLLOW_S = 0.05;
 
@@ -51,6 +53,13 @@ export function attachGameAudio(game: object, audio: GameAudio): void {
   ofGame.set(game, audio);
 }
 const games = new Set<GameAudio>();
+/**
+ * The games in the order they were made: only one music track plays on the page (decided 2026-12-01, story 6.2g.2),
+ * the newest game's (the last). An older game that is still there (its teardown waits for a frame) does not start
+ * music while a newer one exists; it gets the music back only when the newer games are gone.
+ */
+const musicOrder: GameAudio[] = [];
+const ownsMusic = (game: GameAudio): boolean => musicOrder.at(-1) === game;
 
 const anyOn = (): boolean => [...games].some((game) => game.on);
 
@@ -149,10 +158,13 @@ export class GameAudio {
   readonly #buffers = new Map<string, AudioBuffer>();
   readonly #loading = new Set<string>();
   #offTimer?: ReturnType<typeof setTimeout>;
+  #destroyed = false;
 
   constructor(urls: ReadonlyMap<string, string>) {
     this.#urls = urls;
     games.add(this);
+    musicOrder.at(-1)?.stopMusicForNewerGame();
+    musicOrder.push(this);
   }
 
   get on(): boolean {
@@ -161,7 +173,7 @@ export class GameAudio {
 
   /** The guest's choice (the speaker button): on loads the map's files and plays; off fades out and lets them go. */
   setOn(on: boolean): void {
-    if (on === this.#on) return;
+    if (on === this.#on || this.#destroyed) return;
     this.#on = on;
     if (on) {
       clearTimeout(this.#offTimer);
@@ -173,7 +185,7 @@ export class GameAudio {
         this.#master.gain.value = 0;
         this.#master.connect(audio.destination);
       }
-      this.#buildMap(audio, false);
+      this.#buildMap(audio);
       this.#applyMaster(HUSH_FADE_S);
       this.#loadFiles();
       if (this.#player !== undefined) this.update(this.#player);
@@ -190,14 +202,15 @@ export class GameAudio {
 
   /** A page is open over the game (GAME-11): the sound fades out, and back when it closes. */
   setHushed(hushed: boolean): void {
-    if (hushed === this.#hushed) return;
+    if (hushed === this.#hushed || this.#destroyed) return;
     this.#hushed = hushed;
     this.#applyMaster(HUSH_FADE_S);
   }
 
   /**
-   * The player has entered a map (the veil came down): its sounds fade in, and its music unless the same music plays
-   * on. A restart of the same map (a change of zoom in the preview) changes nothing.
+   * The player has entered a map (the veil came down): its sounds and new music fade in over `fadeIn` seconds (the
+   * flash of the entry), and music that played on comes back from its dip to its volume. A restart of the same map
+   * (a change of zoom in the preview) changes nothing.
    */
   enter(
     mapId: string,
@@ -205,27 +218,37 @@ export class GameAudio {
     music: MusicSpec | undefined,
     size: TileSize,
     pickups: readonly MusicSpec[] = [],
+    fadeIn = MAP_FADE_S,
   ): void {
-    if (mapId === this.#mapId) return;
+    if (mapId === this.#mapId || this.#destroyed) return;
     this.#pickups = [...pickups];
     this.#leaveSounds();
-    this.#changeMusic(music);
+    this.#changeMusic(music, fadeIn);
     this.#mapId = mapId;
     this.#size = size;
     this.#voices = sounds.map((spec) => ({ spec, wasInRange: false, gain: 0 }));
     this.#player = undefined;
     const audio = this.#on ? pageContext : undefined;
     if (audio !== undefined) {
-      this.#buildMap(audio, true);
+      this.#buildMap(audio, fadeIn);
       this.#release();
       this.#loadFiles();
     }
   }
 
-  /** A portal is taken: the map's sounds fade out, and its music unless the next map plays the same (decided 2026-12-01). */
-  leave(nextMusic: MusicSpec | undefined): void {
+  /**
+   * A portal is taken: the map's sounds fade out, and its music too unless the next map plays the same; that music
+   * dips to {@link MUSIC_DIP} of its volume within `dip` seconds (the white-out) until the next map is entered
+   * (decided 2026-12-01).
+   */
+  leave(nextMusic: MusicSpec | undefined, dip = HUSH_FADE_S): void {
+    if (this.#destroyed) return;
     this.#leaveSounds();
-    if (!musicPlaysOn(this.#music?.spec, nextMusic)) this.#changeMusic(undefined);
+    const music = this.#music;
+    if (music === undefined || !musicPlaysOn(music.spec, nextMusic)) this.#changeMusic(undefined);
+    else if (music.node !== undefined && pageContext !== undefined) {
+      rampTo(music.node.gain, music.spec.volume * MUSIC_DIP, dip, pageContext.currentTime);
+    }
     this.#mapId = undefined;
     this.#voices = [];
   }
@@ -235,7 +258,7 @@ export class GameAudio {
    * item). Without sound, or before its file is there, nothing plays; under a page it is hushed like every sound.
    */
   playPickup(sound: MusicSpec): void {
-    const audio = this.#on ? pageContext : undefined;
+    const audio = this.#on && !this.#destroyed ? pageContext : undefined;
     const buffer = this.#buffers.get(sound.file);
     if (audio === undefined || this.#master === undefined || buffer === undefined) return;
     const node = audio.createGain();
@@ -254,6 +277,7 @@ export class GameAudio {
 
   /** The player's feet moved: each sound's gain follows the distance; loops start and stop with the range (GAME-48). */
   update(player: Point): void {
+    if (this.#destroyed) return;
     this.#player = player;
     const audio = this.#on ? pageContext : undefined;
     for (const voice of this.#voices) {
@@ -279,9 +303,14 @@ export class GameAudio {
       voice.wasInRange = inRange;
     }
     const music = this.#music;
+    // A game that owns the music again (the newer game is gone) fades its music in anew.
+    if (audio !== undefined && ownsMusic(this) && music !== undefined && music.node === undefined) {
+      this.#buildMap(audio, MAP_FADE_S);
+    }
     const musicBuffer = music === undefined ? undefined : this.#buffers.get(music.spec.file);
     if (
       audio !== undefined &&
+      ownsMusic(this) &&
       music?.node !== undefined &&
       music.source === undefined &&
       musicBuffer !== undefined
@@ -309,8 +338,11 @@ export class GameAudio {
     };
   }
 
-  /** The game is gone: everything stops and the page's context rests if no other game plays. */
+  /** The game is gone: everything stops at once and the page's context rests if no other game plays. */
   destroy(): void {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    musicOrder.splice(musicOrder.indexOf(this), 1);
     clearTimeout(this.#offTimer);
     this.#tearDown();
     this.#master?.disconnect();
@@ -341,17 +373,17 @@ export class GameAudio {
     voice.source = source;
   }
 
-  /** The nodes of the map's sounds and music; with `fadeIn` the bus and new music rise from silence. */
-  #buildMap(audio: AudioContext, fadeIn: boolean): void {
+  /** The nodes of the map's sounds and music; with `fadeIn` seconds the bus and new music rise from silence. */
+  #buildMap(audio: AudioContext, fadeIn?: number): void {
     const master = this.#master;
     if (master === undefined) return;
     const now = audio.currentTime;
     if (this.#bus === undefined) {
       this.#bus = audio.createGain();
       this.#bus.connect(master);
-      if (fadeIn) {
+      if (fadeIn !== undefined) {
         this.#bus.gain.value = 0;
-        rampTo(this.#bus.gain, 1, MAP_FADE_S, now);
+        rampTo(this.#bus.gain, 1, fadeIn, now);
       }
     }
     for (const voice of this.#voices) {
@@ -364,9 +396,9 @@ export class GameAudio {
     if (music !== undefined && music.node === undefined) {
       music.node = audio.createGain();
       music.node.connect(master);
-      if (fadeIn) {
+      if (fadeIn !== undefined) {
         music.node.gain.value = 0;
-        rampTo(music.node.gain, music.spec.volume, MAP_FADE_S, now);
+        rampTo(music.node.gain, music.spec.volume, fadeIn, now);
       } else music.node.gain.value = music.spec.volume;
     }
   }
@@ -391,14 +423,17 @@ export class GameAudio {
     }, MAP_FADE_S * 1000);
   }
 
-  /** The music of the next map: the same file plays on (its volume follows the new map); another fades out. */
-  #changeMusic(next: MusicSpec | undefined): void {
+  /**
+   * The music of the next map: the same file plays on and goes to the new map's volume within `fadeIn` seconds (from
+   * its dip, after a portal); another fades out.
+   */
+  #changeMusic(next: MusicSpec | undefined, fadeIn = MAP_FADE_S): void {
     const current = this.#music;
     const audio = pageContext;
     if (current !== undefined && next !== undefined && musicPlaysOn(current.spec, next)) {
       current.spec = next;
       if (current.node !== undefined && audio !== undefined) {
-        rampTo(current.node.gain, next.volume, MAP_FADE_S, audio.currentTime);
+        rampTo(current.node.gain, next.volume, fadeIn, audio.currentTime);
       }
       return;
     }
@@ -413,6 +448,14 @@ export class GameAudio {
       } else stop(source);
     }
     this.#music = next === undefined ? undefined : { spec: next };
+  }
+
+  /** A newer game owns the music: this game's music stops now and starts again only when the newer games are gone. */
+  stopMusicForNewerGame(): void {
+    if (this.#music === undefined) return;
+    stop(this.#music.source);
+    this.#music.node?.disconnect();
+    this.#music = { spec: this.#music.spec };
   }
 
   #tearDown(): void {

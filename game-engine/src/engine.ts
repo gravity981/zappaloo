@@ -8,7 +8,7 @@ import { WorldScene } from "./GameScene.ts";
 import { FrameClock } from "./frame-clock.ts";
 import { attachGameAudio, GameAudio, gameAudioOf } from "./game-audio.ts";
 import { isPlayedByHand } from "./manual-clock.ts";
-import { rememberPause, setLoopAsleep } from "./pause.ts";
+import { rememberPause, setLoopAsleep, wakeToFinish } from "./pause.ts";
 import { gameRandom } from "./random.ts";
 import { releaseContext } from "./release-context.ts";
 import { showStartScreen } from "./start-screen.ts";
@@ -66,6 +66,14 @@ export function createGame({ parent, ...options }: GameMountOptions): GameInstan
   game.registry.set(ENGINE_CONFIG_REGISTRY_KEY, options);
   const audio = new GameAudio(options.world.audio);
   attachGameAudio(game, audio);
+  // Destroyed, the game is silent at once, and a loop asleep behind a page wakes so that Phaser finishes the teardown
+  // in its next frame: otherwise its music played on beside the music of the next game (story 6.2g.2).
+  const destroy = game.destroy.bind(game);
+  game.destroy = (removeCanvas: boolean, noReturn?: boolean): void => {
+    audio.destroy();
+    destroy(removeCanvas, noReturn);
+    wakeToFinish(game.loop, game.isBooted, isPlayedByHand(game));
+  };
   game.events.once(Phaser.Core.Events.DESTROY, () => {
     audio.destroy();
   });

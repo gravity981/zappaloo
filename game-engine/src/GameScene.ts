@@ -114,7 +114,7 @@ import { glowRuns } from "./glow-culling.ts";
 import { cullIsometricInView } from "./iso-cull.ts";
 import { ViewCuller } from "./view-culling.ts";
 import { FramePacer, SETTLE_MS } from "./frame-pacing.ts";
-import { gameAudioOf } from "./game-audio.ts";
+import { gameAudioOf, MAP_FADE_S } from "./game-audio.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -1138,6 +1138,8 @@ export class WorldScene extends Phaser.Scene {
         map.collectibles.flatMap((item) =>
           item.collectible?.sound === undefined ? [] : [item.collectible.sound],
         ),
+        // Over the flash of the entry, the music back from its dip and the new sounds in (story 6.2g.2).
+        this.#flash ? FLASH_MS / 1000 : MAP_FADE_S,
       );
       gameAudioOf(this.game)?.update(this.#position);
     }
@@ -2627,7 +2629,7 @@ export class WorldScene extends Phaser.Scene {
   #transition(mapId: string, spawn: string | undefined): void {
     this.#transitioning = true;
     // The map's sounds fade out; its music too, unless the next map plays the same (GAME-48).
-    gameAudioOf(this.game)?.leave(this.#world?.maps.get(mapId)?.music);
+    gameAudioOf(this.game)?.leave(this.#world?.maps.get(mapId)?.music, WHITEOUT_MS / 1000);
     // The screen fades out to white first (GAME-30); only when it is white is the new map loaded. The restart throws
     // the camera's fade away, so a white layer of the game takes over at that moment, and the loading veil goes up
     // over it; the new scene takes both down when it is ready, and enters with its flash from white.

@@ -212,6 +212,22 @@ Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number
 Requirements: GAME-16.
 Re-verified: GAME-06, GAME-15, GAME-25, GAME-26, GAME-47.
 
+### Story 6.2g.2 – One music track, and the music dips while a portal is taken — Done (2026-12-01), check by ear open
+
+Inserted 2026-12-01 at the project owner's request, after 6.2g.1 (built first: it was asked for while 6.2g.1 was not started). Found in the event's world: the music played twice at once.
+
+**Cause** (2026-12-01). A change of map keeps one music track: checked through the portal of the test world (church → garden, the same music file) and through the preview's map selector with the event's package, counting the playing music sources. The second track comes from a game that is not destroyed: Phaser's `game.destroy()` only marks the game and tears it down in its next frame (`Game.step`, `pendingDestroy`), and the sound of a game was released by Phaser's `DESTROY` event. While a page is open over the game, its loop sleeps (GAME-44), so a game left from that page (a link to the website) is never torn down: its music plays on, and the next game starts the music again. The development server's React StrictMode, which creates and destroys the game once more on mount, can do the same while the first game has not run a frame. The WebGL context of such a game is not released either (PWA-07).
+
+**Decided** (2026-12-01, with the project owner):
+1. **Only one music track plays on the page.** The newest game owns the music; an older game that is still there does not start music while a newer one exists (it gets it back when the newer games are gone), and its music stops when a newer game is made.
+2. **A destroyed game is silent at once:** `destroy()` releases the game's sound immediately and wakes a sleeping loop, so that Phaser finishes the teardown (and releases the WebGL context, PWA-07).
+3. **The music dips while a portal is taken:** when the portal is taken, music that plays on (the next map names the same file) falls to **10 %** of its volume within the white-out (0.35 s); other music fades out as before. When the veil comes down, the music comes back to its volume over the flash of the entry (0.45 s, GAME-30), and the new map's sounds and new music fade in over the flash too (before: 1 s from the veil). Without a flash (a change of map in the preview) they fade in over 1 s as before.
+
+- Built (2026-12-01): `GameAudio` (`game-audio.ts`) has a page-wide music owner (the newest game, the last of `musicOrder`; `stopMusicForNewerGame` silences the older one), an idempotent `destroy()` that every method respects, `leave(next, dip)` with `MUSIC_DIP` (0.1) and `enter(..., fadeIn)`; `GameScene` passes the white-out (`WHITEOUT_MS`) and the flash (`FLASH_MS`, or `MAP_FADE_S` without a flash). `createGame` wraps `game.destroy`: the sound is released at once and `wakeToFinish` (`pause.ts`) wakes a sleeping, booted loop so that Phaser tears the game down. Tests: `game-audio.test.ts` (the dip and the return, one owner, a destroyed game stays silent), `pause.test.ts` (`wakeToFinish`), and the e2e test "a game left while a page is open over it falls silent", which fails without the change (the music of the left game played on) and passes with it. Open: the check of the dip by ear in the event's world and on the iPhone.
+
+Requirements: GAME-48.
+Re-verified: PWA-07, GAME-30.
+
 ### Story 6.2h – Falling petals (dropped)
 
 Dropped in the refinement (2026-11-29, decision 3): chapter 3 of the proposals is not part of this epic.
