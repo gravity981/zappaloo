@@ -5,6 +5,7 @@ import { PhaseTimes } from "./frame-stats.ts";
 import { parseDebugSwitches } from "./debug-switches.ts";
 import { canvasBufferSize, canvasPixelRatio, MAX_PIXEL_RATIO } from "./pixel-grid.ts";
 import { WorldScene } from "./GameScene.ts";
+import { FrameClock } from "./frame-clock.ts";
 import { isPlayedByHand } from "./manual-clock.ts";
 import { rememberPause, setLoopAsleep } from "./pause.ts";
 import { gameRandom } from "./random.ts";
@@ -25,6 +26,19 @@ function deviceRatio(): number {
   return canvasPixelRatio(window.devicePixelRatio, debugRatioCap ?? MAX_PIXEL_RATIO);
 }
 
+/**
+ * Moves the game at each step by the time since its last step (`FrameClock`), in place of the time Phaser hands it:
+ * with a frame limit Phaser counts time twice, and without one it smooths it (6.2f.1f). A game a test plays by hand
+ * (`advanceGame`) keeps the time the test gives.
+ */
+function stepByElapsedTime(game: GameInstance): void {
+  const clock = new FrameClock();
+  const step = game.step.bind(game);
+  game.step = (time: number, delta: number): void => {
+    step(time, isPlayedByHand(game) ? delta : clock.next(time, delta));
+  };
+}
+
 export type GameMountOptions = GameEngineOptions & { parent: HTMLElement };
 
 /** Creates the reusable Phaser game with host selection and callbacks. */
@@ -43,6 +57,8 @@ export function createGame({ parent, ...options }: GameMountOptions): GameInstan
     render: { preserveDrawingBuffer: options.preserveDrawingBuffer ?? false },
     scale: { mode: Phaser.Scale.NONE, width: initial.width, height: initial.height },
     scene: [WorldScene],
+    // Before the loop starts and binds the step (GAME-10, GAME-51).
+    callbacks: { postBoot: stepByElapsedTime },
   });
   game.registry.set(ENGINE_CONFIG_REGISTRY_KEY, options);
   game.registry.set(PIXEL_RATIO_REGISTRY_KEY, ratio);
