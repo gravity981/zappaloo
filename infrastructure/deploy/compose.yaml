@@ -64,7 +64,7 @@ services:
 
   # Staging only (COMPOSE_PROFILES=mailpit): catches all outgoing mail (OPS-13).
   mailpit:
-    image: axllent/mailpit:v1.33.0
+    image: axllent/mailpit:v1.34.0
     platform: linux/amd64
     profiles: [mailpit]
     restart: unless-stopped
