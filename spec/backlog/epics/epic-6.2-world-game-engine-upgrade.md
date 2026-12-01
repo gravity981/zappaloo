@@ -194,6 +194,24 @@ Mock screens: game (sound button in the game bar).
 Requirements: MAP-27, GAME-48.
 Re-verified: PWA-07, GAME-14.
 
+### Story 6.2g.1 – Taps on the visible picture, and portals only from their approach point
+
+Inserted 2026-12-01 at the project owner's request, after story 6.2g; the number keeps the letters of 6.2i – 6.2k. Found in the event's world: a tap on the empty, transparent part of the train portal's picture took the portal, and the portal was taken without the figure walking to its approach point.
+
+**Cause** (read from the code, 2026-12-01). (1) A tile object's shape for the tap is the rectangle of its whole picture (`rectangleToPolygon` in `map-model.ts`), and `clickableAt` (`interaction.ts`) takes a tap within 12 map pixels of it (`TAP_TOLERANCE`): the transparent margins of the picture count as the object. The train of the event's world is a picture of 165 × 111 pixels with much empty canvas. (2) `arrivedAt` counts the figure as arrived within one tile width (64 px) of the approach point **or** of that rectangle, and `#walkToObject` runs the action at once when the figure has "arrived" before walking; `clickableInReach` (Enter/Space) uses the same rectangle. Near the train's empty canvas the portal is therefore taken without a walk. The approach points of both trains lie inside the picture but outside the collision polygon, so the figure can reach them.
+
+**Decided** (2026-12-01, with the project owner):
+1. **Taps count on the visible picture, for every tile object:** portals, clickable tile objects and collectibles. A tap means a tile object only when a visible pixel of its picture (alpha above 0) lies within **4 map pixels** of the tapped point (8 CSS pixels at the zoom of 2), so that thin parts such as wheels can still be hit with a finger; a tap on the empty canvas farther away goes to the ground (a walk there, GAME-10). Clickable objects drawn as rectangles or polygons keep their shape and the 12 px tolerance. The edge indicator's tap (GAME-26) aims at a visible point of the object.
+2. **A portal is taken only at its approach point:** a tap, and Enter or Space, always walk the figure to the portal's approach point first (or to the nearest reachable point when the approach point cannot be reached, GAME-16, 6.2c.2), however near the figure already is; the portal is taken when the walk has ended there. Standing on the approach point already, it is taken at once. Clickable objects and NPCs keep running their action within one tile width of their approach point.
+3. Enter/Space finds a portal by its approach point only (within one tile width), no longer by its picture's rectangle.
+
+- Engine: the visible pixels of the tile objects' pictures (from the loaded textures) give the hit test of a tap; `clickableAt`, `collectibleUnder` for the tap and the indicator's tap use it; `arrivedAt` and `clickableInReach` treat a portal by its approach point only. In the app and the game preview.
+- Spec: GAME-16 (the tap means the visible picture of a tile object; a portal is taken only at its approach point) and 14.2 "Portals in format version 3".
+- Tests: a tap on a transparent part of a tile object's picture walks to the ground and activates nothing, a tap on or within 4 px of a visible pixel means the object; a tap on a portal from near its picture walks to the approach point before it is taken; Enter beside the picture but away from the approach point does not take it.
+- Check: the trains of the event's world in the game preview and on the iPhone.
+Requirements: GAME-16.
+Re-verified: GAME-06, GAME-15, GAME-25, GAME-26, GAME-47.
+
 ### Story 6.2h – Falling petals (dropped)
 
 Dropped in the refinement (2026-11-29, decision 3): chapter 3 of the proposals is not part of this epic.
