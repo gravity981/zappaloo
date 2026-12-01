@@ -5,6 +5,7 @@
 import {
   tiledMapSchema,
   WORLD_ACTIONS,
+  WORLD_AUDIO_NAME_PATTERN,
   WORLD_BUILTIN_PAGES,
   WORLD_ID_PATTERN,
   WORLD_LIMITS,
@@ -40,6 +41,8 @@ export interface MapContext {
   figureIds?: ReadonlySet<string>;
   /** The ids of the collectible sets of the package (format version 3), to check what a collectible names. */
   collectibleSetIds?: ReadonlySet<string>;
+  /** The names of the files in `audio/` (format version 3), to check what a sound and the map's music name. */
+  audioFiles?: ReadonlySet<string>;
 }
 
 /** A portal of a valid map, with its target; checked against the other maps by `checkMapReferences`. */
@@ -59,6 +62,8 @@ export interface MapInfo {
   tilesetImages: Set<string>;
   /** The ids of the collectible sets the map's collectibles name (format version 3). */
   collectibleSets: Set<string>;
+  /** The names of the files of `audio/` that the map's sounds and its music name (format version 3, MAP-27). */
+  audioFiles: Set<string>;
 }
 
 export interface MapResult {
@@ -88,6 +93,7 @@ const SHAPES: Record<string, Shape[]> = {
   portal: ["tile"],
   clickable: ["rectangle", "polygon", "tile"],
   collectible: ["tile"],
+  sound: ["point"],
   decoration: ["rectangle", "polygon", "tile", "point"],
   seat: ["point"],
   npc: ["point"],
@@ -106,6 +112,7 @@ const PROPERTIES: Record<string, string[]> = {
   portal: ["targetMap", "targetSpawn"],
   clickable: ["label", "approach", "action", "page", "contentId", "minigameId", "hidden"],
   collectible: ["set", "label", "approach"],
+  sound: ["file", "radius", "loop", "volume"],
   decoration: [],
   seat: ["table"],
   npc: ["figure", "label", "path", "action", "page", "contentId", "minigameId"],
@@ -118,7 +125,7 @@ const PROPERTIES: Record<string, string[]> = {
 };
 
 /** The object types of format version 3 only (14.2, story 6g). */
-const V3_TYPES: readonly string[] = ["npc", "path", "collectible"];
+const V3_TYPES: readonly string[] = ["npc", "path", "collectible", "sound"];
 
 /** The property each action of a clickable object needs (14.2). */
 const ACTION_PROPERTY: Record<string, "page" | "contentId" | "minigameId"> = {
@@ -515,6 +522,25 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   const switches: readonly string[] = (context.formatVersion ?? 2) >= 3 ? WORLD_MAP_SWITCHES : [];
   for (const key of mapProperties.keys()) {
     if (key === "name") continue;
+    // The music of format version 3 loops under the whole map (MAP-27).
+    if (key === "music" && (context.formatVersion ?? 2) >= 3) {
+      checkAudioName(mapProperties.get(key), "music", file, findings, context, objects.audioFiles);
+      continue;
+    }
+    // The volume of the music, set in Tiled (decided 2026-12-01); without music it has nothing to set.
+    if (key === "musicVolume" && (context.formatVersion ?? 2) >= 3) {
+      checkVolume(mapProperties.get(key), "musicVolume", file, findings);
+      if (!mapProperties.has("music")) {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            "the map property musicVolume is not used without music",
+          ),
+        );
+      }
+      continue;
+    }
     // The switches of format version 3 are properties of the platform: an effect is on unless it is `false`.
     if (switches.includes(key)) {
       if (typeof mapProperties.get(key) !== "boolean") {
@@ -554,6 +580,7 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
       portals: objects.portals,
       tilesetImages,
       collectibleSets: objects.collectibleSets,
+      audioFiles: objects.audioFiles,
     },
     findings,
   };
@@ -1082,6 +1109,8 @@ interface ObjectsResult {
   paths: Set<string>;
   /** The ids of the collectible sets the collectibles of the map name. */
   collectibleSets: Set<string>;
+  /** The files of `audio/` that the sounds of the map name (and, added later, its music). */
+  audioFiles: Set<string>;
   /** Whether a collision rectangle, polygon or border is on the map. */
   collision: boolean;
   /** Whether a tile with a collision guide is placed on the map. */
@@ -1105,6 +1134,7 @@ function checkObjects(
     npcs: [],
     paths: new Set(),
     collectibleSets: new Set(),
+    audioFiles: new Set(),
     collision: false,
     placedBlocking: false,
   };
@@ -1230,7 +1260,8 @@ function checkObject(
     type === "clickable" ||
     type === "npc" ||
     type === "path" ||
-    type === "collectible"
+    type === "collectible" ||
+    type === "sound"
   ) {
     if (!WORLD_ID_PATTERN.test(name)) {
       findings.push(
@@ -1246,7 +1277,7 @@ function checkObject(
         errorFinding(
           file,
           "map_object",
-          "the name is used by another spawn, portal, clickable object, NPC, path or collectible",
+          "the name is used by another spawn, portal, clickable object, NPC, path, collectible or sound",
           label,
         ),
       );
@@ -1270,6 +1301,8 @@ function checkObject(
     checkClickable(label, file, findings, properties);
   } else if (type === "collectible") {
     checkCollectible(label, file, findings, properties, context, result);
+  } else if (type === "sound") {
+    checkSound(label, file, findings, properties, context, result);
   } else if (type === "npc") {
     checkNpc(label, file, findings, properties, context, result);
   } else if (type === "path") {
@@ -1350,6 +1383,97 @@ function checkCollectible(
     }
   }
   checkLabel(properties, label, file, findings);
+}
+
+/**
+ * A sound (format version 3, MAP-27): the MP3 of `audio/` it plays, the radius within which it is heard (measured on
+ * the ground, 14.4 "Sound") and whether it loops (default `true`).
+ */
+function checkSound(
+  label: string,
+  file: string,
+  findings: WorldFinding[],
+  properties: Map<string, unknown>,
+  context: MapContext,
+  result: ObjectsResult,
+): void {
+  checkAudioName(properties.get("file"), "file", file, findings, context, result.audioFiles, label);
+  const radius = properties.get("radius");
+  const { min, max } = WORLD_LIMITS.audio.radius;
+  if (typeof radius !== "number" || !Number.isFinite(radius) || radius < min || radius > max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `radius is missing or not a number from ${String(min)} to ${String(max)}`,
+        label,
+      ),
+    );
+  }
+  if (properties.has("loop") && typeof properties.get("loop") !== "boolean") {
+    findings.push(errorFinding(file, "map_property", "loop is not true or false", label));
+  }
+  if (properties.has("volume"))
+    checkVolume(properties.get("volume"), "volume", file, findings, label);
+}
+
+/** A volume set in Tiled, a sound's `volume` or the map's `musicVolume`: a number from 0 to 1 (MAP-27). */
+function checkVolume(
+  value: unknown,
+  property: "volume" | "musicVolume",
+  file: string,
+  findings: WorldFinding[],
+  label?: string,
+): void {
+  const { min, max } = WORLD_LIMITS.audio.volume;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `${property} is not a number from ${String(min)} to ${String(max)}`,
+        label,
+      ),
+    );
+  }
+}
+
+/**
+ * The name of a sound file, as a sound's `file` or the map's `music` gives it: an MP3 name of `audio/` (MAP-27). A
+ * name the folder does not hold is a reference error; a file that `checkAudio` refused is reported there only.
+ */
+function checkAudioName(
+  value: unknown,
+  property: "file" | "music",
+  file: string,
+  findings: WorldFinding[],
+  context: MapContext,
+  used: Set<string>,
+  label?: string,
+): void {
+  const what = property === "music" ? "the map property music" : "file";
+  if (typeof value !== "string" || !WORLD_AUDIO_NAME_PATTERN.test(value)) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_property",
+        `${what} is missing or not the name of an MP3 file`,
+        label,
+      ),
+    );
+    return;
+  }
+  used.add(value);
+  if (context.audioFiles !== undefined && !context.audioFiles.has(value)) {
+    findings.push(
+      errorFinding(
+        file,
+        "map_reference",
+        `${what} names audio/${value}, which is not in the package`,
+        label,
+      ),
+    );
+  }
 }
 
 /** An NPC (format version 3, GAME-36): its figure and path are names, checked against the package and the map. */

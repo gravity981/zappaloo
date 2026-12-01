@@ -22,10 +22,14 @@ const CHANGED: Record<string, Partial<RuleDefinition<WorldFindingCode>>> = {
     text: "The format version in `manifest.json` is one the platform reads: 2 or 3. A package is checked against the rules of its own version.",
   },
   "map.objects": {
-    text: "Objects have one of the types of 14.2 and a shape that type allows. Spawn points, portals and clickable objects have a unique name. An untyped object is a point (an approach point). Ellipses, text and individually hidden objects are refused. Tile objects use their image's natural size and bottom alignment; scaling, rotation and flipping are refused. The type `seat` is not read any more: the seating plan lives in the platform, not in the world. An `npc` is a point and a `path` a polyline of at least 2 points; a `collectible` is a tile object. Their names are unique among the spawn points, portals, clickable objects, NPCs, paths and collectibles.",
+    text: "Objects have one of the types of 14.2 and a shape that type allows. Spawn points, portals and clickable objects have a unique name. An untyped object is a point (an approach point). Ellipses, text and individually hidden objects are refused. Tile objects use their image's natural size and bottom alignment; scaling, rotation and flipping are refused. The type `seat` is not read any more: the seating plan lives in the platform, not in the world. An `npc` is a point and a `path` a polyline of at least 2 points; a `collectible` is a tile object. A `sound` is a point. Their names are unique among the spawn points, portals, clickable objects, NPCs, paths, collectibles and sounds.",
   },
   "map.properties": {
-    text: "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25).",
+    requirements: ["MAP-06", "MAP-03", "MAP-27"],
+    text:
+      "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
+      range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max) +
+      " measured on the ground (a tile measures half the tile width along each of its axes), and takes an optional boolean `loop` (default `true`) and an optional `volume` from 0 to 1 (default 1, its loudness at its point); the map property `music`, if given, names an MP3 of `audio/`, and the map property `musicVolume` from 0 to 1 (default 1) sets its loudness; `musicVolume` without `music` is a warning (MAP-27).",
   },
   "map.guides": {
     requirements: ["MAP-02", "MAP-22"],
@@ -189,6 +193,45 @@ const COLLECTIBLES_RULES: RuleDefinition<WorldFindingCode>[] = [
   },
 ];
 
+const AUDIO_LAYOUT: LayoutEntry[] = [
+  {
+    path: "audio",
+    match: /^audio$/,
+    kind: "folder",
+    required: false,
+    many: false,
+    purpose: "The sound files of the world, without sub-folders (MAP-27).",
+  },
+  {
+    path: "audio/{file}.mp3",
+    match: /^audio\/[^/]+\.mp3$/,
+    kind: "mp3",
+    required: false,
+    many: true,
+    purpose:
+      "A sound or a piece of music, named by a `sound` object's `file` or by a map's `music`.",
+  },
+];
+
+const AUDIO_RULES: RuleDefinition<WorldFindingCode>[] = [
+  {
+    id: "audio.files",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-27"],
+    text: `A file in \`audio/\` is an MP3 (an MPEG audio frame of layer III at its start or right after an ID3v2 tag) with a name of letters, digits, \`.\`, \`_\` and \`-\` that starts with a letter or digit, of at most ${String(WORLD_LIMITS.audio.fileBytes / 1024 / 1024)} MB; the files of \`audio/\` are at most ${String(WORLD_LIMITS.audio.totalBytes / 1024 / 1024)} MB together. OGG is not read: it does not play reliably in Safari on iOS.`,
+    codes: ["audio_file"],
+  },
+  {
+    id: "audio.unused",
+    scope: "validator",
+    severity: "warning",
+    requirements: ["MAP-27"],
+    text: "An MP3 in `audio/` that no `sound` object and no map's `music` names is reported; the package is still accepted.",
+    codes: ["audio_unused"],
+  },
+];
+
 const LOADING_LAYOUT: LayoutEntry[] = [
   {
     path: "loading",
@@ -265,6 +308,16 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
         : limit,
     ),
     {
+      label: "Sound files",
+      value: `MP3, at most ${String(WORLD_LIMITS.audio.fileBytes / 1024 / 1024)} MB each and ${String(WORLD_LIMITS.audio.totalBytes / 1024 / 1024)} MB together`,
+      requirement: "MAP-27",
+    },
+    {
+      label: "Radius of a sound",
+      value: `${range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max)}, on the ground`,
+      requirement: "MAP-27",
+    },
+    {
       label: "Flying frames per direction",
       value: range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max),
       requirement: "MAP-20",
@@ -275,6 +328,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     ...AMBIENT_LAYOUT,
     ...LOADING_LAYOUT,
     ...COLLECTIBLES_LAYOUT,
+    ...AUDIO_LAYOUT,
   ],
   rules: [
     ...worldV2.rules.map((rule) => ({ ...rule, ...CHANGED[rule.id] })),
@@ -283,6 +337,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     ...NPC_RULES,
     ...LOADING_RULES,
     ...COLLECTIBLES_RULES,
+    ...AUDIO_RULES,
   ],
   changes: [
     ...worldV2.changes,
@@ -297,6 +352,10 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     {
       date: "2026-11-30",
       text: "Format version 3 gets collectibles: the object type `collectible`, the optional `collectibles/collectibles.json` with the sets and a folder `collectibles/<set>/` for each set with its icon (epic 6.2, story 6.2d, MAP-25).",
+    },
+    {
+      date: "2026-12-01",
+      text: "Format version 3 gets sound: MP3 files in `audio/`, the object type `sound` (a point with `file`, `radius` and `loop`) and the map property `music` (epic 6.2, story 6.2g, MAP-27).",
     },
   ],
 };

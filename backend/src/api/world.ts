@@ -31,6 +31,7 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json; charset=utf-8",
   png: "image/png",
   gif: "image/gif",
+  mp3: "audio/mpeg",
 };
 
 interface WorldOptions {

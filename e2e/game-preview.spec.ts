@@ -38,10 +38,17 @@ test("[MAP-18][MAP-06][MAP-16] the standalone preview loads validated packages w
   await expect(page.getByRole("combobox", { name: "Spawn" })).toHaveValue("start");
   await expect(page.getByLabel("Figure").locator("option")).toHaveCount(6);
 
+  // The preview's own sound switch (GAME-48): off at the start; on loads the church's music from the package.
+  await page.getByText("Guides and view").click();
+  const sound = page.getByRole("checkbox", { name: "Sound" });
+  await expect(sound).not.toBeChecked();
+  const music = page.waitForResponse((response) => response.url().endsWith("/audio/musik.mp3"));
+  await sound.check();
+  expect((await music).headers()["content-type"]).toBe("audio/mpeg");
+
   await page.getByLabel("Map").selectOption({ label: "Saal" });
   await page.getByRole("combobox", { name: "Spawn" }).selectOption("start");
   await page.getByLabel("Figure").selectOption("male-guest");
-  await page.getByText("Guides and view").click();
   await page.getByLabel("Collision").check();
   await page.getByLabel("Border").check();
   await page.getByRole("checkbox", { name: "Spawn" }).check();

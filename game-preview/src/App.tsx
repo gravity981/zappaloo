@@ -2,6 +2,8 @@ import {
   createGame,
   sampleGuests,
   setGameDiagnostics,
+  setGameSound,
+  unlockGameSound,
   setGamePaused,
   setGameGuides,
   setGameSelection,
@@ -100,6 +102,9 @@ export default function App() {
   const [currentSelection, setCurrentSelection] = useState<GameSelection | null>(null);
   const [currentGuides, setCurrentGuides] = useState<GameGuides>(INITIAL_GUIDES);
   const [showFrames, setShowFrames] = useState(diagnostics.current);
+  /** The preview's own sound switch (GAME-48, MAP-18): off at each start, not remembered. */
+  const sound = useRef(false);
+  const [soundOn, setSoundOn] = useState(false);
   const [currentView, setCurrentView] = useState<GameView>(INITIAL_VIEW);
   const [readState, setReadState] = useState<GameStateReader | null>(null);
   const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
@@ -238,6 +243,7 @@ export default function App() {
         view: view.current,
       });
       candidate.game = game;
+      setGameSound(game, { on: sound.current, hushed: false });
       await ready;
       window.clearTimeout(timeout);
       timeout = undefined;
@@ -431,6 +437,15 @@ export default function App() {
     setShowFrames(on);
     const game = activeGame.current;
     if (game !== null) setGameDiagnostics(game, on);
+  }
+
+  function updateSound(on: boolean): void {
+    // Browsers start sound only inside the gesture: the click on the checkbox.
+    if (on) unlockGameSound();
+    sound.current = on;
+    setSoundOn(on);
+    const game = activeGame.current;
+    if (game !== null) setGameSound(game, { on, hushed: false });
   }
 
   function updateView(next: GameView): void {
@@ -699,6 +714,16 @@ export default function App() {
                 type="checkbox"
               />
               Frame rate and canvas
+            </label>
+            <label>
+              <input
+                checked={soundOn}
+                onChange={(event) => {
+                  updateSound(event.currentTarget.checked);
+                }}
+                type="checkbox"
+              />
+              Sound
             </label>
             <label>
               <input

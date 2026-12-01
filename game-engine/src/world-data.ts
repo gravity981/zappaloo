@@ -6,6 +6,7 @@ import {
   pixelLabMetadataSchema,
   publicWorldSchema,
   WORLD_DIRECTIONS,
+  WORLD_AUDIO_DIR,
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
@@ -47,6 +48,8 @@ export interface LoadedWorld {
   loading: { frames: { url: string; duration: number }[]; still?: string };
   /** Every image the world draws, by its texture key, with its URL. */
   images: Map<string, string>;
+  /** The URL of every MP3 the maps name (their sounds and music, GAME-48), by its name in `audio/`. */
+  audio: Map<string, string>;
   /** The collectibles the guest has picked up, as `<map id>/<object name>`; they are not drawn (GAME-47). */
   collected: Set<string>;
   /** The actions the admin assigned to clickable objects, by `<map id>/<object name>` (MAP-15). */
@@ -96,7 +99,11 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     if (!source.maps.has(id)) throw new Error(`Missing map ${id}`);
     maps.set(
       id,
-      parseMap(id, source.maps.get(id), { clickablePortals: summary.formatVersion >= 3 }),
+      parseMap(id, source.maps.get(id), {
+        clickablePortals: summary.formatVersion >= 3,
+        // Sound is a part of format version 3 (MAP-27); version 2 reports the properties as unknown.
+        sound: summary.formatVersion >= 3,
+      }),
     );
   }
 
@@ -198,6 +205,14 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
       ...(summary.loading.still ? { still: source.resolveAsset(WORLD_LOADING_STILL) } : {}),
     },
     images,
+    audio: new Map(
+      [...maps.values()]
+        .flatMap((map) => [
+          ...(map.music === undefined ? [] : [map.music.file]),
+          ...map.sounds.map((sound) => sound.file),
+        ])
+        .map((name) => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)]),
+    ),
     collected: new Set(summary.collected.map((item) => `${item.map}/${item.object}`)),
     actions: new Map(summary.actions.map((item) => [`${item.map}/${item.object}`, item.action])),
     npcs: new Map(summary.npcs.map((item) => [`${item.map}/${item.name}`, item])),

@@ -49,6 +49,8 @@ export const WORLD_FINDING_CODES = [
   // The collectibles of format version 3
   "collectibles_list",
   "collectible_icon",
+  // The sound of format version 3
+  "audio_file",
   // Warnings of the package
   "property_unknown",
   "map_collision",
@@ -57,6 +59,7 @@ export const WORLD_FINDING_CODES = [
   "path_unused",
   "loading_unused",
   "collectible_unused",
+  "audio_unused",
   // Checked at import, against the installation (MAP-08)
   "preset_missing",
   "preset_minigame",

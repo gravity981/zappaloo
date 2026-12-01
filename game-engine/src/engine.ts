@@ -6,6 +6,7 @@ import { parseDebugSwitches } from "./debug-switches.ts";
 import { canvasBufferSize, canvasPixelRatio, MAX_PIXEL_RATIO } from "./pixel-grid.ts";
 import { WorldScene } from "./GameScene.ts";
 import { FrameClock } from "./frame-clock.ts";
+import { attachGameAudio, GameAudio, gameAudioOf } from "./game-audio.ts";
 import { isPlayedByHand } from "./manual-clock.ts";
 import { rememberPause, setLoopAsleep } from "./pause.ts";
 import { gameRandom } from "./random.ts";
@@ -57,10 +58,17 @@ export function createGame({ parent, ...options }: GameMountOptions): GameInstan
     render: { preserveDrawingBuffer: options.preserveDrawingBuffer ?? false },
     scale: { mode: Phaser.Scale.NONE, width: initial.width, height: initial.height },
     scene: [WorldScene],
+    // The game's sound is its own (`game-audio.ts`, GAME-48); Phaser would open a second audio context.
+    audio: { noAudio: true },
     // Before the loop starts and binds the step (GAME-10, GAME-51).
     callbacks: { postBoot: stepByElapsedTime },
   });
   game.registry.set(ENGINE_CONFIG_REGISTRY_KEY, options);
+  const audio = new GameAudio(options.world.audio);
+  attachGameAudio(game, audio);
+  game.events.once(Phaser.Core.Events.DESTROY, () => {
+    audio.destroy();
+  });
   game.registry.set(PIXEL_RATIO_REGISTRY_KEY, ratio);
   keepCanvasSized(game, parent);
   // Black, with a bar, until the first map is ready (GAME-43).
@@ -230,6 +238,19 @@ export function setGamePaused(game: GameInstance, paused: boolean): void {
     setLoopAsleep(game.loop, paused, isPlayedByHand(game));
   }
 }
+
+/**
+ * The game's sound (GAME-48): `on` is the guest's choice (the speaker button), `hushed` a page open over the game
+ * (GAME-11), which fades it out; an NPC dialogue does not hush it. Turning it on inside a click needs
+ * `unlockGameSound` in that click as well (iOS).
+ */
+export function setGameSound(game: GameInstance, sound: { on: boolean; hushed: boolean }): void {
+  const audio = gameAudioOf(game);
+  audio?.setHushed(sound.hushed);
+  audio?.setOn(sound.on);
+}
+
+export { unlockGameSound } from "./game-audio.ts";
 
 /** The clickable objects of the current map: names and positions in map pixels (test hook). */
 export function getGameClickables(game: GameInstance): ReturnType<WorldScene["clickables"]> {

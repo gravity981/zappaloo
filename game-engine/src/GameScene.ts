@@ -114,6 +114,7 @@ import { glowRuns } from "./glow-culling.ts";
 import { cullIsometricInView } from "./iso-cull.ts";
 import { ViewCuller } from "./view-culling.ts";
 import { FramePacer, SETTLE_MS } from "./frame-pacing.ts";
+import { gameAudioOf } from "./game-audio.ts";
 import {
   GLOW_COLOR,
   NO_FEEDBACK,
@@ -652,6 +653,13 @@ export class WorldScene extends Phaser.Scene {
           ...(this.#special?.state ?? { rings: 0, clouds: 0, offsets: [] }),
           sparkles: this.#ringSparkles,
         },
+        sound: gameAudioOf(this.game)?.state ?? {
+          on: false,
+          audible: false,
+          music: null,
+          sounds: [],
+          loaded: [],
+        },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {
           // In CSS pixels, whatever the pixel ratio of the canvas is.
@@ -1118,6 +1126,12 @@ export class WorldScene extends Phaser.Scene {
     // The white of the portal stays until the flash below has begun from white (GAME-30).
     hideWhiteout(this.game);
     if (this.#artworkOnly) return;
+    // The map's sounds and music fade in as the veil comes down (GAME-48).
+    const map = this.#map;
+    if (map !== undefined) {
+      gameAudioOf(this.game)?.enter(map.id, map.sounds, map.music, map.size);
+      gameAudioOf(this.game)?.update(this.#position);
+    }
     const entries = (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0;
     if (this.#flash) {
       this.game.registry.set(ENTRIES_REGISTRY_KEY, entries + 1);
@@ -1477,6 +1491,8 @@ export class WorldScene extends Phaser.Scene {
     }
     if (!walking) this.#walkWatch.reset();
     this.#position = after;
+    // The sounds of the map follow the player's feet (GAME-48).
+    gameAudioOf(this.game)?.update(this.#position);
     if (moved) this.#direction = directionOf(move);
     this.#walkClock = moved ? this.#walkClock + delta : 0;
     // 50 fps while the player walks or is about to; 20 fps once they have stood for a while (GAME-51).
@@ -2598,6 +2614,8 @@ export class WorldScene extends Phaser.Scene {
 
   #transition(mapId: string, spawn: string | undefined): void {
     this.#transitioning = true;
+    // The map's sounds fade out; its music too, unless the next map plays the same (GAME-48).
+    gameAudioOf(this.game)?.leave(this.#world?.maps.get(mapId)?.music);
     // The screen fades out to white first (GAME-30); only when it is white is the new map loaded. The restart throws
     // the camera's fade away, so a white layer of the game takes over at that moment, and the loading veil goes up
     // over it; the new scene takes both down when it is ready, and enters with its flash from white.

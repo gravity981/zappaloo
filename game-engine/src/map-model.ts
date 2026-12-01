@@ -22,6 +22,7 @@ import {
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
 import type { Occluder } from "./draw-order.ts";
+import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
 /** A picture of a tile: the texture it comes from, the part of it to draw, and its guides in its own pixels. */
 export interface TileImage {
@@ -154,6 +155,10 @@ export interface ParsedMap {
   npcs: NpcSpec[];
   /** Which effects the map has (format version 3, GAME-34): each is on unless the map property says `false`. */
   atmosphere: MapAtmosphere;
+  /** The `sound` objects of the map (format version 3, GAME-48). */
+  sounds: SoundSpec[];
+  /** The music that loops under the map (format version 3, the map property `music`), when it has one. */
+  music?: MusicSpec;
   /** The number of tile layers that are drawn (for the tests and the test hook). */
   drawnLayers: number;
 }
@@ -333,7 +338,7 @@ function propertyOf(object: TiledObject, name: string): unknown {
 export function parseMap(
   id: string,
   json: unknown,
-  options: { clickablePortals?: boolean } = {},
+  options: { clickablePortals?: boolean; sound?: boolean } = {},
 ): ParsedMap {
   const map = tiledMapSchema.parse(json);
   const size: TileSize = { width: map.tilewidth, height: map.tileheight };
@@ -395,6 +400,7 @@ export function parseMap(
   const clickables: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
   const collectibles: (Omit<ClickableArea, "approach"> & { approachName?: string })[] = [];
   const npcObjects: { object: TiledObject; position: Point }[] = [];
+  const sounds: SoundSpec[] = [];
   const paths = new Map<string, Point[]>();
   const points = new Map<string, Point>();
   // Tiled's object frame is half a tile width to the right of the projected tile corner, for every object: the
@@ -489,6 +495,9 @@ export function parseMap(
         points.set(object.name, toScreen(object.x, object.y));
       } else if (type === "npc" && object.point === true) {
         npcObjects.push({ object, position: toScreen(object.x, object.y) });
+      } else if (type === "sound" && object.point === true && options.sound === true) {
+        const sound = soundOf(object, toScreen(object.x, object.y));
+        if (sound !== undefined) sounds.push(sound);
       } else if (type === "path" && object.polyline !== undefined) {
         paths.set(
           object.name ?? "",
@@ -555,8 +564,40 @@ export function parseMap(
       ];
     }),
     atmosphere: atmosphereOf(map),
+    sounds,
+    ...(options.sound === true ? musicOf(map) : {}),
     drawnLayers,
   };
+}
+
+/** A volume set in Tiled (a sound's `volume`, the map's `musicVolume`): 0 to 1, default 1 (MAP-27). */
+function volumeOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+}
+
+/** A `sound` object (MAP-27): its file, radius, loop and volume; without a file or a radius it plays nothing. */
+function soundOf(object: TiledObject, position: Point): SoundSpec | undefined {
+  const file = stringOf(propertyOf(object, "file"));
+  const radius = propertyOf(object, "radius");
+  if (file === undefined || typeof radius !== "number" || !(radius > 0)) return undefined;
+  return {
+    name: object.name ?? "",
+    file,
+    position,
+    radius,
+    loop: propertyOf(object, "loop") !== false,
+    volume: volumeOf(propertyOf(object, "volume")),
+  };
+}
+
+/** The map's music (MAP-27): the map property `music` and its `musicVolume`. */
+function musicOf(map: { properties?: { name: string; value: unknown }[] | undefined }): {
+  music?: MusicSpec;
+} {
+  const value = (name: string): unknown =>
+    map.properties?.find((property) => property.name === name)?.value;
+  const file = stringOf(value("music"));
+  return file === undefined ? {} : { music: { file, volume: volumeOf(value("musicVolume")) } };
 }
 
 /**

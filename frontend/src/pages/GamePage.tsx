@@ -12,7 +12,9 @@ import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
 import { useFirstEntry, useWorldEntry } from "../app/gameEntry.ts";
 import ProfileEditor from "../profile/ProfileEditor.tsx";
+import { unlockGameSound } from "@zappaloo/game-engine/sound";
 import GameBar from "../game/GameBar.tsx";
+import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-preference.ts";
 import DialogueBox from "../game/DialogueBox.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
@@ -85,6 +87,15 @@ export default function GamePage() {
   /** The second step of the first entry, "Sag hallo": the profile of a guest (GAME-13, PRES-09). */
   const [hello, setHello] = useState(false);
   const isVip = session.user?.roles.includes("vip") ?? false;
+  /** The game's sound (GAME-48): off until the guest turns it on, remembered on the device. */
+  const [sound, setSound] = useState(() => soundRemembered(deviceStorage()));
+  const toggleSound = () => {
+    const on = !sound;
+    // iOS starts sound only inside the click itself, not in an effect after it.
+    if (on) unlockGameSound();
+    rememberSound(on, deviceStorage());
+    setSound(on);
+  };
 
   const welcome = worldEntry?.welcomeDialogue ?? null;
   // The welcome opens once, after the guided steps: the RSVP overlay of the first entry closes first (GAME-13, GAME-17).
@@ -158,11 +169,13 @@ export default function GamePage() {
   return (
     <div className="game-page">
       <div className="game-window guest">
-        <GameBar />
+        <GameBar sound={sound} onSound={toggleSound} />
         <div className="game-stage">
           <Suspense fallback={<GameLoading />}>
             <GameCanvas
               paused={overlay !== undefined || shownDialogue !== undefined}
+              // A page over the game silences it; a dialogue does not (decided 2026-12-01).
+              sound={{ on: sound, hushed: overlay !== undefined }}
               onEntered={() => {
                 setEntered(true);
               }}

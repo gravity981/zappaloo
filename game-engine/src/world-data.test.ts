@@ -151,6 +151,82 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     );
   });
 
+  it("[GAME-48][MAP-27] reads the sounds and the music of a map of version 3 and the URL of each MP3", () => {
+    const point = (
+      id: number,
+      name: string,
+      properties: { name: string; type: string; value: unknown }[],
+    ) => ({ id, name, type: "sound", x: 64, y: 32, point: true, properties });
+    const map = {
+      type: "map",
+      orientation: "isometric",
+      width: 4,
+      height: 4,
+      tilewidth: 64,
+      tileheight: 32,
+      properties: [
+        { name: "music", type: "string", value: "musik.mp3" },
+        { name: "musicVolume", type: "float", value: 0.5 },
+      ],
+      layers: [
+        {
+          type: "objectgroup",
+          name: "Gameplay",
+          objects: [
+            point(1, "brunnen", [
+              { name: "file", type: "string", value: "brunnen.mp3" },
+              { name: "radius", type: "int", value: 128 },
+            ]),
+            point(2, "glocke", [
+              { name: "file", type: "string", value: "glocke.mp3" },
+              { name: "radius", type: "int", value: 64 },
+              { name: "loop", type: "bool", value: false },
+              { name: "volume", type: "float", value: 0.3 },
+            ]),
+          ],
+        },
+      ],
+      tilesets: [],
+    };
+    const prepare = (formatVersion: 2 | 3) =>
+      prepareWorld({
+        summary: {
+          version: "import-1",
+          name: "Test world",
+          startMap: "garten",
+          tileWidth: 64,
+          tileHeight: 32,
+          maps: ["garten"],
+          figures: [],
+          formatVersion,
+        },
+        maps: new Map([["garten", map]]),
+        figureMetadata: new Map(),
+        resolveAsset: (path) => `/files/${path}`,
+      });
+    const world = prepare(3);
+    const garten = world.maps.get("garten");
+    expect(garten?.music).toEqual({ file: "musik.mp3", volume: 0.5 });
+    expect(
+      garten?.sounds.map(({ name, radius, loop, volume }) => ({ name, radius, loop, volume })),
+    ).toEqual([
+      { name: "brunnen", radius: 128, loop: true, volume: 1 },
+      { name: "glocke", radius: 64, loop: false, volume: 0.3 },
+    ]);
+    expect(world.audio).toEqual(
+      new Map([
+        ["musik.mp3", "/files/audio/musik.mp3"],
+        ["brunnen.mp3", "/files/audio/brunnen.mp3"],
+        ["glocke.mp3", "/files/audio/glocke.mp3"],
+      ]),
+    );
+    // Version 2 has no sound.
+    const old = prepare(2);
+    expect(old.maps.get("garten")?.sounds).toEqual([]);
+    expect(old.maps.get("garten")?.music).toBeUndefined();
+    expect(old.audio.size).toBe(0);
+  });
+
   it("[GAME-36] reads the wave of a figure from the animation its metadata names, and loads its frames", () => {
     const state = {
       character: { size: { width: 16, height: 24 } },

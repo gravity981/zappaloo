@@ -105,7 +105,7 @@ export interface StoredWorld {
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png))$`,
+  `^(?:maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;

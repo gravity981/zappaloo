@@ -7,6 +7,7 @@ import {
   entryPoint,
   setGameFigure,
   setGamePaused,
+  setGameSound,
   type GameActivation,
   type GameInstance,
   type LoadedWorld,
@@ -74,10 +75,13 @@ function silhouetteOption(element: Element): { silhouetteColor?: number } {
  */
 export default function GameCanvas({
   paused,
+  sound,
   onActivate,
   onEntered,
 }: {
   paused: boolean;
+  /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
+  sound: { on: boolean; hushed: boolean };
   onActivate: (activation: GameActivation) => void;
   /** The game is entered: the loading screens are gone and the flash has played (GAME-17). */
   onEntered?: () => void;
@@ -208,6 +212,12 @@ export default function GameCanvas({
       instance.destroy(true);
     };
   }, [status]);
+
+  // The game's sound follows the speaker button and the page over the game (GAME-48).
+  const { on: soundOn, hushed } = sound;
+  useEffect(() => {
+    if (game.current) setGameSound(game.current, { on: soundOn, hushed });
+  }, [soundOn, hushed, status]);
 
   // The game stands still while a page is open, and goes on at the same spot when it is closed.
   useEffect(() => {

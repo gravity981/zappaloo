@@ -2,7 +2,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { WORLD_LIMITS } from "@zappaloo/shared";
 import { buildArchive, encodePng } from "../packages/build.ts";
-import { buildTestWorld, loadingFiles, testWorldFiles } from "./build.ts";
+import { buildTestWorld, loadingFiles, silentMp3, testWorldFiles } from "./build.ts";
 import { checkWorldPackage } from "./validate.ts";
 import type { WorldFinding } from "./findings.ts";
 
@@ -2232,5 +2232,192 @@ describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
   it("[MAP-29] version 2 has no loading folder", () => {
     const v2 = { ...testWorldFiles(2), ...loadingFiles() };
     expectRefused(v2, "file_not_in_layout");
+  });
+});
+
+describe("the sound of format version 3 (MAP-27)", () => {
+  /** Changes the sound `name` of the garden. */
+  const changeSound = (name: string, change: (sound: Json) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      change(objectNamed(m, name));
+    });
+  /** Changes the map properties of the garden. */
+  const changeGarden = (change: (properties: Json[]) => void): Files =>
+    edit(world(), "maps/garten.json", (m) => {
+      change(m.properties as Json[]);
+    });
+  const mapProperty = (properties: Json[], name: string): Json => {
+    const found = properties.find((property) => property.name === name);
+    if (found === undefined) throw new Error(`no map property ${name}`);
+    return found;
+  };
+
+  it("[MAP-27] the test world's sounds, music and MP3s pass without a finding", () => {
+    expect(checkWorldPackage(archive(world())).findings).toEqual([]);
+  });
+
+  it("[MAP-27] a file in audio/ is an MP3: an MPEG layer III frame, also after an ID3v2 tag", () => {
+    const files = world();
+    const id3 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4]);
+    files["audio/brunnen.mp3"] = Buffer.concat([id3, silentMp3(1)]);
+    expectAccepted(files);
+    const notMp3 = world();
+    notMp3["audio/brunnen.mp3"] = Buffer.from("OggS\u0000\u0002not an mp3");
+    expect(expectRefused(notMp3, "audio_file").map((finding) => finding.file)).toContain(
+      "audio/brunnen.mp3",
+    );
+    const png = world();
+    png["audio/brunnen.mp3"] = encodePng(4, 4, [0, 0, 0]);
+    expectRefused(png, "audio_file");
+  });
+
+  it("[MAP-27] refuses a file over 2 MB and files over 15 MB together", () => {
+    const large = world();
+    const big = silentMp3(140);
+    large["audio/brunnen.mp3"] = big;
+    expect(big.length).toBeGreaterThan(2 * MB);
+    expectRefused(large, "audio_file");
+    const many = world();
+    for (let index = 0; index < 9; index++)
+      many[`audio/extra-${String(index)}.mp3`] = silentMp3(110);
+    const findings = expectRefused(many, "audio_file");
+    expect(findings.some((finding) => finding.file === "audio/")).toBe(true);
+  });
+
+  it("[MAP-27] only MP3s directly in audio/ are part of the layout", () => {
+    const ogg = world();
+    ogg["audio/wind.ogg"] = Buffer.from("OggS");
+    expectRefused(ogg, "file_not_in_layout");
+    const nested = world();
+    nested["audio/innen/wind.mp3"] = silentMp3(1);
+    expectRefused(nested, "file_not_in_layout");
+  });
+
+  it("[MAP-27] an MP3 that no sound and no music names is a warning", () => {
+    const files = world();
+    files["audio/wind.mp3"] = silentMp3(1);
+    const findings = expectAccepted(files);
+    expect(findings).toEqual([
+      expect.objectContaining({
+        file: "audio/wind.mp3",
+        code: "audio_unused",
+        severity: "warning",
+      }),
+    ]);
+  });
+
+  it("[MAP-27] a sound is a point with a unique name, a file of audio/ and a radius of 32 to 2048", () => {
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        sound.point = undefined;
+        sound.width = 16;
+        sound.height = 16;
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        sound.name = "glocke";
+      }),
+      "map_object",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        removeProperty(sound, "file");
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeSound("brunnen", (sound) => {
+        setProperty(sound, "file", "wind.mp3");
+      }),
+      "map_reference",
+    );
+    for (const radius of [31, 2049, "100"]) {
+      expectRefused(
+        changeSound("brunnen", (sound) => {
+          setProperty(sound, "radius", radius, typeof radius === "number" ? "int" : "string");
+        }),
+        "map_property",
+      );
+    }
+    expectAccepted(
+      changeSound("brunnen", (sound) => {
+        setProperty(sound, "radius", 2048, "int");
+      }),
+    );
+  });
+
+  it("[MAP-27] loop is a boolean and volume a number from 0 to 1, both optional", () => {
+    expectRefused(
+      changeSound("glocke", (sound) => {
+        setProperty(sound, "loop", "nein");
+      }),
+      "map_property",
+    );
+    for (const volume of [-0.1, 1.5]) {
+      expectRefused(
+        changeSound("brunnen", (sound) => {
+          setProperty(sound, "volume", volume, "float");
+        }),
+        "map_property",
+      );
+    }
+    expectAccepted(
+      changeSound("brunnen", (sound) => {
+        removeProperty(sound, "volume");
+        setProperty(sound, "volume", 0, "int");
+      }),
+    );
+  });
+
+  it("[MAP-27] the music names an MP3 of audio/; musicVolume is 0 to 1 and a warning without music", () => {
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "music").value = "fehlt.mp3";
+      }),
+      "map_reference",
+    );
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "music").value = "musik.ogg";
+      }),
+      "map_property",
+    );
+    expectRefused(
+      changeGarden((properties) => {
+        mapProperty(properties, "musicVolume").value = 2;
+      }),
+      "map_property",
+    );
+    const withoutMusic = edit(world(), "maps/saal.json", (m) => {
+      (m.properties as Json[]).push({ name: "musicVolume", type: "float", value: 0.5 });
+    });
+    expect(codes(expectAccepted(withoutMusic), "warning")).toEqual(["property_unknown"]);
+  });
+
+  it("[MAP-27] version 2 has no audio folder, no sound type and no music", () => {
+    const folder = { ...testWorldFiles(2), "audio/musik.mp3": silentMp3(1) };
+    expectRefused(folder, "file_not_in_layout");
+    const sound = edit(testWorldFiles(2), "maps/saal.json", (m) => {
+      const layer = allLayers(m.layers as Json[]).find((item) => Array.isArray(item.objects));
+      (layer?.objects as Json[]).push({
+        id: 99,
+        name: "ton",
+        type: "sound",
+        x: 64,
+        y: 64,
+        point: true,
+        properties: [
+          { name: "file", type: "string", value: "musik.mp3" },
+          { name: "radius", type: "int", value: 64 },
+        ],
+      });
+    });
+    expectRefused(sound, "map_object");
+    const music = edit(testWorldFiles(2), "maps/saal.json", (m) => {
+      (m.properties as Json[]).push({ name: "music", type: "string", value: "musik.mp3" });
+    });
+    expect(codes(expectAccepted(music), "warning")).toContain("property_unknown");
   });
 });

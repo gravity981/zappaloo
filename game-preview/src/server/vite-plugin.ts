@@ -149,8 +149,8 @@ async function handleRequest(
       ? "application/json; charset=utf-8"
       : path.endsWith(".png")
         ? "image/png"
-        : path.endsWith(".gif")
-          ? "image/gif"
+        : path.endsWith(".mp3")
+          ? "audio/mpeg"
           : "application/octet-stream";
     response.writeHead(200, {
       "Cache-Control": "no-store",

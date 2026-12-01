@@ -50,6 +50,10 @@ rate on the phone.
 - The preview has no guests, so it shows two sample figures with made-up names (`Guest 1`, …) in the wander areas of every map that has one; they check the areas and their collisions (PRES-02). Some carry a made-up greeting, badge and line, so the speech bubbles can be checked too (no photos: the initials).
 - Expand **Guides and view** to toggle collision, border, spawn, portal,
   and grid guides, or **Artwork only** to hide gameplay elements.
+- Tick **Sound** under **Guides and view** to hear the sounds and the music of a
+  world of format version 3 (GAME-48); it is off at each start of the preview.
+  Walk around to check each sound's `radius` and `volume` and the map's
+  `musicVolume`, which are set in Tiled.
 - Set zoom to 1×, 2×, or 3×. **Reset camera** returns the scene to the selected
   spawn with the selected view settings.
 - Validation findings and asset-loading errors are shown in the page; package

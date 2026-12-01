@@ -4,6 +4,7 @@
 import {
   WORLD_FORMAT_VERSIONS,
   WORLD_LIMITS,
+  WORLD_AUDIO_DIR,
   WORLD_COLLECTIBLES_FILE,
   worldManifestSchema,
 } from "@zappaloo/shared";
@@ -16,6 +17,7 @@ import { checkDoor } from "./door.ts";
 import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 import { worldV2, worldV3 } from "@zappaloo/shared";
+import { checkAudio, checkAudioUsed } from "./audio.ts";
 import { checkBird } from "./bird.ts";
 import { checkCollectibles, checkSetsUsed } from "./collectibles.ts";
 import { checkLoading } from "./loading.ts";
@@ -68,6 +70,15 @@ function versionOf(entry: { kind: string; data?: Buffer } | undefined): number {
   } catch {
     return 3;
   }
+}
+
+/** The names of all files in `audio/`, also those refused by `checkAudio` (so a map does not report them again). */
+function audioPaths(files: Map<string, Buffer>): Set<string> {
+  return new Set(
+    [...files.keys()]
+      .filter((path) => path.startsWith(WORLD_AUDIO_DIR))
+      .map((path) => path.slice(WORLD_AUDIO_DIR.length)),
+  );
 }
 
 /** Reads one JSON file of the package, recording a finding when it is missing or not JSON. */
@@ -130,7 +141,8 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
     files.set(entry.path, entry.data);
   }
 
-  // Sizes and images: every JSON file is at most 5 MB, every PNG at most 8 MB and 4096 pixels a side.
+  // Sizes and images: every JSON file is at most 5 MB, every PNG at most 8 MB and 4096 pixels a side. The sound files
+  // of format version 3 have limits of their own (`checkAudio`).
   const images = new Map<string, PngSize>();
   for (const [path, data] of files) {
     if (path.endsWith(".json")) {
@@ -145,6 +157,7 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       }
       continue;
     }
+    if (path.startsWith(WORLD_AUDIO_DIR)) continue;
     if (data.length > WORLD_LIMITS.imageBytes) {
       findings.push(
         errorFinding(
@@ -211,6 +224,10 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
           : new Set(collectibleCheck.sets.map((set) => set.id))
         : new Set<string>();
 
+  // The sound files of format version 3, which the maps' sounds and music name (MAP-27).
+  const audioCheck = version >= 3 ? checkAudio(files) : undefined;
+  if (audioCheck !== undefined) findings.push(...audioCheck.findings);
+
   // The maps, each on its own, then the references between them.
   const mapPaths = [...files.keys()].filter((path) => path.startsWith("maps/"));
   if (mapPaths.length === 0) {
@@ -229,6 +246,7 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       formatVersion: manifest?.formatVersion ?? version,
       ...(figures === undefined ? {} : { figureIds: new Set(figures.map((figure) => figure.id)) }),
       ...(collectibleSetIds === undefined ? {} : { collectibleSetIds }),
+      ...(audioCheck === undefined ? {} : { audioFiles: audioPaths(files) }),
     });
     findings.push(...result.findings);
     if (result.info !== undefined) infos.push(result.info);
@@ -239,6 +257,12 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   if (collectibleCheck?.sets !== undefined && infos.length === mapPaths.length) {
     const used = new Set(infos.flatMap((info) => [...info.collectibleSets]));
     findings.push(...checkSetsUsed(collectibleCheck.sets, used));
+  }
+
+  // Sound files that no map names; reported only when every map could be read.
+  if (audioCheck !== undefined && infos.length === mapPaths.length) {
+    const used = new Set(infos.flatMap((info) => [...info.audioFiles]));
+    findings.push(...checkAudioUsed(audioCheck.names, used));
   }
 
   // Tilesets that no map uses; reported only when every map could be read.

@@ -7,6 +7,8 @@ export {
   setGamePaused,
   setGameGuides,
   setGameSelection,
+  setGameSound,
+  unlockGameSound,
   setGameView,
   WORLD_SCENE_KEY,
 } from "./engine.ts";

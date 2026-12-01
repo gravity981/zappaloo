@@ -906,6 +906,8 @@
       "comingSoon": "Das gibt es hier bald."
     },
     "bubbleClose": "Sprechblase schliessen",
+    "soundOn": "Ton einschalten",
+    "soundOff": "Ton ausschalten",
     "defaultGreeting": "Hallo 🙂",
     "dialogue": {
       "failed": "Der Dialog konnte nicht geladen werden.",

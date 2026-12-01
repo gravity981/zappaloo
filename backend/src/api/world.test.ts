@@ -298,6 +298,29 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(other.statusCode).toBe(404);
   });
 
+  it("[MAP-27] the MP3s of audio/ are served as audio/mpeg, and nothing below it", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+
+    const music = await ctx.app.inject({
+      url: `/api/world/${id}/audio/musik.mp3`,
+      headers: player,
+    });
+    expect(music.statusCode).toBe(200);
+    expect(music.headers["content-type"]).toBe("audio/mpeg");
+    expect(music.headers["cache-control"]).toContain("immutable");
+    const nested = await ctx.app.inject({
+      url: `/api/world/${id}/audio/deep/musik.mp3`,
+      headers: player,
+    });
+    expect(nested.statusCode).toBe(404);
+  });
+
   it("[MAP-29] a world without the loading files says so in the public world", async () => {
     context = await createTestApp();
     const ctx = context;

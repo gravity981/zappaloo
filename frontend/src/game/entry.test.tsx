@@ -325,7 +325,7 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("[GAME-14] the bar has only the title and the Webseite button, whether the RSVP is open or answered", async () => {
+  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open or answered", async () => {
     for (const answered of [false, true]) {
       setup({ chosen: true, answered });
       renderAt("/game");
@@ -333,7 +333,11 @@ describe("entering the game", () => {
       expect(bar).toBeVisible();
       expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
       // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
-      expect(within(bar).queryAllByRole("button")).toHaveLength(0);
+      expect(
+        within(bar)
+          .getAllByRole("button")
+          .map((button) => button.getAttribute("aria-label")),
+      ).toEqual(["Ton einschalten"]);
       expect(within(bar).queryByRole("navigation")).toBeNull();
       expect(within(bar).queryByRole("status")).toBeNull();
       cleanup();

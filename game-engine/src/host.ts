@@ -3,6 +3,7 @@ import type { NpcState } from "./npc-crowd.ts";
 import type { GuestState } from "./guest-crowd.ts";
 import type { LoadedWorld } from "./world-data.ts";
 import type { Point } from "./geometry.ts";
+import type { SoundState } from "./game-audio.ts";
 
 export const ENGINE_CONFIG_REGISTRY_KEY = "zappaloo.game-engine";
 /** The pause the page asked for (GAME-11), kept in the game registry until the scene runs. */
@@ -61,6 +62,8 @@ export interface GameState {
   /** How much of the marker of each marked wall shows now, from 0 to 1 (test hook, GAME-49). */
   walls: number[];
   special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
+  /** The sound: the guest's choice, whether it is heard, the music and each sound's gain (test hook, GAME-48). */
+  sound: SoundState;
 }
 
 export type GameStateReader = () => GameState;

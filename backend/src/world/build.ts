@@ -117,7 +117,14 @@ interface TiledProperty {
 }
 
 function property(name: string, value: string | number | boolean): TiledProperty {
-  const type = typeof value === "boolean" ? "bool" : typeof value === "number" ? "int" : "string";
+  const type =
+    typeof value === "boolean"
+      ? "bool"
+      : typeof value === "number"
+        ? Number.isInteger(value)
+          ? "int"
+          : "float"
+        : "string";
   return { name, type, value };
 }
 
@@ -502,7 +509,11 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
         ),
       ]),
     ],
-    [property("name", "Kirche")],
+    [
+      property("name", "Kirche"),
+      // The same music as the garden: it plays on through the portal (format version 3, GAME-48).
+      ...(version >= 3 ? [property("music", "musik.mp3")] : []),
+    ],
   );
 
   // Garten: portals to the church and the hall, a wander area with a polygon, a minigame.
@@ -541,6 +552,22 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),
         object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(14, 10))),
+        // A fountain that is heard around the start, and a bell that rings once when the player comes near
+        // (format version 3, MAP-27, GAME-48).
+        ...(version >= 3
+          ? [
+              point(40, "brunnen", "sound", 64, 96, [
+                property("file", "brunnen.mp3"),
+                property("radius", 128),
+                property("volume", 0.8),
+              ]),
+              point(41, "glocke", "sound", 256, 256, [
+                property("file", "glocke.mp3"),
+                property("radius", 64),
+                property("loop", false),
+              ]),
+            ]
+          : []),
         // The gardener walks to and fro along a path (format version 3, GAME-36).
         ...(version >= 3
           ? [
@@ -626,7 +653,10 @@ function maps(version: TestWorldVersion): Record<string, unknown> {
           : []),
       ]),
     ],
-    [property("name", "Garten")],
+    [
+      property("name", "Garten"),
+      ...(version >= 3 ? [property("music", "musik.mp3"), property("musicVolume", 0.5)] : []),
+    ],
   );
 
   // Saal: the banquet hall (an indoor map: no clouds, birds or fog), a wander area and a dialogue sign.
@@ -908,11 +938,33 @@ export function testWorldFiles(version: TestWorldVersion = 3): Record<string, Bu
     // The loading animation belongs to format version 3 (MAP-29).
     ...(version === 3 ? loadingFiles() : {}),
     ...(version === 3 ? collectibles() : {}),
+    ...(version === 3 ? audioFiles() : {}),
   };
   for (const [id, map] of Object.entries(maps(version))) {
     files[`maps/${id}.json`] = json(map);
   }
   return files;
+}
+
+/**
+ * `seconds` of silence as an MP3 (MPEG-1 layer III, 128 kbit/s, 44.1 kHz, mono): frames whose side information is all
+ * zero, which every decoder plays as silence. The test world has no encoder; a real sound is checked by hand.
+ */
+export function silentMp3(seconds = 1): Buffer {
+  const frameBytes = Math.floor((144 * 128_000) / 44_100);
+  const frames = Math.ceil((seconds * 44_100) / 1152);
+  const frame = Buffer.alloc(frameBytes);
+  frame.set([0xff, 0xfb, 0x90, 0xc0]);
+  return Buffer.concat(Array.from({ length: frames }, () => frame));
+}
+
+/** The sound files of format version 3 (MAP-27): the music of the church and the garden, the fountain and the bell. */
+function audioFiles(): Record<string, Buffer> {
+  return {
+    "audio/musik.mp3": silentMp3(2),
+    "audio/brunnen.mp3": silentMp3(1),
+    "audio/glocke.mp3": silentMp3(1),
+  };
 }
 
 /** The collectible set of format version 3 and its icon (MAP-25). */

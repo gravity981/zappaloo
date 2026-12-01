@@ -1004,6 +1004,64 @@ test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring h
   });
 });
 
+test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the music plays on into the garden, its fountain is heard by distance, and the choice is remembered", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  const button = page.getByRole("button", { name: "Ton einschalten" });
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  // Off: nothing is loaded, nothing is heard.
+  expect((await gameState(page)).sound).toMatchObject({ on: false, audible: false, loaded: [] });
+
+  await button.click();
+  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The church's music is loaded and decoded, and the tap started the sound.
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({ on: true, audible: true, music: "musik.mp3", loaded: ["musik.mp3"] });
+
+  // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({
+      music: "musik.mp3",
+      loaded: ["brunnen.mp3", "glocke.mp3", "musik.mp3"],
+      sounds: [
+        { name: "brunnen", playing: true },
+        { name: "glocke", gain: 0, playing: false },
+      ],
+    });
+  // Near the fountain (volume 0.8), but not on its point: softer than its volume, louder than silence.
+  const fountain = (await gameState(page)).sound.sounds[0]?.gain ?? 0;
+  expect(fountain).toBeGreaterThan(0.3);
+  expect(fountain).toBeLessThan(0.8);
+
+  // The choice is kept on the device: after a reload the sound is on and starts with the first tap.
+  expect(await page.evaluate(() => localStorage.getItem("zappaloo.game.sound"))).toBe("on");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect.poll(async () => (await gameState(page)).sound.on).toBe(true);
+  await page.getByTestId("game-canvas").click();
+  await expect.poll(async () => (await gameState(page)).sound.audible).toBe(true);
+
+  // Off again: everything stops and the files are let go.
+  await page.getByRole("button", { name: "Ton ausschalten" }).click();
+  await expect
+    .poll(async () => (await gameState(page)).sound)
+    .toMatchObject({ on: false, audible: false, loaded: [] });
+  expect(await page.evaluate(() => localStorage.getItem("zappaloo.game.sound"))).toBe("off");
+});
+
 test("[GAME-49][MAP-28] the wall with visible: true shows its marker when the player comes near, even without touching it, and the marker fades as they leave", async ({
   page,
   context,

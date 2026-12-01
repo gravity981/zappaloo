@@ -54,6 +54,14 @@ export const WORLD_LIMITS = {
   },
   /** The side of a collectible set's icon in pixels, at most (format version 3, MAP-25). */
   collectibleIconSide: 64,
+  /** The sound of format version 3 (MAP-27, decision 6 of epic 6.2): MP3 files, each and together at most; the radius of a `sound`. */
+  audio: {
+    fileBytes: 2 * 1024 * 1024,
+    totalBytes: 15 * 1024 * 1024,
+    radius: { min: 32, max: 2048 },
+    /** A sound's `volume` and a map's `musicVolume`, set in Tiled (decided 2026-12-01): the gain, default 1. */
+    volume: { min: 0, max: 1 },
+  },
   /** Length of the names: the id of a map, an object, a figure; the label of a figure. */
   idLength: 40,
   labelLength: 30,
@@ -305,6 +313,12 @@ export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";
 export const WORLD_LOADING_FRAMES_DIR = "loading/frames/";
 export const WORLD_LOADING_STILL = "loading/still.png";
+
+/** The folder of the sound files of format version 3 (14.4, MAP-27): MP3s, no sub-folders. */
+export const WORLD_AUDIO_DIR = "audio/";
+
+/** The name of a sound file in `audio/`, as a `sound` object's `file` and the map property `music` name it. */
+export const WORLD_AUDIO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.mp3$/;
 
 /** One frame of `loading/animation.json`: a PNG in `loading/frames/` and the time it is shown. */
 export const worldLoadingFrameSchema = z.strictObject({

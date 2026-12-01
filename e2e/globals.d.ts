@@ -38,6 +38,13 @@ declare global {
               tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
               walls: number[];
               special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
+              sound: {
+                on: boolean;
+                audible: boolean;
+                music: string | null;
+                sounds: { name: string; gain: number; playing: boolean }[];
+                loaded: string[];
+              };
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;
