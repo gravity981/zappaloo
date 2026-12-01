@@ -280,6 +280,35 @@ Added 2026-11-30 at the project owner's request; refined 2026-12-01 with the pro
 Requirements: MAP-30.
 Re-verified: GAME-30, GAME-43, MAP-10, AVA-01, AVA-04.
 
+### Story 6.2l – Figure picker as a grid
+
+Added 2026-12-01 at the project owner's request. Built after 6.2k.3, which changes how the picker loads its pictures, and before 6.2i. Today the figures of a kind stand in one row that scrolls sideways, each with its label below (`.figure-grid` is a flex row with `overflow-x: auto`; the mock draws it the same way); with the 51 figures of the event's world a kind has many figures that are hidden off to the side.
+
+Decided 2026-12-01 (with the project owner):
+- The figures of the chosen kind are a **grid** that wraps into rows over the width of the editor; the page scrolls, the grid has no scrolling of its own. The tiles keep their size and the frame of the chosen figure.
+- **No names under the pictures.** A figure's label is its tooltip on mouse hover, the browser's own `title` (an own tooltip was considered and not chosen), and stays its accessible name (`aria-label`).
+- Phones have no hover: the **chosen figure's label stands under the walking preview**, on every device. A figure without a label shows no name there either.
+- The editor is the same in the profile and in the first entry (and for companions), so both change.
+
+Mock screens: Avatar (first entry) and the profile's figure; updated and reviewed before the implementation.
+Check: component tests of the editor (the grid has no labels, `title` and `aria-label` carry them, the label under the preview follows the choice and is missing for a figure without one); the e2e test of the avatar step on desktop and mobile.
+Requirements: AVA-05.
+Re-verified: AVA-01.
+
+### Story 6.2m – Hover and pressed feedback for buttons
+
+Added 2026-12-01 at the project owner's request. Built after 6.2l, so that the new figure tiles get the feedback too, and before 6.2i. Today no button of the website or the admin area reacts to the pointer or a press: `ui.css` has no `:hover` or `:active` style for `.btn` or `.chip` (only list rows have a hover), and the mocks have none either.
+
+Decided 2026-12-01 (with the project owner):
+- **Scope:** every button of the guest website and the admin area: `.btn` in all its variants (soft, ghost, danger, small, block, hold), chips, tabs, figure tiles and icon buttons. The buttons over the game (game bar, dialogue and achievement cards) stay as they are.
+- **Hover** only on devices that have one (`@media (hover: hover)`), so that no hover state stays on after a tap on the iPhone. **Pressed** on every device (`:active`).
+- A disabled button shows neither. With `prefers-reduced-motion` the feedback is a change of colour or shade only, without movement.
+- The look (shade, a slight press-in) is drawn in the mock first and reviewed by the project owner before it is built. To check on the iPhone: Safari on iOS shows `:active` only when a touch listener is on the element or above it (React has one on its root).
+
+Mock: the buttons of the mock get the same hover and pressed states, so that the review is done there.
+Check: a test that the shared styles define both states for every button class and none for disabled buttons; looking at it on the desktop and on the iPhone (recorded in the manual test protocol, since a pressed state cannot be seen by a unit test).
+Requirements: WEB-15.
+
 ## Report
 
 <Added when the epic is complete, from the template in README.md.>
