@@ -605,6 +605,37 @@ test("[AVA-01][AVA-02] the avatar editor offers an admin the tier3 figures only,
   await gameState(page);
 });
 
+test("[AVA-05] the figures are a grid without names; the chosen figure's label stands under the preview, on a wide screen and on a phone", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 780 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/avatar");
+    const kinds = page.getByRole("group", { name: de.avatar.kind });
+    await kinds.getByRole("button", { name: de.avatar.kinds.male }).click();
+    const grid = page.getByRole("group", { name: de.avatar.figure, exact: true });
+    // The admin's only figure is the pastor: a picture without text, its label as tooltip and accessible name.
+    const pastor = grid.getByRole("button", { name: "Pfarrer" });
+    await expect(pastor).toHaveAttribute("title", "Pfarrer");
+    await expect(pastor).toHaveText("");
+    // The label under the walking preview, also where there is no hover.
+    await expect(page.getByTestId("figure-name")).toHaveText("Pfarrer");
+    await expect(page.getByTestId("figure-name")).toBeVisible();
+    // The grid wraps into rows and has no scrolling of its own.
+    const layout = await grid.evaluate((element) => ({
+      wrap: getComputedStyle(element).flexWrap,
+      overflowX: getComputedStyle(element).overflowX,
+      sideways: element.scrollWidth > element.clientWidth,
+    }));
+    expect(layout).toEqual({ wrap: "wrap", overflowX: "visible", sideways: false });
+  }
+});
+
 test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, then the game with its bar and no hint; the own avatar opens nothing; the sign-in lands in the game and Website leaves it", async ({
   page,
   context,

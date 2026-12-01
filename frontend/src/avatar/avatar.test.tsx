@@ -179,6 +179,45 @@ describe("the avatar editor (AVA-01, AVA-02)", () => {
     expect(screen.getByRole("button", { name: "Zufällig" })).toBeEnabled();
   });
 
+  it("[AVA-05] the grid shows the pictures without names; a figure's label is its tooltip and its accessible name", async () => {
+    setup([{ ...guest, chosen: true, figure: "tante" }]);
+    renderAt("/avatar");
+    const grid = await screen.findByRole("group", { name: "Figur" });
+    const buttons = within(grid).getAllByRole("button");
+    // No text under the pictures: a button holds only its picture.
+    for (const button of buttons) expect(button).toHaveTextContent(/^$/);
+    const tante = within(grid).getByRole("button", { name: "Tante" });
+    expect(tante).toHaveAttribute("title", "Tante");
+    expect(within(grid).getByRole("button", { name: "Gast" })).toHaveAttribute("title", "Gast");
+  });
+
+  it("[AVA-05] the chosen figure's label stands under the preview, follows the choice, and is empty for a figure without one", async () => {
+    setup([{ ...guest, chosen: true, figure: "tante" }]);
+    renderAt("/avatar");
+    const grid = await screen.findByRole("group", { name: "Figur" });
+    const name = screen.getByTestId("figure-name");
+    await waitFor(() => {
+      expect(name).toHaveTextContent("Tante");
+    });
+
+    user.click(within(grid).getByRole("button", { name: "Gast" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("figure-name")).toHaveTextContent("Gast");
+    });
+
+    // «Mann» has one figure, and it has no label: no name, no tooltip, and "ohne Name" for screen readers.
+    user.click(screen.getByRole("button", { name: "Mann" }));
+    await waitFor(() => {
+      expect(lastPut().body).toEqual({ figure: "male-guest" });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("figure-name")).toHaveTextContent(/^$/);
+    });
+    const unnamed = within(screen.getByRole("group", { name: "Figur" })).getByRole("button");
+    expect(unnamed).not.toHaveAttribute("title");
+    expect(unnamed).toHaveAccessibleName("ohne Name");
+  });
+
   it("[MAP-30] the grid shows each figure's standing frame as its rectangle of the atlas page, from one index", async () => {
     const calls = setup([{ ...guest, chosen: true, figure: "tante" }]);
     renderAt("/avatar");

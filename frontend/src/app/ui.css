@@ -1575,11 +1575,11 @@ button {
   display: block;
   background-repeat: no-repeat;
 }
+/* The figures of the chosen kind wrap into rows; the page scrolls, the grid has no scrolling of its own (AVA-05). */
 :is(.admin, .guest) .figure-grid {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
 }
 :is(.admin, .guest) .figure {
   display: flex;
@@ -1605,8 +1605,11 @@ button {
 :is(.admin, .guest) .figure[aria-pressed="true"] .figure-img {
   border-color: var(--a-ink);
 }
-:is(.admin, .guest) .figure small {
-  font-size: 12px;
+/* The chosen figure's label under the walking preview; the line keeps its height without one (AVA-05). */
+:is(.admin, .guest) .figure-name {
+  font-size: 13px;
+  text-align: center;
+  min-height: 1.3em;
 }
 @media (min-width: 720px) {
   :is(.admin, .guest) .avatar-root > .btn {

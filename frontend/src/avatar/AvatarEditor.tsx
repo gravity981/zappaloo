@@ -97,6 +97,9 @@ export default function AvatarEditor({
   }
   const everyoneChosen = data.persons.every((item) => item.chosen);
   const shown = current === null ? undefined : art.get(current);
+  // The chosen figure's label under the preview, on every device: phones have no hover (AVA-05).
+  const shownLabel =
+    current === null ? undefined : person.figures.find((figure) => figure.id === current)?.label;
 
   return (
     <div className="avatar-root">
@@ -125,6 +128,10 @@ export default function AvatarEditor({
               <span className="hint">{t("avatar.chooseKindFirst")}</span>
             )}
           </div>
+          {/* The line keeps its height without a label, so "Zufällig" stays where it is (AVA-05). */}
+          <span className="figure-name" data-testid="figure-name">
+            {shownLabel}
+          </span>
           <button
             type="button"
             className="btn soft sm avatar-random"
@@ -171,12 +178,13 @@ export default function AvatarEditor({
                     className="figure"
                     aria-pressed={figure.id === current}
                     aria-label={figure.label ?? t("avatar.unnamed")}
+                    // The label is the tooltip on mouse hover; there is no name under the picture (AVA-05).
+                    title={figure.label}
                     onClick={() => {
                       void choose(figure.id);
                     }}
                   >
                     <FigureImage picture={art.get(figure.id)?.stand} />
-                    {figure.label !== undefined && <small>{figure.label}</small>}
                   </button>
                 ))}
               </div>

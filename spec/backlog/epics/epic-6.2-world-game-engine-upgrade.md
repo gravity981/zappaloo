@@ -291,7 +291,7 @@ Added 2026-11-30 at the project owner's request; refined 2026-12-01 with the pro
 Requirements: MAP-30.
 Re-verified: GAME-30, GAME-43, MAP-10, AVA-01, AVA-04.
 
-### Story 6.2l – Figure picker as a grid
+### Story 6.2l – Figure picker as a grid — Done (2026-12-01)
 
 Added 2026-12-01 at the project owner's request. Built after 6.2k.3, which changes how the picker loads its pictures, and before 6.2i. Today the figures of a kind stand in one row that scrolls sideways, each with its label below (`.figure-grid` is a flex row with `overflow-x: auto`; the mock draws it the same way); with the 51 figures of the event's world a kind has many figures that are hidden off to the side.
 
@@ -305,6 +305,8 @@ Mock screens: Avatar (first entry) and the profile's figure; updated and reviewe
 Check: component tests of the editor (the grid has no labels, `title` and `aria-label` carry them, the label under the preview follows the choice and is missing for a figure without one); the e2e test of the avatar step on desktop and mobile.
 Requirements: AVA-05.
 Re-verified: AVA-01.
+- Mock (2026-12-01, reviewed by the project owner): the avatar step's editor (`onboard-avatar`) has the grid, no names under the pictures, `title` and `aria-label`, and the chosen figure's label under the preview; the line keeps its height without a label (so «Zufällig» does not jump), 13 px, centred (decided with the project owner). Eight more «Frau» figures in the mock show the rows; the profile reaches the same editor. The UX decision "Avatar editor" in `spec/mocks/README.md` is updated.
+- Built (2026-12-01): `.figure-grid` wraps (`flex-wrap`, no `overflow-x`); the figure buttons have no `<small>` label and a `title` when the figure has a label; `.figure-name` under the preview (13 px, centred, `min-height`). Tests: two AVA-05 tests in `avatar.test.tsx` (no text in the grid, `title` and `aria-label`; the name follows the choice and is empty, without tooltip and with "ohne Name" for screen readers, for a figure without a label); the e2e test "[AVA-05] the figures are a grid without names …" at a wide and at a phone's width (the test world has one figure per kind for the admin, so it checks that the grid wraps and does not scroll sideways rather than seeing rows). Checked with the event's world in the Vite dev server: the «Frau» figures wrap into two rows on a phone, the name stands under the preview.
 
 ### Story 6.2m – Hover and pressed feedback for buttons
 
