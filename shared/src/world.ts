@@ -775,8 +775,13 @@ export const collectResponseSchema = questChangesSchema.extend({
 });
 export type CollectResponse = z.infer<typeof collectResponseSchema>;
 
-/** `POST /api/world/npcs/<map>/<name>/talk`: what the talk changed (story 6.4a, 6.4c). */
-export const talkResponseSchema = questChangesSchema;
+/**
+ * `POST /api/world/npcs/<map>/<name>/talk`: what the talk changed (story 6.4a, 6.4c) and the achievements it unlocked
+ * by completing a quest (QST-05, story 6.4d.3), usually none.
+ */
+export const talkResponseSchema = questChangesSchema.extend({
+  unlocked: z.array(unlockedAchievementSchema).default([]),
+});
 export type TalkResponse = z.infer<typeof talkResponseSchema>;
 
 /**

@@ -3,6 +3,7 @@ import {
   completeSets,
   listAchievements,
   unlockedByFinds,
+  unlockedByQuests,
   type AchievementInfo,
   type CollectibleSetInfo,
 } from "./achievements.ts";
@@ -50,6 +51,16 @@ describe("achievements of collectible sets", () => {
     ]);
     // "muscheln" is complete but has no achievement.
     expect(unlockedByFinds([achievement("ringe", 0)], sets, new Set(["see/m1"]))).toEqual([]);
+  });
+
+  it("[QST-05] a completed quest unlocks only the achievement linked to it, and a set with the same id as a quest does not", () => {
+    const quest = (target: string, position: number) =>
+      achievement(target, position, { id: `q-${target}`, trigger: { kind: "quest", target } });
+    const linked = [quest("q1", 0), quest("q2", 1), achievement("q1", 2)];
+    expect(unlockedByQuests(linked, new Set(["q1"])).map((item) => item.id)).toEqual(["q-q1"]);
+    // A complete set never unlocks the achievement of a quest, even with the same id.
+    const sets = [{ id: "q1", label: "Q1", icon: null, items: ["a/b"] }];
+    expect(unlockedByFinds([quest("q1", 0)], sets, new Set(["a/b"]))).toEqual([]);
   });
 
   it("[ACH-01] the unlocked come first in the order they were unlocked, then the locked in the admin's order", () => {

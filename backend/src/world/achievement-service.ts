@@ -1,21 +1,22 @@
 // The achievements editor (sw-architecture.md 3.9, ACH-06): the admin creates, orders, edits and deletes the
 // achievements of the event on the page "Erfolge". Each has an icon (a PNG up to 128 × 128 pixels, kept as uploaded),
-// a title, a text, a hint and exactly one trigger; for now the trigger is a complete collectible set of the active
-// world. A set is the trigger of at most one achievement. A trigger that points to nothing (a set the active world no
-// longer has) is marked and stays when the achievement is saved unchanged. Every change and its audit entry (ids only)
+// a title, a text, a hint and exactly one trigger: a complete collectible set of the active world or a completed
+// quest. A set or a quest is the trigger of at most one achievement. A trigger that points to nothing (a set the
+// active world no longer has, a deleted quest) is marked and stays when the achievement is saved unchanged. Every change and its audit entry (ids only)
 // run in one transaction.
 import { randomUUID } from "node:crypto";
 import { and, count, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { ACHIEVEMENT_ICON, ACHIEVEMENT_MAX } from "@zappaloo/shared";
 import type {
+  AchievementTrigger,
   AchievementAdmin,
   AchievementRequest,
   AchievementsAdmin,
   AchievementTriggerChoice,
 } from "@zappaloo/shared";
 import { detectImage } from "../content/images.ts";
-import { achievementUnlocks, achievements } from "../database/schema.ts";
+import { achievementUnlocks, achievements, quests } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import type { WorldService } from "./service.ts";
@@ -85,8 +86,19 @@ export class AchievementService {
         .map((row) => [row.id, row.n] as const),
     );
     const sets = this.#world.collectibleSets();
-    const label = new Map(sets.map((set) => [set.id, set.label]));
-    const owner = new Map(rows.map((row) => [row.target, { id: row.id, title: row.title }]));
+    const questRows = this.#database.db
+      .select({ id: quests.id, title: quests.title })
+      .from(quests)
+      .where(eq(quests.eventId, eventId))
+      .orderBy(quests.position)
+      .all();
+    const labels = {
+      collectibles: new Map(sets.map((set) => [set.id, set.label])),
+      quest: new Map(questRows.map((quest) => [quest.id, quest.title])),
+    };
+    const owner = new Map(
+      rows.map((row) => [`${row.kind}\n${row.target}`, { id: row.id, title: row.title }]),
+    );
     const items: AchievementAdmin[] = rows.map((row) => ({
       id: row.id,
       title: row.title,
@@ -96,17 +108,25 @@ export class AchievementService {
         row.hasIcon === null
           ? null
           : `/api/achievements/${encodeURIComponent(row.id)}/icon?v=${String(row.updatedAt.getTime())}`,
-      trigger: { kind: "collectibles", target: row.target },
-      triggerLabel: label.get(row.target) ?? row.target,
-      missing: !label.has(row.target),
+      trigger: { kind: kindOf(row.kind), target: row.target },
+      triggerLabel: labels[kindOf(row.kind)].get(row.target) ?? row.target,
+      missing: !labels[kindOf(row.kind)].has(row.target),
       unlocked: unlocked.get(row.id) ?? 0,
     }));
-    const triggers: AchievementTriggerChoice[] = sets.map((set) => ({
-      kind: "collectibles",
-      target: set.id,
-      label: set.label,
-      takenBy: owner.get(set.id) ?? null,
-    }));
+    const triggers: AchievementTriggerChoice[] = [
+      ...sets.map((set) => ({
+        kind: "collectibles" as const,
+        target: set.id,
+        label: set.label,
+        takenBy: owner.get(`collectibles\n${set.id}`) ?? null,
+      })),
+      ...questRows.map((quest) => ({
+        kind: "quest" as const,
+        target: quest.id,
+        label: quest.title,
+        takenBy: owner.get(`quest\n${quest.id}`) ?? null,
+      })),
+    ];
     return { achievements: items, triggers };
   }
 
@@ -130,7 +150,7 @@ export class AchievementService {
     const icon = await this.#checkIcon(input.icon);
     const id = randomUUID();
     this.#database.db.transaction((tx) => {
-      this.#checkTrigger(tx, input.trigger.target, undefined, undefined);
+      this.#checkTrigger(tx, input.trigger, undefined, undefined);
       const last = tx
         .select({ position: achievements.position })
         .from(achievements)
@@ -173,7 +193,10 @@ export class AchievementService {
     }
     const icon = input.icon === undefined ? undefined : await this.#checkIcon(input.icon);
     this.#database.db.transaction((tx) => {
-      this.#checkTrigger(tx, input.trigger.target, id, current.triggerTarget);
+      this.#checkTrigger(tx, input.trigger, id, {
+        kind: kindOf(current.triggerKind),
+        target: current.triggerTarget,
+      });
       tx.update(achievements)
         .set({
           title: input.title.trim(),
@@ -244,20 +267,31 @@ export class AchievementService {
   }
 
   /**
-   * The set must exist in the active world (unless the achievement keeps the trigger it has, ACH-06) and must not be
-   * the trigger of another achievement.
+   * The set must exist in the active world and the quest in the event (unless the achievement keeps the trigger it has,
+   * ACH-06), and the trigger must not be the one of another achievement.
    */
   #checkTrigger(
     db: Pick<Database["db"], "select">,
-    target: string,
+    trigger: AchievementTrigger,
     own: string | undefined,
-    unchanged: string | undefined,
+    unchanged: AchievementTrigger | undefined,
   ): void {
-    const exists = this.#world.collectibleSets().some((set) => set.id === target);
-    if (!exists && target !== unchanged) {
+    const { kind, target } = trigger;
+    const exists =
+      kind === "quest"
+        ? db
+            .select({ id: quests.id })
+            .from(quests)
+            .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, target)))
+            .get() !== undefined
+        : this.#world.collectibleSets().some((set) => set.id === target);
+    const keeps = unchanged?.kind === kind && unchanged.target === target;
+    if (!exists && !keeps) {
       throw new AchievementError(
         "achievement_trigger_not_found",
-        `the active world has no collectible set ${target}`,
+        kind === "quest"
+          ? `there is no quest ${target}`
+          : `the active world has no collectible set ${target}`,
       );
     }
     const taken = db
@@ -266,7 +300,7 @@ export class AchievementService {
       .where(
         and(
           eq(achievements.eventId, this.#event.eventId),
-          eq(achievements.triggerKind, "collectibles"),
+          eq(achievements.triggerKind, kind),
           eq(achievements.triggerTarget, target),
         ),
       )
@@ -274,7 +308,7 @@ export class AchievementService {
     if (taken !== undefined && taken.id !== own) {
       throw new AchievementError(
         "achievement_trigger_taken",
-        `the set ${target} already unlocks another achievement`,
+        `the ${kind === "quest" ? "quest" : "set"} ${target} already unlocks another achievement`,
       );
     }
   }
@@ -303,6 +337,11 @@ export class AchievementService {
     }
     return { bytes, mime: "image/png" };
   }
+}
+
+/** The trigger kind a row stores (the column is free text). */
+function kindOf(kind: string): AchievementTrigger["kind"] {
+  return kind === "quest" ? "quest" : "collectibles";
 }
 
 /** A blank text is no text. */

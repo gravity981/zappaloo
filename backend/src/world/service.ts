@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import {
   achievementTexts,
   achievementUnlocks,
@@ -70,6 +70,7 @@ import { isSafePath } from "../packages/archive.ts";
 import {
   listAchievements,
   unlockedByFinds,
+  unlockedByQuests,
   type AchievementInfo,
   type CollectibleSetInfo,
 } from "./achievements.ts";
@@ -684,7 +685,7 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const { unlocked, changes, rows } = this.#database.db.transaction((tx) => {
+    const { unlocked, changes, rows, questIds } = this.#database.db.transaction((tx) => {
       const key = `${mapId}/${objectName}`;
       const before = this.#questView(active, userId, tx);
       // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
@@ -709,9 +710,13 @@ export class WorldService {
         .run();
       const after = this.#storeProgress(active, userId, tx);
       return {
-        unlocked: this.#unlockCompleteSets(sets, userId, tx),
+        unlocked: [
+          ...this.#unlockCompleteSets(sets, userId, tx),
+          ...this.#unlockCompletedQuests(userId, tx),
+        ],
         changes: this.#changes(active, before, after),
         rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
       };
     });
     return {
@@ -720,6 +725,7 @@ export class WorldService {
         sets,
         new Map(),
         (row) => this.#iconAddress(row),
+        questIds,
       ).map(({ id, title, picture }) => ({ id, title, picture })),
       ...changes,
     };
@@ -753,7 +759,8 @@ export class WorldService {
     if (!exists) {
       throw new WorldObjectError("object_not_found", `the map ${mapId} has no NPC ${npcName}`);
     }
-    return this.#database.db.transaction((tx) => {
+    const sets = this.#setsOf(active);
+    const { changes, ids, rows, questIds } = this.#database.db.transaction((tx) => {
       const before = this.#questView(active, userId, tx);
       const now = this.#now();
       tx.insert(worldNpcTalks)
@@ -775,8 +782,74 @@ export class WorldService {
           set: { lastTalkAt: now },
         })
         .run();
-      return this.#changes(active, before, this.#storeProgress(active, userId, tx));
+      const after = this.#storeProgress(active, userId, tx);
+      return {
+        changes: this.#changes(active, before, after),
+        ids: this.#unlockCompletedQuests(userId, tx),
+        rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
+      };
     });
+    return {
+      ...changes,
+      unlocked: listAchievements(
+        rows.filter((row) => ids.includes(row.id)),
+        sets,
+        new Map(),
+        (row) => this.#iconAddress(row),
+        questIds,
+      ).map(({ id, title, picture }) => ({ id, title, picture })),
+    };
+  }
+
+  /**
+   * Stores the achievements linked to the quests the user has completed and that are not stored yet (QST-05, ACH-02),
+   * with the time of the completion, and answers their ids. Called after the progress is stored, so that a completion
+   * the last find or talk caused is stored already.
+   */
+  #unlockCompletedQuests(userId: number, tx: Tx): string[] {
+    const completed = new Map(
+      tx
+        .select({ id: questProgress.questId, at: questProgress.completedAt })
+        .from(questProgress)
+        .where(
+          and(
+            eq(questProgress.eventId, this.#event.eventId),
+            eq(questProgress.userId, userId),
+            isNotNull(questProgress.completedAt),
+          ),
+        )
+        .all()
+        .map((row) => [row.id, row.at] as const),
+    );
+    const stored = new Set(
+      tx
+        .select({ id: achievementUnlocks.achievementId })
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const fresh = unlockedByQuests(this.#achievementInfos(tx), new Set(completed.keys())).filter(
+      (item) => !stored.has(item.id),
+    );
+    for (const item of fresh) {
+      tx.insert(achievementUnlocks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          achievementId: item.id,
+          unlockedAt: completed.get(item.trigger.target) ?? this.#now(),
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+    return fresh.map((item) => item.id);
   }
 
   /**
@@ -840,6 +913,7 @@ export class WorldService {
         hint: achievementRows.hint,
         hasIcon: sql<number>`${achievementRows.icon} is not null`,
         updatedAt: achievementRows.updatedAt,
+        kind: achievementRows.triggerKind,
         target: achievementRows.triggerTarget,
       })
       .from(achievementRows)
@@ -853,8 +927,20 @@ export class WorldService {
         text: row.text,
         hint: row.hint,
         iconVersion: row.hasIcon ? row.updatedAt.getTime() : null,
-        trigger: { kind: "collectibles", target: row.target },
+        trigger: { kind: row.kind === "quest" ? "quest" : "collectibles", target: row.target },
       }));
+  }
+
+  /** The ids of the quests of the event: the triggers that exist (ACH-06). */
+  #questIds(db: Reader): Set<string> {
+    return new Set(
+      db
+        .select({ id: quests.id })
+        .from(quests)
+        .where(eq(quests.eventId, this.#event.eventId))
+        .all()
+        .map((row) => row.id),
+    );
   }
 
   /** The address of an achievement's picture; the version lets the browser keep it (and a new one is a new address). */
@@ -882,11 +968,12 @@ export class WorldService {
     const active = this.active();
     if (active === undefined) return [];
     const sets = this.#setsOf(active);
-    if (sets.length === 0) return [];
-    const { rows, unlocked } = this.#database.db.transaction((tx) => {
+    const { rows, unlocked, questIds } = this.#database.db.transaction((tx) => {
       this.#unlockCompleteSets(sets, userId, tx);
+      this.#unlockCompletedQuests(userId, tx);
       return {
         rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
         unlocked: new Map(
           tx
             .select()
@@ -902,7 +989,7 @@ export class WorldService {
         ),
       };
     });
-    return listAchievements(rows, sets, unlocked, (row) => this.#iconAddress(row));
+    return listAchievements(rows, sets, unlocked, (row) => this.#iconAddress(row), questIds);
   }
 
   /** The achievement linked to a set, by the set's id. */

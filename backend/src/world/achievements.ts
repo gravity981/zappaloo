@@ -1,7 +1,7 @@
 // The rules of the achievements (sw-architecture.md 3.9, ACH-01, ACH-03), without the database: which achievements a
-// guest's finds unlock, and the order the profile lists them in. Until story 6.4d.3 the only trigger is a complete
-// collectible set.
-import type { Achievement } from "@zappaloo/shared";
+// guest's finds and completed quests unlock, and the order the profile lists them in. A trigger is a complete
+// collectible set (ACH-03) or a completed quest (QST-05).
+import type { Achievement, AchievementTriggerKind } from "@zappaloo/shared";
 
 /** A collectible set of the active world: its label and icon from `collectibles.json` and the keys of its items. */
 export interface CollectibleSetInfo {
@@ -23,8 +23,8 @@ export interface AchievementInfo {
   hint: string | null;
   /** Changes with the picture (its address carries it), null without one. */
   iconVersion: number | null;
-  /** What unlocks it: for now only `collectibles`, a complete set with the id `target`. */
-  trigger: { kind: "collectibles"; target: string };
+  /** What unlocks it: a complete set (`collectibles`) or a completed quest (`quest`), by the id `target`. */
+  trigger: { kind: AchievementTriggerKind; target: string };
 }
 
 /** The sets whose every item is among the found ones (ACH-03). A set without items is never complete. */
@@ -47,22 +47,40 @@ export function unlockedByFinds(
   found: ReadonlySet<string>,
 ): AchievementInfo[] {
   const complete = new Set(completeSets(sets, found));
-  return achievements.filter((item) => complete.has(item.trigger.target));
+  return achievements.filter(
+    (item) => item.trigger.kind === "collectibles" && complete.has(item.trigger.target),
+  );
+}
+
+/** The achievements linked to a quest the guest has completed (QST-05). */
+export function unlockedByQuests(
+  achievements: readonly AchievementInfo[],
+  completed: ReadonlySet<string>,
+): AchievementInfo[] {
+  return achievements.filter(
+    (item) => item.trigger.kind === "quest" && completed.has(item.trigger.target),
+  );
 }
 
 /**
  * The achievements as the guest sees them (ACH-01): the unlocked ones first, in the order they were unlocked, then the
- * locked ones in the admin's order. One whose trigger points to nothing (a set the world no longer has) is left out.
+ * locked ones in the admin's order. One whose trigger points to nothing (a set the world no longer has, a deleted
+ * quest) is left out.
  */
 export function listAchievements(
   achievements: readonly AchievementInfo[],
   sets: readonly CollectibleSetInfo[],
   unlocked: ReadonlyMap<string, Date>,
   pictureOf: (achievement: AchievementInfo) => string | null,
+  quests: ReadonlySet<string> = new Set(),
 ): Achievement[] {
   const present = new Set(sets.map((set) => set.id));
   return achievements
-    .filter((item) => present.has(item.trigger.target))
+    .filter((item) =>
+      item.trigger.kind === "quest"
+        ? quests.has(item.trigger.target)
+        : present.has(item.trigger.target),
+    )
     .map((item) => ({ item, at: unlocked.get(item.id) }))
     .sort((a, b) => {
       if (a.at !== undefined && b.at !== undefined) {

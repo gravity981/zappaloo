@@ -14,6 +14,8 @@ import type {
   QuestsAdmin,
 } from "@zappaloo/shared";
 import {
+  achievementUnlocks,
+  achievements,
   dialogues,
   memberships,
   questProgress,
@@ -588,7 +590,30 @@ export class QuestService {
           set: { completedAt: null, resetAt, stage: null, stageAt: null },
         })
         .run();
-      // Story 6.4d.3 locks the achievement linked to the quest's completion here (QST-07, ACH-06).
+      // The achievement linked to the quest's completion is locked again (QST-07, ACH-06); the achievement of a set
+      // whose items were deleted above stays unlocked (decision 18).
+      const linked = tx
+        .select({ id: achievements.id })
+        .from(achievements)
+        .where(
+          and(
+            eq(achievements.eventId, eventId),
+            eq(achievements.triggerKind, "quest"),
+            eq(achievements.triggerTarget, id),
+          ),
+        )
+        .get();
+      if (linked !== undefined) {
+        tx.delete(achievementUnlocks)
+          .where(
+            and(
+              eq(achievementUnlocks.eventId, eventId),
+              eq(achievementUnlocks.userId, userId),
+              eq(achievementUnlocks.achievementId, linked.id),
+            ),
+          )
+          .run();
+      }
       this.#event.audit(actor, "quest.reset", { user: userId, quest: id }, tx);
     });
   }

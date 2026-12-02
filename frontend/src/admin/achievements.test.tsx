@@ -50,6 +50,7 @@ const triggers = [
     label: "Perlen",
     takenBy: { id: "p", title: "Perlentaucher" },
   },
+  { kind: "quest", target: "q-1", label: "Die Ringe", takenBy: null },
 ];
 const list = (achievements: unknown[]) => () => ({ status: 200, body: { achievements, triggers } });
 
@@ -104,7 +105,11 @@ describe("admin › Erfolge", () => {
       within(trigger).getByRole("option", { name: /Ringe.*schon bei «Eheringe»/ }),
     ).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/^Titel/), { target: { value: "Muschelsammler" } });
-    fireEvent.change(trigger, { target: { value: "muscheln" } });
+    // A quest is offered next to the sets, with its own wording (story 6.4d.3).
+    expect(
+      within(trigger).getByRole("option", { name: "Quest abgeschlossen: Die Ringe" }),
+    ).toBeEnabled();
+    fireEvent.change(trigger, { target: { value: "collectibles:muscheln" } });
     // Without a picture nothing is sent.
     user.click(screen.getByRole("button", { name: "Erfolg anlegen" }));
     expect(await screen.findByText("Ein Erfolg braucht ein Icon.")).toBeVisible();
@@ -164,7 +169,7 @@ describe("admin › Erfolge", () => {
     renderAt("/admin/achievements");
     user.click(await screen.findByRole("button", { name: "Sternengucker bearbeiten" }));
     expect(await screen.findByText("Der Auslöser fehlt.")).toBeVisible();
-    expect(screen.getByRole("combobox", { name: /Auslöser/ })).toHaveValue("sterne");
+    expect(screen.getByRole("combobox", { name: /Auslöser/ })).toHaveValue("collectibles:sterne");
   });
 
   it("[ACH-06] holding «Erfolg löschen» deletes the achievement and returns to the list", async () => {

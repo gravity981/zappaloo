@@ -1998,6 +1998,7 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
     expect(bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"))).toEqual({
       shown: [],
       npcs: [],
+      unlocked: [],
     });
     const rows = ctx.database.db.select().from(worldNpcTalks).all();
     expect(rows).toHaveLength(1);
@@ -2259,8 +2260,145 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
       dialogues: [{ stage: 2, ...kuester, dialogue: null }],
     });
     const answer = bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"));
-    expect(answer).toEqual({ shown: [], npcs: [] });
+    expect(answer).toEqual({ shown: [], npcs: [], unlocked: [] });
     expect(ctx.database.db.select().from(questProgress).all()[0]?.completedAt).toBeInstanceOf(Date);
+  });
+
+  /** The editor's request for an achievement unlocked by the quest `quest` (ACH-06). */
+  const questAchievement = async (quest: string) => ({
+    title: "Ringe gefunden",
+    text: null,
+    hint: null,
+    trigger: { kind: "quest", target: quest },
+    icon: (
+      await sharp({ create: { width: 16, height: 16, channels: 4, background: "#e0a81c" } })
+        .png()
+        .toBuffer()
+    ).toString("base64"),
+  });
+  const makeAchievement = async (ctx: TestContext, admin: Headers, quest: string) => {
+    const response = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/achievements",
+      headers: admin,
+      payload: await questAchievement(quest),
+    });
+    expect(response.statusCode).toBe(200);
+    return bodyOf<{ id: string }>(response).id;
+  };
+  const mine = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<AchievementsResponse>(await ctx.app.inject({ url: "/api/achievements", headers }))
+      .achievements;
+
+  it("[QST-05][ACH-02] the find that completes a quest unlocks its achievement once, a talk that completes it says so in its answer", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const rings = await createQuest(ctx, admin);
+    const greeting = await createQuest(ctx, admin, {
+      title: "Den Gärtner grüssen",
+      start: null,
+      stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] }],
+      dialogues: [],
+    });
+    const ringsAchievement = await makeAchievement(ctx, admin, rings);
+    const greetingAchievement = await makeAchievement(ctx, admin, greeting);
+    expect((await mine(ctx, guest)).map((item) => item.unlockedAt)).toEqual([null, null]);
+
+    await talk(ctx, guest, "kirche", "kuester");
+    const first = bodyOf<{ unlocked: { id: string }[] }>(
+      await find(ctx, guest, "garten", "ring-1"),
+    );
+    expect(first.unlocked).toEqual([]);
+    const last = bodyOf<{ unlocked: { id: string; title: string }[] }>(
+      await find(ctx, guest, "garten", "ring-2"),
+    );
+    expect(last.unlocked).toMatchObject([{ id: ringsAchievement, title: "Ringe gefunden" }]);
+    // Repeating the find unlocks nothing new.
+    expect(
+      bodyOf<{ unlocked: unknown[] }>(await find(ctx, guest, "garten", "ring-2")).unlocked,
+    ).toEqual([]);
+
+    const answer = bodyOf<TalkResponse>(await talk(ctx, guest, "garten", "gaertner"));
+    expect(answer.unlocked).toMatchObject([{ id: greetingAchievement }]);
+    expect(bodyOf<TalkResponse>(await talk(ctx, guest, "garten", "gaertner")).unlocked).toEqual([]);
+    expect((await mine(ctx, guest)).every((item) => item.unlockedAt !== null)).toBe(true);
+  });
+
+  it("[QST-05][ACH-06] a quest is the trigger of at most one achievement, a deleted quest marks its achievement and hides it from guests", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const quest = await createQuest(ctx, admin);
+    const id = await makeAchievement(ctx, admin, quest);
+    const again = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/achievements",
+      headers: admin,
+      payload: await questAchievement(quest),
+    });
+    expect(again.statusCode).toBe(409);
+    const unknown = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/achievements",
+      headers: admin,
+      payload: await questAchievement("no-such-quest"),
+    });
+    expect(unknown.statusCode).toBe(422);
+
+    const list = bodyOf<AchievementsAdmin>(
+      await ctx.app.inject({ url: "/api/admin/achievements", headers: admin }),
+    );
+    expect(list.achievements[0]).toMatchObject({
+      trigger: { kind: "quest", target: quest },
+      triggerLabel: "Die Ringe",
+      missing: false,
+    });
+    expect(list.triggers.find((item) => item.kind === "quest")).toMatchObject({
+      target: quest,
+      takenBy: { id, title: "Ringe gefunden" },
+    });
+    expect(await mine(ctx, guest)).toHaveLength(1);
+
+    await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/quests/${quest}`,
+      headers: admin,
+    });
+    const after = bodyOf<AchievementsAdmin>(
+      await ctx.app.inject({ url: "/api/admin/achievements", headers: admin }),
+    );
+    expect(after.achievements[0]).toMatchObject({ missing: true });
+    expect(await mine(ctx, guest)).toEqual([]);
+  });
+
+  it("[QST-07][ACH-06] resetting a quest for a guest locks its achievement again, and the achievement of a set stays unlocked", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const quest = await createQuest(ctx, admin);
+    const questUnlock = await makeAchievement(ctx, admin, quest);
+    const set = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/achievements",
+      headers: admin,
+      payload: {
+        ...(await questAchievement(quest)),
+        title: "Alle Ringe",
+        trigger: { kind: "collectibles", target: "ringe" },
+      },
+    });
+    const setUnlock = bodyOf<{ id: string }>(set).id;
+    await talk(ctx, guest, "kirche", "kuester");
+    await find(ctx, guest, "garten", "ring-1");
+    await find(ctx, guest, "garten", "ring-2");
+    const unlocked = async () =>
+      (await mine(ctx, guest)).filter((item) => item.unlockedAt !== null).map((item) => item.id);
+    expect((await unlocked()).sort()).toEqual([questUnlock, setUnlock].sort());
+
+    const userId = ctx.database.db.select().from(questProgress).all()[0]?.userId ?? 0;
+    const reset = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/quests/${quest}/guests/${String(userId)}`,
+      headers: admin,
+    });
+    expect(reset.statusCode).toBe(200);
+    // The reset deleted the rings' finds, but the achievement of the complete set is kept (decision 18).
+    expect(await unlocked()).toEqual([setUnlock]);
   });
 
   it("[QST-06] a quest without a start hides nothing of its first stage", async () => {

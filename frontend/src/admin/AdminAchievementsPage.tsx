@@ -1,6 +1,6 @@
 // The admin page "Erfolge" (sw-architecture.md 3.9, ACH-06; UX mock `admin-achievements`): the achievements in the
 // admin's order, and an editor with the icon (a required PNG up to 128 × 128 pixels), title, text, hint and exactly one
-// trigger. A set that already unlocks another achievement is not offered; an achievement whose trigger points to
+// trigger (a complete collectible set or a completed quest). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
 // nothing is marked. Deleting needs the hold-button; the guests' unlocks go with it.
 import { useState } from "react";
 import type { SubmitEvent } from "react";
@@ -11,14 +11,33 @@ import {
   ACHIEVEMENT_MAX,
   achievementCreatedSchema,
   achievementsAdminSchema,
+  achievementTriggerSchema,
 } from "@zappaloo/shared";
-import type { AchievementAdmin, AchievementsAdmin } from "@zappaloo/shared";
+import type { AchievementAdmin, AchievementsAdmin, AchievementTrigger } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
 import { HoldButton } from "./ui.tsx";
 
 const PATH = "/api/admin/achievements";
 
 /** The picture of a row or the preview of the one just picked; pixel art is drawn without smoothing. */
+/** The select's value for a trigger: `<kind>:<target>`; a set id may contain colons, so only the first one splits. */
+function choiceOf(kind: string, target: string): string {
+  return `${kind}:${target}`;
+}
+
+function triggerOf(choice: string): AchievementTrigger | undefined {
+  const parsed = achievementTriggerSchema.safeParse({
+    kind: choice.slice(0, Math.max(choice.indexOf(":"), 0)),
+    target: choice.slice(choice.indexOf(":") + 1),
+  });
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** The text key of a trigger kind's name, with `{{name}}` for the set or the quest. */
+function triggerKey(kind: AchievementTrigger["kind"]) {
+  return kind === "quest" ? "admin.achievements.triggerQuest" : "admin.achievements.triggerSet";
+}
+
 function Picture({ src }: { src: string | null }) {
   return <div className="achievement-picture">{src !== null && <img src={src} alt="" />}</div>;
 }
@@ -144,7 +163,7 @@ export default function AdminAchievementsPage() {
                       </>
                     )}
                     <span className="hint">
-                      {t("admin.achievements.triggerSet", { set: item.triggerLabel })} ·{" "}
+                      {t(triggerKey(item.trigger.kind), { name: item.triggerLabel })} ·{" "}
                       {t("admin.achievements.unlocked", { count: item.unlocked })}
                     </span>
                   </span>
@@ -211,8 +230,10 @@ function Editor({
   const [title, setTitle] = useState(item?.title ?? "");
   const [text, setText] = useState(item?.text ?? "");
   const [hint, setHint] = useState(item?.hint ?? "");
-  /** The set that unlocks it, or "" while none is picked. */
-  const [target, setTarget] = useState(item?.trigger.target ?? "");
+  /** The trigger that unlocks it as `<kind>:<target>`, or "" while none is picked. */
+  const [choice, setChoice] = useState(
+    item === undefined ? "" : choiceOf(item.trigger.kind, item.trigger.target),
+  );
   /** The picture just picked: the Base64 to send and a preview address. */
   const [picked, setPicked] = useState<{ base64: string; preview: string }>();
   const [busy, setBusy] = useState(false);
@@ -221,7 +242,7 @@ function Editor({
 
   const picture = picked?.preview ?? item?.picture ?? null;
   // A trigger the achievement has stays on offer even when the active world lacks it (it is marked, not lost).
-  const missingOwn = item?.missing === true ? item.trigger.target : undefined;
+  const missingOwn = item?.missing === true ? item.trigger : undefined;
 
   async function pick(file: File | undefined) {
     if (file === undefined) return;
@@ -239,7 +260,8 @@ function Editor({
     form.preventDefault();
     setError(undefined);
     setSaved(false);
-    if (target === "") {
+    const trigger = triggerOf(choice);
+    if (trigger === undefined) {
       setError(t("admin.achievements.errors.triggerRequired"));
       return;
     }
@@ -253,7 +275,7 @@ function Editor({
         title,
         text: text === "" ? null : text,
         hint: hint === "" ? null : hint,
-        trigger: { kind: "collectibles", target },
+        trigger,
         ...(picked === undefined ? {} : { icon: picked.base64 }),
       };
       const result =
@@ -309,7 +331,12 @@ function Editor({
         <div className="card flat" role="status">
           <b className="sm">{t("admin.achievements.missingTitle")}</b>
           <span className="hint">
-            {t("admin.achievements.missingText", { set: item.trigger.target })}
+            {t(
+              item.trigger.kind === "quest"
+                ? "admin.achievements.missingQuest"
+                : "admin.achievements.missingText",
+              { set: item.trigger.target },
+            )}
           </span>
         </div>
       )}
@@ -381,23 +408,32 @@ function Editor({
           <span>{t("admin.achievements.triggerLabel")}</span>
           <select
             className="input"
-            value={target}
+            value={choice}
             required
             onChange={(event) => {
-              setTarget(event.target.value);
+              setChoice(event.target.value);
             }}
           >
             <option value="">{t("admin.achievements.triggerPick")}</option>
             {missingOwn !== undefined && (
-              <option value={missingOwn}>
-                {t("admin.achievements.triggerGone", { set: missingOwn })}
+              <option value={choiceOf(missingOwn.kind, missingOwn.target)}>
+                {t(
+                  missingOwn.kind === "quest"
+                    ? "admin.achievements.triggerGoneQuest"
+                    : "admin.achievements.triggerGone",
+                  { set: missingOwn.target },
+                )}
               </option>
             )}
             {data.triggers.map((trigger) => {
               const taken = trigger.takenBy !== null && trigger.takenBy.id !== item?.id;
               return (
-                <option key={trigger.target} value={trigger.target} disabled={taken}>
-                  {t("admin.achievements.triggerSet", { set: trigger.label })}
+                <option
+                  key={choiceOf(trigger.kind, trigger.target)}
+                  value={choiceOf(trigger.kind, trigger.target)}
+                  disabled={taken}
+                >
+                  {t(triggerKey(trigger.kind), { name: trigger.label })}
                   {taken && trigger.takenBy !== null
                     ? ` ${t("admin.achievements.triggerTakenBy", { title: trigger.takenBy.title })}`
                     : ""}

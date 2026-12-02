@@ -197,8 +197,14 @@ export default function GameCanvas({
           { csrfToken: csrf.current },
         );
         const parsed = talkResponseSchema.safeParse(result.body);
-        if (result.ok && parsed.success && game.current)
-          applyQuestChanges(game.current, parsed.data);
+        if (result.ok && parsed.success) {
+          // A talk can complete a quest: the card waits until the dialogue is closed, since the game is paused while
+          // it is open and the card shows only over a running game (QST-05, ACH-04).
+          if (parsed.data.unlocked.length > 0) {
+            setCards((waiting) => [...waiting, ...parsed.data.unlocked]);
+          }
+          if (game.current) applyQuestChanges(game.current, parsed.data);
+        }
         return result;
       },
       tab === undefined || userId.current === undefined

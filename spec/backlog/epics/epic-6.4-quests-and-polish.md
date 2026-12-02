@@ -85,7 +85,7 @@ Decisions made while building it (2026-12-02):
 - **The list of guests** (QST-07) holds the guests with a find of the quest's items, a talk to its start NPC or the NPC of a task since the last reset, or a stored completion; the completed first, then by stage. After a reset it stays shown, also when nobody is left in it, so that its confirmation can be read.
 - **Deleting a quest** deletes its stages, stage dialogues and the guests' stored progress of it; finds and talks stay.
 - **Audit entries:** `quest.create`, `quest.update`, `quest.delete` (`{ quest }`), `quest.order` (`{ quests }`), `quest.reset` (`{ user, quest }`).
-- QST-01 is done. **QST-07 counts as partially implemented** (`spec/test-strategy.md`): locking the achievement linked to the quest comes with story 6.4d.3.
+- QST-01 is done. QST-07 is complete since story 6.4d.3 (it locks the achievement linked to the quest).
 
 ### Story 6.4c – Quest-driven dialogues in the game — Done (2026-12-02)
 
@@ -139,10 +139,10 @@ Mock screens: a new admin page "Erfolge" (list and editor) and its entry in the 
 
 - **As built:** the page `/admin/achievements` with the routes `/api/admin/achievements` (sw-architecture.md 3.9, "Implementation (story 6.4d.2)"); the icon travels as Base64 in the JSON body. **Deviation to veto: the table `achievement_texts` is not dropped**, because an installation updating from v3.0.0 would lose the admin's texts (the step `set-achievements` of 6.4d.1 reads them after both migrations have run); a later story drops it once a release has run the step. ACH-05 is withdrawn, `GET /api/admin/world/collectibles` lost `achievement` and `unlocked`. The e2e global setup makes the rings' achievement through the new API, and the e2e test of this story replaces it by one made on the page and puts the title back afterwards.
 
-Requirements: ACH-06 (partly: the quest trigger comes with 6.4d.3).
+Requirements: ACH-06 (the quest trigger came with 6.4d.3).
 Re-verified: ACH-01, ACH-03, ACH-04.
 
-### Story 6.4d.3 – Quest achievements
+### Story 6.4d.3 – Quest achievements — Done (2026-12-02)
 
 Needs stories 6.4a – 6.4c.
 - The trigger "Quest abgeschlossen: `<quest>`" in the editor; a quest already linked cannot be picked again, and a deleted quest marks its achievement.
@@ -151,8 +151,10 @@ Needs stories 6.4a – 6.4c.
 
 - Follow-up of story 6.4b (QST-07): the reset of a quest per guest also deletes the unlock of the achievement linked to the quest (`QuestService.reset` marks the place); a test tagged QST-07 checks it, and also that the achievement of a set whose items the reset deleted stays unlocked (decision 18).
 
+- **As built:** the trigger kind `quest` and the unlock in the transaction of the find or talk that completes the quest (sw-architecture.md 3.10, "Implementation (story 6.4d.3)"); the answer of a talk carries `unlocked`. The card of a talk waits for the closed dialogue because the game is paused while it is open. The e2e hook after each test also deletes the achievements linked to a quest.
+
 Requirements: QST-05.
-Re-verified: ACH-02, ACH-04, ACH-06, QST-07.
+Re-verified: ACH-02, ACH-04, ACH-06 (now complete), QST-07 (now complete).
 
 ### Story 6.4e – Game robustness after the 6.2 review
 

@@ -50,6 +50,15 @@ test.afterEach(async ({ browser, baseURL }) => {
     for (const quest of quests.quests) {
       await page.request.delete(`/api/admin/world/quests/${quest.id}`, { headers });
     }
+    // The achievements that tests linked to a quest go too; the rings' achievement of the setup stays (ACH-06).
+    const achievements = (await (await page.request.get("/api/admin/achievements")).json()) as {
+      achievements: { id: string; trigger: { kind: string } }[];
+    };
+    for (const item of achievements.achievements.filter((a) => a.trigger.kind === "quest")) {
+      await page.request.delete(`/api/admin/achievements/${encodeURIComponent(item.id)}`, {
+        headers,
+      });
+    }
     // A dialogue that no object shows any more can go; the pastor's stays, its preset in Tiled names it.
     for (const name of SEXTON_DIALOGUES) {
       await page.request.delete(`/api/admin/dialogues/${dialogueSlug(name)}`, { headers });
@@ -1746,7 +1755,7 @@ test("[ACH-06][ACH-03][ACH-04][ACH-01] the admin makes an achievement for the se
       mimeType: "image/png",
       buffer: Buffer.from(PIXEL_PNG, "base64"),
     });
-    await page.getByRole("combobox", { name: /^Auslöser/ }).selectOption("ringe");
+    await page.getByRole("combobox", { name: /^Auslöser/ }).selectOption("collectibles:ringe");
     await page.getByRole("button", { name: de.admin.achievements.create }).click();
     await expect(page.getByRole("heading", { name: "Eheringe" })).toBeVisible();
 
@@ -2064,4 +2073,117 @@ test("[QST-06] the rings appear without an effect on the map the guest is on whe
   await expect.poll(async () => hidden()).toEqual([false, false]);
   await pickUp(page, "ring-1");
   expect((await collectiblesOf(page)).find((item) => item.name === "ring-1")?.collected).toBe(true);
+});
+
+/** Makes an achievement unlocked by a quest through the API (ACH-06); the hook above deletes it after the test. */
+async function createQuestAchievement(page: Page, title: string, quest: string): Promise<void> {
+  const result = await page.request.post("/api/admin/achievements", {
+    headers: await csrfHeaders(page),
+    data: {
+      title,
+      text: null,
+      hint: null,
+      trigger: { kind: "quest", target: quest },
+      icon: PIXEL_PNG,
+    },
+  });
+  if (!result.ok()) throw new Error(`the achievement was refused: ${await result.text()}`);
+}
+
+/** The id of the quest with the title, as the editor lists it. */
+async function questIdOf(page: Page, title: string): Promise<string> {
+  const list = (await (await page.request.get("/api/admin/world/quests")).json()) as {
+    quests: { id: string; title: string }[];
+  };
+  const quest = list.quests.find((item) => item.title === title);
+  if (quest === undefined) throw new Error(`there is no quest ${title}`);
+  return quest.id;
+}
+
+/** Closes the card "Erfolg freigeschaltet" of the achievement with a tap, once it has settled. */
+async function closeAchievementCard(page: Page, title: string): Promise<void> {
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible({ timeout: 10_000 });
+  const layer = page.getByTestId("achievement-layer");
+  await expect(layer).toHaveAttribute("data-settled", "true");
+  await layer.click({ position: { x: 20, y: 20 } });
+  await expect(page.getByRole("dialog", { name: title })).toBeHidden();
+}
+
+test("[QST-05][ACH-04] a quest of talks only, without start and stage dialogues, unlocks its achievement: the sexton keeps his dialogue and the card appears when it is closed", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await signInAsAdmin(page, context);
+  const normal = await ensureDialogue(page, "Küster Fritz", "");
+  await assignAction(page, "kirche", "kuester", { kind: "dialog", dialogId: normal });
+  await createQuest(page, {
+    title: "Den Küster grüssen",
+    start: null,
+    stages: [{ name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] }],
+    dialogues: [],
+  });
+  await createQuestAchievement(page, "Höflich", await questIdOf(page, "Den Küster grüssen"));
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await gameState(page);
+  await arriveAt(page, "kirche", "start");
+
+  await openNpcDialogue(page, "kuester");
+  // The dialogue is the sexton's own; no card cuts into it.
+  const box = page.getByTestId("dialogue-box");
+  await expect(box).toContainText("Küster Fritz");
+  await expect(page.getByRole("dialog", { name: "Höflich" })).toHaveCount(0);
+  await readAndCloseDialogue(page, "Küster Fritz");
+  const card = page.getByRole("dialog", { name: "Höflich" });
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(card).toContainText("Erfolg freigeschaltet");
+});
+
+test("[QST-05][ACH-04] the achievement of the rings' quest unlocks when the rings are brought back to the groom", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await signInAsAdmin(page, context);
+  const normal = await ensureDialogue(page, "Küster Fritz", "");
+  await assignAction(page, "kirche", "kuester", { kind: "dialog", dialogId: normal });
+  const kuester = { map: "kirche", object: "kuester" };
+  await createQuest(page, {
+    title: "Die Ringe zurückbringen",
+    start: kuester,
+    stages: [
+      {
+        name: "Ringe suchen",
+        tasks: ["ring-1", "ring-2"].map((object) => ({ kind: "collect", map: "garten", object })),
+      },
+      { name: "Ringe zurückbringen", tasks: [{ kind: "talk", ...kuester }] },
+    ],
+    dialogues: [],
+  });
+  await createQuestAchievement(page, "Trauzeuge", await questIdOf(page, "Die Ringe zurückbringen"));
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await gameState(page);
+
+  await arriveAt(page, "kirche", "start");
+  await openNpcDialogue(page, "kuester");
+  await readAndCloseDialogue(page, "Küster Fritz");
+  await arriveAt(page, "garten", "start");
+  await pickUp(page, "ring-1");
+  const second = page.waitForResponse((response) =>
+    response.url().endsWith("/collectibles/garten/ring-2"),
+  );
+  await pickUp(page, "ring-2");
+  expect((await second).ok()).toBe(true);
+  // The pickup animation runs on game time, which the test plays by hand.
+  await advanceUntil(page, () => page.getByRole("dialog", { name: "Ringe" }).isVisible(), 10_000);
+  // The find completes the set "Ringe" (its card) but not the quest: only the groom's talk does.
+  await closeAchievementCard(page, "Ringe");
+  await expect(page.getByRole("dialog", { name: "Trauzeuge" })).toHaveCount(0);
+  await arriveAt(page, "kirche", "start");
+  await openNpcDialogue(page, "kuester");
+  await expect(page.getByRole("dialog", { name: "Trauzeuge" })).toHaveCount(0);
+  await readAndCloseDialogue(page, "Küster Fritz");
+  await expect(page.getByRole("dialog", { name: "Trauzeuge" })).toBeVisible({ timeout: 10_000 });
 });

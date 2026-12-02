@@ -46,9 +46,13 @@ export const ACHIEVEMENT_ICON = { side: 128, bytes: 100 * 1024 } as const;
 /** The most achievements an event can have. */
 export const ACHIEVEMENT_MAX = 100;
 
-/** What unlocks an achievement (ACH-06): for now a complete collectible set, with the set's id as `target`. */
+/** The kinds of trigger (ACH-06): a complete collectible set or a completed quest; later features add theirs. */
+export const achievementTriggerKindSchema = z.enum(["collectibles", "quest"]);
+export type AchievementTriggerKind = z.infer<typeof achievementTriggerKindSchema>;
+
+/** What unlocks an achievement (ACH-06): `target` is the id of the set (`collectibles`) or of the quest (`quest`). */
 export const achievementTriggerSchema = z.strictObject({
-  kind: z.literal("collectibles"),
+  kind: achievementTriggerKindSchema,
   target: z.string().trim().min(1).max(60),
 });
 export type AchievementTrigger = z.infer<typeof achievementTriggerSchema>;
@@ -103,7 +107,7 @@ export type AchievementAdmin = z.infer<typeof achievementAdminSchema>;
 
 /** A trigger the platform offers for the editor's list; `takenBy` is the title of the achievement that has it. */
 export const achievementTriggerChoiceSchema = z.object({
-  kind: z.literal("collectibles"),
+  kind: achievementTriggerKindSchema,
   target: z.string(),
   label: z.string(),
   takenBy: z.object({ id: z.string(), title: z.string() }).nullable(),
