@@ -121,12 +121,12 @@ describe("which bubble is shown (GAME-37, decision 4 of epic 6.1)", () => {
     expect(chooseBubbles([])).toEqual([]);
   });
 
-  it("[PRES-10] a pinned bubble stays and wins against a nearer figure's: no other bubble opens meanwhile", () => {
+  it("[PRES-10] a figure far away does not win against a nearer one: there is no pinned bubble any more", () => {
     const shown = chooseBubbles([
-      { id: "near", distance: 10, pinned: false },
-      { id: "pinned", distance: 300, pinned: true },
-      { id: "also-near", distance: 20, pinned: false },
+      { id: "near", distance: 10 },
+      { id: "far", distance: 300 },
+      { id: "also-near", distance: 20 },
     ]);
-    expect(shown).toEqual(["pinned"]);
+    expect(shown).toEqual(["near"]);
   });
 });

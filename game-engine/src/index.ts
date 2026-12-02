@@ -9,6 +9,7 @@ export {
   setGameFigure,
   setGamePaused,
   setGamePlayerHeld,
+  setGameGuestDialogue,
   setGameGuides,
   setGameSelection,
   setGameSound,

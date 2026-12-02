@@ -269,6 +269,16 @@ export function setGamePlayerHeld(game: GameInstance, held: boolean): void {
 }
 
 /**
+ * Tells the running game that the host shows the guest dialogue of this guest figure, or none (PRES-10, story 6.4h): the
+ * figure's speech bubble is gone while it is open, and the figure keeps standing. The host holds the player's figure
+ * itself (`setGamePlayerHeld`).
+ */
+export function setGameGuestDialogue(game: GameInstance, guestId: string | undefined): void {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (scene instanceof WorldScene) scene.setGuestDialogue(guestId);
+}
+
+/**
  * Tells the running game what a find or a talk changed in the guest's quests (QST-04, QST-06), from the server's answer:
  * collectibles that are shown now appear without an effect, and NPCs show their new dialogue, without a reload.
  */

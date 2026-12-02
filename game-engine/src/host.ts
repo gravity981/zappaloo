@@ -95,6 +95,11 @@ export interface GameHost {
   onEntered?: () => void;
   /** The player activated a clickable object; the host runs the action (overlay, reading panel, dialogue). */
   onActivate?: (activation: GameActivation) => void;
+  /**
+   * The player tapped the speech bubble of a guest figure, or the figure while its bubble is open (PRES-10, story 6.4h).
+   * The host shows the guest dialogue and tells the engine with `setGameGuestDialogue`; the engine does not show it.
+   */
+  onGuestTalk?: (guest: GuestFigure) => void;
   /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
   onCollect?: (collection: GameCollection) => void;
   /**
@@ -115,8 +120,6 @@ export interface GameTexts {
   mapLoadingSteps?: readonly string[];
   /** The playful texts of the start screen (GAME-43), one per step of the loading; without them only the bar shows. */
   loadingSteps?: readonly string[];
-  /** The name of the cross of a pinned speech bubble, for screen readers (PRES-10). */
-  closeBubble?: string;
   /** The greeting of a guest who wrote none (PRES-10), e.g. "Hallo 🙂". */
   defaultGreeting?: string;
 }

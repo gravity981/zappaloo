@@ -1,7 +1,7 @@
 // The speech bubbles of one map: the guest figures, the NPCs and the objects with a greeting together (PRES-10,
-// GAME-37): which of them has an open bubble, which are pinned or were closed with their cross. Only one bubble is
-// open at a time: the pinned one, else the nearest. The crowds say what they have, as participants, once a frame; the
-// board decides, and draws the bubble over the canvas.
+// GAME-37): which of them has an open bubble. Only one bubble is open at a time, the nearest. While the guest dialogue
+// of a figure is open (story 6.4h) its bubble is gone and no other opens; the figure keeps standing. The crowds say what
+// they have, as participants, once a frame; the board decides, and draws the bubble over the canvas.
 import { BubbleLayer, type BubbleView } from "./bubble-layer.ts";
 import {
   bubbleHeight,
@@ -19,7 +19,6 @@ import type { Point } from "./geometry.ts";
 export interface BubbleSetup {
   /** The element the bubbles are put in: the parent of the canvas. */
   parent: HTMLElement;
-  closeLabel: string;
   /** The greeting of a guest who wrote none. */
   defaultGreeting?: string | undefined;
   /** A point of the map in the game view, in CSS pixels, and the size of the view. */
@@ -44,16 +43,13 @@ export interface BubbleParticipant {
   openTiles?: number;
   closeTiles?: number;
   /**
-   * What a tap or click on the bubble does instead of pinning it (an NPC or object with an action: walk there and run
-   * it). Without it a tap pins the bubble until its cross is used.
+   * What a tap or click on the bubble does: a guest's opens the guest dialogue, an NPC's or object's with an action
+   * walks there and runs it. Without it a tap does nothing.
    */
   onTap?: () => void;
 }
 
 interface State {
-  pinned: boolean;
-  /** The bubble was closed with its cross; it opens again only after the player has been away. */
-  dismissed: boolean;
   open: boolean;
 }
 
@@ -63,39 +59,40 @@ export class BubbleBoard {
   readonly #tileWidth: number;
   readonly #states = new Map<string, State>();
   readonly #taps = new Map<string, () => void>();
+  #dialogue: string | undefined;
 
   constructor(setup: BubbleSetup, tileWidth: number) {
     this.#setup = setup;
     this.#tileWidth = tileWidth;
     this.#layer = new BubbleLayer(setup.parent, {
-      onPin: (id) => {
-        const tap = this.#taps.get(id);
-        if (tap === undefined) this.#state(id).pinned = true;
-        else tap();
+      onTap: (id) => {
+        this.#taps.get(id)?.();
       },
-      onClose: (id) => {
-        Object.assign(this.#state(id), { pinned: false, dismissed: true, open: false });
-      },
-      closeLabel: setup.closeLabel,
     });
   }
 
   #state(id: string): State {
     let state = this.#states.get(id);
     if (state === undefined) {
-      state = { pinned: false, dismissed: false, open: false };
+      state = { open: false };
       this.#states.set(id, state);
     }
     return state;
   }
 
-  /** Whether a figure's bubble is open now, and whether it is pinned (test hook). */
+  /** Whether a figure's bubble is open now (test hook). */
   isOpen(id: string): boolean {
     return this.#states.get(id)?.open ?? false;
   }
 
-  isPinned(id: string): boolean {
-    return this.#states.get(id)?.pinned ?? false;
+  /** Whether the guest dialogue of this figure is open: its bubble is gone and the figure stands (story 6.4h). */
+  isTalking(id: string): boolean {
+    return this.#dialogue === id;
+  }
+
+  /** The host shows the guest dialogue of this figure, or none (`undefined`). */
+  setDialogue(id: string | undefined): void {
+    this.#dialogue = id;
   }
 
   /** The default greeting of a guest who wrote none. */
@@ -113,8 +110,9 @@ export class BubbleBoard {
   }
 
   /**
-   * One frame: the bubbles of the figures the player is close to, the pinned ones, and no overlapping ones, nearest
-   * first. Returns the ids of the open bubbles; a figure with an open bubble stands still and faces the player.
+   * One frame: the bubble of the figure the player is close to, the nearest. Returns the ids of the open bubbles; a
+   * figure with an open bubble stands still and faces the player. While a guest dialogue is open, no bubble is drawn and
+   * only its figure is returned.
    */
   update(participants: readonly BubbleParticipant[]): Set<string> {
     const setup = this.#setup;
@@ -123,6 +121,7 @@ export class BubbleBoard {
     const known = new Set(participants.map((item) => item.id));
     for (const id of this.#states.keys()) if (!known.has(id)) this.#states.delete(id);
     this.#taps.clear();
+    if (this.#dialogue !== undefined && !known.has(this.#dialogue)) this.#dialogue = undefined;
     const places = new Map<string, ReturnType<BubbleBoard["place"]>>();
     const candidates: BubbleCandidate[] = [];
     for (const item of participants) {
@@ -135,14 +134,17 @@ export class BubbleBoard {
         item.openTiles,
         item.closeTiles,
       );
-      // A bubble closed with its cross opens again only after the player has been away.
-      if (!near) state.dismissed = false;
-      if (!state.pinned && (state.dismissed || !near)) continue;
+      if (!near) continue;
       places.set(item.id, this.place(item, maxWidth, view));
-      candidates.push({ id: item.id, distance: item.distance, pinned: state.pinned });
+      candidates.push({ id: item.id, distance: item.distance });
     }
-    const shown = new Set(chooseBubbles(candidates));
-    for (const [id, state] of this.#states) state.open = shown.has(id);
+    const talking = this.#dialogue;
+    const shown = new Set(talking === undefined ? chooseBubbles(candidates) : [talking]);
+    for (const [id, state] of this.#states) state.open = talking === undefined && shown.has(id);
+    if (talking !== undefined) {
+      this.#layer.update([]);
+      return shown;
+    }
     this.#layer.update(
       participants.flatMap((item) => {
         const place = places.get(item.id);
@@ -154,7 +156,6 @@ export class BubbleBoard {
           greeting: item.content.greeting,
           line: item.content.line,
           photo: item.photo,
-          pinned: this.#state(item.id).pinned,
           compact: place.compact,
           x: place.x,
           y: place.y,

@@ -22,7 +22,7 @@ declare global {
                 y: number;
                 moving: boolean;
                 bubble: boolean;
-                pinned: boolean;
+                talking: boolean;
               }[];
               npcs: {
                 name: string;

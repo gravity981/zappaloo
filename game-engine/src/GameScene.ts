@@ -419,6 +419,12 @@ export class WorldScene extends Phaser.Scene {
   readonly #onTap = (pointer: Phaser.Input.Pointer): void => {
     this.#actNow();
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    // A tap on a guest figure whose bubble is open opens its dialogue, like a tap on the bubble (PRES-10).
+    const talkable = this.#held ? undefined : this.#crowd?.talkableAt(world);
+    if (talkable !== undefined) {
+      this.#host?.onGuestTalk?.(talkable);
+      return;
+    }
     this.#tapTo({ x: world.x, y: world.y });
   };
 
@@ -593,7 +599,6 @@ export class WorldScene extends Phaser.Scene {
             : new BubbleBoard(
                 {
                   parent,
-                  closeLabel: options.texts?.closeBubble ?? "",
                   defaultGreeting: options.texts?.defaultGreeting,
                   // A point of the map in the game view, in CSS pixels (the camera's zoom includes the pixel ratio).
                   project: (point) => ({
@@ -622,6 +627,11 @@ export class WorldScene extends Phaser.Scene {
           () => this.#pixelRatio(),
           this.#board,
           options.guestPhoto,
+          (guest) => {
+            if (this.sys.isActive() && !this.#transitioning && !this.#held) {
+              this.#host?.onGuestTalk?.(guest);
+            }
+          },
         );
         // The NPCs walk and wave; those with an action glow while the player walks to them (GAME-36, GAME-38).
         this.#npcs = new NpcCrowd(
@@ -1721,7 +1731,7 @@ export class WorldScene extends Phaser.Scene {
     const spritePosition = playerSpritePosition(this.#position, CAMERA_ZOOM, this.#pixelRatio());
     player.setPosition(spritePosition.x, spritePosition.y);
     this.#followPlayer();
-    // The speech bubble, with the camera of this frame: only one is open (GAME-37), the pinned one or the nearest
+    // The speech bubble, with the camera of this frame: only one is open (GAME-37), the nearest
     // figure's, of the guest figures, the NPCs and the objects with a greeting (PRES-10).
     const labels = new Map(
       [...this.#indicatorSources, ...this.#npcIndicatorSources()].map((source) => [
@@ -2867,6 +2877,11 @@ export class WorldScene extends Phaser.Scene {
     this.#pending = undefined;
     if (!held) this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
     this.input.keyboard?.resetKeys();
+  }
+
+  /** The guest dialogue of this figure is open, or none (story 6.4h): its bubble is gone and the figure keeps standing. */
+  setGuestDialogue(id: string | undefined): void {
+    this.#board?.setDialogue(id);
   }
 
   /** Stops the game while a page is open above it, and lets the keys reach the page (GAME-11). */

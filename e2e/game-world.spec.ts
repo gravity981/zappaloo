@@ -861,7 +861,7 @@ test("[PRES-01][PRES-02][PRES-04][PRES-08][AVA-04] the figures of the attending 
   await page.screenshot({ path: testInfo.outputPath("game-guests.png") });
 });
 
-test("[PRES-10] a guest figure stands still and opens its speech bubble when the player comes close; a click pins it, a cross closes it", async ({
+test("[PRES-10] a guest figure stands still and opens its speech bubble when the player comes close; a tap on it opens the guest dialogue, which a tap anywhere closes", async ({
   page,
   context,
 }, testInfo) => {
@@ -895,10 +895,10 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
   await advanceUntil(
     page,
     async () => {
-      // A click on the open bubble pins it, so the guest is clicked only while the bubble is closed.
+      // A click on the open bubble or on the figure under it opens the dialogue, so the guest is clicked only while the bubble is closed.
       if (await bubble.isVisible()) return true;
       const state = await gameState(page);
-      // A walk that is still going is left to arrive: a second click next to the guest would pin the bubble.
+      // A walk that is still going is left to arrive: a second click next to the guest would open the dialogue.
       if (state.walk.marker !== null) return false;
       const now = state.guests.find((guest) => guest.id === first.id);
       if (now === undefined) throw new Error("guest gone");
@@ -916,7 +916,7 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
   await expect(bubble).toContainText("WG-Gspänli aus Bern");
   // The figure stands still while its bubble is open.
   const standing = (await gameState(page)).guests.find((guest) => guest.id === first.id);
-  expect(standing).toMatchObject({ bubble: true, pinned: false });
+  expect(standing).toMatchObject({ bubble: true, talking: false });
   await advance(page, 1_200);
   const later = (await gameState(page)).guests.find((guest) => guest.id === first.id);
   expect({ x: later?.x, y: later?.y, moving: later?.moving }).toEqual({
@@ -926,29 +926,42 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
   });
   await page.screenshot({ path: testInfo.outputPath("game-bubble.png") });
 
-  // A click pins the bubble (a cross appears); it stays open when the player walks away.
+  // A tap on the bubble opens the guest dialogue in the box of an NPC dialogue: the bubble is gone, the figure keeps
+  // standing and the game is not paused (PRES-10, story 6.4h).
   await bubble.click();
-  await advance(page, 100);
-  await expect(bubble).toHaveAttribute("data-pinned", "true");
-  // The player walks away with the arrow keys, in the first direction that leads far enough (the map has edges).
-  const distance = async () => {
-    const state = await gameState(page);
-    return Math.hypot(state.x - (standing?.x ?? 0), state.y - (standing?.y ?? 0));
-  };
-  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
-    if ((await distance()) > 3 * 64) break;
-    await page.keyboard.down(key);
-    await advance(page, 2_500);
-    await page.keyboard.up(key);
-  }
-  expect(await distance()).toBeGreaterThan(3 * 64);
-  await expect(bubble).toBeVisible();
-  // The cross closes it, and the figure goes on strolling.
-  await bubble.getByRole("button", { name: de.game.bubbleClose }).click();
+  const dialogue = page.getByTestId("guest-dialogue");
+  await expect(dialogue).toBeVisible();
+  await expect(dialogue).toHaveAccessibleName(first.name);
+  await expect(dialogue).toContainText("Freunde Braut");
+  await expect(dialogue).toContainText("WG-Gspänli aus Bern");
   await advance(page, 100);
   await expect(bubble).toHaveCount(0);
-  const closed = (await gameState(page)).guests.find((guest) => guest.id === first.id);
-  expect(closed).toMatchObject({ bubble: false, pinned: false });
+  await expect(page.getByTestId("guest-dialogue")).toHaveAttribute("data-settled", "true");
+  await page.screenshot({ path: testInfo.outputPath("game-guest-dialogue.png") });
+  const talking = (await gameState(page)).guests.find((guest) => guest.id === first.id);
+  expect(talking).toMatchObject({ bubble: false, talking: true });
+  // The player waits: an arrow key moves nothing; the figure stands; the game is not paused (the frames go on).
+  const before = await gameState(page);
+  await page.keyboard.down("ArrowLeft");
+  await advance(page, 600);
+  await page.keyboard.up("ArrowLeft");
+  const during = await gameState(page);
+  expect({ x: during.x, y: during.y }).toEqual({ x: before.x, y: before.y });
+  const still = during.guests.find((guest) => guest.id === first.id);
+  expect({ x: still?.x, y: still?.y, moving: still?.moving }).toEqual({
+    x: talking?.x,
+    y: talking?.y,
+    moving: false,
+  });
+  // A tap anywhere closes it; the bubble is there again.
+  await dialogue.click();
+  await expect(dialogue).toHaveCount(0);
+  await advance(page, 100);
+  await expect(bubble).toBeVisible();
+  expect((await gameState(page)).guests.find((guest) => guest.id === first.id)).toMatchObject({
+    bubble: true,
+    talking: false,
+  });
 });
 
 test("[PRES-05][PRES-06] the admin makes a table with its places in the seating plan, and the guest's table finder tells that no plan is visible yet", async ({

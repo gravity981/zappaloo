@@ -1778,6 +1778,57 @@ button {
   border: 1.5px solid #d5d5ce;
   border-radius: 8px;
 }
+/* The guest dialogue (PRES-10, story 6.4h): taller than an NPC dialogue, the photo large. */
+.guest-dialogue {
+  gap: 16px;
+  padding: 16px;
+}
+.guest-dialogue-photo {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  object-fit: cover;
+  background: #e8e8e2;
+  border: 1.5px solid #d5d5ce;
+  border-radius: 12px;
+  color: #6a6a64;
+  font-size: 44px;
+  font-weight: 600;
+}
+.guest-dialogue-text {
+  align-self: center;
+  align-items: flex-start;
+  gap: 6px;
+  padding-bottom: 0;
+}
+.guest-dialogue-text b {
+  font-size: 17px;
+}
+.guest-dialogue-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e8e8e2;
+  font-size: 12px;
+  font-weight: 600;
+}
+.guest-dialogue-greeting {
+  font-size: 15px;
+}
+.guest-dialogue-line {
+  color: #6a6a64;
+}
+@media (max-width: 520px) {
+  .guest-dialogue {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .guest-dialogue-photo {
+    align-self: center;
+  }
+}
 .dialogue-portrait.pixelated {
   image-rendering: pixelated;
 }
