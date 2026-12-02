@@ -316,6 +316,13 @@
       "when": 1796225619270,
       "tag": "0044_quest_progress_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1796228444669,
+      "tag": "0045_achievements",
+      "breakpoints": true
     }
   ]
 }

@@ -112,7 +112,7 @@ Decisions made while building it (2026-12-02):
 
 Split on 2026-12-02 into three substories, built in this order (decision 15). 6.4d.1 and 6.4d.2 do not need the quests and can be built before 6.4a – 6.4c are done; 6.4d.3 needs them.
 
-### Story 6.4d.1 – Achievements with a trigger, migrated from the sets
+### Story 6.4d.1 – Achievements with a trigger, migrated from the sets — Done (2026-12-02)
 
 No new screen for guests or admins: after this story everything looks as before, but the achievements are stored on their own.
 - **Storage:** a table of achievements (event, id, order, icon, title, text, hint, trigger kind and target: `collectibles` with a set id for now), replacing `achievement_texts`; unlocks stay in `achievement_unlocks`, keyed by the achievement.
@@ -120,6 +120,10 @@ No new screen for guests or admins: after this story everything looks as before,
 - **Unlocking by the link** (ACH-03 changed): a complete set unlocks the achievement linked to it, no longer every set automatically; a set without one unlocks nothing. A reset of a set's finds (MAP-26) locks the achievement linked to it. `GET /api/achievements` lists the achievements in their order, without those whose trigger points to nothing (ACH-01). The card after the last item of a set (ACH-04) stays.
 - Until story 6.4d.2, the card "Erfolge der Sätze" in Sammelobjekte edits the texts of the achievement linked to the set (ACH-05 keeps working).
 - Tests: the migration, unlocking by the link, a set without a linked achievement unlocks nothing, the reset; the existing tests of ACH-01 – ACH-05 and MAP-26 pass unchanged or are ported.
+
+- **As built:** the sets and icons are files of the world package, which an SQL migration cannot read, so migration `0045` only creates the tables `achievements` and `data_steps` and the server runs the one-time step `set-achievements` right after the migrations (decided with the project owner: icon as a blob in the row, copied once). The CLI `migrate` does not run it. The achievement's picture is served by `GET /api/achievements/<id>/icon`. `achievement_texts` stays, unread, until story 6.4d.2 drops it.
+- **Interim decision, to veto:** `PUT …/collectibles/<set>/achievement` makes the achievement when the set has none, since nothing is an achievement automatically and there is no editor yet; story 6.4d.2 removes it.
+- The e2e global setup links the rings' set the same way.
 
 Requirements: none new.
 Re-verified: ACH-01, ACH-02, ACH-03 (changed), ACH-04, ACH-05, MAP-26.

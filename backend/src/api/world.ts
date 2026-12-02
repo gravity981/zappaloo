@@ -352,6 +352,29 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     (request) => ({ achievements: world.achievements(signedIn(request).user.id) }),
   );
 
+  // The picture of an achievement; the version in the address lets the browser keep it (and a new one is a new address).
+  app.get(
+    "/api/achievements/:id/icon",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: {
+        querystring: z.strictObject({ v: z.string().max(20).optional() }),
+        params: z.strictObject({ id: z.string().max(80) }),
+      },
+    },
+    async (request, reply) => {
+      const icon = world.achievementIcon(request.params.id);
+      if (icon === undefined) {
+        return await reply.status(404).send({ error: { code: "no_icon", message: "no picture" } });
+      }
+      return await reply
+        .header("content-type", icon.mime)
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "private, max-age=31536000, immutable")
+        .send(icon.bytes);
+    },
+  );
+
   // The admin's title, text and hint of a set's achievement (ACH-05, audited).
   app.put(
     "/api/admin/world/collectibles/:set/achievement",

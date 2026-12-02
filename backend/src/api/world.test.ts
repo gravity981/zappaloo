@@ -1458,7 +1458,7 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
   });
 });
 
-describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
+describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", () => {
   let context: TestContext | undefined;
   afterEach(async () => {
     await context?.close();
@@ -1503,7 +1503,11 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     return buildArchive(files);
   }
 
-  async function setUp() {
+  /**
+   * The event with the test world. The server makes the achievements of the sets once at start (story 6.4d.1); the
+   * test app does not start that way, so the step runs here, as after an update, unless a test wants to see before.
+   */
+  async function setUp(migrate = true) {
     context = await createTestApp();
     const ctx = context;
     ctx.event.setSetting("platformOpen", true, "cli");
@@ -1515,6 +1519,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
       headers: admin,
       payload: { enabled: true },
     });
+    if (migrate) ctx.auth.world.migrateSetAchievements();
     const guest = await signIn(ctx, "gast", ["vip"]);
     return { ctx, admin, guest };
   }
@@ -1530,12 +1535,15 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     expect(last.unlocked).toHaveLength(1);
     expect(last.unlocked[0]).toMatchObject({ id: "collectibles:ringe", title: "Ringe" });
     expect(last.unlocked[0]?.picture).toMatch(
-      /^\/api\/world\/[^/]+\/collectibles\/ringe\/icon\.png$/,
+      /^\/api\/achievements\/collectibles%3Aringe\/icon\?v=\d+$/,
     );
-    // The picture is served as a file of the world (MAP-10).
+    // The picture is the set's icon, copied into the achievement and served from there.
     const icon = await ctx.app.inject({ url: last.unlocked[0]?.picture ?? "", headers: guest });
     expect(icon.statusCode).toBe(200);
     expect(icon.headers["content-type"]).toBe("image/png");
+    expect(
+      icon.rawPayload.equals(testWorldFiles()["collectibles/ringe/icon.png"] ?? Buffer.alloc(0)),
+    ).toBe(true);
     // Finding it again unlocks nothing new.
     expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"))).toEqual({
       unlocked: [],
@@ -1663,7 +1671,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     const { ctx, admin, guest } = await setUp();
     expect((await overview(ctx, admin)).sets[0]).toMatchObject({
       icon: expect.stringMatching(/collectibles\/ringe\/icon\.png$/) as unknown,
-      achievement: { title: null, text: null, hint: null },
+      achievement: { title: "Ringe", text: null, hint: null },
       unlocked: 0,
     });
     const saved = await setTexts(ctx, admin, "ringe", {
@@ -1690,6 +1698,80 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     });
     const entries = ctx.event.auditEntries().filter((item) => item.action === "achievement.texts");
     expect(entries.map((item) => item.details)).toEqual([{ set: "ringe" }, { set: "ringe" }]);
+  });
+
+  it("[ACH-03] a set without a linked achievement unlocks nothing, and is not listed", async () => {
+    const { ctx, admin, guest } = await setUp(false);
+    expect(await achievements(ctx, guest)).toEqual([]);
+    await find(ctx, guest, "ring-1");
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toEqual([]);
+    expect(await achievements(ctx, guest)).toEqual([]);
+    const stored = ctx.database.sqlite
+      .prepare("SELECT count(*) AS n FROM achievement_unlocks")
+      .get() as {
+      n: number;
+    };
+    expect(stored.n).toBe(0);
+    // The sets are listed as before, without an unlock count.
+    expect((await overview(ctx, admin)).sets[0]).toMatchObject({ unlocked: 0 });
+  });
+
+  it("[ACH-05] saving the texts of a set without an achievement makes one, with the set's icon, last in the order", async () => {
+    const { ctx, admin, guest } = await setUp(false);
+    expect(
+      (await setTexts(ctx, admin, "ringe", { title: null, text: null, hint: "Im Garten" }))
+        .statusCode,
+    ).toBe(200);
+    expect(await achievements(ctx, guest)).toEqual([
+      expect.objectContaining({
+        id: "collectibles:ringe",
+        title: "Ringe",
+        hint: "Im Garten",
+        picture: expect.stringMatching(/icon\?v=\d+$/) as unknown,
+      }),
+    ]);
+    await find(ctx, guest, "ring-1");
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toHaveLength(1);
+  });
+
+  it("[ACH-03] the step of story 6.4d.1 makes an achievement of every set with the admin's texts and the set's icon, keeps the stored unlocks, and runs once", async () => {
+    const { ctx, guest } = await setUp(false);
+    const sqlite = ctx.database.sqlite;
+    const eventId = ctx.event.eventId;
+    // What an installation before the story has: the admin's texts and an unlock of the set.
+    sqlite
+      .prepare(
+        "INSERT INTO achievement_texts (event_id, achievement_id, title, text, hint) VALUES (?, 'collectibles:ringe', NULL, 'Alle da', 'Im Garten')",
+      )
+      .run(eventId);
+    const user = sqlite
+      .prepare("SELECT user_id AS id FROM memberships ORDER BY user_id DESC")
+      .get() as {
+      id: number;
+    };
+    sqlite
+      .prepare(
+        "INSERT INTO achievement_unlocks (event_id, user_id, achievement_id, unlocked_at) VALUES (?, ?, 'collectibles:ringe', 1000)",
+      )
+      .run(eventId, user.id);
+    expect(await achievements(ctx, guest)).toEqual([]);
+
+    expect(ctx.auth.world.migrateSetAchievements()).toBe(true);
+    const [achievement] = await achievements(ctx, guest);
+    expect(achievement).toMatchObject({
+      id: "collectibles:ringe",
+      title: "Ringe",
+      text: "Alle da",
+      hint: "Im Garten",
+      picture: expect.stringMatching(/icon\?v=\d+$/) as unknown,
+    });
+    // The unlock stored before keeps pointing to it.
+    expect(achievement?.unlockedAt).toBe("1970-01-01T00:00:01.000Z");
+
+    // A second start changes nothing, and an achievement the admin deleted later is not made again.
+    sqlite.prepare("DELETE FROM achievements").run();
+    expect(ctx.auth.world.migrateSetAchievements()).toBe(false);
+    expect(await achievements(ctx, guest)).toEqual([]);
   });
 
   it("[ACH-05] the texts survive a new package while the set's id stays; only an admin may change them, within their limits", async () => {

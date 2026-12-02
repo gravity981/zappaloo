@@ -29,6 +29,14 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     });
     if (!imported.ok())
       throw new Error(`importing the test world failed: ${await imported.text()}`);
+    // Nothing is an achievement automatically (story 6.4d.1): the rings' set gets one, as the admin does it in
+    // Sammelobjekte until the achievements editor exists (story 6.4d.2).
+    const linked = await api.put("/api/admin/world/collectibles/ringe/achievement", {
+      headers: { "x-csrf-token": session.csrfToken },
+      data: { title: null, text: null, hint: null },
+    });
+    if (!linked.ok())
+      throw new Error(`linking the rings' achievement failed: ${await linked.text()}`);
   } finally {
     await api.dispose();
   }

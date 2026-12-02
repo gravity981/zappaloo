@@ -6,10 +6,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   achievementTexts,
   achievementUnlocks,
+  achievements as achievementRows,
+  dataSteps,
   contentPages,
   dialogues,
   eventSettings,
@@ -66,7 +68,12 @@ import { mapSummaries } from "./summary.ts";
 import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
-import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
+import {
+  listAchievements,
+  unlockedByFinds,
+  type AchievementInfo,
+  type CollectibleSetInfo,
+} from "./achievements.ts";
 import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
 import {
   hiddenCollectibles,
@@ -671,7 +678,7 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const { unlocked, changes } = this.#database.db.transaction((tx) => {
+    const { unlocked, changes, rows } = this.#database.db.transaction((tx) => {
       const key = `${mapId}/${objectName}`;
       const before = this.#questView(active, userId, tx);
       // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
@@ -698,14 +705,15 @@ export class WorldService {
       return {
         unlocked: this.#unlockCompleteSets(sets, userId, tx),
         changes: this.#changes(active, before, after),
+        rows: this.#achievementInfos(tx),
       };
     });
     return {
       unlocked: listAchievements(
-        sets.filter((set) => unlocked.includes(set.id)),
-        this.#achievementTexts(),
+        rows.filter((row) => unlocked.includes(row.id)),
+        sets,
         new Map(),
-        (icon) => this.#fileAddress(active, icon),
+        (row) => this.#iconAddress(row),
       ).map(({ id, title, picture }) => ({ id, title, picture })),
       ...changes,
     };
@@ -766,9 +774,10 @@ export class WorldService {
   }
 
   /**
-   * Stores the achievements of the sets the user has completed and that are not stored yet (ACH-02, ACH-03), with the
-   * time of the last find of the set, and answers their set ids. A set is also completed without a find when a new
-   * package drops the only item the guest had not found; and an unlock stays when a package adds items to the set.
+   * Stores the achievements linked to the sets the user has completed and that are not stored yet (ACH-02, ACH-03),
+   * with the time of the last find of the set, and answers their ids. A set without a linked achievement unlocks
+   * nothing. A set is also completed without a find when a new package drops the only item the guest had not found;
+   * and an unlock stays when a package adds items to the set.
    */
   #unlockCompleteSets(sets: readonly CollectibleSetInfo[], userId: number, tx: Tx): string[] {
     const finds = tx
@@ -795,57 +804,198 @@ export class WorldService {
         .all()
         .map((row) => row.id),
     );
-    const fresh = completeSets(sets, new Set(foundAt.keys())).filter(
-      (setId) => !stored.has(setAchievementId(setId)),
+    const fresh = unlockedByFinds(this.#achievementInfos(tx), sets, new Set(foundAt.keys())).filter(
+      (item) => !stored.has(item.id),
     );
-    for (const setId of fresh) {
-      const items = sets.find((set) => set.id === setId)?.items ?? [];
-      const last = Math.max(...items.map((item) => foundAt.get(item)?.getTime() ?? 0));
+    for (const item of fresh) {
+      const items = sets.find((set) => set.id === item.trigger.target)?.items ?? [];
+      const last = Math.max(...items.map((key) => foundAt.get(key)?.getTime() ?? 0));
       tx.insert(achievementUnlocks)
         .values({
           eventId: this.#event.eventId,
           userId,
-          achievementId: setAchievementId(setId),
+          achievementId: item.id,
           unlockedAt: new Date(last),
         })
         .onConflictDoNothing()
         .run();
     }
-    return fresh;
+    return fresh.map((item) => item.id);
+  }
+
+  /** The achievements of the event in the admin's order, without their pictures (ACH-06). */
+  #achievementInfos(db: Reader): AchievementInfo[] {
+    return db
+      .select({
+        id: achievementRows.id,
+        position: achievementRows.position,
+        title: achievementRows.title,
+        text: achievementRows.text,
+        hint: achievementRows.hint,
+        hasIcon: sql<number>`${achievementRows.icon} is not null`,
+        updatedAt: achievementRows.updatedAt,
+        target: achievementRows.triggerTarget,
+      })
+      .from(achievementRows)
+      .where(eq(achievementRows.eventId, this.#event.eventId))
+      .orderBy(asc(achievementRows.position))
+      .all()
+      .map((row) => ({
+        id: row.id,
+        position: row.position,
+        title: row.title,
+        text: row.text,
+        hint: row.hint,
+        iconVersion: row.hasIcon ? row.updatedAt.getTime() : null,
+        trigger: { kind: "collectibles", target: row.target },
+      }));
+  }
+
+  /** The address of an achievement's picture; the version lets the browser keep it (and a new one is a new address). */
+  #iconAddress(item: AchievementInfo): string | null {
+    return item.iconVersion === null
+      ? null
+      : `/api/achievements/${encodeURIComponent(item.id)}/icon?v=${String(item.iconVersion)}`;
+  }
+
+  /** The picture of an achievement, or undefined without one. */
+  achievementIcon(id: string): { bytes: Buffer; mime: string } | undefined {
+    const row = this.#database.db
+      .select({ icon: achievementRows.icon, mime: achievementRows.iconMime })
+      .from(achievementRows)
+      .where(and(eq(achievementRows.eventId, this.#event.eventId), eq(achievementRows.id, id)))
+      .get();
+    return row?.icon != null && row.mime !== null ? { bytes: row.icon, mime: row.mime } : undefined;
   }
 
   /**
-   * The achievements of the event for the user (ACH-01): one per collectible set of the active world, none without a
-   * world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
+   * The achievements of the event for the user (ACH-01): those whose trigger exists in the active world, none without
+   * a world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
    */
   achievements(userId: number): Achievement[] {
     const active = this.active();
     if (active === undefined) return [];
     const sets = this.#setsOf(active);
     if (sets.length === 0) return [];
-    this.#database.db.transaction((tx) => this.#unlockCompleteSets(sets, userId, tx));
-    const unlocked = new Map(
-      this.#database.db
-        .select()
-        .from(achievementUnlocks)
-        .where(
-          and(
-            eq(achievementUnlocks.eventId, this.#event.eventId),
-            eq(achievementUnlocks.userId, userId),
-          ),
-        )
-        .all()
-        .map((row) => [row.achievementId, row.unlockedAt]),
-    );
-    return listAchievements(sets, this.#achievementTexts(), unlocked, (icon) =>
-      this.#fileAddress(active, icon),
-    );
+    const { rows, unlocked } = this.#database.db.transaction((tx) => {
+      this.#unlockCompleteSets(sets, userId, tx);
+      return {
+        rows: this.#achievementInfos(tx),
+        unlocked: new Map(
+          tx
+            .select()
+            .from(achievementUnlocks)
+            .where(
+              and(
+                eq(achievementUnlocks.eventId, this.#event.eventId),
+                eq(achievementUnlocks.userId, userId),
+              ),
+            )
+            .all()
+            .map((row) => [row.achievementId, row.unlockedAt] as const),
+        ),
+      };
+    });
+    return listAchievements(rows, sets, unlocked, (row) => this.#iconAddress(row));
   }
 
-  /** The admin's texts of the achievements by achievement id (ACH-05). */
-  #achievementTexts(): Map<string, AchievementTexts> {
+  /** The achievement linked to a set, by the set's id. */
+  #linkedTo(setId: string, db: Reader = this.#database.db): string | undefined {
+    return db
+      .select({ id: achievementRows.id })
+      .from(achievementRows)
+      .where(
+        and(
+          eq(achievementRows.eventId, this.#event.eventId),
+          eq(achievementRows.triggerKind, "collectibles"),
+          eq(achievementRows.triggerTarget, setId),
+        ),
+      )
+      .get()?.id;
+  }
+
+  /** The icon file of a set from the package, with its type; undefined when the set or the file is missing. */
+  #setIcon(
+    world: StoredWorld,
+    set: CollectibleSetInfo,
+  ): { bytes: Buffer; mime: string } | undefined {
+    if (set.icon === null || !isSafePath(set.icon)) return undefined;
+    try {
+      return {
+        bytes: readFileSync(join(this.directory, world.importId, set.icon)),
+        mime: "image/png",
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Makes the achievement of a set, last in the order, with the set's icon copied (ACH-06). */
+  #createSetAchievement(
+    tx: Tx,
+    world: StoredWorld,
+    set: CollectibleSetInfo,
+    texts: AchievementTexts,
+    position: number,
+  ): void {
+    const icon = this.#setIcon(world, set);
+    tx.insert(achievementRows)
+      .values({
+        eventId: this.#event.eventId,
+        id: setAchievementId(set.id),
+        position,
+        title: texts.title ?? set.label,
+        text: texts.text,
+        hint: texts.hint,
+        icon: icon?.bytes ?? null,
+        iconMime: icon?.mime ?? null,
+        triggerKind: "collectibles",
+        triggerTarget: set.id,
+        updatedAt: this.#now(),
+      })
+      .run();
+  }
+
+  /**
+   * The one-time step of story 6.4d.1 (decision 15), run at start after the migrations: every collectible set of the
+   * active world was an achievement, and now becomes an achievement of its own, linked to the set, with the admin's
+   * texts (ACH-05) or the set's label, and the set's icon copied. The stored unlocks keep working, because the id is
+   * the one they were stored with. Runs once per event; answers whether it ran now. Without a world nothing was an
+   * achievement. The old texts stay in their table until story 6.4d.2.
+   */
+  migrateSetAchievements(): boolean {
+    const step = "set-achievements";
+    return this.#database.db.transaction((tx) => {
+      const done = tx
+        .select()
+        .from(dataSteps)
+        .where(and(eq(dataSteps.eventId, this.#event.eventId), eq(dataSteps.name, step)))
+        .get();
+      if (done !== undefined) return false;
+      const active = this.active();
+      if (active !== undefined) {
+        const texts = this.#achievementTexts(tx);
+        this.#setsOf(active).forEach((set, position) => {
+          this.#createSetAchievement(
+            tx,
+            active,
+            set,
+            texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
+            position,
+          );
+        });
+      }
+      tx.insert(dataSteps)
+        .values({ eventId: this.#event.eventId, name: step, doneAt: this.#now() })
+        .run();
+      return true;
+    });
+  }
+
+  /** The legacy texts of the sets' achievements by achievement id, for the step above. */
+  #achievementTexts(db: Reader): Map<string, AchievementTexts> {
     return new Map(
-      this.#database.db
+      db
         .select()
         .from(achievementTexts)
         .where(eq(achievementTexts.eventId, this.#event.eventId))
@@ -855,28 +1005,34 @@ export class WorldService {
   }
 
   /**
-   * Sets the admin's texts of a set's achievement (ACH-05): null or empty is the default. They are kept by the set's
-   * id, so they survive a new package while the id stays. Audited with the set id only.
+   * Sets the title, text and hint of the achievement linked to a set (ACH-05, until story 6.4d.2): a blank title is the
+   * set's label, a blank text or hint is none. A set without an achievement gets one (nothing is an achievement
+   * automatically, so this is how a set of a new package becomes one until the editor exists). Audited with the set
+   * id only.
    */
   setAchievementTexts(setId: string, texts: AchievementTexts, actor: Actor): void {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
-    if (!this.#setsOf(active).some((set) => set.id === setId)) {
+    const set = this.#setsOf(active).find((candidate) => candidate.id === setId);
+    if (set === undefined) {
       throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
     }
-    const achievementId = setAchievementId(setId);
     this.#database.db.transaction((tx) => {
-      tx.delete(achievementTexts)
-        .where(
-          and(
-            eq(achievementTexts.eventId, this.#event.eventId),
-            eq(achievementTexts.achievementId, achievementId),
-          ),
-        )
-        .run();
-      if (texts.title !== null || texts.text !== null || texts.hint !== null) {
-        tx.insert(achievementTexts)
-          .values({ eventId: this.#event.eventId, achievementId, ...texts })
+      const linked = this.#linkedTo(setId, tx);
+      if (linked === undefined) {
+        const last = tx
+          .select({ position: achievementRows.position })
+          .from(achievementRows)
+          .where(eq(achievementRows.eventId, this.#event.eventId))
+          .all()
+          .reduce((max, row) => Math.max(max, row.position), -1);
+        this.#createSetAchievement(tx, active, set, texts, last + 1);
+      } else {
+        tx.update(achievementRows)
+          .set({ ...texts, title: texts.title ?? set.label, updatedAt: this.#now() })
+          .where(
+            and(eq(achievementRows.eventId, this.#event.eventId), eq(achievementRows.id, linked)),
+          )
           .run();
       }
       this.#event.audit(actor, "achievement.texts", { set: setId }, tx);
@@ -961,7 +1117,9 @@ export class WorldService {
     }
     const sum = (guest: { found: Record<string, number> }): number =>
       Object.values(guest.found).reduce((a, b) => a + b, 0);
-    const texts = this.#achievementTexts();
+    const linked = new Map(
+      this.#achievementInfos(this.#database.db).map((item) => [item.trigger.target, item]),
+    );
     const unlocks = new Map<string, number>();
     for (const row of this.#database.db
       .select({ id: achievementUnlocks.achievementId })
@@ -976,8 +1134,12 @@ export class WorldService {
         label: set.label,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
-        achievement: texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
-        unlocked: unlocks.get(setAchievementId(set.id)) ?? 0,
+        achievement: {
+          title: linked.get(set.id)?.title ?? null,
+          text: linked.get(set.id)?.text ?? null,
+          hint: linked.get(set.id)?.hint ?? null,
+        },
+        unlocked: unlocks.get(linked.get(set.id)?.id ?? "") ?? 0,
       })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
@@ -1023,16 +1185,19 @@ export class WorldService {
           )
           .run();
       }
-      // The set's achievement is locked again (ACH-03).
-      tx.delete(achievementUnlocks)
-        .where(
-          and(
-            eq(achievementUnlocks.eventId, this.#event.eventId),
-            eq(achievementUnlocks.userId, userId),
-            eq(achievementUnlocks.achievementId, setAchievementId(setId)),
-          ),
-        )
-        .run();
+      // The achievement linked to the set is locked again (ACH-03); a set without one has nothing to lock.
+      const linked = this.#linkedTo(setId, tx);
+      if (linked !== undefined) {
+        tx.delete(achievementUnlocks)
+          .where(
+            and(
+              eq(achievementUnlocks.eventId, this.#event.eventId),
+              eq(achievementUnlocks.userId, userId),
+              eq(achievementUnlocks.achievementId, linked),
+            ),
+          )
+          .run();
+      }
       this.#event.audit(actor, "world.collectibles_reset", { user: userId, set: setId }, tx);
     });
   }

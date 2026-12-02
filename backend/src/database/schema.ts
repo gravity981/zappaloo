@@ -1106,8 +1106,51 @@ export const achievementUnlocks = sqliteTable(
 );
 
 /**
- * The admin's texts of an achievement (ACH-05), by its id, so that they survive a new world package while the set's id
- * stays. A null column means the default: the set's label as the title, no text, no hint.
+ * The achievements of the event (sw-architecture.md 3.9, ACH-06) in the admin's order, each with exactly one trigger:
+ * the kind (`collectibles`: a complete collectible set; story 6.4d.3 adds `quest`) and its target (the set id). The id
+ * of one made from a set before story 6.4d.1 is `collectibles:<set>`, so the stored unlocks stay valid. The icon is
+ * kept as uploaded or copied (like a dialogue portrait, CNT-08); the trigger is unique, so a set is the trigger of at
+ * most one achievement.
+ */
+export const achievements = sqliteTable(
+  "achievements",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    id: text("id").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    text: text("text"),
+    hint: text("hint"),
+    icon: blob("icon", { mode: "buffer" }),
+    iconMime: text("icon_mime"),
+    triggerKind: text("trigger_kind").notNull(),
+    triggerTarget: text("trigger_target").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.id] }),
+    uniqueIndex("achievements_trigger").on(table.eventId, table.triggerKind, table.triggerTarget),
+  ],
+);
+
+/** Data steps that migrations cannot do in SQL (they need files): a row per event and step once it has run. */
+export const dataSteps = sqliteTable(
+  "data_steps",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    name: text("name").notNull(),
+    doneAt: integer("done_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.name] })],
+);
+
+/**
+ * LEGACY, read once by the step `migrateSetAchievements` (story 6.4d.1) and dropped by story 6.4d.2: the admin's texts
+ * of a set's achievement (ACH-05), by its id. A null column means the default: the set's label as the title.
  */
 export const achievementTexts = sqliteTable(
   "achievement_texts",

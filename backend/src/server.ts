@@ -44,6 +44,9 @@ async function main(): Promise<void> {
     "starting",
   );
 
+  // Every collectible set that was an achievement becomes an achievement of its own, once (story 6.4d.1).
+  if (auth.world.migrateSetAchievements()) app.log.info("made the achievements of the sets");
+
   // Imports made before the atlases existed get them before the first request (MAP-30). A failed build is logged and
   // does not stop the server: the rest of the platform keeps working.
   const atlases = await auth.world.ensureAtlases();
