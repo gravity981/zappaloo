@@ -216,7 +216,7 @@ World format 4 (decision 16). Independent of 6.4f.2. Some figures are four-legge
 Requirements: MAP-34 (new: figures' `body` and `shadow`), GAME-28 (changed).
 Re-verified: GAME-28, GAME-27.
 
-### Story 6.4f.4 – Handover for the world project (6.2, 6.3 and 6.4 in one document)
+### Story 6.4f.4 – Handover for the world project (6.2, 6.3 and 6.4 in one document) — Done (2026-12-02)
 
 The people who build the event's world (the Tiled maps and the PixelLab figures) need one document that says what changed in the platform and what they have to do, from format version 2 to the final format 4. The folder `world/` is gitignored and its content is the event's own: this story writes a file there, and nothing of it enters the repository, a commit or an outside service.
 - **One file instead of two:** the existing handover of epic 6.2 (`world/zappaloo-6.2-handover`) and this one become **one markdown file that covers epics 6.2, 6.3 and 6.4**. To decide at the start of the story: the file name (suggestion: `zappaloo-6.4-handover.md`, with the 6.2 file's content merged in and the old file removed once the project owner has read the new one) and the language (the existing file's).
