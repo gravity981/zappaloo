@@ -302,6 +302,13 @@
       "when": 1796216871192,
       "tag": "0042_quest_task_mark_talk_only",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796222232715,
+      "tag": "0043_quest_stages",
+      "breakpoints": true
     }
   ]
 }

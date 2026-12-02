@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7260cee7-6ef4-4b81-852c-d5590ffe1956",
-  "prevId": "7f23f705-e1c3-4b90-81bc-b1eca100c657",
+  "id": "ac61db12-5894-4fcf-9808-dadc7a42d5cb",
+  "prevId": "7260cee7-6ef4-4b81-852c-d5590ffe1956",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -2267,6 +2267,93 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "quest_progress": {
+      "name": "quest_progress",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quest_id": {
+          "name": "quest_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reset_at": {
+          "name": "reset_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "quest_progress_event_id_events_id_fk": {
+          "name": "quest_progress_event_id_events_id_fk",
+          "tableFrom": "quest_progress",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "quest_progress_user_id_users_id_fk": {
+          "name": "quest_progress_user_id_users_id_fk",
+          "tableFrom": "quest_progress",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "quest_progress_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "quest_progress_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "quest_progress",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "quest_progress_event_id_quest_id_quests_event_id_id_fk": {
+          "name": "quest_progress_event_id_quest_id_quests_event_id_id_fk",
+          "tableFrom": "quest_progress",
+          "tableTo": "quests",
+          "columnsFrom": ["event_id", "quest_id"],
+          "columnsTo": ["event_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "quest_progress_event_id_user_id_quest_id_pk": {
+          "columns": ["event_id", "user_id", "quest_id"],
+          "name": "quest_progress_event_id_user_id_quest_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "quest_stage_dialogues": {
       "name": "quest_stage_dialogues",
       "columns": {
@@ -2309,7 +2396,7 @@
           "name": "dialogue_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         }
       },
@@ -2343,6 +2430,68 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "quest_stages": {
+      "name": "quest_stages",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quest_id": {
+          "name": "quest_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "quest_stages_event_id_events_id_fk": {
+          "name": "quest_stages_event_id_events_id_fk",
+          "tableFrom": "quest_stages",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "quest_stages_event_id_quest_id_quests_event_id_id_fk": {
+          "name": "quest_stages_event_id_quest_id_quests_event_id_id_fk",
+          "tableFrom": "quest_stages",
+          "tableTo": "quests",
+          "columnsFrom": ["event_id", "quest_id"],
+          "columnsTo": ["event_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "quest_stages_event_id_quest_id_position_pk": {
+          "columns": ["event_id", "quest_id", "position"],
+          "name": "quest_stages_event_id_quest_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "quest_tasks": {
       "name": "quest_tasks",
       "columns": {
@@ -2356,6 +2505,13 @@
         "quest_id": {
           "name": "quest_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -2387,14 +2543,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "after_others": {
-          "name": "after_others",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {},
@@ -2408,29 +2556,24 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "quest_tasks_event_id_quest_id_quests_event_id_id_fk": {
-          "name": "quest_tasks_event_id_quest_id_quests_event_id_id_fk",
+        "quest_tasks_event_id_quest_id_stage_quest_stages_event_id_quest_id_position_fk": {
+          "name": "quest_tasks_event_id_quest_id_stage_quest_stages_event_id_quest_id_position_fk",
           "tableFrom": "quest_tasks",
-          "tableTo": "quests",
-          "columnsFrom": ["event_id", "quest_id"],
-          "columnsTo": ["event_id", "id"],
+          "tableTo": "quest_stages",
+          "columnsFrom": ["event_id", "quest_id", "stage"],
+          "columnsTo": ["event_id", "quest_id", "position"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "quest_tasks_event_id_quest_id_position_pk": {
-          "columns": ["event_id", "quest_id", "position"],
-          "name": "quest_tasks_event_id_quest_id_position_pk"
+        "quest_tasks_event_id_quest_id_stage_position_pk": {
+          "columns": ["event_id", "quest_id", "stage", "position"],
+          "name": "quest_tasks_event_id_quest_id_stage_position_pk"
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "quest_tasks_after_others_talk": {
-          "name": "quest_tasks_after_others_talk",
-          "value": "\"quest_tasks\".\"after_others\" = 0 OR \"quest_tasks\".\"kind\" = 'talk'"
-        }
-      }
+      "checkConstraints": {}
     },
     "quests": {
       "name": "quests",

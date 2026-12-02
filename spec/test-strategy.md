@@ -97,11 +97,11 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | PWA | PWA-08 | 1 |
 | CNT | CNT-11 | 1 |
 | MAP | MAP-32 | 1 |
-| QST | QST-01, QST-04 – QST-07 | 5 |
+| QST | QST-04 – QST-06 | 3 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **69** |
+| **Total** | | **67** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
@@ -116,6 +116,7 @@ The stage each requirement belongs to is listed in `sw-architecture.md`, section
 - MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches; the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 3 only (epic 6.3, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only.
 - CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 9d. Unlock conditions are covered by ACS-05.
 - ROLE-06: the capabilities in use: `editWebsiteContent` (4a), `moderateContributions` (9c). Until then only test routes use them.
+- QST-07 (from story 6.4b on, decided 2026-12-02): the reset of a quest per guest is done (finds, completion and the reset time); locking the achievement linked to the quest again comes with story 6.4d.3, which links achievements to quests (ACH-06).
 - ROLE-07: every step that adds an administration function guards it with the admin role and adds a `[ROLE-07]` test that a user without it is refused. The admin pages of stage 2 are built in step 2h; each later admin page adds its own `[ROLE-07]` test.
 
 **Withdrawn** (decided 2026-11-17). MAP-12, MAP-13 and MAP-14 (the template map set, its decoration layers and its import) are withdrawn: no template world will be shipped. They are not tested.

@@ -9,7 +9,6 @@
 // forget it.
 import {
   blob,
-  check,
   foreignKey,
   index,
   integer,
@@ -972,28 +971,21 @@ export const quests = sqliteTable(
 );
 
 /**
- * The tasks of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). Only a talk can be
- * marked "after the others".
+ * The stages of a quest, in the admin's order (QST-01, QST-02): `position` is the stage's number, from 1. The name is
+ * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4).
  */
-export const questTasks = sqliteTable(
-  "quest_tasks",
+export const questStages = sqliteTable(
+  "quest_stages",
   {
     eventId: text("event_id")
       .notNull()
       .references(() => events.id),
     questId: text("quest_id").notNull(),
     position: integer("position").notNull(),
-    kind: text("kind", { enum: ["collect", "talk"] }).notNull(),
-    mapId: text("map_id").notNull(),
-    objectName: text("object_name").notNull(),
-    /** The mark "after the others" (QST-02). */
-    afterOthers: integer("after_others", { mode: "boolean" }).notNull().default(false),
+    name: text("name"),
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.questId, table.position] }),
-    // The mark belongs to talks: a pickup cannot be repeated, so a collectible marked "after the others" could make the
-    // quest impossible (decided 2026-12-02, story 6.4a).
-    check("quest_tasks_after_others_talk", sql`${table.afterOthers} = 0 OR ${table.kind} = 'talk'`),
     foreignKey({
       columns: [table.eventId, table.questId],
       foreignColumns: [quests.eventId, quests.id],
@@ -1002,8 +994,37 @@ export const questTasks = sqliteTable(
 );
 
 /**
- * The dialogue an NPC shows at a stage of a quest (QST-04): the stage is the number of the quest's tasks the guest has
- * done. The dialogue is named by its id; whether a dialogue in use can be deleted is decided in story 6.4b.
+ * The tasks of a stage of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). The tasks
+ * of a stage count in any order.
+ */
+export const questTasks = sqliteTable(
+  "quest_tasks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    /** The stage's number (`quest_stages.position`). */
+    stage: integer("stage").notNull(),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: ["collect", "talk"] }).notNull(),
+    mapId: text("map_id").notNull(),
+    objectName: text("object_name").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.questId, table.stage, table.position] }),
+    foreignKey({
+      columns: [table.eventId, table.questId, table.stage],
+      foreignColumns: [questStages.eventId, questStages.questId, questStages.position],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The entry an NPC has at a state of a quest (QST-04, decision 12 of epic 6.4): the state is 0 for "nicht begonnen"
+ * (only in a quest with a start), 1 … n for the stages and n + 1 for "abgeschlossen". The entry is a dialogue, named by
+ * its id, or null for "normal action" (the NPC's action of the Objekte tab). A state without a row keeps the entry of
+ * the state before. A dialogue named here cannot be deleted (decided 2026-12-02, mock question 73).
  */
 export const questStageDialogues = sqliteTable(
   "quest_stage_dialogues",
@@ -1015,12 +1036,40 @@ export const questStageDialogues = sqliteTable(
     stage: integer("stage").notNull(),
     mapId: text("map_id").notNull(),
     npcName: text("npc_name").notNull(),
-    dialogueId: text("dialogue_id").notNull(),
+    dialogueId: text("dialogue_id"),
   },
   (table) => [
     primaryKey({
       columns: [table.eventId, table.questId, table.stage, table.mapId, table.npcName],
     }),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A guest's stored state of a quest (sw-architecture.md 3.10, QST-02, QST-07): the time the quest was completed, which
+ * stays when the finds of its collectibles are reset in Sammelobjekte, and the time of the admin's last reset of the
+ * quest for this guest, before which talks no longer count for this quest. A row exists once either is set.
+ */
+export const questProgress = sqliteTable(
+  "quest_progress",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questId: text("quest_id").notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    resetAt: integer("reset_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.questId] }),
+    ofMembership(table),
     foreignKey({
       columns: [table.eventId, table.questId],
       foreignColumns: [quests.eventId, quests.id],

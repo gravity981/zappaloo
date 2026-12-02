@@ -235,3 +235,11 @@ Written into sw-architecture.md 7.4.4. The screens are drawn into the mock: `rsv
 | Topic | Decision |
 |---|---|
 | Hover and pressed feedback (WEB-15) | Every button of the website and the admin area reacts to the pointer and to a press, the navigation links (tab bar, top navigation, admin menu) and the buttons of the waiting page included (decided 2026-12-01); the buttons over the game (game bar, bubbles, cards) and buttons that look like text links stay as they are. A filled button (`.btn`, a chosen chip) gets lighter under the pointer and darker when pressed; a light button (soft, chip, icon button, switch) gets darker; a transparent one (ghost, danger, tabs, navigation) gets a tint of its own text colour, and tabs show the darker text. Figure tiles and swatches darken their border under the pointer. The shades are mixed from the theme's colours, so they follow every event's theme. Hover only on devices that have one (`hover: hover`), pressed on every device; a disabled button shows neither. Pressed also moves a little (buttons 1 px down, chips, icon buttons and tiles shrink slightly); with `prefers-reduced-motion` only the shade changes. The hold button gets the shade but does not move: its growing fill is the feedback, and a move under a resting mouse could count as leaving it, which cancels the hold. Reviewed in the mock by the project owner (2026-12-01). |
+
+## UX decisions for epic 6.4 (2026-12-02, story 6.4b)
+
+| Q | Topic | Decision |
+|---|---|---|
+| 72 | Limits of the quest editor | At most 20 quests, 10 stages per quest and 5 tasks per stage; the editor says so when a limit is reached (QST-01). |
+| 73 | A dialogue a quest stage shows | It cannot be deleted, like a dialogue an object shows: the message names the objects and the quests with their stage, and «Verwendet von» of the dialogue lists the quests too (14.4). |
+| 74 | Completions of a quest | The admin sees how many guests completed a quest, in the list of quests («von 12 Gästen abgeschlossen») and in the editor's header. |

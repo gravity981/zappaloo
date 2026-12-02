@@ -42,6 +42,13 @@ test.afterEach(async ({ browser, baseURL }) => {
         data: { showIndicator: true },
       });
     }
+    // A quest of a test goes first: a dialogue that a quest stage shows cannot be deleted (QST-01).
+    const quests = (await (await page.request.get("/api/admin/world/quests")).json()) as {
+      quests: { id: string }[];
+    };
+    for (const quest of quests.quests) {
+      await page.request.delete(`/api/admin/world/quests/${quest.id}`, { headers });
+    }
     // A dialogue that no object shows any more can go; the pastor's stays, its preset in Tiled names it.
     for (const name of SEXTON_DIALOGUES) {
       await page.request.delete(`/api/admin/dialogues/${dialogueSlug(name)}`, { headers });
@@ -1739,4 +1746,43 @@ test("[GAME-42] the player shows as a silhouette while an object in front covers
       intervals: [100],
     })
     .toBe(false);
+});
+
+test("[QST-01][QST-07] the admin makes a quest in Erlebniswelt › Quests, sees the guest who completed it, resets it for that guest and deletes it", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await page.goto("/admin/world");
+  await page.getByRole("button", { name: de.admin.world.tabQuests }).click();
+  await expect(page.getByText(de.admin.world.quests.none)).toBeVisible();
+  await page.getByRole("button", { name: de.admin.world.quests.add }).click();
+  await page.getByLabel(de.admin.world.quests.titleLabel).fill("Den Küster grüssen");
+  await page.getByRole("button", { name: de.admin.world.quests.addStage }).click();
+  await page.getByLabel("Art von Aufgabe 1 der Stufe 1").selectOption("talk");
+  await page.getByLabel("Objekt von Aufgabe 1 der Stufe 1").selectOption("kirche/kuester");
+  // The sexton keeps his normal action once the quest is complete.
+  await page.getByLabel(de.admin.world.quests.addColumn).selectOption("kirche/kuester");
+  await page.getByLabel(/^Eintrag von .*kuester bei «abgeschlossen»$/).selectOption("@normal");
+  await page.getByRole("button", { name: de.admin.world.quests.create }).click();
+  await expect(page.getByText(de.admin.world.quests.saved)).toBeVisible();
+
+  // The admin talks to the sexton, as the game reports when his dialogue opens (QST-03): the quest is complete.
+  const talked = await page.request.post("/api/world/npcs/kirche/kuester/talk", {
+    headers: await csrfHeaders(page),
+  });
+  expect(talked.ok()).toBe(true);
+  await page.getByRole("button", { name: de.admin.world.quests.back }).click();
+  await expect(page.getByText(/von 1 Gast abgeschlossen/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Quest Den Küster grüssen bearbeiten" }).click();
+  await expect(page.getByText("Gäste (1)")).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: de.admin.world.quests.complete });
+  await holdButton(page, row.getByRole("button", { name: de.admin.world.quests.reset }));
+  await expect(page.getByText(de.admin.world.quests.resetDone)).toBeVisible();
+  await expect(page.getByText(de.admin.world.quests.noGuests)).toBeVisible();
+  await expect(page.getByText("von 0 Gästen abgeschlossen")).toBeVisible();
+
+  await holdButton(page, page.getByRole("button", { name: de.admin.world.quests.deleteQuest }));
+  await expect(page.getByText(de.admin.world.quests.none)).toBeVisible();
 });

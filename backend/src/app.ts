@@ -22,6 +22,8 @@ import { seatingRoutes } from "./api/seating.ts";
 import { SeatingService } from "./seating/service.ts";
 import { ProfileService } from "./profile/service.ts";
 import { worldRoutes } from "./api/world.ts";
+import { questRoutes } from "./api/quests.ts";
+import { QuestService } from "./world/quest-service.ts";
 import { AvatarService } from "./world/avatar.ts";
 import { websiteRoutes } from "./api/website.ts";
 import { WebsiteService } from "./website/service.ts";
@@ -115,6 +117,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const theme = new ThemeService(options.database, options.event, options.eventsDir);
   await app.register(themeRoutes, { theme });
   await app.register(worldRoutes, { world: options.auth.world });
+  await app.register(questRoutes, {
+    quests: new QuestService(options.database, options.event, options.auth.world),
+  });
   const profile = new ProfileService(options.database, options.event);
   await app.register(avatarRoutes, {
     avatar: new AvatarService(options.database, options.event, options.auth.world),

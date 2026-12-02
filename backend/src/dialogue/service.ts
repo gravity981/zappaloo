@@ -17,6 +17,7 @@ import { dialogues } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import type { WorldService } from "../world/service.ts";
+import { questDialogueUses } from "../world/quest-service.ts";
 import { newDialogueId } from "./id.ts";
 
 export class DialogueError extends Error {
@@ -26,7 +27,7 @@ export class DialogueError extends Error {
     | "portrait_too_large"
     | "portrait_type"
     | "portrait_invalid";
-  /** For `dialogue_in_use`: the objects that show the dialogue. */
+  /** For `dialogue_in_use`: the objects and the quest stages that show the dialogue. */
   readonly used: DialogueUse[];
 
   constructor(code: DialogueError["code"], message: string, used: DialogueUse[] = []) {
@@ -67,10 +68,14 @@ export class DialogueService {
     return row;
   }
 
-  /** The objects whose effective action (the admin's assignment, else the Tiled preset) shows the dialogue. */
+  /**
+   * The objects whose effective action (the admin's assignment, else the Tiled preset) shows the dialogue, then the NPCs
+   * of quest stages that show it (QST-04), in the quests' order.
+   */
   usedBy(id: string): DialogueUse[] {
     const used: DialogueUse[] = [];
-    for (const map of this.#world.objects().maps) {
+    const maps = this.#world.objects().maps;
+    for (const map of maps) {
       for (const clickable of map.clickables) {
         const action = clickable.override ?? clickable.preset;
         if (action?.kind === "dialog" && action.dialogId === id) {
@@ -82,6 +87,22 @@ export class DialogueService {
           });
         }
       }
+    }
+    for (const use of questDialogueUses(this.#database.db, this.#event.eventId, id)) {
+      const map = maps.find((candidate) => candidate.id === use.map);
+      used.push({
+        map: use.map,
+        mapName: map?.name ?? null,
+        object: use.object,
+        label: map?.npcs.find((npc) => npc.name === use.object)?.label ?? null,
+        quest: {
+          id: use.quest,
+          title: use.title,
+          stage: use.stage,
+          stages: use.stages,
+          stageName: use.stageName,
+        },
+      });
     }
     return used;
   }
@@ -163,7 +184,7 @@ export class DialogueService {
     this.#require(id);
     const used = this.usedBy(id);
     if (used.length > 0) {
-      throw new DialogueError("dialogue_in_use", "an object shows this dialogue", used);
+      throw new DialogueError("dialogue_in_use", "an object or a quest shows this dialogue", used);
     }
     const eventId = this.#event.eventId;
     this.#database.db.transaction((tx) => {

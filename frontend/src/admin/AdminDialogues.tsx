@@ -2,7 +2,7 @@
 // "Dialoge" and "Dialog bearbeiten"): the dialogues of the game world, each with the figure's name, a greeting for the
 // speech bubble, lines in Markdown, an optional portrait and the objects that show it. The id is made from the name
 // when the dialogue is created and shown read-only; it never changes. Deleting needs a long press and is refused while
-// an object shows the dialogue.
+// an object or the stage of a quest shows the dialogue (decided 2026-12-02, mock question 73).
 import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,14 +12,32 @@ import Markdown from "../app/Markdown.tsx";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import { useQuestStateLabel } from "./quest-labels.ts";
 import { HoldButton } from "./ui.tsx";
 
 const PATH = "/api/admin/dialogues";
 const PORTRAIT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-/** "Kirche › pastor": the object as the admin knows it. */
-const useName = (): ((use: DialogueUse) => string) => (use) =>
-  `${use.mapName ?? use.map} › ${use.object}`;
+/**
+ * "Kirche › pastor": the object as the admin knows it; for the stage of a quest, "Quest «Die Ringe», Ringe suchen:
+ * Kirche › pastor".
+ */
+function useName(): (use: DialogueUse) => string {
+  const { t } = useTranslation();
+  const stateLabel = useQuestStateLabel();
+  return (use) => {
+    const object = `${use.mapName ?? use.map} › ${use.object}`;
+    if (use.quest === undefined) return object;
+    const names = Array.from({ length: use.quest.stages }, (_, index) =>
+      index + 1 === use.quest?.stage ? use.quest.stageName : null,
+    );
+    return t("admin.dialogues.questUse", {
+      quest: use.quest.title,
+      state: stateLabel(use.quest.stage, names),
+      object,
+    });
+  };
+}
 
 export default function AdminDialogues() {
   const { t } = useTranslation();
@@ -418,7 +436,10 @@ function DialogueEditor({
           ) : (
             <ul className="list sm">
               {detail?.usedBy.map((use) => (
-                <li key={`${use.map}/${use.object}`} className="li">
+                <li
+                  key={`${use.quest?.id ?? ""}/${String(use.quest?.stage ?? "")}/${use.map}/${use.object}`}
+                  className="li"
+                >
                   <span className="grow">
                     <b className="sm">{name(use)}</b>
                     {use.label !== null && <span className="hint">{use.label}</span>}

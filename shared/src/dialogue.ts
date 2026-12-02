@@ -19,12 +19,25 @@ export const DIALOGUE_LIMITS = {
 
 export const DIALOGUE_ID_PATTERN = /^[a-z0-9-]+$/;
 
-/** The object of a map that shows a dialogue. */
+/**
+ * The object of a map that shows a dialogue: by its action, or (with `quest`) as the entry of an NPC at a state of a
+ * quest (QST-04; decided 2026-12-02, mock question 73). `stage` 0 is "nicht begonnen", 1 … `stages` a stage and
+ * `stages` + 1 "abgeschlossen".
+ */
 export const dialogueUseSchema = z.object({
   map: z.string(),
   mapName: z.string().nullable(),
   object: z.string(),
   label: z.string().nullable(),
+  quest: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      stage: z.number().int(),
+      stages: z.number().int(),
+      stageName: z.string().nullable(),
+    })
+    .optional(),
 });
 export type DialogueUse = z.infer<typeof dialogueUseSchema>;
 

@@ -11,7 +11,7 @@ import type {
   WorldStatus,
 } from "@zappaloo/shared";
 import { WORLD_ATLAS_DIR, WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
-import { quests, questTasks, worldNpcTalks } from "../database/schema.ts";
+import { questProgress, worldNpcTalks } from "../database/schema.ts";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { ATLAS_RETRY_MS, WorldService } from "../world/service.ts";
@@ -1717,6 +1717,33 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
   const world = async (ctx: TestContext, headers: Headers) =>
     bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers }));
 
+  /** The groom's quest as the editor stores it (QST-01): the sexton starts it, the two rings are its first stage. */
+  const ringQuest = {
+    title: "Die Ringe",
+    start: { map: "kirche", object: "kuester" },
+    stages: [
+      {
+        name: "Ringe suchen",
+        tasks: ["ring-1", "ring-2"].map((object) => ({
+          kind: "collect" as const,
+          map: "garten",
+          object,
+        })),
+      },
+    ],
+    dialogues: [],
+  };
+  const createQuest = async (ctx: TestContext, admin: Headers, quest: object = ringQuest) => {
+    const response = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world/quests",
+      headers: admin,
+      payload: quest,
+    });
+    expect(response.statusCode).toBe(200);
+    return bodyOf<{ id: string }>(response).id;
+  };
+
   /** A world, guest access on, one guest; the quest of the groom: the sexton starts it, the two rings follow. */
   async function setup(withQuest = true) {
     context = await createTestApp();
@@ -1731,33 +1758,7 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
       payload: { enabled: true },
     });
     const guest = await signIn(ctx, "gast", ["vip"]);
-    if (withQuest) {
-      const { db } = ctx.database;
-      db.insert(quests)
-        .values({
-          eventId: "event1",
-          id: "rings",
-          position: 0,
-          title: "Die Ringe",
-          startMapId: "kirche",
-          startNpcName: "kuester",
-          updatedAt: new Date(),
-        })
-        .run();
-      db.insert(questTasks)
-        .values(
-          ["ring-1", "ring-2"].map((object, position) => ({
-            eventId: "event1",
-            questId: "rings",
-            position,
-            kind: "collect" as const,
-            mapId: "garten",
-            objectName: object,
-            afterOthers: false,
-          })),
-        )
-        .run();
-    }
+    if (withQuest) await createQuest(ctx, admin);
     return { ctx, admin, guest };
   }
 
@@ -1830,58 +1831,68 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
   });
 
   it("[QST-06] a find made before the quest existed stays valid, and repeating it is harmless", async () => {
-    const { ctx, guest } = await setup(false);
+    const { ctx, admin, guest } = await setup(false);
     expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
-    // The quest is created afterwards (rows as the editor of story 6.4b will write them).
-    const { db } = ctx.database;
-    db.insert(quests)
-      .values({
-        eventId: "event1",
-        id: "rings",
-        position: 0,
-        title: "Die Ringe",
-        startMapId: "kirche",
-        startNpcName: "kuester",
-        updatedAt: new Date(),
-      })
-      .run();
-    db.insert(questTasks)
-      .values({
-        eventId: "event1",
-        questId: "rings",
-        position: 0,
-        kind: "collect",
-        mapId: "garten",
-        objectName: "ring-1",
-        afterOthers: false,
-      })
-      .run();
+    await createQuest(ctx, admin);
     expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
     expect((await world(ctx, guest)).collected).toEqual([{ map: "garten", object: "ring-1" }]);
   });
 
-  it("[QST-02] the database refuses the mark 'after the others' on a collectible, and accepts it on a talk", async () => {
-    const { ctx } = await setup();
-    const task = (position: number, kind: "collect" | "talk") => () =>
-      ctx.database.db
-        .insert(questTasks)
-        .values({
-          eventId: "event1",
-          questId: "rings",
-          position,
-          kind,
-          mapId: "kirche",
-          objectName: "kuester",
-          afterOthers: true,
-        })
-        .run();
-    expect(task(10, "collect")).toThrow();
-    expect(task(11, "talk")).not.toThrow();
+  it("[QST-06] the collectibles of a later stage are hidden until it is current, and appear silently", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    await createQuest(ctx, admin, {
+      ...ringQuest,
+      start: null,
+      stages: [
+        { name: "", tasks: [{ kind: "collect", map: "garten", object: "ring-1" }] },
+        { name: "", tasks: [{ kind: "collect", map: "garten", object: "ring-2" }] },
+      ],
+    });
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual([
+      { map: "garten", object: "ring-2" },
+    ]);
+    expect((await find(ctx, guest, "garten", "ring-2")).statusCode).toBe(404);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual([]);
+    expect((await find(ctx, guest, "garten", "ring-2")).statusCode).toBe(200);
   });
 
-  it("[QST-06] a quest without a start hides nothing", async () => {
-    const { ctx, guest } = await setup();
-    ctx.database.db.update(quests).set({ startMapId: null, startNpcName: null }).run();
+  it("[QST-02] the completion is stored when a find completes the quest, and stays after a reset of the set's finds", async () => {
+    const { ctx, admin, guest } = await setup();
+    await talk(ctx, guest, "kirche", "kuester");
+    await find(ctx, guest, "garten", "ring-1");
+    expect(ctx.database.db.select().from(questProgress).all()).toEqual([]);
+    await find(ctx, guest, "garten", "ring-2");
+    const [stored] = ctx.database.db.select().from(questProgress).all();
+    expect(stored?.completedAt).toBeInstanceOf(Date);
+    // A reset in Sammelobjekte (MAP-26) gives the rings back but does not undo the quest: nothing is hidden again.
+    const guestId = stored?.userId ?? 0;
+    await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/collectibles/${String(guestId)}/ringe`,
+      headers: admin,
+    });
+    expect((await world(ctx, guest)).collected).toEqual([]);
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual([]);
+    expect(ctx.database.db.select().from(questProgress).all()[0]?.completedAt).toEqual(
+      stored?.completedAt,
+    );
+  });
+
+  it("[QST-02] the completion is stored when a talk completes the quest", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    await createQuest(ctx, admin, {
+      ...ringQuest,
+      start: null,
+      stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] }],
+    });
+    await talk(ctx, guest, "garten", "gaertner");
+    expect(ctx.database.db.select().from(questProgress).all()[0]?.completedAt).toBeInstanceOf(Date);
+  });
+
+  it("[QST-06] a quest without a start hides nothing of its first stage", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    await createQuest(ctx, admin, { ...ringQuest, start: null });
     expect((await world(ctx, guest)).hiddenCollectibles).toEqual([]);
     expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
   });

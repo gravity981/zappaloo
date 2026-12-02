@@ -13,6 +13,8 @@ import {
   contentPages,
   dialogues,
   eventSettings,
+  questProgress,
+  questStages,
   questTasks,
   quests,
   users,
@@ -68,6 +70,8 @@ import {
   questStates,
   type QuestDefinition,
   type QuestFacts,
+  type QuestRecord,
+  type QuestState,
   type TalkTimes,
 } from "./quests.ts";
 
@@ -380,18 +384,25 @@ export class WorldService {
       .map((row) => ({ map: row.mapId, object: row.objectName }));
   }
 
-  /** The quests of the event with their tasks, in the admin's order (QST-01). */
+  /** The quests of the event with their stages and tasks, in the admin's order (QST-01). */
   #questDefinitions(db: Reader): QuestDefinition[] {
+    const eventId = this.#event.eventId;
+    const stages = db
+      .select()
+      .from(questStages)
+      .where(eq(questStages.eventId, eventId))
+      .orderBy(questStages.position)
+      .all();
     const tasks = db
       .select()
       .from(questTasks)
-      .where(eq(questTasks.eventId, this.#event.eventId))
+      .where(eq(questTasks.eventId, eventId))
       .orderBy(questTasks.position)
       .all();
     return db
       .select()
       .from(quests)
-      .where(eq(quests.eventId, this.#event.eventId))
+      .where(eq(quests.eventId, eventId))
       .orderBy(quests.position)
       .all()
       .map((quest) => ({
@@ -400,13 +411,12 @@ export class WorldService {
           quest.startMapId !== null && quest.startNpcName !== null
             ? { map: quest.startMapId, object: quest.startNpcName }
             : null,
-        tasks: tasks
-          .filter((task) => task.questId === quest.id)
-          .map((task) => ({
-            kind: task.kind,
-            map: task.mapId,
-            object: task.objectName,
-            afterOthers: task.afterOthers,
+        stages: stages
+          .filter((stage) => stage.questId === quest.id)
+          .map((stage) => ({
+            tasks: tasks
+              .filter((task) => task.questId === quest.id && task.stage === stage.position)
+              .map((task) => ({ kind: task.kind, map: task.mapId, object: task.objectName })),
           })),
       }));
   }
@@ -420,8 +430,9 @@ export class WorldService {
       ),
       talk: new Set(objects.flatMap((map) => map.npcs.map((npc) => `${map.id}/${npc.name}`))),
     };
-    const own = (table: typeof worldCollectibleFinds | typeof worldNpcTalks) =>
-      and(eq(table.eventId, this.#event.eventId), eq(table.userId, userId));
+    const own = (
+      table: typeof worldCollectibleFinds | typeof worldNpcTalks | typeof questProgress,
+    ) => and(eq(table.eventId, this.#event.eventId), eq(table.userId, userId));
     const finds = new Map(
       db
         .select()
@@ -441,14 +452,64 @@ export class WorldService {
           { first: row.firstTalkAt, last: row.lastTalkAt },
         ]),
     );
-    return { exists: (kind, key) => keys[kind].has(key), finds, talks };
+    const records = new Map(
+      db
+        .select()
+        .from(questProgress)
+        .where(own(questProgress))
+        .all()
+        .map((row): [string, QuestRecord] => [
+          row.questId,
+          { completedAt: row.completedAt, resetAt: row.resetAt },
+        ]),
+    );
+    return { exists: (kind, key) => keys[kind].has(key), finds, talks, records };
   }
 
-  /** The collectibles the quests the user has not started hide (QST-06), as `<map>/<object>`. */
-  #hiddenFor(world: StoredWorld, userId: number, db: Reader): string[] {
+  /** The state of each quest of the event for the user, in the admin's order (QST-02). */
+  #questStatesOf(world: StoredWorld, userId: number, db: Reader): QuestState[] {
     const definitions = this.#questDefinitions(db);
     if (definitions.length === 0) return [];
-    return hiddenCollectibles(questStates(definitions, this.#questFacts(world, userId, db)));
+    return questStates(definitions, this.#questFacts(world, userId, db));
+  }
+
+  /**
+   * The state of each quest for the user in the active world (QST-02), for the quest editor's list of guests (QST-07);
+   * empty without a world.
+   */
+  questStatesOf(userId: number): QuestState[] {
+    const active = this.active();
+    return active === undefined ? [] : this.#questStatesOf(active, userId, this.#database.db);
+  }
+
+  /** The maps of the active world with their NPCs and collectibles (for the quest editor, QST-01); undefined without one. */
+  activeObjects(): MapObjects[] | undefined {
+    const active = this.active();
+    return active === undefined ? undefined : this.#objectsOf(active);
+  }
+
+  /** The collectibles the quests hide from the user (QST-06), as `<map>/<object>`. */
+  #hiddenFor(world: StoredWorld, userId: number, db: Reader): string[] {
+    return hiddenCollectibles(this.#questStatesOf(world, userId, db));
+  }
+
+  /**
+   * Stores the completion of every quest the user has completed and that is not stored yet (QST-02), with the moment
+   * its last task was done, so that it stays completed. Answers the states after it.
+   */
+  #storeCompletions(world: StoredWorld, userId: number, tx: Tx): QuestState[] {
+    const states = this.#questStatesOf(world, userId, tx);
+    for (const state of states.filter((candidate) => candidate.complete && !candidate.stored)) {
+      const completedAt = state.completedAt ?? this.#now();
+      tx.insert(questProgress)
+        .values({ eventId: this.#event.eventId, userId, questId: state.id, completedAt })
+        .onConflictDoUpdate({
+          target: [questProgress.eventId, questProgress.userId, questProgress.questId],
+          set: { completedAt },
+        })
+        .run();
+    }
+    return states;
   }
 
   /**
@@ -491,6 +552,7 @@ export class WorldService {
         })
         .onConflictDoNothing()
         .run();
+      this.#storeCompletions(active, userId, tx);
       return this.#unlockCompleteSets(sets, userId, tx);
     });
     return listAchievements(
@@ -551,7 +613,7 @@ export class WorldService {
           set: { lastTalkAt: now },
         })
         .run();
-      const after = new Set(this.#hiddenFor(active, userId, tx));
+      const after = new Set(hiddenCollectibles(this.#storeCompletions(active, userId, tx)));
       return before.filter((key) => !after.has(key));
     });
     return { shown: shown.map(keyToObject) };
