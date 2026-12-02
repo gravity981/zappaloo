@@ -307,6 +307,18 @@ describe("Node.js version", () => {
   });
 });
 
+describe("Mailpit and Playwright versions", () => {
+  it("are the same in the deployment bundle, the devcontainer and package.json", () => {
+    const compose = read("infrastructure/deploy/compose.yaml");
+    const mailpit = /image: axllent\/mailpit:v([\d.]+)/.exec(compose)?.[1];
+    expect(mailpit).toBeDefined();
+    const devcontainer = read(".devcontainer/Dockerfile");
+    expect(devcontainer).toContain(`ARG MAILPIT_VERSION=${mailpit}\n`);
+    const playwright = packageJson.devDependencies["@playwright/test"];
+    expect(devcontainer).toContain(`ARG PLAYWRIGHT_FALLBACK_VERSION=${playwright}\n`);
+  });
+});
+
 describe("cleanup-images.yml", () => {
   it("[OPS-14] runs weekly and deletes old build images with the package token", () => {
     expect(cleanup.on).toHaveProperty("schedule");
