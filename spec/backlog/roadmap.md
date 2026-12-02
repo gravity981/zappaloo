@@ -40,7 +40,7 @@ The order is the priority: of the epics that are **ready**, the highest one in t
 | [6](epics/epic-6-living-world.md) | Living world: guest figures, speech bubbles, table finder, dialogues, NPCs, atmosphere, animated objects | 5 | done |
 | [6.1](epics/epic-6.1-living-world-polish.md) | Living world polish: own figure, silhouettes, dialogues and speech bubbles, welcome dialogue, loading, app updates and smoothness on iOS | 6 | done |
 | [6.2](epics/epic-6.2-world-game-engine-upgrade.md) | World and game engine upgrade: the format additions the event's world package needs (animated sheet tiles, collectibles, up to 100 figures, special animations, ambient sound) and achievements for complete collectible sets | 6.1 | done |
-| [6.3](epics/epic-6.3-drop-world-format-2.md) | Drop world format 2: the platform reads world format version 3 only, imported version-2 worlds are removed, and no version-2 schema is attached to a release (v4.0.0) | 6.2 | ready |
+| [6.3](epics/epic-6.3-drop-world-format-2.md) | Drop world format 2: the platform reads world format version 3 only, imported version-2 worlds are removed, and no version-2 schema is attached to a release (v4.0.0) | 6.2 | done |
 | ▶ | **Living-world pilot** | | open |
 | [7](epics/epic-7-contributions-event-screen.md) | Contributions and event screen | 5 | open |
 | [8](epics/epic-8-minigames-treasure-hunt.md) | Minigames, treasure hunt and highscores (story 8b also needs 7e) | 5 | open |
