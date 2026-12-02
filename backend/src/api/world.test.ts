@@ -1860,6 +1860,25 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
     expect((await world(ctx, guest)).collected).toEqual([{ map: "garten", object: "ring-1" }]);
   });
 
+  it("[QST-02] the database refuses the mark 'after the others' on a collectible, and accepts it on a talk", async () => {
+    const { ctx } = await setup();
+    const task = (position: number, kind: "collect" | "talk") => () =>
+      ctx.database.db
+        .insert(questTasks)
+        .values({
+          eventId: "event1",
+          questId: "rings",
+          position,
+          kind,
+          mapId: "kirche",
+          objectName: "kuester",
+          afterOthers: true,
+        })
+        .run();
+    expect(task(10, "collect")).toThrow();
+    expect(task(11, "talk")).not.toThrow();
+  });
+
   it("[QST-06] a quest without a start hides nothing", async () => {
     const { ctx, guest } = await setup();
     ctx.database.db.update(quests).set({ startMapId: null, startNpcName: null }).run();

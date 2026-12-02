@@ -9,6 +9,7 @@
 // forget it.
 import {
   blob,
+  check,
   foreignKey,
   index,
   integer,
@@ -970,7 +971,10 @@ export const quests = sqliteTable(
   ],
 );
 
-/** The tasks of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). */
+/**
+ * The tasks of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). Only a talk can be
+ * marked "after the others".
+ */
 export const questTasks = sqliteTable(
   "quest_tasks",
   {
@@ -987,6 +991,9 @@ export const questTasks = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.questId, table.position] }),
+    // The mark belongs to talks: a pickup cannot be repeated, so a collectible marked "after the others" could make the
+    // quest impossible (decided 2026-12-02, story 6.4a).
+    check("quest_tasks_after_others_talk", sql`${table.afterOthers} = 0 OR ${table.kind} = 'talk'`),
     foreignKey({
       columns: [table.eventId, table.questId],
       foreignColumns: [quests.eventId, quests.id],

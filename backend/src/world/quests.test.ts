@@ -121,6 +121,23 @@ describe("the stage and completion of a quest (QST-02)", () => {
     expect(groom(both, talk(5, 13))).toMatchObject({ stage: 4, complete: true });
   });
 
+  it("[QST-02] the mark 'after the others' is ignored on a collectible, which counts whenever it was found", () => {
+    const quest: QuestDefinition = {
+      id: "marked",
+      start: null,
+      tasks: [
+        { kind: "talk", map: "garten", object: "cook", afterOthers: false },
+        { kind: "collect", map: "garten", object: "ring-1", afterOthers: true },
+      ],
+    };
+    // The ring was found before the talk, which a mark on it would have refused for good.
+    const state = questState(
+      quest,
+      facts({ talks: { "garten/cook": talk(5) }, finds: { "garten/ring-1": 1 } }),
+    );
+    expect(state).toMatchObject({ stage: 2, complete: true });
+  });
+
   it("[QST-02] whether ring 1 or ring 2 is found first gives the same stage", () => {
     const one = questState(
       groomQuest,

@@ -6,7 +6,10 @@ export interface QuestTask {
   kind: "collect" | "talk";
   map: string;
   object: string;
-  /** "After the others": counts only when it is done while every task without the mark is done (QST-02). */
+  /**
+   * "After the others": counts only when it is done while every task without the mark is done (QST-02). Only a talk can
+   * carry it; the mark of a collectible is ignored, since a pickup cannot be repeated.
+   */
   afterOthers: boolean;
 }
 
@@ -70,7 +73,9 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
   const startedAt = start === null ? undefined : facts.talks.get(start)?.first;
   const started = start === null || startedAt !== undefined;
 
-  const tasks = quest.tasks.filter((task) => facts.exists(task.kind, keyOf(task.map, task.object)));
+  const tasks = quest.tasks
+    .filter((task) => facts.exists(task.kind, keyOf(task.map, task.object)))
+    .map((task) => (task.kind === "collect" ? { ...task, afterOthers: false } : task));
   const hidden =
     start !== null && !started
       ? quest.tasks

@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| ready | Quests (v4.0.0) | 6.3 | `feature/epic-6.4-quests-and-polish` |
+| in progress | Quests (v4.0.0) | 6.3 | `feature/epic-6.4-quests-and-polish` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -45,7 +45,7 @@ Added 2026-12-02 at the project owner's request. Guests get **quests**: a quest 
 
 ## Stories
 
-### Story 6.4a – Talks and quest progress on the server
+### Story 6.4a – Talks and quest progress on the server — Done (2026-12-02)
 
 - The table `world_npc_talks` (event, user, map id, NPC name, time of the first and of the last talk); `POST /api/world/npcs/<map>/<name>/talk` stores a talk of the signed-in guest when the game opens the NPC's dialogue (behind guest access, MAP-19; `404` when the active world has no such NPC). A talk the server has not taken is sent again silently and kept in the tab, as finds are (GAME-47, story 6.2n).
 - The tables of the quests (ordered quests with title and optional start NPC; their tasks with kind `collect` or `talk`, map id, object name and the mark "after the others"; the stage dialogues: quest, stage, map id, NPC name, dialogue id) and the migration.
@@ -55,10 +55,17 @@ Added 2026-12-02 at the project owner's request. Guests get **quests**: a quest 
 
 Requirements: QST-02, QST-03, QST-06.
 
+Decisions made while building it (2026-12-02, with the project owner):
+- **A task whose collectible or NPC is not in the active world is skipped**, not counted and not held against the guest. A quest whose start NPC is gone is active from the beginning, so its items do not stay hidden for good; a quest without a counting task is never complete.
+- **Hidden items are a list, not stripped maps:** `GET /api/world` carries `hiddenCollectibles`, and the map files stay shared and cacheable (the positions can be read there). A find of a hidden item is refused unless the guest already has it.
+- **Only a talk can be marked "after the others"** (a pickup cannot be repeated): the database refuses the mark on a collectible (migration `0042`), the rules ignore it, and the editor of 6.4b offers it for talks only.
+- The stage of a quest with a start stays 0 until the start talk is stored; finds made before do not move it.
+- QST-02 and QST-03 are done. **QST-06 stays on the "not yet implemented" list until story 6.4c**: the server hides and refuses, but the engine still draws a hidden item until 6.4c skips it and adds the items a start talk shows.
+
 ### Story 6.4b – Quest editor in Erlebniswelt
 
 Mock screens: a new tab "Quests" of Erlebniswelt (admin), added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before it is built.
-- A list of the quests, in an order the admin changes; per quest: title, the optional start (an NPC of a map), tasks (pick a collectible or an NPC of a map from the active world, the mark "after the others"; a collectible already in another quest cannot be picked), and per stage the dialogue of each chosen NPC, with the stage names the guest's situation ("not started", "started", "after 1 task", …, "complete"). The quest's reward is an achievement of the achievements editor linked to its completion (decision 15, story 6.4d); the quest editor has no achievement fields of its own.
+- A list of the quests, in an order the admin changes; per quest: title, the optional start (an NPC of a map), tasks (pick a collectible or an NPC of a map from the active world, the mark "after the others", offered for talk tasks only (decided 2026-12-02: a pickup cannot be repeated, so a marked collectible could make the quest impossible; the database refuses the mark on a collectible too); a collectible already in another quest cannot be picked), and per stage the dialogue of each chosen NPC, with the stage names the guest's situation ("not started", "started", "after 1 task", …, "complete"). The quest's reward is an achievement of the achievements editor linked to its completion (decision 15, story 6.4d); the quest editor has no achievement fields of its own.
 - To decide at the start of the story: the limits (number of quests, tasks per quest), whether a dialogue in use by a quest can be deleted (today: not while an object shows it, 14.4), and whether the admin sees per quest how many guests completed it and can reset a guest's progress (as with collectible sets, MAP-26).
 - Audited with ids only. Quests survive a new world package while the map ids and object names stay; tasks of objects a new package no longer has are marked in the editor.
 
