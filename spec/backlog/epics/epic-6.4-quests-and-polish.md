@@ -250,12 +250,14 @@ Mock screens: the game's speech bubble and dialogue (the guest dialogue is added
 Requirements: none new.
 Re-verified: PRES-10 (changed), PRES-13, PRES-15, GAME-37.
 
-### Story 6.4i – RSVP: "Sonstiges" as the title of the last step
+### Story 6.4i – RSVP: "Sonstiges" as the title of the last step — Done (2026-12-02)
 
 - The title of the wizard's third step (`stepTitle`, "Begleitpersonen & Musik" in `frontend/src/i18n/locales/de/common.json`) becomes "Sonstiges", whatever the step holds (accompanying persons, song wish, remarks); the mock (`zappaloo-mocks.html`, the two screens of the step) and the tests that look for the heading follow. Spec: 7.4 ("Form", the third step's name).
 
+- **Also in this story** (asked by the project owner, 2026-12-02): the remarks field moves from the main invitee's card in step 2 to its own card in step 3, below the song wish, and is called "Anmerkungen (optional)" (it was "Sonstiges/Anmerkungen"). It keeps the hint (500 characters) and the lock line, and is still shown only while the guest attends something. Spec: RSVP-20, 7.4, SEC-11; mock: both screens of step 2 and of step 3; the tests of RSVP-20 look for it in step 3.
+
 Requirements: none new.
-Re-verified: RSVP-06.
+Re-verified: RSVP-06, RSVP-20, SEC-11.
 
 ### Story 6.4j – Instruction texts reviewed by the project owner
 

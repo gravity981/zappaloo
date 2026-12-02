@@ -1145,7 +1145,7 @@ add({
 });
 add({
   id: "rsvp-people", group: "access", title: "RSVP 2 · Food & allergies", path: "/rsvp", reqs: ["RSVP-03", "RSVP-14", "RSVP-19", "RSVP-20", "SEC-11"],
-  shows: ["One card per attending person: the guest plus companions (pending and approved).", "Menu choice from the list of the person's type (RSVP-19, decided 2026-11-18, epic 5.4): adults choose from “Menüs”, children from “Kindermenüs” only. Asked only for persons who attend the meal program item (here Dinner), and required while the person's list has entries; a person whose list is empty is not asked. The child's menu is no longer optional (RSVP-14 changed).", "“Sonstiges/Anmerkungen” (RSVP-20): one optional field of at most 500 characters on the main invitee's card, below the allergies, not on the companions' cards. Protected like the allergies: the lock line, the guest's own wizard and admins only.", "Allergies marked as visible only to the organisers (health data)."],
+  shows: ["One card per attending person: the guest plus companions (pending and approved).", "Menu choice from the list of the person's type (RSVP-19, decided 2026-11-18, epic 5.4): adults choose from “Menüs”, children from “Kindermenüs” only. Asked only for persons who attend the meal program item (here Dinner), and required while the person's list has entries; a person whose list is empty is not asked. The child's menu is no longer optional (RSVP-14 changed).", "“Anmerkungen” (RSVP-20) is no longer on this screen: since 2026-12-02 (story 6.4i) it is in step 3 (RSVP 3). Protected like the allergies: the lock line, the guest's own wizard and admins only.", "Allergies marked as visible only to the organisers (health data)."],
   qs: [
     { q: "How should the privacy note on allergies be worded? “Organisationsteam” or “nur Lea & Jonas”?", p: "Mock: “Sieht nur das Organisationsteam” (admins see it, a technical admin may not be the couple)." },
     { n: 51, q: "Is the menu tied to one program item, and is there one menu list for everyone?", p: "Decided 2026-11-18 (epic 5.4): the admin marks the meal program item; the menu is asked only for persons attending it. Two lists: adults and children." },
@@ -1155,7 +1155,6 @@ add({
     <div class="m-card"><div class="m-row2"><b>Erika Huber</b><span class="m-tag">Du</span></div>
       ${field("Menü (Dinner)", chips(MENUS, [1]))}
       ${field("Allergien oder Unverträglichkeiten", area("rp-all-1", "Nüsse", 'placeholder="z. B. Nüsse, laktosefrei" style="min-height:60px"'))}
-      ${field("Sonstiges/Anmerkungen (optional)", area("rp-rem-1", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
       <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>
     <div class="m-card"><div class="m-row2"><b>Mia Huber</b><span class="m-tag warn">Begleitperson</span></div>
       ${field("Menü (Dinner)", chips(KID_MENUS, [0]))}
@@ -1164,7 +1163,7 @@ add({
     `<button class="m-btn ghost" data-go="rsvp-parts">Zurück</button><button class="m-btn" data-go="rsvp-companion">Weiter</button>`),
 });
 add({
-  id: "rsvp-companion", group: "access", title: "RSVP 3 · Companions & song", path: "/rsvp", reqs: ["RSVP-08", "RSVP-09", "RSVP-10", "RSVP-12", "RSVP-06", "RSVP-13", "RSVP-21"],
+  id: "rsvp-companion", group: "access", title: "RSVP 3 · Sonstiges (companions, song, remarks)", path: "/rsvp", reqs: ["RSVP-08", "RSVP-09", "RSVP-10", "RSVP-12", "RSVP-06", "RSVP-13", "RSVP-21", "RSVP-20"],
   variants: [["list", "Added (no approval)"], ["pending", "With approval"], ["form", "+Kind form"], ["form-adult", "+Begleitung form"]],
   shows: ["Two buttons, “+Begleitung” and “+Kind” (RSVP-21, decided 2026-11-18, epic 5.4), replace the one button. Both open the same form; they only preselect the person type, which stays changeable with the chips right under the name field (before the optional note, no title). The menu field follows the chosen type (adults' or children's list, RSVP-19). Only the admin changes the type after the person is added (RSVP-13). Companion approval is a setting (RSVP-12, decided 2026-11-12). Off (the default): “Begleitperson hinzufügen” adds the person at once, they count right away, there is no status tag, and the guest removes them with “Entfernen” until the deadline. On (variant): as before with “Wartet auf Bestätigung”, “Bearbeiten” and “Zurückziehen”. The texts say “hinzufügen”, not “beantragen”.", "Existing companions with their request status (pending / approved / rejected).", "Pending: “Bearbeiten” and “Zurückziehen”. Rejected (decided 2026-11-11): stays visible with “Entfernen”. In admin mode (RSVP-04) an approved person can be renamed. Requests, edits and withdrawals are for the guest only. At most 10 persons per guest. Approved: attendance, menu and allergies are changed in steps 1 and 2 until the deadline, without a new approval. The name only by the admin (decided 2026-11-11).", "Request form: name, attendance for the guest's own program items, menu (meal program item only) and allergies. Avatar comes later.", "Optional song wish."],
   qs: [
@@ -1184,23 +1183,27 @@ add({
     <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div>`,
     `<button class="m-btn ghost" data-go="rsvp-companion" data-variant="list">Abbrechen</button><button class="m-btn" data-go="rsvp-companion" data-variant="list">Hinzufügen</button>`, "rsvp-companion")
   : v === "list" ? flow("Anmeldung", 3, 3, `
-    <h1 class="m-h1">Begleitpersonen & Musik</h1>
+    <h1 class="m-h1">Sonstiges</h1>
     <div class="m-card"><b>Begleitpersonen</b>
       <div class="m-list"><div class="m-li"><div class="m-av">MH</div><div class="grow"><b>Mia Huber</b><span class="m-muted sm">Trauung, Apéro, Dinner · Kindermenü</span></div><button class="m-btn ghost sm">Entfernen</button></div>
       <div class="m-li"><div class="m-av">NH</div><div class="grow"><b>Noah Huber</b><span class="m-muted sm">Apéro, Dinner · Kindermenü</span></div><button class="m-btn ghost sm">Entfernen</button></div></div>
       <div class="m-row2"><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form-adult">${ic("plus")} Begleitung</button><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form">${ic("plus")} Kind</button></div>
 </div>
-    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song0", "ABBA – Dancing Queen"))}</div>`,
+    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song0", "ABBA – Dancing Queen"))}</div>
+    <div class="m-card">${field("Anmerkungen (optional)", area("rp-rem0", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
+      <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>`,
     `<button class="m-btn ghost" data-go="rsvp-people">Zurück</button><button class="m-btn" data-go="rsvp-done">Antwort senden</button>`)
   : flow("Anmeldung", 3, 3, `
-    <h1 class="m-h1">Begleitpersonen & Musik</h1>
+    <h1 class="m-h1">Sonstiges</h1>
     <div class="m-card"><b>Begleitpersonen</b>
       <div class="m-list"><div class="m-li"><div class="m-av">MH</div><div class="grow"><b>Mia Huber</b><span class="m-muted sm">Trauung, Apéro, Dinner · Kindermenü</span></div><span class="m-tag warn">Wartet auf Bestätigung</span></div></div>
       <div class="m-row2"><button class="m-btn soft sm" data-go="rsvp-companion" data-variant="form">Bearbeiten</button><button class="m-btn ghost sm">Zurückziehen</button></div>
       <div class="m-list"><div class="m-li"><div class="m-av">NH</div><div class="grow"><b>Noah Huber</b><span class="m-muted sm">Apéro, Dinner · Kindermenü</span></div><span class="m-tag ok">Bestätigt</span></div></div>
       <div class="m-row2"><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form-adult">${ic("plus")} Begleitung</button><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form">${ic("plus")} Kind</button></div>
 </div>
-    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song", "ABBA – Dancing Queen"))}</div>`,
+    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song", "ABBA – Dancing Queen"))}</div>
+    <div class="m-card">${field("Anmerkungen (optional)", area("rp-rem", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
+      <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>`,
     `<button class="m-btn ghost" data-go="rsvp-people">Zurück</button><button class="m-btn" data-go="rsvp-done">Antwort senden</button>`),
 });
 add({
