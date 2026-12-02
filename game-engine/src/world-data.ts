@@ -26,8 +26,11 @@ export interface FigureData {
   wave?: Record<Direction, string[]>;
 }
 
-/** The bird of the world (format version 3, GAME-32): the flying frames to the east and the west, as texture keys. */
-export interface BirdData {
+/**
+ * A flyer of the world (format version 4, GAME-32): the frames of its flight to the east and to the west as texture
+ * keys. A still flyer has one frame per direction; a direction it does not fly has none.
+ */
+export interface FlyerData {
   /** The canvas of every frame, in pixels. */
   size: { width: number; height: number };
   flying: { east: string[]; west: string[] };
@@ -57,8 +60,8 @@ export interface LoadedWorld {
   tileSize: TileSize;
   maps: Map<string, ParsedMap>;
   figures: FigureData[];
-  /** The bird, when the world has one; without it there are no birds. */
-  bird?: BirdData;
+  /** The flyers of the world; without one there are no birds. */
+  flyers: FlyerData[];
   /** The loading animation of the world (MAP-29, GAME-50), as URLs: the frames in order; the still image is missing when the world has none. */
   loading: { frames: { url: string; duration: number }[]; still?: string };
   /** Every image the world draws that is not packed into an atlas (a sheet tileset, a picture larger than a page), by its texture key, with its URL. */
@@ -98,10 +101,10 @@ export interface WorldSource {
   resolveAsset: (path: string) => string;
 }
 
-/** The texture key prefix of the bird's frames: a figure id is a valid id, so `$bird` cannot clash with one. */
-const BIRD_ID = "$bird";
-/** The folder of the bird's frames in the package. */
-const BIRD_FOLDER = "ambient/bird";
+/** The texture key prefix of a flyer's frames, `$bird/<name>`: a figure id is a valid id, so it cannot clash with one. */
+const flyerId = (name: string): string => `$bird/${name}`;
+/** The folder of the flyers in the package. */
+const FLYER_FOLDER = "ambient/bird";
 
 /** The texture key of an atlas page, by its path in the import. */
 export function atlasTextureKey(file: string): string {
@@ -163,15 +166,20 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     });
   }
 
-  // The bird: only the frames of its flight to the east and the west are drawn.
-  let bird: BirdData | undefined;
-  if (summary.bird && atlas.bird !== undefined) {
-    figureFolders.set(BIRD_ID, BIRD_FOLDER);
-    const key = keyIn(BIRD_ID, BIRD_FOLDER);
-    bird = {
-      size: atlas.bird.size,
-      flying: { east: atlas.bird.flying.east.map(key), west: atlas.bird.flying.west.map(key) },
-    };
+  // The flyers: only the frames of the flight to the east and the west are drawn.
+  const flyers: FlyerData[] = [];
+  if (summary.bird) {
+    for (const [name, frames] of Object.entries(atlas.flyers).sort(([a], [b]) =>
+      a < b ? -1 : 1,
+    )) {
+      const folder = `${FLYER_FOLDER}/${name}`;
+      figureFolders.set(flyerId(name), folder);
+      const key = keyIn(flyerId(name), folder);
+      flyers.push({
+        size: frames.size,
+        flying: { east: frames.east.map(key), west: frames.west.map(key) },
+      });
+    }
   }
 
   const images = new Map<string, string>();
@@ -188,7 +196,9 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     for (const list of Object.values(figure.walk)) for (const key of list) keys.add(key);
     for (const list of Object.values(figure.wave ?? {})) for (const key of list) keys.add(key);
   }
-  for (const key of [...(bird?.flying.east ?? []), ...(bird?.flying.west ?? [])]) keys.add(key);
+  for (const flyer of flyers) {
+    for (const key of [...flyer.flying.east, ...flyer.flying.west]) keys.add(key);
+  }
   const atlases: AtlasPictures = { pages: new Map(), frames: new Map() };
   for (const page of atlas.atlases) {
     atlases.pages.set(atlasTextureKey(page.file), source.resolveAsset(page.file));
@@ -215,7 +225,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     tileSize: { width: summary.tileWidth, height: summary.tileHeight },
     maps,
     figures,
-    ...(bird === undefined ? {} : { bird }),
+    flyers,
     loading: {
       frames: summary.loading.frames.map((frame) => ({
         url: source.resolveAsset(frame.file),

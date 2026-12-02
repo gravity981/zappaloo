@@ -6,13 +6,16 @@
 // `atlas/v<n>/`. Sheet tilesets, the loading animation, the collectible icons and the sound stay single files, and so
 // does a picture larger than a page.
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import {
   pixelLabBirdSchema,
+  WORLD_FLYER_FOLDER,
+  WORLD_FLYER_METADATA,
+  WORLD_FLYER_STILLS,
   pixelLabDirectionsSchema,
   pixelLabMetadataSchema,
   WORLD_ATLAS_DIR,
@@ -20,16 +23,16 @@ import {
   WORLD_ATLAS_PADDING,
   WORLD_ATLAS_PAGE_SIDE,
   WORLD_ATLAS_ROOT,
-  WORLD_BIRD_METADATA,
   WORLD_DIRECTIONS,
 } from "@zappaloo/shared";
 import type {
-  WorldAtlasBird,
+  WorldAtlasFlyer,
   WorldAtlasFigure,
   WorldAtlasIndex,
   WorldAtlasPicture,
   WorldFigure,
 } from "@zappaloo/shared";
+import { pngSize } from "../packages/png.ts";
 import { errorFinding, type WorldFinding } from "./findings.ts";
 
 /** What the packer reads: the figures, the maps and a reader for the files of the package. */
@@ -39,6 +42,8 @@ export interface AtlasSource {
   mapIds: readonly string[];
   /** A file of the package by its path, or undefined when it is not there. */
   read: (path: string) => Buffer | undefined;
+  /** The names of the flyers: the subfolders of `ambient/bird/` (format version 4); none when omitted. */
+  flyers?: readonly string[];
 }
 
 /** The tilesets of a map, as far as the packer needs them: an image collection has tiles with images and no image. */
@@ -81,6 +86,16 @@ interface Page {
 }
 
 /** The path of a frame that a metadata file names, relative to the metadata's folder. */
+/** The names of the flyers of an imported package: the subfolders of `ambient/bird/` (format version 4). */
+export function flyerNamesIn(folder: string): string[] {
+  const flyers = join(folder, WORLD_FLYER_FOLDER);
+  if (!existsSync(flyers)) return [];
+  return readdirSync(flyers, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
 function frameIn(metadataPath: string, frame: string): string {
   return posix.normalize(posix.join(posix.dirname(metadataPath), frame));
 }
@@ -112,30 +127,50 @@ function figureFrames(figure: WorldFigure, read: AtlasSource["read"]): WorldAtla
   };
 }
 
-/** The bird's frames (format version 3): the flight in its directions; the standing frames are packed too. */
-function birdFrames(
+/**
+ * The pictures of the flyers (format version 4): the flight of an animated one in its two directions, the picture of a
+ * still one; the standing frames of an animated one are packed too. A still flyer's size is the size of its pictures.
+ */
+function flyerFrames(
   read: AtlasSource["read"],
-): { bird: WorldAtlasBird; paths: string[] } | undefined {
-  const bytes = read(WORLD_BIRD_METADATA);
-  if (bytes === undefined) return undefined;
-  const state = pixelLabBirdSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
-  if (state === undefined) return undefined;
-  const path = (frame: string) => frameIn(WORLD_BIRD_METADATA, frame);
-  const flying = state.frames.animations.flying;
-  const bird: WorldAtlasBird = {
-    size: { width: state.character.size.width, height: state.character.size.height },
-    flying: {
-      east: flying.east.map(path),
-      west: flying.west.map(path),
-      ...(flying.south === undefined ? {} : { south: flying.south.map(path) }),
-      ...(flying.north === undefined ? {} : { north: flying.north.map(path) }),
-    },
-  };
-  const paths = [
-    ...WORLD_DIRECTIONS.map((direction) => path(state.frames.rotations[direction])),
-    ...Object.values(bird.flying).flat(),
-  ];
-  return { bird, paths };
+  names: readonly string[],
+): { flyers: Record<string, WorldAtlasFlyer>; units: string[][] } {
+  const flyers: Record<string, WorldAtlasFlyer> = {};
+  const units: string[][] = [];
+  for (const name of names) {
+    const folder = `${WORLD_FLYER_FOLDER}${name}/`;
+    const metadata = `${folder}${WORLD_FLYER_METADATA}`;
+    const bytes = read(metadata);
+    if (bytes !== undefined) {
+      const state = pixelLabBirdSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
+      if (state === undefined) continue;
+      const path = (frame: string) => frameIn(metadata, frame);
+      const flying = state.frames.animations.flying;
+      flyers[name] = {
+        size: { width: state.character.size.width, height: state.character.size.height },
+        east: flying.east.map(path),
+        west: flying.west.map(path),
+      };
+      units.push([
+        ...WORLD_DIRECTIONS.map((direction) => path(state.frames.rotations[direction])),
+        ...flyers[name].east,
+        ...flyers[name].west,
+      ]);
+      continue;
+    }
+    const still = (file: string): string[] =>
+      read(`${folder}${file}`) === undefined ? [] : [`${folder}${file}`];
+    const east = still(WORLD_FLYER_STILLS.east);
+    const west = still(WORLD_FLYER_STILLS.west);
+    const picture = east[0] ?? west[0];
+    const bytesOfPicture = picture === undefined ? undefined : read(picture);
+    if (bytesOfPicture === undefined) continue;
+    const size = pngSize(bytesOfPicture);
+    if (size === undefined) continue;
+    flyers[name] = { size, east, west };
+    units.push([...east, ...west]);
+  }
+  return { flyers, units };
 }
 
 /** The images of every image-collection tile of the maps, as `tilesets/<name>.png`, in the order of the maps. */
@@ -365,8 +400,8 @@ export async function buildAtlases(source: AtlasSource): Promise<Map<string, Buf
       ...Object.values(frames.wave ?? {}).flat(),
     ]);
   }
-  const bird = birdFrames(source.read);
-  if (bird !== undefined) figureUnits.push(bird.paths);
+  const flyers = flyerFrames(source.read, source.flyers ?? []);
+  figureUnits.push(...flyers.units);
   const groups: Group[] = [
     { name: "figures", units: figureUnits },
     { name: "tiles", units: collectionTiles(source).map((path) => [path]) },
@@ -378,7 +413,7 @@ export async function buildAtlases(source: AtlasSource): Promise<Map<string, Buf
     atlases: [],
     pictures: {},
     figures,
-    ...(bird === undefined ? {} : { bird: bird.bird }),
+    flyers: flyers.flyers,
   };
   for (const group of groups) {
     const paths: string[] = [];
@@ -446,7 +481,12 @@ export async function ensureAtlases(
   mapIds: readonly string[],
 ): Promise<boolean> {
   if (existsSync(join(folder, WORLD_ATLAS_INDEX))) return false;
-  const files = await buildAtlases({ figures, mapIds, read: readIn(folder) });
+  const files = await buildAtlases({
+    figures,
+    mapIds,
+    read: readIn(folder),
+    flyers: flyerNamesIn(folder),
+  });
   const temporary = join(folder, `atlas-${randomUUID()}`);
   const target = join(folder, WORLD_ATLAS_ROOT);
   try {

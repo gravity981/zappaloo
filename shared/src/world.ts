@@ -36,8 +36,10 @@ export const WORLD_LIMITS = {
   figureFrameSide: { min: 8, max: 256 },
   /** The walk frames of one direction of a figure. */
   walkFrames: { min: 1, max: 16 },
-  /** The flying frames of one direction of the bird (format version 3). */
+  /** The flying frames of one direction of an animated flyer (format version 3). */
   flyFrames: { min: 1, max: 16 },
+  /** The size of a picture of a still flyer, at most (format version 4, story 6.4f.2); all pictures of one flyer are the same size. */
+  stillFlyer: { width: 256, height: 128 },
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
@@ -245,7 +247,7 @@ export const pixelLabMetadataSchema = z.looseObject({
 export type PixelLabMetadata = z.infer<typeof pixelLabMetadataSchema>;
 
 /**
- * The PixelLab metadata of the bird (`ambient/bird/metadata.json`, format version 3, GAME-32): the file structure of a
+ * The PixelLab metadata of an animated flyer (`ambient/bird/<name>/metadata.json`, GAME-32): the file structure of a
  * figure, with the animation `flying` instead of `walking`. A flock flies to the left or to the right, so `east` and
  * `west` are needed; `south` and `north` may be there and are checked when they are.
  */
@@ -282,8 +284,12 @@ export type PixelLabBird = z.infer<typeof pixelLabBirdSchema>;
 export const WORLD_MAP_SWITCHES = ["clouds", "birds", "fog"] as const;
 export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
-/** The folder and the metadata of the bird in a package of format version 3 (14.4). */
-export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
+/** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/bird/<name>/`. */
+export const WORLD_FLYER_FOLDER = "ambient/bird/";
+/** The metadata file of an animated flyer, in its folder. */
+export const WORLD_FLYER_METADATA = "metadata.json";
+/** The pictures of a still flyer, in its folder, one per direction it flies. */
+export const WORLD_FLYER_STILLS = { east: "east.png", west: "west.png" } as const;
 
 /** The loading animation (a PNG per frame and a JSON with the delays) and its still image in a package of format version 3 (14.4, MAP-29). */
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";
@@ -844,7 +850,7 @@ export const publicWorldSchema = z.object({
   welcomeDialogue: z.string().nullable().default(null),
   /** The format version of the package (14.4): 3, the only version the platform reads. */
   formatVersion: z.number().int().default(3),
-  /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
+  /** Whether the world has a flyer (a folder in `ambient/bird/`, format version 4): without one there are no birds. */
   bird: z.boolean().default(false),
   /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */
   loading: z

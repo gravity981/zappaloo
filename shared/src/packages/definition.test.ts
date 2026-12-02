@@ -82,10 +82,13 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
     }
     // The bird sits in `ambient/bird/`.
     const birdPaths = [
-      ["ambient/bird/metadata.json", true],
-      ["ambient/bird/Idle/rotations/east.png", true],
-      ["ambient/bird/Idle/animations/flying/east/frame_000.png", true],
-      ["ambient/bird/bird.gif", false],
+      ["ambient/bird/bird/metadata.json", true],
+      ["ambient/bird/bird/Idle/rotations/east.png", true],
+      ["ambient/bird/bird/Idle/animations/flying/east/frame_000.png", true],
+      ["ambient/bird/airplane/east.png", true],
+      ["ambient/bird/airplane/west.png", true],
+      ["ambient/bird/bird/bird.gif", false],
+      ["ambient/bird/airplane/east.gif", false],
       ["ambient/metadata.json", false],
       ["ambient/bird/Idle/notes.txt", false],
     ] as const;

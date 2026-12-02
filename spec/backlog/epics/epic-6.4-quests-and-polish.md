@@ -195,7 +195,7 @@ The world package becomes format version 4 (decision 10); this story brings the 
 Requirements: MAP-33 (new: the platform reads format 4 only); MAP-20, MAP-31 and MAP-32 (changed).
 Re-verified: MAP-02, GAME-19, GAME-42.
 
-### Story 6.4f.2 – Flyers: an airplane with a banner next to the birds
+### Story 6.4f.2 – Flyers: an airplane with a banner next to the birds — Done (2026-12-02)
 
 World format 4 (decision 15). Depends on 6.4f.1.
 - **Package:** `ambient/bird/<name>/` per flyer, animated (PixelLab `metadata.json`, animation `flying`) or still (`east.png` and/or `west.png`, no metadata); the old `ambient/bird/metadata.json` at the top is no longer valid. A still flyer's pictures need not be square: at most 256 × 128 px per picture, all pictures of one flyer the same size (decided 2026-12-02; the animated bird's canvas stays square as today).

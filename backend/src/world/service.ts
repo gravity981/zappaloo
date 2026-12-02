@@ -31,7 +31,6 @@ import {
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import {
-  WORLD_BIRD_METADATA,
   WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
@@ -75,7 +74,8 @@ import {
   type AchievementInfo,
   type CollectibleSetInfo,
 } from "./achievements.ts";
-import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
+import { AtlasPictureError, buildAtlases, ensureAtlases, flyerNamesIn } from "./atlas.ts";
+import { flyerFolders } from "./flyers.ts";
 import {
   hiddenCollectibles,
   npcDialogues,
@@ -404,8 +404,8 @@ export class WorldService {
         userId === undefined
           ? []
           : this.#questView(active, userId, this.#database.db).hidden.map(keyToObject),
-      // Format version 3: without the metadata of the bird there are no birds (GAME-32).
-      bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
+      // Format version 4: without a flyer there are no birds (GAME-32).
+      bird: flyerNamesIn(join(this.directory, active.importId)).length > 0,
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
       loading: this.#loadingOf(active),
     };
@@ -1681,6 +1681,7 @@ export class WorldService {
         figures: worldPackage.figures,
         mapIds: summaries.map((map) => map.id),
         read: (path) => worldPackage.files.get(path),
+        flyers: [...flyerFolders(worldPackage.files.keys()).keys()].sort(),
       });
     } catch (error) {
       if (error instanceof AtlasPictureError) throw new WorldRefused([error.finding()]);

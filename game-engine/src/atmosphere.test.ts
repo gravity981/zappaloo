@@ -167,6 +167,8 @@ describe("the birds (GAME-32)", () => {
   /** What the camera sees, in map pixels. */
   const view = { x: 1000, y: 500, width: 400, height: 300 };
   const margin = 20;
+  const both = { directions: ["east", "west"], margin } as const;
+  const flyers = [both];
 
   it("[GAME-32] a flock comes every 20 to 60 seconds", () => {
     expect(nextFlockIn(() => 0)).toBe(FLOCK_EVERY_MS.min);
@@ -175,8 +177,8 @@ describe("the birds (GAME-32)", () => {
   });
 
   it("[GAME-32] a flock is one sprite that comes in from the side of the view, at a height inside it, in map pixels", () => {
-    const east = makeFlock(view, margin, () => 0);
-    const west = makeFlock(view, margin, () => 0.999999);
+    const east = makeFlock(view, flyers, () => 0);
+    const west = makeFlock(view, flyers, () => 0.999999);
     expect(east.direction).toBe("east");
     expect(east.x).toBe(view.x - margin);
     expect(west.direction).toBe("west");
@@ -189,51 +191,85 @@ describe("the birds (GAME-32)", () => {
     }
   });
 
+  it("[GAME-32] a flight picks one flyer at random, and flies only the directions the flyer has a picture for", () => {
+    const bird = { directions: ["east", "west"], margin: 10 } as const;
+    const airplane = { directions: ["west"], margin: 30 } as const;
+    const both = [bird, airplane];
+    // The first draw picks the flyer, the second its direction.
+    expect(makeFlock(view, both, () => 0).flyer).toBe(0);
+    expect(makeFlock(view, both, () => 0.999999).flyer).toBe(1);
+    // Every direction of the airplane that is drawn is the west: it never flies to the east, so its text is never mirrored.
+    for (const draw of [0, 0.3, 0.6, 0.999999]) {
+      const flock = makeFlock(view, [airplane], () => draw);
+      expect(flock.direction).toBe("west");
+      expect(flock.margin).toBe(30);
+      expect(flock.x).toBe(view.x + view.width + 30);
+    }
+    // Both flyers are picked over many flights, the bird in both directions.
+    let step = 0;
+    const picks = new Set<string>();
+    const random = () => ((step += 1) * 0.6180339887) % 1;
+    for (let count = 0; count < 200; count += 1) {
+      const flock = makeFlock(view, both, random);
+      picks.add(`${String(flock.flyer)}:${flock.direction}`);
+    }
+    expect([...picks].sort()).toEqual(["0:east", "0:west", "1:west"]);
+  });
+
   it("[GAME-32] a flock flies at a fixed place in the world: the view moving does not move it", () => {
-    const flock = makeFlock(view, margin, () => 0);
+    const flock = makeFlock(view, flyers, () => 0);
     const height = flock.y;
     flyFlock(flock, 1000);
     expect(flock.x).toBe(view.x - margin + flock.speed);
     expect(flock.y).toBe(height);
-    const west = makeFlock(view, margin, () => 0.99);
+    const west = makeFlock(view, flyers, () => 0.99);
     const started = west.x;
     flyFlock(west, 2000);
     expect(west.x).toBe(started - 2 * west.speed);
   });
 
   it("[GAME-32] a flock is gone when it has left the view on the other side", () => {
-    const east = makeFlock(view, margin, () => 0);
-    expect(flockGone(east, view, margin)).toBe(false);
+    const east = makeFlock(view, flyers, () => 0);
+    expect(flockGone(east, view)).toBe(false);
     east.x = view.x + view.width + margin;
-    expect(flockGone(east, view, margin)).toBe(false);
+    expect(flockGone(east, view)).toBe(false);
     east.x = view.x + view.width + margin + 1;
-    expect(flockGone(east, view, margin)).toBe(true);
-    const west = makeFlock(view, margin, () => 0.99);
+    expect(flockGone(east, view)).toBe(true);
+    const west = makeFlock(view, flyers, () => 0.99);
     west.x = view.x - margin + 1;
-    expect(flockGone(west, view, margin)).toBe(false);
+    expect(flockGone(west, view)).toBe(false);
     west.x = view.x - margin - 1;
-    expect(flockGone(west, view, margin)).toBe(true);
+    expect(flockGone(west, view)).toBe(true);
   });
 
   it("[GAME-32] the schedule waits, then sends one flock at a time across the view, then waits again", () => {
-    const schedule = new FlockSchedule(() => 0);
+    const schedule = new FlockSchedule(flyers, () => 0);
     expect(schedule.flock).toBeUndefined();
-    schedule.update(FLOCK_EVERY_MS.min - 1, view, margin);
+    schedule.update(FLOCK_EVERY_MS.min - 1, view);
     expect(schedule.flock).toBeUndefined();
-    schedule.update(2, view, margin);
+    schedule.update(2, view);
     expect(schedule.flock).toBeDefined();
     // It flies until it is gone; there is never a second one while it is in the view.
     let steps = 0;
     while (schedule.flock !== undefined && steps < 10_000) {
-      schedule.update(100, view, margin);
+      schedule.update(100, view);
       steps += 1;
     }
     expect(schedule.flock).toBeUndefined();
     expect(steps).toBeGreaterThan(10);
-    schedule.update(FLOCK_EVERY_MS.min - 1, view, margin);
+    schedule.update(FLOCK_EVERY_MS.min - 1, view);
     expect(schedule.flock).toBeUndefined();
-    schedule.update(2, view, margin);
+    schedule.update(2, view);
     expect(schedule.flock).toBeDefined();
+  });
+
+  it("[GAME-32] a flyer without a picture for any direction never flies; without a flyer there is no flock", () => {
+    const none = new FlockSchedule([{ directions: [], margin }], () => 0);
+    none.update(FLOCK_EVERY_MS.max * 2, view);
+    expect(none.flock).toBeUndefined();
+    const empty = new FlockSchedule([], () => 0);
+    empty.update(FLOCK_EVERY_MS.max * 2, view);
+    expect(empty.flock).toBeUndefined();
   });
 });
 
@@ -246,9 +282,10 @@ describe("which effects a map gets (GAME-31 – GAME-34)", () => {
     obstacles: { borders },
   });
   const bird = { size: { width: 8, height: 8 }, flying: { east: [], west: [] } };
+  const flyers = [bird];
 
   it("[GAME-34] every effect is on by default", () => {
-    expect(atmospherePlan(map(), { bird }, false)).toEqual({
+    expect(atmospherePlan(map(), { flyers }, false)).toEqual({
       fog: true,
       clouds: true,
       birds: true,
@@ -256,23 +293,23 @@ describe("which effects a map gets (GAME-31 – GAME-34)", () => {
   });
 
   it("[GAME-34] a map property switches one effect off, and the others stay", () => {
-    expect(atmospherePlan(map({ clouds: false }), { bird }, false)).toEqual({
+    expect(atmospherePlan(map({ clouds: false }), { flyers }, false)).toEqual({
       fog: true,
       clouds: false,
       birds: true,
     });
-    expect(atmospherePlan(map({ birds: false }), { bird }, false)).toEqual({
+    expect(atmospherePlan(map({ birds: false }), { flyers }, false)).toEqual({
       fog: true,
       clouds: true,
       birds: false,
     });
-    expect(atmospherePlan(map({ fog: false }), { bird }, false)).toEqual({
+    expect(atmospherePlan(map({ fog: false }), { flyers }, false)).toEqual({
       fog: false,
       clouds: true,
       birds: true,
     });
     expect(
-      atmospherePlan(map({ clouds: false, birds: false, fog: false }), { bird }, false),
+      atmospherePlan(map({ clouds: false, birds: false, fog: false }), { flyers }, false),
     ).toEqual({
       fog: false,
       clouds: false,
@@ -281,15 +318,19 @@ describe("which effects a map gets (GAME-31 – GAME-34)", () => {
   });
 
   it("[GAME-33] a map without a border has no fog", () => {
-    expect(atmospherePlan(map({}, []), { bird }, false).fog).toBe(false);
+    expect(atmospherePlan(map({}, []), { flyers }, false).fog).toBe(false);
   });
 
-  it("[GAME-32] without a bird in the world there are no birds", () => {
-    expect(atmospherePlan(map(), {}, false)).toEqual({ fog: true, clouds: true, birds: false });
+  it("[GAME-32] without a flyer in the world there are no birds", () => {
+    expect(atmospherePlan(map(), { flyers: [] }, false)).toEqual({
+      fog: true,
+      clouds: true,
+      birds: false,
+    });
   });
 
   it("[GAME-34] with reduced motion there are no clouds and no birds, and the fog stays", () => {
-    expect(atmospherePlan(map(), { bird }, true)).toEqual({
+    expect(atmospherePlan(map(), { flyers }, true)).toEqual({
       fog: true,
       clouds: false,
       birds: false,

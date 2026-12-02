@@ -1453,7 +1453,8 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
   /** A package without the bird: every file of `ambient/` removed. */
   const withoutBird = (): Files =>
     Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("ambient/")));
-  const BIRD_FILE = "ambient/bird/metadata.json";
+  const BIRD_FILE = "ambient/bird/bird/metadata.json";
+  const PLANE = "ambient/bird/airplane/";
 
   it("[MAP-20] accepts the test world, which names format version 4", () => {
     expectAccepted(world());
@@ -1505,10 +1506,10 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
 
   it("[GAME-32] the bird's frames exist, have the canvas size and each direction has the same number of them", () => {
     const missing = world();
-    delete missing["ambient/bird/Idle/animations/flying/east/frame_000.png"];
+    delete missing["ambient/bird/bird/Idle/animations/flying/east/frame_000.png"];
     expectRefused(missing, "file_missing");
     const wrongSize = world();
-    wrongSize["ambient/bird/Idle/rotations/south.png"] = encodePng(16, 16, [1, 2, 3]);
+    wrongSize["ambient/bird/bird/Idle/rotations/south.png"] = encodePng(16, 16, [1, 2, 3]);
     expectRefused(wrongSize, "bird_frame");
     const unequal = edit(world(), BIRD_FILE, (m) => {
       const flying = (((m.states as Json[])[0]?.frames as Json).animations as Json).flying as Json;
@@ -1517,7 +1518,7 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     expectRefused(unequal, "bird_frame");
     const outside = edit(world(), BIRD_FILE, (m) => {
       ((m.states as Json[])[0]?.frames as Json).rotations = {
-        south: "../../avatar/wedding-guest/metadata.json",
+        south: "../../../avatar/wedding-guest/metadata.json",
         west: "Idle/rotations/west.png",
         east: "Idle/rotations/east.png",
         north: "Idle/rotations/north.png",
@@ -1530,15 +1531,76 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     expectRefused(tooBig, "bird_frame");
   });
 
-  it("[GAME-32] every file of ambient/ is named by the bird's metadata", () => {
+  it("[GAME-32] every file of ambient/ belongs to a flyer: the metadata names it, or it is a picture of a still flyer", () => {
     const extra = world();
-    extra["ambient/bird/Idle/extra.png"] = encodePng(8, 8, [1, 2, 3]);
+    extra["ambient/bird/bird/Idle/extra.png"] = encodePng(8, 8, [1, 2, 3]);
     expectRefused(extra, "file_unreferenced");
-    // Frames without the metadata that names them are not a bird.
+    // Frames without the metadata that names them are a still flyer without its pictures.
     const orphan = Object.fromEntries(
       Object.entries(world()).filter(([path]) => path !== BIRD_FILE),
     );
-    expectRefused(orphan, "file_unreferenced");
+    expectRefused(orphan, "bird_still");
+    // The bird of format version 3 sat in `ambient/bird/` itself: a file beside the flyers' folders is refused.
+    const old = world();
+    old["ambient/bird/metadata.json"] = world()[BIRD_FILE] as Buffer;
+    expectRefused(old, "file_not_in_layout");
+    const beside = world();
+    beside["ambient/cloud.png"] = encodePng(8, 8, [1, 2, 3]);
+    expectRefused(beside, "file_not_in_layout");
+  });
+
+  it("[GAME-32] the test world has two flyers, the animated bird and a still airplane, and a package may have any number", () => {
+    const files = world();
+    expect(files[BIRD_FILE]).toBeDefined();
+    expect(files[`${PLANE}east.png`]).toBeDefined();
+    expect(files[`${PLANE}west.png`]).toBeDefined();
+    expectAccepted(files);
+    // Only the airplane, or only a second airplane next to the others.
+    const onlyPlane = Object.fromEntries(
+      Object.entries(files).filter(([path]) => !path.startsWith("ambient/bird/bird/")),
+    );
+    expectAccepted(onlyPlane);
+    const more = { ...files };
+    more["ambient/bird/banner-two/west.png"] = encodePng(40, 12, [9, 9, 9]);
+    expectAccepted(more);
+  });
+
+  it("[GAME-32] a still flyer flies one direction or two: a picture for east, for west or for both", () => {
+    const without = (...removed: string[]): Files =>
+      Object.fromEntries(Object.entries(world()).filter(([path]) => !removed.includes(path)));
+    expectAccepted(without(`${PLANE}west.png`));
+    expectAccepted(without(`${PLANE}east.png`));
+    const none = without(`${PLANE}east.png`, `${PLANE}west.png`);
+    none[`${PLANE}notes.png`] = encodePng(8, 8, [1, 2, 3]);
+    expectRefused(none, "bird_still");
+  });
+
+  it("[GAME-32] the pictures of a still flyer are at most 256 × 128 pixels, all of one size, and nothing else is in its folder", () => {
+    const widest = world();
+    widest[`${PLANE}east.png`] = encodePng(256, 128, [1, 2, 3]);
+    widest[`${PLANE}west.png`] = encodePng(256, 128, [1, 2, 3]);
+    expectAccepted(widest);
+    const tooWide = world();
+    tooWide[`${PLANE}east.png`] = encodePng(257, 16, [1, 2, 3]);
+    tooWide[`${PLANE}west.png`] = encodePng(257, 16, [1, 2, 3]);
+    expectRefused(tooWide, "bird_still");
+    const tooHigh = world();
+    tooHigh[`${PLANE}east.png`] = encodePng(48, 129, [1, 2, 3]);
+    tooHigh[`${PLANE}west.png`] = encodePng(48, 129, [1, 2, 3]);
+    expectRefused(tooHigh, "bird_still");
+    const unequal = world();
+    unequal[`${PLANE}west.png`] = encodePng(40, 16, [1, 2, 3]);
+    expectRefused(unequal, "bird_still");
+    // A picture that is not `east.png` or `west.png` names no flight.
+    const stray = world();
+    stray[`${PLANE}north.png`] = encodePng(48, 16, [1, 2, 3]);
+    expectRefused(stray, "file_unreferenced");
+  });
+
+  it("[GAME-32] the folder of a flyer is named like a file", () => {
+    const files = world();
+    files["ambient/bird/my plane/east.png"] = encodePng(48, 16, [1, 2, 3]);
+    expectRefused(files, "bird_frame");
   });
 
   it("[GAME-34] the map properties clouds, birds and fog are switches: booleans, no warning, and anything else is refused", () => {

@@ -18,7 +18,7 @@ import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 import { worldV4 } from "@zappaloo/shared";
 import { checkAudio, checkAudioUsed } from "./audio.ts";
-import { checkBird } from "./bird.ts";
+import { checkFlyers } from "./flyers.ts";
 import { checkCollectibles, checkSetsUsed } from "./collectibles.ts";
 import { checkLoading } from "./loading.ts";
 import { checkMap, checkMapReferences } from "./maps.ts";
@@ -251,8 +251,8 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
     }
   }
 
-  // The bird and the loading animation (MAP-29).
-  findings.push(...checkBird(files, images).findings);
+  // The flyers and the loading animation (MAP-29).
+  findings.push(...checkFlyers(files, images).findings);
   findings.push(...checkLoading(files, images).findings);
 
   const door = checkDoor(files, images);

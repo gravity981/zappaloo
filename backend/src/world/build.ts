@@ -770,7 +770,7 @@ function figure(
 /** The side of one frame of the bird of the test world. */
 export const BIRD_SIDE = 8;
 
-/** The bird: PixelLab metadata like a figure's, with the animation `flying`. */
+/** The bird, an animated flyer: PixelLab metadata like a figure's, with the animation `flying`. */
 function bird(): Record<string, Buffer> {
   const frame = () =>
     encodePngPixels(BIRD_SIDE, BIRD_SIDE, (x, y) => [
@@ -790,7 +790,7 @@ function bird(): Record<string, Buffer> {
     ]),
   );
   const files: Record<string, Buffer> = {
-    "ambient/bird/metadata.json": json({
+    "ambient/bird/bird/metadata.json": json({
       group_id: "bird-group",
       states: [
         {
@@ -811,14 +811,33 @@ function bird(): Record<string, Buffer> {
     }),
   };
   for (const d of directions) {
-    files[`ambient/bird/Idle/rotations/${d}.png`] = frame();
+    files[`ambient/bird/bird/Idle/rotations/${d}.png`] = frame();
     for (const index of [0, 1]) {
       files[
-        `ambient/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
+        `ambient/bird/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
       ] = frame();
     }
   }
   return files;
+}
+
+/** The size of the pictures of the still airplane of the test world (not square, with room for the banner). */
+export const AIRPLANE_SIZE = { width: 48, height: 16 };
+
+/** The airplane with a banner, a still flyer: one picture per direction, no metadata (6.4f.2). */
+function airplane(): Record<string, Buffer> {
+  const picture = (flip: boolean) =>
+    encodePngPixels(AIRPLANE_SIZE.width, AIRPLANE_SIZE.height, (x, y) => {
+      const at = flip ? AIRPLANE_SIZE.width - 1 - x : x;
+      // The plane at the front, the banner behind it.
+      const plane = at >= 36 && y >= 5 && y < 10;
+      const banner = at < 34 && y >= 3 && y < 13;
+      return [plane ? 180 : 250, plane ? 60 : 240, plane ? 60 : 200, plane || banner ? 255 : 0];
+    });
+  return {
+    "ambient/bird/airplane/east.png": picture(false),
+    "ambient/bird/airplane/west.png": picture(true),
+  };
 }
 
 /** The files of the test world, by their paths in the archive. */
@@ -894,6 +913,7 @@ export function testWorldFiles(): Record<string, Buffer> {
     ...figure("pastor", [0x30, 0x30, 0x30]),
     ...figure("herold", [0xd0, 0x90, 0x20], "waving"),
     ...bird(),
+    ...airplane(),
     // The loading animation (MAP-29).
     ...loadingFiles(),
     ...collectibles(),

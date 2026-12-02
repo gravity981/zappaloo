@@ -12,14 +12,14 @@ export interface AtmospherePlan {
 
 export function atmospherePlan(
   map: { atmosphere: MapAtmosphere; obstacles: { borders: readonly (readonly Point[])[] } },
-  world: { bird?: unknown },
+  world: { flyers: readonly unknown[] },
   reducedMotion: boolean,
 ): AtmospherePlan {
   return {
     // A map without a border has no fog (GAME-33); the fog does not move, so it stays with reduced motion.
     fog: map.atmosphere.fog && map.obstacles.borders.length > 0,
     clouds: map.atmosphere.clouds && !reducedMotion,
-    birds: map.atmosphere.birds && world.bird !== undefined && !reducedMotion,
+    birds: map.atmosphere.birds && world.flyers.length > 0 && !reducedMotion,
   };
 }
 

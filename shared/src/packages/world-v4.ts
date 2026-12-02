@@ -16,7 +16,7 @@ const BIRD_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: "`ambient/bird/metadata.json`, which is optional (without it there are no birds), is a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too.",
+    text: "Everything that flies through the world is a flyer: a subfolder `ambient/bird/<name>/`, optional (without a flyer there are no birds). An animated flyer has a `metadata.json`, a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too. A flyer without `metadata.json` is a still flyer (`bird.still`).",
     codes: ["bird_metadata"],
   },
   {
@@ -24,8 +24,16 @@ const BIRD_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: `Every frame the bird's metadata lists is a PNG in \`ambient/bird/\` of exactly the canvas size, with a side of ${range(WORLD_LIMITS.figureFrameSide.min, WORLD_LIMITS.figureFrameSide.max)} pixels, named as the frames of a figure; each direction of the animation has the same number of frames, ${range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max)}. The frames are played at 8 frames per second.`,
+    text: `Every frame the metadata of an animated flyer lists is a PNG in its folder of exactly the canvas size, with a side of ${range(WORLD_LIMITS.figureFrameSide.min, WORLD_LIMITS.figureFrameSide.max)} pixels, named as the frames of a figure; each direction of the animation has the same number of frames, ${range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max)}. The frames are played at 8 frames per second. The name of a flyer's folder has letters, digits, \`.\`, \`_\` and \`-\` only.`,
     codes: ["bird_frame"],
+  },
+  {
+    id: "bird.still",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-20", "GAME-32"],
+    text: `A still flyer has \`east.png\`, \`west.png\` or both, and no metadata: the game shows the picture without a frame animation and the flyer flies only the directions it has a picture for, so a banner's text is never mirrored. A picture need not be square: it is at most ${String(WORLD_LIMITS.stillFlyer.width)} × ${String(WORLD_LIMITS.stillFlyer.height)} pixels, and all pictures of one flyer are the same size.`,
+    codes: ["bird_still"],
   },
 ];
 
@@ -58,34 +66,45 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
     kind: "folder",
     required: false,
     many: false,
-    purpose: "The things that pass through the world: the bird.",
+    purpose: "The things that pass through the world: the flyers.",
   },
   {
     path: "ambient/bird/",
-    match: /^ambient\/.+$/,
+    match: /^ambient\/bird$/,
     kind: "folder",
     required: false,
     many: false,
-    purpose: "The folder of the bird, with its PixelLab metadata and frames, in any sub-folders.",
+    purpose:
+      "The folder of the flyers, one subfolder per flyer. Every flight picks one flyer at random; without a flyer there are no birds.",
   },
   {
-    path: "ambient/bird/metadata.json",
-    match: /^ambient\/bird\/metadata\.json$/,
+    path: "ambient/bird/<name>/",
+    match: /^ambient\/bird\/[^/]+(?:\/.+)?$/,
+    kind: "folder",
+    required: false,
+    many: true,
+    purpose:
+      "The folder of one flyer: animated (a PixelLab metadata file and its frames, in any sub-folders) or still (`east.png` and/or `west.png`).",
+  },
+  {
+    path: "ambient/bird/<name>/metadata.json",
+    match: /^ambient\/bird\/[^/]+\/metadata\.json$/,
     kind: "json",
     required: false,
-    many: false,
+    many: true,
     purpose:
-      "The PixelLab metadata of the bird, unchanged. Only the fields of 14.4 are read; the others are ignored. Without it there are no birds.",
+      "The PixelLab metadata of an animated flyer, unchanged. Only the fields of 14.4 are read; the others are ignored. A flyer without it is a still flyer.",
   },
   {
-    path: "ambient/bird/{frame}.png",
-    match: /^ambient\/bird\/(?:[^/]+\/)*[^/]+\.png$/,
+    path: "ambient/bird/<name>/{frame}.png",
+    match: /^ambient\/bird\/[^/]+\/(?:[^/]+\/)*[^/]+\.png$/,
     kind: "png",
     required: false,
     many: true,
     purpose:
-      "A frame of the bird: the standing pose per direction and the flying frames, named by the metadata.",
-    sizeNote: "the canvas of the bird (`character.size` in its metadata)",
+      "A picture of a flyer: the standing pose per direction and the flying frames of an animated one, named by its metadata; `east.png` and `west.png` of a still one, which fly to the east and to the west.",
+    sizeNote:
+      "the canvas of an animated flyer (`character.size` in its metadata); at most 256 × 128 pixels for a still flyer, all pictures of one flyer the same size",
   },
 ];
 
@@ -250,7 +269,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
   formatVersion: 4,
   title: "World package",
   summary:
-    "The game world of an event as one `tar.gz` archive: isometric Tiled maps, their tilesets, the complete figures the guests choose from, a bird that now and then flies through the view and, optionally, the door scene of the waiting page. The whole world is imported at once; a new package replaces it.",
+    "The game world of an event as one `tar.gz` archive: isometric Tiled maps, their tilesets, the complete figures the guests choose from, the flyers (birds, an airplane with a banner) that now and then fly through the view and, optionally, the door scene of the waiting page. The whole world is imported at once; a new package replaces it.",
   limits: [
     {
       label: "Archive (compressed)",
@@ -702,7 +721,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every PNG in `ambient/` is named by the metadata of the bird.",
+      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `east.png` or `west.png` of a still flyer.",
       codes: ["file_unreferenced"],
     },
     {
@@ -796,6 +815,10 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
     {
       date: "2026-12-02",
       text: "Format version 4 (epic 6.4, story 6.4f.1, MAP-33) replaces version 3, which is no longer read: a sheet tileset may have tall tiles, as wide as the world's tile and up to 8 times its height (MAP-32), drawn bottom-aligned on their grid cell. Nothing else changes; a package of version 3 becomes version 4 by its `formatVersion`.",
+    },
+    {
+      date: "2026-12-02",
+      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the bird moves from `ambient/bird/` to a subfolder of its own, `ambient/bird/<name>/`, and the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 128 pixels, no metadata). Every flight picks one flyer and one of its directions at random. `ambient/bird/metadata.json` at the top is no longer valid: move the bird into a folder (version 4 is not released yet, so the version number stays).",
     },
   ],
 };

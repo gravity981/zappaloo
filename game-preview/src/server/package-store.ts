@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { isSafePath } from "../../../backend/src/packages/archive.ts";
 import { checkWorldPackage } from "../../../backend/src/world/validate.ts";
 import { AtlasPictureError, buildAtlases } from "../../../backend/src/world/atlas.ts";
+import { flyerFolders } from "../../../backend/src/world/flyers.ts";
 import type { WorldFinding } from "../../../backend/src/world/findings.ts";
 import {
-  WORLD_BIRD_METADATA,
+  WORLD_FLYER_FOLDER,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
   WORLD_LOADING_STILL,
@@ -57,6 +58,7 @@ export class PreviewPackageStore {
         figures: result.package.figures,
         mapIds: result.package.mapIds,
         read: (path) => files.get(path),
+        flyers: [...flyerFolders(files.keys()).keys()].sort(),
       });
     } catch (error) {
       // A picture that cannot be decoded is a finding, as at the import (story 6.2n).
@@ -79,7 +81,9 @@ export class PreviewPackageStore {
           maps: result.package.mapIds,
           figures: result.package.figures,
           formatVersion: result.package.manifest.formatVersion,
-          bird: result.package.files.has(WORLD_BIRD_METADATA),
+          bird: [...result.package.files.keys()].some((path) =>
+            path.startsWith(WORLD_FLYER_FOLDER),
+          ),
           loading: loadingSummary(
             result.package.files.get(WORLD_LOADING_ANIMATION)?.toString("utf8"),
             result.package.files.has(WORLD_LOADING_STILL),

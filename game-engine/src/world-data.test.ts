@@ -397,7 +397,13 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       pictures: {
         "avatar/guests/south.png": rect("atlas/figure-guest-1.png", 1),
         "avatar/guests/walk-south.png": rect("atlas/figure-guest-1.png", 19),
-        "ambient/bird/fly-east.png": { atlas: "atlas/bird-1.png", x: 1, y: 1, width: 8, height: 8 },
+        "ambient/bird/bird/fly-east.png": {
+          atlas: "atlas/bird-1.png",
+          x: 1,
+          y: 1,
+          width: 8,
+          height: 8,
+        },
         "tilesets/brunnen.png": { atlas: "atlas/tiles-1.png", x: 1, y: 1, width: 32, height: 32 },
       },
       figures: {
@@ -409,9 +415,18 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           walk: lists("avatar/guests/walk"),
         },
       },
-      bird: {
-        size: { width: 8, height: 8 },
-        flying: { east: ["ambient/bird/fly-east.png"], west: ["ambient/bird/fly-west.png"] },
+      flyers: {
+        // An animated bird, and a still airplane that flies to the west only.
+        bird: {
+          size: { width: 8, height: 8 },
+          east: ["ambient/bird/bird/fly-east.png"],
+          west: ["ambient/bird/bird/fly-west.png"],
+        },
+        airplane: {
+          size: { width: 48, height: 16 },
+          east: [],
+          west: ["ambient/bird/airplane/west.png"],
+        },
       },
     };
     const world = prepareWorld({
@@ -434,7 +449,13 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     // The figure and the bird keep their texture keys; no metadata file is needed.
     expect(world.figures[0]?.standing.south).toBe("frame:guest:south.png");
     expect(world.figures[0]?.walk.south).toEqual(["frame:guest:walk-south.png"]);
-    expect(world.bird?.flying.east).toEqual(["frame:$bird:fly-east.png"]);
+    expect(world.flyers).toHaveLength(2);
+    const [airplane, bird] = world.flyers;
+    expect(bird?.flying.east).toEqual(["frame:$bird/bird:fly-east.png"]);
+    expect(airplane).toEqual({
+      size: { width: 48, height: 16 },
+      flying: { east: [], west: ["frame:$bird/airplane:west.png"] },
+    });
     // Packed pictures are frames of their pages; the pages they use are loaded, an unused one is not.
     expect(world.atlases.frames.get("frame:guest:walk-south.png")).toEqual({
       texture: "atlas:atlas/figure-guest-1.png",
@@ -452,7 +473,12 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(world.atlases.pages.get("atlas:atlas/tiles-1.png")).toBe("/w/atlas/tiles-1.png");
     // A sheet and a picture the index does not list stay single files.
     expect(world.images.get("tileset:boden")).toBe("/w/tilesets/boden.png");
-    expect(world.images.get("frame:$bird:fly-west.png")).toBe("/w/ambient/bird/fly-west.png");
+    expect(world.images.get("frame:$bird/bird:fly-west.png")).toBe(
+      "/w/ambient/bird/bird/fly-west.png",
+    );
+    expect(world.images.get("frame:$bird/airplane:west.png")).toBe(
+      "/w/ambient/bird/airplane/west.png",
+    );
     expect(world.images.has("frame:guest:south.png")).toBe(false);
     expect(world.images.has("tileset:brunnen")).toBe(false);
   });

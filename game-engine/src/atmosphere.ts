@@ -84,7 +84,16 @@ export class Atmosphere {
       for (const cloud of this.#field.clouds) this.#cloudSprites.push(this.#makeCloud(cloud.shape));
       this.#placeClouds();
     }
-    if (plan.birds && world.bird !== undefined) this.#schedule = new FlockSchedule();
+    if (plan.birds) {
+      // Half the sprite and a little more, so that it is wholly outside the view when it comes in and when it is gone.
+      const shapes = world.flyers.map((flyer) => ({
+        directions: (["east", "west"] as const).filter(
+          (direction) => flyer.flying[direction].length > 0,
+        ),
+        margin: flyer.size.width / 2 + 8,
+      }));
+      this.#schedule = new FlockSchedule(shapes);
+    }
   }
 
   /** The fog: the raster of the opacity as a smoothed picture over the map and the fade around it. */
@@ -163,25 +172,23 @@ export class Atmosphere {
 
   /** The birds: one sprite of a flock that flies through the world, at its own place in it. */
   #flyBirds(delta: number): void {
-    const bird = this.#world.bird;
     const schedule = this.#schedule;
-    if (bird === undefined || schedule === undefined) return;
-    const camera = this.#scene.cameras.main;
-    const view = camera.worldView;
-    // Half the sprite and a little more, so that it is wholly outside the view when it comes in and when it is gone.
-    const margin = bird.size.width / 2 + 8;
-    schedule.update(delta, view, margin);
+    if (schedule === undefined) return;
+    const view = this.#scene.cameras.main.worldView;
+    schedule.update(delta, view);
     const flock = schedule.flock;
-    const frames = flock === undefined ? [] : bird.flying[flock.direction];
-    const first = bird.flying.east[0] ?? bird.flying.west[0];
-    if (flock === undefined || frames.length === 0 || first === undefined) {
+    const frames =
+      flock === undefined ? [] : (this.#world.flyers[flock.flyer]?.flying[flock.direction] ?? []);
+    const first = frames[0];
+    if (flock === undefined || first === undefined) {
       this.#birdSprite?.setVisible(false);
       return;
     }
+    // A still flyer has one frame; the flight of an animated one is played at a fixed rate.
     this.#birdSprite ??= pictureSprite(this.#scene, 0, 0, first).setDepth(BIRD_DEPTH);
     const texture =
-      frames[Math.floor((this.#clock / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length];
-    if (texture !== undefined) showPicture(this.#birdSprite, texture);
+      frames[Math.floor((this.#clock / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length] ?? first;
+    showPicture(this.#birdSprite, texture);
     this.#birdSprite.setPosition(flock.x, flock.y).setVisible(true);
   }
 
