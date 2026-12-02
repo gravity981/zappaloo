@@ -360,7 +360,7 @@ export class WorldScene extends Phaser.Scene {
   #debug: DebugSwitches = NO_DEBUG_SWITCHES;
   #debugObjectsHidden = false;
   readonly #glowBounds = new Phaser.Geom.Rectangle();
-  /** The fog, the cloud shadows and the birds of the map (GAME-31 – GAME-34). */
+  /** The fog, the cloud shadows and the flyers of the map (GAME-31 – GAME-34). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
   /** The cloud objects and the rings of the map (GAME-46) and the timer of the glints of the rings. */
@@ -644,7 +644,7 @@ export class WorldScene extends Phaser.Scene {
             shadow?.setVisible(false);
           }
         }
-        // The fog, the cloud shadows and the birds, unless the map or the device switches them off (GAME-34).
+        // The fog, the cloud shadows and the flyers, unless the map or the device switches them off (GAME-34).
         this.#atmosphere = new Atmosphere(
           this,
           map,
@@ -688,7 +688,7 @@ export class WorldScene extends Phaser.Scene {
         glows: this.#glows.size,
         guests: this.#crowd?.states ?? [],
         npcs: this.#npcs?.states ?? [],
-        atmosphere: this.#atmosphere?.state ?? { fog: false, clouds: 0, birds: 0 },
+        atmosphere: this.#atmosphere?.state ?? { fog: false, clouds: 0, flyers: 0 },
         silhouettes: this.#silhouettes?.state(this.#player) ?? {
           player: false,
           figures: 0,
@@ -1522,7 +1522,7 @@ export class WorldScene extends Phaser.Scene {
     return {
       fog: plan.fog && !off.has("fog"),
       clouds: plan.clouds && !off.has("clouds"),
-      birds: plan.birds && !off.has("birds"),
+      flyers: plan.flyers && !off.has("flyers"),
     };
   }
 

@@ -81,7 +81,7 @@ export const worldAtlasIndexSchema = z.strictObject({
   pictures: z.record(z.string(), worldAtlasPictureSchema),
   /** The frame lists of the figures by their ids. */
   figures: z.record(z.string(), worldAtlasFigureSchema),
-  /** The flyers by their names (the folder in `ambient/bird/`); none when the world has no birds. */
+  /** The flyers by their names (the folder in `ambient/flyers/`); none when the world has no flyers. */
   flyers: z.record(z.string(), worldAtlasFlyerSchema).default({}),
 });
 

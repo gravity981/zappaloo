@@ -1,5 +1,5 @@
 // The atlases of an imported world (sw-architecture.md 14.4 "Atlases", MAP-30). The frames of all figures and of the
-// bird share atlas pages, each figure whole on one page, and the images of every image-collection tile of every map
+// flyers share atlas pages, each figure whole on one page, and the images of every image-collection tile of every map
 // share pages of their own; a page is at most 2048 × 2048 px, and each picture has 1 px of padding that repeats its
 // edge. Figures and tile objects are drawn sorted by depth, so few shared pages keep the sprites of a view in few GPU
 // batches. The package itself does not change: the pages and their index are derived files of the import, in
@@ -12,7 +12,7 @@ import { dirname, join, posix } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import {
-  pixelLabBirdSchema,
+  pixelLabFlyerSchema,
   WORLD_FLYER_FOLDER,
   WORLD_FLYER_METADATA,
   WORLD_FLYER_STILLS,
@@ -42,7 +42,7 @@ export interface AtlasSource {
   mapIds: readonly string[];
   /** A file of the package by its path, or undefined when it is not there. */
   read: (path: string) => Buffer | undefined;
-  /** The names of the flyers: the subfolders of `ambient/bird/` (format version 4); none when omitted. */
+  /** The names of the flyers: the subfolders of `ambient/flyers/` (format version 4); none when omitted. */
   flyers?: readonly string[];
 }
 
@@ -86,7 +86,7 @@ interface Page {
 }
 
 /** The path of a frame that a metadata file names, relative to the metadata's folder. */
-/** The names of the flyers of an imported package: the subfolders of `ambient/bird/` (format version 4). */
+/** The names of the flyers of an imported package: the subfolders of `ambient/flyers/` (format version 4). */
 export function flyerNamesIn(folder: string): string[] {
   const flyers = join(folder, WORLD_FLYER_FOLDER);
   if (!existsSync(flyers)) return [];
@@ -142,7 +142,7 @@ function flyerFrames(
     const metadata = `${folder}${WORLD_FLYER_METADATA}`;
     const bytes = read(metadata);
     if (bytes !== undefined) {
-      const state = pixelLabBirdSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
+      const state = pixelLabFlyerSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
       if (state === undefined) continue;
       const path = (frame: string) => frameIn(metadata, frame);
       const flying = state.frames.animations.flying;
@@ -385,7 +385,7 @@ async function drawPage(page: Page, padding: number): Promise<Buffer> {
 
 /**
  * Builds the atlases of a package: the pages and the index, by their paths in the import (`atlas/v<n>/…`). The
- * figures and the bird share the pages of the group `figures`, each figure whole on one page; the image-collection
+ * figures and the flyers share the pages of the group `figures`, each figure whole on one page; the image-collection
  * tiles share the pages of the group `tiles`. A picture is packed once, where it is first named.
  */
 export async function buildAtlases(source: AtlasSource): Promise<Map<string, Buffer>> {

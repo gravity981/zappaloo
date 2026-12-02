@@ -10,30 +10,30 @@ const MB = 1024 * 1024;
 const megabytes = (bytes: number): string => `${String(bytes / MB)} MB`;
 const range = (min: number, max: number): string => `${String(min)} to ${String(max)}`;
 
-const BIRD_RULES: RuleDefinition<WorldFindingCode>[] = [
+const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
   {
-    id: "bird.metadata",
+    id: "flyer.metadata",
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: "Everything that flies through the world is a flyer: a subfolder `ambient/bird/<name>/`, optional (without a flyer there are no birds). An animated flyer has a `metadata.json`, a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too. A flyer without `metadata.json` is a still flyer (`bird.still`).",
-    codes: ["bird_metadata"],
+    text: "Everything that flies through the world is a flyer: a subfolder `ambient/flyers/<name>/`, optional (without a flyer nothing flies through the world). An animated flyer has a `metadata.json`, a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too. A flyer without `metadata.json` is a still flyer (`flyer.still`).",
+    codes: ["flyer_metadata"],
   },
   {
-    id: "bird.frames",
+    id: "flyer.frames",
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
     text: `Every frame the metadata of an animated flyer lists is a PNG in its folder of exactly the canvas size, with a side of ${range(WORLD_LIMITS.figureFrameSide.min, WORLD_LIMITS.figureFrameSide.max)} pixels, named as the frames of a figure; each direction of the animation has the same number of frames, ${range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max)}. The frames are played at 8 frames per second. The name of a flyer's folder has letters, digits, \`.\`, \`_\` and \`-\` only.`,
-    codes: ["bird_frame"],
+    codes: ["flyer_frame"],
   },
   {
-    id: "bird.still",
+    id: "flyer.still",
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
     text: `A still flyer has \`east.png\`, \`west.png\` or both, and no metadata: the game shows the picture without a frame animation and the flyer flies only the directions it has a picture for, so a banner's text is never mirrored. A picture need not be square: it is at most ${String(WORLD_LIMITS.stillFlyer.width)} × ${String(WORLD_LIMITS.stillFlyer.height)} pixels, and all pictures of one flyer are the same size.`,
-    codes: ["bird_still"],
+    codes: ["flyer_still"],
   },
 ];
 
@@ -69,17 +69,17 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
     purpose: "The things that pass through the world: the flyers.",
   },
   {
-    path: "ambient/bird/",
-    match: /^ambient\/bird$/,
+    path: "ambient/flyers/",
+    match: /^ambient\/flyers$/,
     kind: "folder",
     required: false,
     many: false,
     purpose:
-      "The folder of the flyers, one subfolder per flyer. Every flight picks one flyer at random; without a flyer there are no birds.",
+      "The folder of the flyers, one subfolder per flyer. Every flight picks one flyer at random; without a flyer nothing flies through the world.",
   },
   {
-    path: "ambient/bird/<name>/",
-    match: /^ambient\/bird\/[^/]+(?:\/.+)?$/,
+    path: "ambient/flyers/<name>/",
+    match: /^ambient\/flyers\/[^/]+(?:\/.+)?$/,
     kind: "folder",
     required: false,
     many: true,
@@ -87,8 +87,8 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
       "The folder of one flyer: animated (a PixelLab metadata file and its frames, in any sub-folders) or still (`east.png` and/or `west.png`).",
   },
   {
-    path: "ambient/bird/<name>/metadata.json",
-    match: /^ambient\/bird\/[^/]+\/metadata\.json$/,
+    path: "ambient/flyers/<name>/metadata.json",
+    match: /^ambient\/flyers\/[^/]+\/metadata\.json$/,
     kind: "json",
     required: false,
     many: true,
@@ -96,8 +96,8 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
       "The PixelLab metadata of an animated flyer, unchanged. Only the fields of 14.4 are read; the others are ignored. A flyer without it is a still flyer.",
   },
   {
-    path: "ambient/bird/<name>/{frame}.png",
-    match: /^ambient\/bird\/[^/]+\/(?:[^/]+\/)*[^/]+\.png$/,
+    path: "ambient/flyers/<name>/{frame}.png",
+    match: /^ambient\/flyers\/[^/]+\/(?:[^/]+\/)*[^/]+\.png$/,
     kind: "png",
     required: false,
     many: true,
@@ -647,7 +647,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       severity: "error",
       requirements: ["MAP-06", "MAP-03", "MAP-27"],
       text:
-        "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25); it may name the MP3 of `audio/` that plays when it is picked up (`sound`) and its `volume` from 0 to 1 (default 1; without `sound` a warning). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
+        "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `flyers` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25); it may name the MP3 of `audio/` that plays when it is picked up (`sound`) and its `volume` from 0 to 1 (default 1; without `sound` a warning). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
         range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max) +
         " tiles measured on the ground (a tile is one step along a tile axis; decimals are allowed), and takes an optional boolean `loop` (default `true`) and an optional `volume` from 0 to 1 (default 1, its loudness at its point); the map property `music`, if given, names an MP3 of `audio/`, and the map property `musicVolume` from 0 to 1 (default 1) sets its loudness; `musicVolume` without `music` is a warning (MAP-27).",
       codes: ["map_property"],
@@ -764,7 +764,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       text: "While the active world has no atlases (their build at the server's start failed, MAP-30), the admin's view of the world reports it; the game and the figure picker cannot load until they exist. They are built again on the next request for them, at most once a minute, and at the next start. Not a finding of the package.",
       codes: ["atlas_missing"],
     },
-    ...BIRD_RULES,
+    ...FLYER_RULES,
     ...ANIMATION_RULES,
     ...NPC_RULES,
     ...LOADING_RULES,
@@ -818,7 +818,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
     },
     {
       date: "2026-12-02",
-      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the bird moves from `ambient/bird/` to a subfolder of its own, `ambient/bird/<name>/`, and the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 128 pixels, no metadata). Every flight picks one flyer and one of its directions at random. `ambient/bird/metadata.json` at the top is no longer valid: move the bird into a folder (version 4 is not released yet, so the version number stays).",
+      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the folder `ambient/bird/` becomes `ambient/flyers/` and the bird moves into a subfolder of its own, `ambient/flyers/<name>/`; the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 128 pixels, no metadata). Every flight picks one flyer and one of its directions at random. `ambient/bird/` is no longer read: rename the folder to `flyers` and move the bird into a subfolder of it. The map property `birds` is renamed `flyers` (a switch like `clouds` and `fog`, on unless `false`); `birds` is an unknown property and is reported (version 4 is not released yet, so the version number stays).",
     },
   ],
 };

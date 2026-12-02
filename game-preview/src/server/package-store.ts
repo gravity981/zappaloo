@@ -81,7 +81,7 @@ export class PreviewPackageStore {
           maps: result.package.mapIds,
           figures: result.package.figures,
           formatVersion: result.package.manifest.formatVersion,
-          bird: [...result.package.files.keys()].some((path) =>
+          flyers: [...result.package.files.keys()].some((path) =>
             path.startsWith(WORLD_FLYER_FOLDER),
           ),
           loading: loadingSummary(

@@ -114,8 +114,8 @@ describe("world atlases", () => {
     expect(index.flyers.bird?.east.length).toBeGreaterThan(1);
     expect(index.flyers.airplane).toEqual({
       size: { width: 48, height: 16 },
-      east: ["ambient/bird/airplane/east.png"],
-      west: ["ambient/bird/airplane/west.png"],
+      east: ["ambient/flyers/airplane/east.png"],
+      west: ["ambient/flyers/airplane/west.png"],
     });
     for (const flyer of Object.values(index.flyers)) {
       for (const path of [...flyer.east, ...flyer.west]) {

@@ -188,12 +188,12 @@ export interface StoredWorld {
 
 /**
  * The files a player's browser may load from a world: maps, tileset images, the metadata and frames of the figures
- * (in their folders under avatar/), of the bird (under ambient/bird/), the loading animation (under loading/) and the
+ * (in their folders under avatar/), of the flyers (under ambient/flyers/), the loading animation (under loading/) and the
  * atlases the platform built at import (under atlas/v<n>/, MAP-30). The manifest and the door scene are not served.
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
+  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -404,8 +404,8 @@ export class WorldService {
         userId === undefined
           ? []
           : this.#questView(active, userId, this.#database.db).hidden.map(keyToObject),
-      // Format version 4: without a flyer there are no birds (GAME-32).
-      bird: flyerNamesIn(join(this.directory, active.importId)).length > 0,
+      // Format version 4: whether the world has any flyer, so the game knows whether anything crosses the view (GAME-32).
+      flyers: flyerNamesIn(join(this.directory, active.importId)).length > 0,
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
       loading: this.#loadingOf(active),
     };

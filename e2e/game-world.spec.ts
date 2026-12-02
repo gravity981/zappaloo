@@ -1043,40 +1043,45 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   expect(church.atmosphere.clouds).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(500);
   await page.screenshot({ path: testInfo.outputPath("game-atmosphere.png") });
-  // The hall switches clouds, birds and fog off (it is indoors).
+  // The hall switches clouds, flyers and fog off (it is indoors).
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("saal", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "saal");
-  expect((await gameState(page)).atmosphere).toEqual({ fog: false, clouds: 0, birds: 0 });
+  expect((await gameState(page)).atmosphere).toEqual({ fog: false, clouds: 0, flyers: 0 });
   // The garden has no switch: everything is on.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   expect((await gameState(page)).atmosphere.clouds).toBeGreaterThanOrEqual(2);
 
-  // A device that asks for reduced motion: no shadows and no birds, but the fog stays (it does not move).
+  // A device that asks for reduced motion: no shadows and no flyers, but the fog stays (it does not move).
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/game");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId !== undefined);
   const reduced = await gameState(page);
   expect(reduced.atmosphere.clouds).toBe(0);
-  expect(reduced.atmosphere.birds).toBe(0);
+  expect(reduced.atmosphere.flyers).toBe(0);
   expect(reduced.atmosphere.fog).toBe(["kirche", "garten"].includes(reduced.mapId));
 });
 
-test("[GAME-32] now and then a flock of the world's bird flies through the view", async ({
+test("[GAME-32] now and then one of the world's flyers crosses the view", async ({
   page,
   context,
 }, testInfo) => {
-  // The first flock comes 20 to 60 seconds after the map is entered; with the lowest random number it is 20 seconds.
+  // The first flight comes 20 to 60 seconds after the map is entered; with the lowest random number it is 20 seconds.
   // The game time is advanced by hand, so the 20 seconds do not take 20 seconds.
   await signInAsAdmin(page, context);
   await enterGame(page, "?random=0.01");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-  expect((await gameState(page)).atmosphere.birds).toBe(0);
-  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds >= 1, 40_000, 500);
-  await page.screenshot({ path: testInfo.outputPath("game-birds.png") });
-  // The flock leaves the view on the other side, and then there are none until the next one.
-  await advanceUntil(page, async () => (await gameState(page)).atmosphere.birds === 0, 40_000, 500);
+  expect((await gameState(page)).atmosphere.flyers).toBe(0);
+  await advanceUntil(page, async () => (await gameState(page)).atmosphere.flyers >= 1, 40_000, 500);
+  await page.screenshot({ path: testInfo.outputPath("game-flyers.png") });
+  // The flight leaves the view on the other side, and then there are none until the next one.
+  await advanceUntil(
+    page,
+    async () => (await gameState(page)).atmosphere.flyers === 0,
+    40_000,
+    500,
+  );
 });
 
 test("[GAME-35][GAME-45][MAP-20][MAP-23] the fountain of the garden plays its animation, and with reduced motion it stands on its first frame", async ({

@@ -668,7 +668,7 @@ function maps(): Record<string, unknown> {
       property("name", "Saal"),
       // An indoor map: no cloud shadows, no birds, no fog (GAME-34).
       property("clouds", false),
-      property("birds", false),
+      property("flyers", false),
       property("fog", false),
     ],
   );
@@ -790,7 +790,7 @@ function bird(): Record<string, Buffer> {
     ]),
   );
   const files: Record<string, Buffer> = {
-    "ambient/bird/bird/metadata.json": json({
+    "ambient/flyers/bird/metadata.json": json({
       group_id: "bird-group",
       states: [
         {
@@ -811,10 +811,10 @@ function bird(): Record<string, Buffer> {
     }),
   };
   for (const d of directions) {
-    files[`ambient/bird/bird/Idle/rotations/${d}.png`] = frame();
+    files[`ambient/flyers/bird/Idle/rotations/${d}.png`] = frame();
     for (const index of [0, 1]) {
       files[
-        `ambient/bird/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
+        `ambient/flyers/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
       ] = frame();
     }
   }
@@ -835,8 +835,8 @@ function airplane(): Record<string, Buffer> {
       return [plane ? 180 : 250, plane ? 60 : 240, plane ? 60 : 200, plane || banner ? 255 : 0];
     });
   return {
-    "ambient/bird/airplane/east.png": picture(false),
-    "ambient/bird/airplane/west.png": picture(true),
+    "ambient/flyers/airplane/east.png": picture(false),
+    "ambient/flyers/airplane/west.png": picture(true),
   };
 }
 

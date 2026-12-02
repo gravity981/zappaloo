@@ -247,11 +247,11 @@ export const pixelLabMetadataSchema = z.looseObject({
 export type PixelLabMetadata = z.infer<typeof pixelLabMetadataSchema>;
 
 /**
- * The PixelLab metadata of an animated flyer (`ambient/bird/<name>/metadata.json`, GAME-32): the file structure of a
- * figure, with the animation `flying` instead of `walking`. A flock flies to the left or to the right, so `east` and
+ * The PixelLab metadata of an animated flyer (`ambient/flyers/<name>/metadata.json`, GAME-32): the file structure of a
+ * figure, with the animation `flying` instead of `walking`. A flight goes to the left or to the right, so `east` and
  * `west` are needed; `south` and `north` may be there and are checked when they are.
  */
-export const pixelLabBirdSchema = z.looseObject({
+export const pixelLabFlyerSchema = z.looseObject({
   states: z
     .array(
       z.looseObject({
@@ -278,14 +278,14 @@ export const pixelLabBirdSchema = z.looseObject({
     )
     .min(1),
 });
-export type PixelLabBird = z.infer<typeof pixelLabBirdSchema>;
+export type PixelLabFlyer = z.infer<typeof pixelLabFlyerSchema>;
 
 /** The map properties that switch an effect off (format version 3, GAME-34); each is on unless set to `false`. */
-export const WORLD_MAP_SWITCHES = ["clouds", "birds", "fog"] as const;
+export const WORLD_MAP_SWITCHES = ["clouds", "flyers", "fog"] as const;
 export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
-/** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/bird/<name>/`. */
-export const WORLD_FLYER_FOLDER = "ambient/bird/";
+/** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/flyers/<name>/`. */
+export const WORLD_FLYER_FOLDER = "ambient/flyers/";
 /** The metadata file of an animated flyer, in its folder. */
 export const WORLD_FLYER_METADATA = "metadata.json";
 /** The pictures of a still flyer, in its folder, one per direction it flies. */
@@ -850,8 +850,8 @@ export const publicWorldSchema = z.object({
   welcomeDialogue: z.string().nullable().default(null),
   /** The format version of the package (14.4): 3, the only version the platform reads. */
   formatVersion: z.number().int().default(3),
-  /** Whether the world has a flyer (a folder in `ambient/bird/`, format version 4): without one there are no birds. */
-  bird: z.boolean().default(false),
+  /** Whether the world has a flyer (a folder in `ambient/flyers/`, format version 4): without one there are no flyers. */
+  flyers: z.boolean().default(false),
   /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */
   loading: z
     .object({

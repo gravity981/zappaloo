@@ -52,8 +52,8 @@ export interface GameState {
   guests: GuestState[];
   /** The NPCs of this map (test hook, GAME-36). */
   npcs: NpcState[];
-  /** The effects of the map: whether it has fog, how many cloud shadows and how many birds are there (test hook, GAME-31 – GAME-34). */
-  atmosphere: { fog: boolean; clouds: number; birds: number };
+  /** The effects of the map: whether it has fog, how many cloud shadows and how many flyers are there (test hook, GAME-31 – GAME-34). */
+  atmosphere: { fog: boolean; clouds: number; flyers: number };
   /** The silhouettes that show behind objects: the player's, how many figures' in all, the target marker's (test hook, GAME-42). */
   silhouettes: { player: boolean; figures: number; marker: boolean };
   /** The animated tile objects of this map and the frame each shows now (test hook, GAME-35). */

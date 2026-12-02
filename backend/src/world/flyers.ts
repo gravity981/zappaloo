@@ -1,10 +1,10 @@
 // The flyers of the world package, format version 4 (sw-architecture.md 14.4, MAP-20, GAME-32): everything that flies
-// through the world lives in `ambient/bird/`, one subfolder per flyer. A flyer is animated (`metadata.json`, a PixelLab
+// through the world lives in `ambient/flyers/`, one subfolder per flyer. A flyer is animated (`metadata.json`, a PixelLab
 // metadata file like a figure's with the animation `flying`) or still (`east.png` and/or `west.png`, no metadata).
-// Without a flyer there are no birds. The validator checks every flyer and that every file of `ambient/` belongs to one.
+// Without a flyer nothing flies through the world. The validator checks every flyer and that every file of `ambient/` belongs to one.
 import { posix } from "node:path";
 import {
-  pixelLabBirdSchema,
+  pixelLabFlyerSchema,
   WORLD_DIRECTIONS,
   WORLD_FILE_SEGMENT,
   WORLD_FLYER_FOLDER,
@@ -16,7 +16,7 @@ import type { PngSize } from "../packages/png.ts";
 import { errorFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 
-/** The flyers of a package: the names of the subfolders of `ambient/bird/` and the files of each. */
+/** The flyers of a package: the names of the subfolders of `ambient/flyers/` and the files of each. */
 export function flyerFolders(paths: Iterable<string>): Map<string, string[]> {
   const folders = new Map<string, string[]>();
   for (const path of paths) {
@@ -44,7 +44,7 @@ export function checkFlyers(
       findings.push(
         errorFinding(
           folder,
-          "bird_frame",
+          "flyer_frame",
           "the name of a flyer's folder may only have letters, digits, ., _ and -",
           label,
         ),
@@ -57,7 +57,7 @@ export function checkFlyers(
     findings.push(...flyer.findings);
     for (const path of flyer.named) named.add(path);
   }
-  // Every file of `ambient/` belongs to a flyer: a file beside the folders (the bird's old metadata of format version
+  // Every file of `ambient/` belongs to a flyer: a file beside the folders (the old metadata of the bird of format version
   // 3 among them), or one a flyer does not name, is a mistake.
   for (const path of files.keys()) {
     if (path.startsWith("ambient/") && !named.has(path)) {
@@ -87,7 +87,7 @@ function checkStill(
     findings.push(
       errorFinding(
         folder,
-        "bird_still",
+        "flyer_still",
         `a still flyer needs ${Object.values(WORLD_FLYER_STILLS).join(" or ")} (an animated one needs ${WORLD_FLYER_METADATA})`,
         label,
       ),
@@ -103,7 +103,7 @@ function checkStill(
       findings.push(
         errorFinding(
           path,
-          "bird_still",
+          "flyer_still",
           `the picture is ${String(size.width)} × ${String(size.height)}; at most ${String(max.width)} × ${String(max.height)} pixels`,
           label,
         ),
@@ -115,7 +115,7 @@ function checkStill(
       findings.push(
         errorFinding(
           path,
-          "bird_still",
+          "flyer_still",
           `the picture is ${String(size.width)} × ${String(size.height)}; the other is ${String(first.width)} × ${String(first.height)}, and all pictures of a flyer are the same size`,
           label,
         ),
@@ -143,9 +143,9 @@ function checkAnimated(
     findings.push(errorFinding(metadata, "json_invalid", "not valid JSON", label));
     return { findings, named };
   }
-  const parsed = pixelLabBirdSchema.safeParse(raw);
+  const parsed = pixelLabFlyerSchema.safeParse(raw);
   if (!parsed.success) {
-    findings.push(errorFinding(metadata, "bird_metadata", zodDetail(parsed.error), label));
+    findings.push(errorFinding(metadata, "flyer_metadata", zodDetail(parsed.error), label));
     return { findings, named };
   }
   const state = parsed.data.states[0];
@@ -163,7 +163,7 @@ function checkAnimated(
     findings.push(
       errorFinding(
         metadata,
-        "bird_frame",
+        "flyer_frame",
         `the canvas is ${String(width)} × ${String(height)}; a side is ${String(side.min)} to ${String(side.max)} pixels`,
         label,
       ),
@@ -178,7 +178,7 @@ function checkAnimated(
       findings.push(
         errorFinding(
           metadata,
-          "bird_frame",
+          "flyer_frame",
           `the frame ${frame} is outside the flyer's folder`,
           label,
         ),
@@ -192,7 +192,7 @@ function checkAnimated(
       findings.push(
         errorFinding(
           path,
-          "bird_frame",
+          "flyer_frame",
           `the frame ${frame} of the flyer must be a PNG; its name may only have letters, digits, ., _ and -`,
           label,
         ),
@@ -210,7 +210,7 @@ function checkAnimated(
       findings.push(
         errorFinding(
           path,
-          "bird_frame",
+          "flyer_frame",
           `the frame is ${String(size.width)} × ${String(size.height)}; the canvas is ${String(width)} × ${String(height)}`,
           label,
         ),
@@ -232,7 +232,7 @@ function checkAnimated(
     findings.push(
       errorFinding(
         metadata,
-        "bird_frame",
+        "flyer_frame",
         `the flight has ${counts.join(", ")} frames; each direction needs the same number, ${String(frames.min)} to ${String(frames.max)}`,
         label,
       ),

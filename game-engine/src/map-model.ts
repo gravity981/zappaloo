@@ -124,10 +124,10 @@ export interface PortalArea {
   targetSpawn?: string;
 }
 
-/** The map properties `clouds`, `birds` and `fog` (14.2): an effect is on unless its property is `false`. */
+/** The map properties `clouds`, `flyers` and `fog` (14.2): an effect is on unless its property is `false`. */
 export interface MapAtmosphere {
   clouds: boolean;
-  birds: boolean;
+  flyers: boolean;
   fog: boolean;
 }
 
@@ -614,7 +614,7 @@ function atmosphereOf(map: {
 }): MapAtmosphere {
   const on = (name: string): boolean =>
     map.properties?.find((property) => property.name === name)?.value !== false;
-  return { clouds: on("clouds"), birds: on("birds"), fog: on("fog") };
+  return { clouds: on("clouds"), flyers: on("flyers"), fog: on("fog") };
 }
 
 /** A clickable object before its approach point is resolved: the point has a name, which may come later. */

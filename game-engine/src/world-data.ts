@@ -60,7 +60,7 @@ export interface LoadedWorld {
   tileSize: TileSize;
   maps: Map<string, ParsedMap>;
   figures: FigureData[];
-  /** The flyers of the world; without one there are no birds. */
+  /** The flyers of the world; without one there are no flyers. */
   flyers: FlyerData[];
   /** The loading animation of the world (MAP-29, GAME-50), as URLs: the frames in order; the still image is missing when the world has none. */
   loading: { frames: { url: string; duration: number }[]; still?: string };
@@ -96,22 +96,22 @@ export interface LoadedWorld {
 export interface WorldSource {
   summary: unknown;
   maps: ReadonlyMap<string, unknown>;
-  /** The atlas index of the world (`atlas/v<n>/index.json`, MAP-30): the figures' and the bird's frame lists and the packed pictures. */
+  /** The atlas index of the world (`atlas/v<n>/index.json`, MAP-30): the figures' and the flyers' frame lists and the packed pictures. */
   atlas: unknown;
   resolveAsset: (path: string) => string;
 }
 
-/** The texture key prefix of a flyer's frames, `$bird/<name>`: a figure id is a valid id, so it cannot clash with one. */
-const flyerId = (name: string): string => `$bird/${name}`;
+/** The texture key prefix of a flyer's frames, `$flyer/<name>`: a figure id is a valid id, so it cannot clash with one. */
+const flyerId = (name: string): string => `$flyer/${name}`;
 /** The folder of the flyers in the package. */
-const FLYER_FOLDER = "ambient/bird";
+const FLYER_FOLDER = "ambient/flyers";
 
 /** The texture key of an atlas page, by its path in the import. */
 export function atlasTextureKey(file: string): string {
   return `atlas:${file}`;
 }
 
-/** The texture key of a frame by its path in the package, for the figure (or the bird) whose frames lie in `folder`. */
+/** The texture key of a frame by its path in the package, for the figure (or the flyer) whose frames lie in `folder`. */
 function keyIn(owner: string, folder: string): (path: string) => string {
   return (path) => {
     if (!path.startsWith(`${folder}/`)) throw new Error(`The frame ${path} is outside ${folder}`);
@@ -140,7 +140,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
   }
 
   const atlas = worldAtlasIndexSchema.parse(source.atlas);
-  // The folder of the frames of each figure and of the bird, as the path in the package.
+  // The folder of the frames of each figure and of the flyers, as the path in the package.
   const figureFolders = new Map<string, string>();
   const figures: FigureData[] = [];
   for (const figure of summary.figures) {
@@ -168,7 +168,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
 
   // The flyers: only the frames of the flight to the east and the west are drawn.
   const flyers: FlyerData[] = [];
-  if (summary.bird) {
+  if (summary.flyers) {
     for (const [name, frames] of Object.entries(atlas.flyers).sort(([a], [b]) =>
       a < b ? -1 : 1,
     )) {

@@ -80,17 +80,17 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       );
       expect(matched, path).toBe(expected);
     }
-    // The bird sits in `ambient/bird/`.
-    const birdPaths = [
-      ["ambient/bird/bird/metadata.json", true],
-      ["ambient/bird/bird/Idle/rotations/east.png", true],
-      ["ambient/bird/bird/Idle/animations/flying/east/frame_000.png", true],
-      ["ambient/bird/airplane/east.png", true],
-      ["ambient/bird/airplane/west.png", true],
-      ["ambient/bird/bird/bird.gif", false],
-      ["ambient/bird/airplane/east.gif", false],
+    // The bird sits in `ambient/flyers/`.
+    const flyerPaths = [
+      ["ambient/flyers/bird/metadata.json", true],
+      ["ambient/flyers/bird/Idle/rotations/east.png", true],
+      ["ambient/flyers/bird/Idle/animations/flying/east/frame_000.png", true],
+      ["ambient/flyers/airplane/east.png", true],
+      ["ambient/flyers/airplane/west.png", true],
+      ["ambient/flyers/bird/bird.gif", false],
+      ["ambient/flyers/airplane/east.gif", false],
       ["ambient/metadata.json", false],
-      ["ambient/bird/Idle/notes.txt", false],
+      ["ambient/flyers/Idle/notes.txt", false],
     ] as const;
     // The loading animation (MAP-29): the animation, its frames and the still image in `loading/`.
     const loadingPaths = [
@@ -106,7 +106,7 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       const v3 = worldV4.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
       expect(v3, path).toBe(expected);
     }
-    for (const [path, expected] of birdPaths) {
+    for (const [path, expected] of flyerPaths) {
       const v3 = worldV4.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
       expect(v3, path).toBe(expected);
     }
