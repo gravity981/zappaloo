@@ -97,11 +97,11 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | PWA | PWA-08 | 1 |
 | CNT | CNT-11 | 1 |
 | MAP | MAP-32 | 1 |
-| QST | QST-01 – QST-06 | 6 |
+| QST | QST-01, QST-04 – QST-07 | 5 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **70** |
+| **Total** | | **69** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
