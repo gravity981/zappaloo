@@ -18,7 +18,7 @@ validate package data before the Phaser scene consumes it.
 The normative authoring and package rules are in
 [spec/sw-architecture.md](../spec/sw-architecture.md), section 14. The
 generated package-format documentation is derived from
-`shared/src/packages/world-v2.ts`.
+`shared/src/packages/world-v3.ts`.
 
 ## Rendering and gameplay contract
 

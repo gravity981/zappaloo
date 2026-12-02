@@ -1,11 +1,13 @@
 // Checks the GitHub Actions workflows and the Dockerfile against the CI rules
 // of sw-architecture.md 23.2 and 23.6. They run on GitHub; these tests keep their
 // structure from drifting away from the spec.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { WORLD_FORMAT_VERSIONS } from "../../shared/src/world.ts";
+import { generatedDocuments } from "../schemas/schemas.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -277,6 +279,30 @@ describe("release workflows", () => {
         }
       }
     }
+  });
+
+  it("[MAP-31] attach no world schema or format document of a version the platform does not read", () => {
+    // The candidate attaches the committed schemas and the documents it generates into dist/formats;
+    // promotion takes the schemas from the candidate's commit and the documents from its release.
+    const candidate = runs(candidateWorkflow.jobs.release).join("\n");
+    expect(candidate).toContain("node scripts/schemas/cli.ts schemas dist/formats");
+    expect(candidate).toContain("schemas=(schemas/*.json dist/formats/*.md)");
+    const promote = runs(promoteWorkflow.jobs.promote).join("\n");
+    expect(promote).toContain('git ls-tree --name-only "$commit" schemas/');
+    expect(promote).toContain(
+      `gh release download "$CANDIDATE_TAG" --pattern '*.md' --dir dist/formats`,
+    );
+
+    const assets = [
+      ...readdirSync(join(root, "schemas")).filter((name) => name.endsWith(".json")),
+      ...Object.keys(generatedDocuments()),
+    ];
+    const world = assets.filter((name) => name.startsWith("world-"));
+    expect(world.length).toBeGreaterThan(0);
+    const version = (name: string) => Number(/[.-]v(\d+)\./.exec(name)?.[1]);
+    const read: readonly number[] = WORLD_FORMAT_VERSIONS;
+    expect(world.filter((name) => !read.includes(version(name)))).toEqual([]);
+    expect(world.filter((name) => version(name) === 2)).toEqual([]);
   });
 });
 

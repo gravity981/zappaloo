@@ -2,7 +2,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { WORLD_LIMITS } from "@zappaloo/shared";
 import { buildArchive, encodePng } from "../packages/build.ts";
-import { buildTestWorld, loadingFiles, silentMp3, testWorldFiles } from "./build.ts";
+import { buildTestWorld, silentMp3, testWorldFiles } from "./build.ts";
 import { checkWorldPackage } from "./validate.ts";
 import type { WorldFinding } from "./findings.ts";
 
@@ -333,7 +333,7 @@ describe("the manifest (MAP-06, MAP-16)", () => {
 
   it("[MAP-06] accepts $schema, which only names the schema for editors", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.$schema = "https://example.org/world-manifest.v2.schema.json";
+      m.$schema = "https://example.org/world-manifest.v3.schema.json";
     });
     expectAccepted(files);
   });
@@ -475,18 +475,6 @@ describe("the maps: format and layers (MAP-02, MAP-06)", () => {
       objectNamed(m, "altar").width = 32;
     });
     expectRefused(files, "map_object");
-  });
-
-  it("[MAP-06][GAME-20] format version 2 refuses animated tiles", () => {
-    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
-      tileAt(tilesetNamed(m, "gebaeude"), 0).animation = [
-        {
-          tileid: 0,
-          duration: 100,
-        },
-      ];
-    });
-    expectRefused(files, "map_tileset");
   });
 
   it("[MAP-06][GAME-20] refuses flipped or rotated tiles in a tile layer", () => {
@@ -723,10 +711,10 @@ describe("the objects (MAP-02, MAP-06)", () => {
   });
 
   it("[MAP-06] refuses an object of a shape its type does not take", () => {
-    // A seat, in format version 2 (version 3 does not read the type).
-    const files = edit(testWorldFiles(2), "maps/saal.json", (m) => {
-      objectNamed(m, "platz-1").point = undefined;
-      objectNamed(m, "platz-1").polygon = [
+    // An NPC is a point.
+    const files = edit(world(), "maps/kirche.json", (m) => {
+      objectNamed(m, "kuester").point = undefined;
+      objectNamed(m, "kuester").polygon = [
         { x: 0, y: 0 },
         { x: 4, y: 0 },
         { x: 4, y: 4 },
@@ -812,14 +800,7 @@ describe("the objects (MAP-02, MAP-06)", () => {
     expectRefused(files, "map_object");
   });
 
-  it("[MAP-06] refuses a portal whose tile has no trigger polygon (format version 2)", () => {
-    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
-      objectNamed(m, "zum-garten").gid = 25;
-    });
-    expectRefused(files, "map_object");
-  });
-
-  it("[MAP-06] a portal of format version 3 needs no trigger polygon: it is clicked like a clickable object (story 6.2c.2)", () => {
+  it("[MAP-06] a portal needs no trigger polygon: it is clicked like a clickable object (story 6.2c.2)", () => {
     const files = edit(world(), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
       expect(tileAt(portals, 0).objectgroup).toBeUndefined();
@@ -827,33 +808,31 @@ describe("the objects (MAP-02, MAP-06)", () => {
     expectAccepted(files);
   });
 
-  it("[MAP-06] a portal of format version 3 may name an approach point, which a portal of version 2 may not", () => {
-    const v3 = edit(world(), "maps/kirche.json", (m) => {
+  it("[MAP-06] a portal may name an approach point", () => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
       setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
     });
-    expect(codes(expectAccepted(v3), "warning")).not.toContain("property_unknown");
-    const v2 = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
-      setProperty(objectNamed(m, "zum-garten"), "approach", "anfahrt", "string");
-    });
-    expect(codes(expectAccepted(v2), "warning")).toContain("property_unknown");
+    expect(codes(expectAccepted(files), "warning")).not.toContain("property_unknown");
   });
 
   it("[MAP-06] accepts a trigger area that is a rectangle, as well as a polygon", () => {
-    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
-      const group = (tileAt(portals, 0).objectgroup as Json).objects as Json[];
-      group[0] = { id: 1, name: "trigger", x: 0, y: 0, width: 64, height: 32 };
+      tileAt(portals, 0).objectgroup = {
+        type: "objectgroup",
+        name: "",
+        draworder: "index",
+        objects: [{ id: 1, name: "trigger", x: 0, y: 0, width: 64, height: 32 }],
+      };
     });
     expectAccepted(files);
   });
 
   it("[MAP-06] refuses a tile with two trigger polygons", () => {
-    const files = edit(testWorldFiles(2), "maps/kirche.json", (m) => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
       const portals = tilesetNamed(m, "portale");
-      const tile = tileAt(portals, 0);
-      const group = (tile.objectgroup as Json).objects as Json[];
-      group.push({
-        id: 2,
+      const trigger = (id: number) => ({
+        id,
         name: "trigger",
         x: 0,
         y: 0,
@@ -863,6 +842,12 @@ describe("the objects (MAP-02, MAP-06)", () => {
           { x: 0, y: 4 },
         ],
       });
+      tileAt(portals, 0).objectgroup = {
+        type: "objectgroup",
+        name: "",
+        draworder: "index",
+        objects: [trigger(1), trigger(2)],
+      };
     });
     expectRefused(files, "map_guide");
   });
@@ -969,17 +954,6 @@ describe("the objects (MAP-02, MAP-06)", () => {
     expectRefused(files, "map_property");
   });
 
-  it("[MAP-06] refuses a seat without its table", () => {
-    const files = edit(testWorldFiles(2), "maps/saal.json", (m) => {
-      removeProperty(objectNamed(m, "platz-1"), "table");
-    });
-    expectRefused(files, "map_property");
-  });
-
-  it("[MAP-06] accepts a table given as a number, as Tiled's int property", () => {
-    expectAccepted(testWorldFiles(2));
-  });
-
   it("[MAP-06] a hidden layer still applies its objects: a collision in it counts as collision", () => {
     const files = edit(world(), "maps/garten.json", (m) => {
       // The Gameplay layer is hidden, its wander area and portals still apply; a collision polygon too.
@@ -1052,12 +1026,8 @@ describe("tile guides: collision, trigger and occlusion (MAP-02, GAME-19)", () =
     };
   };
 
-  it("[MAP-22] version 3 accepts a tile guide that is hidden in Tiled", () => {
-    expectAccepted(edit(testWorldFiles(3), "maps/kirche.json", hiddenCollisionGuide));
-  });
-
-  it("[MAP-22][MAP-06] version 2 still refuses a hidden tile guide", () => {
-    expectRefused(edit(testWorldFiles(2), "maps/kirche.json", hiddenCollisionGuide), "map_guide");
+  it("[MAP-22] accepts a tile guide that is hidden in Tiled", () => {
+    expectAccepted(edit(world(), "maps/kirche.json", hiddenCollisionGuide));
   });
 
   it("[MAP-02][GAME-19] accepts image-local occlusion polylines", () => {
@@ -1228,18 +1198,6 @@ describe("the figures (AVA-01, AVA-02, MAP-16)", () => {
       metadata: "male-guest/metadata.json",
     }));
   };
-
-  it("[MAP-06] version 2 refuses more than 50 figures", () => {
-    const files = edit(testWorldFiles(2), "avatar/figures.json", (f) => {
-      f.figures = Array.from({ length: 51 }, (_, index) => ({
-        id: `figur-${String(index)}`,
-        type: "other",
-        tier: "tier1",
-        metadata: "male-guest/metadata.json",
-      }));
-    });
-    expectRefused(files, "figure_list");
-  });
 
   it("[MAP-22] version 3 accepts 100 figures and refuses 101", () => {
     const hundred = edit(world(), "avatar/figures.json", manyFigures(100));
@@ -1453,24 +1411,28 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("ambient/")));
   const BIRD_FILE = "ambient/bird/metadata.json";
 
-  it("[MAP-20] reads both versions: the test world of version 3 and the one of version 2 are accepted", () => {
-    expectAccepted(testWorldFiles(3));
-    expectAccepted(testWorldFiles(2));
-    expect(read(testWorldFiles(3), "manifest.json").formatVersion).toBe(3);
-    expect(read(testWorldFiles(2), "manifest.json").formatVersion).toBe(2);
+  it("[MAP-20] accepts the test world, which names format version 3", () => {
+    expectAccepted(world());
+    expect(read(world(), "manifest.json").formatVersion).toBe(3);
   });
 
-  it("[MAP-20] a version the platform does not read is refused, and the checks of a package follow its own version", () => {
+  it("[MAP-31] a package of format version 2 is refused, and the finding names the version the platform reads", () => {
+    const files = edit(world(), "manifest.json", (m) => {
+      m.formatVersion = 2;
+    });
+    const result = checkWorldPackage(archive(files));
+    expect(result.ok).toBe(false);
+    const finding = result.findings.find((item) => item.code === "format_version");
+    expect(finding?.file).toBe("manifest.json");
+    expect(finding?.detail).toContain("format version 2 is not read");
+    expect(finding?.detail).toContain("reads version 3 only");
+  });
+
+  it("[MAP-20][MAP-31] a version the platform does not read is refused", () => {
     const files = edit(world(), "manifest.json", (m) => {
       m.formatVersion = 4;
     });
     expectRefused(files, "format_version");
-    // A package of version 2 has no `ambient/` folder: the bird is not part of its layout.
-    const v2 = {
-      ...testWorldFiles(2),
-      ...Object.fromEntries(Object.entries(world()).filter(([p]) => p.startsWith("ambient/"))),
-    };
-    expectRefused(v2, "file_not_in_layout");
   });
 
   it("[GAME-32] the bird is optional: without it the package is accepted and has none", () => {
@@ -1546,16 +1508,9 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
       (m.properties as Json[]).push({ name: "fog", type: "string", value: "aus" });
     });
     expectRefused(text, "map_property");
-    // In version 2 the same properties are not read: a warning, as for any unknown property.
-    const v2 = edit(testWorldFiles(2), "maps/garten.json", (m) => {
-      (m.properties as Json[]).push({ name: "fog", type: "bool", value: false });
-    });
-    const v2Result = checkWorldPackage(archive(v2));
-    expect(v2Result.ok).toBe(true);
-    expect(codes(v2Result.findings, "warning")).toContain("property_unknown");
   });
 
-  it("[MAP-20] the type seat is not read in version 3 (the seating plan lives in the platform) and still is in version 2", () => {
+  it("[MAP-20] the type seat is not read (the seating plan lives in the platform)", () => {
     const seat = edit(world(), "maps/saal.json", (m) => {
       const layer = allLayers(m.layers as Json[]).find((item) => item.type === "objectgroup");
       (layer?.objects as Json[]).push({
@@ -1573,7 +1528,6 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
       });
     });
     expectRefused(seat, "map_object");
-    expectAccepted(testWorldFiles(2));
   });
 });
 
@@ -1633,13 +1587,6 @@ describe("format version 3: tile animations (MAP-20, GAME-35)", () => {
       });
       expectRefused(files, "map_animation");
     }
-  });
-
-  it("[GAME-35][MAP-23] version 2 ignores the animation of a sheet tile, like the other data of a sheet tile", () => {
-    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
-      tilesetNamed(m, "boden").tiles = [{ id: 0, animation: [{ tileid: 99, duration: 1 }] }];
-    });
-    expectAccepted(files);
   });
 });
 
@@ -1794,35 +1741,6 @@ describe("format version 3: NPCs, paths and the wave (MAP-20, GAME-36)", () => {
     expectRefused(files, "map_property");
   });
 
-  it("[GAME-36][MAP-20] format version 2 has neither the types npc and path nor the tier npc or a wave", () => {
-    const v2 = testWorldFiles(2);
-    const withNpc = edit(v2, "maps/garten.json", (m) => {
-      const layer = (m.layers as Json[]).find((item) => item.type === "objectgroup");
-      (layer?.objects as Json[]).push({
-        id: 90,
-        name: "gaertner",
-        type: "npc",
-        x: 0,
-        y: 0,
-        width: 0,
-        height: 0,
-        point: true,
-        visible: true,
-        properties: [{ name: "figure", type: "string", value: "kid" }],
-      });
-    });
-    expectRefused(withNpc, "map_object");
-    const tier = edit(v2, "avatar/figures.json", (figures) => {
-      figureEntry(figures, 4).tier = "npc";
-    });
-    expectRefused(tier, "figure_list");
-    const wave = edit(v2, "avatar/figures.json", (figures) => {
-      figureEntry(figures, 4).wave = "waving";
-    });
-    // An unknown field of the file is refused as such (14.4).
-    expectRefused(wave, "json_field");
-  });
-
   it("[GAME-36][MAP-20] refuses a wave that is no animation of the metadata, or that has other frames per direction", () => {
     const unknown = edit(world(), "avatar/figures.json", (figures) => {
       figureEntry(figures, 5).wave = "dancing";
@@ -1973,12 +1891,6 @@ describe("format version 3: collectibles (MAP-25)", () => {
       }),
     );
   });
-
-  it("[MAP-25] still refuses collectible files and objects in format version 2", () => {
-    const files = testWorldFiles(2);
-    files["collectibles/collectibles.json"] = Buffer.from("{}");
-    expectRefused(files, "file_not_in_layout");
-  });
 });
 
 describe("format version 3: special animations (MAP-24, GAME-46)", () => {
@@ -2028,19 +1940,6 @@ describe("format version 3: special animations (MAP-24, GAME-46)", () => {
       ),
     ).toBe(true);
     expectAccepted(files);
-  });
-
-  it("[MAP-24] version 2 does not read the property: it is reported as unknown", () => {
-    const files = edit(testWorldFiles(2), "maps/garten.json", (m) => {
-      const decoration = allObjects(m.layers as Json[]).find(
-        (object) => object.type === "decoration",
-      );
-      if (decoration === undefined) throw new Error("no decoration");
-      setProperty(decoration, "specialAnimation", "ring");
-    });
-    expect(warnings(files).some((finding) => finding.detail.includes("specialAnimation"))).toBe(
-      true,
-    );
   });
 });
 
@@ -2227,11 +2126,6 @@ describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
       { ...world(), "loading/frames/deep/x.png": encodePng(8, 8, [1, 2, 3]) },
       "file_not_in_layout",
     );
-  });
-
-  it("[MAP-29] version 2 has no loading folder", () => {
-    const v2 = { ...testWorldFiles(2), ...loadingFiles() };
-    expectRefused(v2, "file_not_in_layout");
   });
 });
 
@@ -2420,30 +2314,5 @@ describe("the sound of format version 3 (MAP-27)", () => {
     const findings = expectAccepted(alone);
     // Without its sound, the item's volume is unused, and so is the file only it named.
     expect(codes(findings, "warning").sort()).toEqual(["audio_unused", "property_unknown"]);
-  });
-
-  it("[MAP-27] version 2 has no audio folder, no sound type and no music", () => {
-    const folder = { ...testWorldFiles(2), "audio/musik.mp3": silentMp3(1) };
-    expectRefused(folder, "file_not_in_layout");
-    const sound = edit(testWorldFiles(2), "maps/saal.json", (m) => {
-      const layer = allLayers(m.layers as Json[]).find((item) => Array.isArray(item.objects));
-      (layer?.objects as Json[]).push({
-        id: 99,
-        name: "ton",
-        type: "sound",
-        x: 64,
-        y: 64,
-        point: true,
-        properties: [
-          { name: "file", type: "string", value: "musik.mp3" },
-          { name: "radius", type: "int", value: 64 },
-        ],
-      });
-    });
-    expectRefused(sound, "map_object");
-    const music = edit(testWorldFiles(2), "maps/saal.json", (m) => {
-      (m.properties as Json[]).push({ name: "music", type: "string", value: "musik.mp3" });
-    });
-    expect(codes(expectAccepted(music), "warning")).toContain("property_unknown");
   });
 });

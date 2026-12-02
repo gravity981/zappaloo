@@ -17,7 +17,7 @@ const asAdmin = () => ({ status: 200, body: { user: admin, csrfToken: "csrf-9" }
 const sommerfest = {
   importId: "imp-2",
   name: "Sommerfest",
-  formatVersion: 2,
+  formatVersion: 3,
   importedAt: "2026-11-14T18:04:00.000Z",
   startMap: "kirche",
   tileWidth: 64,
@@ -60,7 +60,7 @@ describe("game world › Welt & Import", () => {
     expect(await screen.findByText("Aktiv: Sommerfest")).toBeVisible();
     expect(
       screen.getByText(
-        /Format 2 · Kachel 64 × 32 Pixel · 2 Figuren · importiert am .* · Startkarte: kirche/,
+        /Format 3 · Kachel 64 × 32 Pixel · 2 Figuren · importiert am .* · Startkarte: kirche/,
       ),
     ).toBeVisible();
     const kirche = screen.getByText("Kirche & Garten").closest("tr");

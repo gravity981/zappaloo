@@ -18,7 +18,8 @@ const STEP_WITH_TEXT = /^step\s+[\w.]+\s+-\s+(.+)$/i;
 const BARE_STEP = /^step\s+[\w.]+$/i;
 const ADDED = /^(feat|feature|add|added)(\([^)]*\))?(:\s|\s)/i;
 const FIXED = /^(fix|fixed|bugfix)(\([^)]*\))?(:\s|\s)/i;
-const PREFIX = /^(feat|feature|fix|bugfix)(\([^)]*\))?:\s+(.*)$/i;
+const PREFIX = /^(feat|feature|fix|bugfix|change)(\([^)]*\))?:\s+(.*)$/i;
+const CHANGED = /^change(\([^)]*\))?:\s/i;
 
 export interface ClassifiedCommit {
   section: Section;
@@ -30,8 +31,8 @@ export interface ClassifiedCommit {
  * of the notes:
  * - `chore:`, `docs:`, `test:`, `ci:`, `build:` and a bare "step 1d" are housekeeping;
  * - bots and "Bump …" are Dependencies;
- * - `feat:` / "Add …" is Added, `fix:` / "Fix …" is Fixed, the rest is Changed.
- * An optional "step 1f - " prefix and a `feat(scope): ` prefix are dropped.
+ * - `feat:` / "Add …" is Added, `fix:` / "Fix …" is Fixed, `change:` and the rest is Changed.
+ * An optional "step 1f - " prefix and a `feat(scope): ` or `change(scope): ` prefix are dropped.
  */
 export function classifyCommit(commit: Commit): ClassifiedCommit | undefined {
   let subject = commit.subject.trim();
@@ -45,7 +46,7 @@ export function classifyCommit(commit: Commit): ClassifiedCommit | undefined {
   const text = stripped.charAt(0).toUpperCase() + stripped.slice(1);
   if (ADDED.test(subject)) return { section: "Added", text };
   if (FIXED.test(subject)) return { section: "Fixed", text };
-  return { section: "Changed", text: subject };
+  return { section: "Changed", text: CHANGED.test(subject) ? text : subject };
 }
 
 /**

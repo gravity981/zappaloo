@@ -208,8 +208,8 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.ground.every((draw) => draw.image.key === "tileset:boden")).toBe(true);
   });
 
-  it("[GAME-16][GAME-15] a portal of format version 3 is a clickable object with a target, not a walk-in trigger area with an arrow", () => {
-    const map = parseMap("kirche", tiledMap(), { clickablePortals: true });
+  it("[GAME-16][GAME-15] a portal is a clickable object with a target, not a walk-in trigger area with an arrow", () => {
+    const map = parseMap("kirche", tiledMap());
     expect(map.portals).toHaveLength(0);
     const portal = map.clickables.find((area) => area.name === "zum-garten");
     expect(portal).toMatchObject({
@@ -224,33 +224,11 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.objects.map((draw) => draw.objectId)).toContain(11);
   });
 
-  it("[GAME-16] a portal of format version 2 keeps its trigger area and is no clickable object", () => {
-    const map = parseMap("kirche", tiledMap());
-    expect(map.portals).toHaveLength(1);
-    expect(map.clickables.find((area) => area.name === "zum-garten")).toBeUndefined();
-  });
-
-  it("[MAP-02] the spawn points, the portals and the border are read from the objects", () => {
+  it("[MAP-02] the spawn points and the border are read from the objects", () => {
     const map = parseMap("kirche", tiledMap());
     // The point lies half a tile width to the right of the projected tile corner, as Tiled shows it.
     expect(map.spawns.get("start")).toEqual({ x: 64, y: 80 });
-    expect(map.portals).toHaveLength(1);
-    expect(map.portals[0]).toMatchObject({
-      name: "zum-garten",
-      targetMap: "garten",
-      targetSpawn: "start",
-    });
-    // The default isometric alignment is bottom-center, so the 64-pixel portal image extends 32 pixels left.
-    const topLeft = { x: -128, y: 32 };
-    expect(map.portals[0]?.polygon).toEqual([
-      topLeft,
-      { x: topLeft.x + 20, y: topLeft.y },
-      { x: topLeft.x + 20, y: topLeft.y + 20 },
-    ]);
     expect(map.obstacles.borders).toHaveLength(1);
-    // The drawn picture of a portal's arrow is found by the Tiled id of its object (GAME-15).
-    expect(map.portals[0]?.objectId).toBe(11);
-    expect(map.objects.map((draw) => draw.objectId)).toContain(11);
   });
 
   it("[GAME-05][GAME-08][MAP-03] clickable objects are read with their label, preset, easter-egg flag and approach point", () => {
@@ -671,7 +649,7 @@ describe("collectibles (MAP-25, GAME-47)", () => {
     expect(map.collectibles[0]?.preset).toBeUndefined();
   });
 
-  it("[GAME-47][GAME-48] an item of version 3 reads the sound of its pickup and its volume (default 1)", () => {
+  it("[GAME-47][GAME-48] an item reads the sound of its pickup and its volume (default 1)", () => {
     const objects = [
       item(20, "ring-1", [
         prop("set", "ringe"),
@@ -681,15 +659,12 @@ describe("collectibles (MAP-25, GAME-47)", () => {
       item(21, "ring-2", [prop("set", "ringe"), prop("sound", "fund.mp3")]),
       item(22, "ring-3", [prop("set", "ringe")]),
     ];
-    const map = parseMap("kirche", tiledMap({ objects }), { sound: true });
+    const map = parseMap("kirche", tiledMap({ objects }));
     expect(map.collectibles.map((area) => area.collectible)).toEqual([
       { set: "ringe", sound: { file: "fund.mp3", volume: 0.7 } },
       { set: "ringe", sound: { file: "fund.mp3", volume: 1 } },
       { set: "ringe" },
     ]);
-    // Version 2 has no sound.
-    const old = parseMap("kirche", tiledMap({ objects }));
-    expect(old.collectibles[0]?.collectible).toEqual({ set: "ringe" });
   });
 
   it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
