@@ -88,7 +88,7 @@ export const activityUpdateSchema = z
     endsAt: z.iso.datetime().nullable().optional(),
     placeId: z.number().int().positive().nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: "name at least one value" });
+  .refine((value) => Object.keys(value).length > 0, { error: "name at least one value" });
 export type ActivityUpdate = z.infer<typeof activityUpdateSchema>;
 
 /**
@@ -109,7 +109,7 @@ export const programItemUpdateSchema = z
     shortCode: shortCodeSchema.nullable().optional(),
     hasMeal: z.boolean().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: "name at least one value" });
+  .refine((value) => Object.keys(value).length > 0, { error: "name at least one value" });
 export type ProgramItemUpdate = z.infer<typeof programItemUpdateSchema>;
 
 /** `POST /api/admin/rsvp/menus`: a menu of the adults' list (the default) or of the children's list. */
@@ -200,7 +200,7 @@ export type CompanionRequest = z.infer<typeof companionRequestSchema>;
 /** `PATCH /api/admin/rsvp/companions/:id`: the name and the type of a person, by the admin (7.4.1, RSVP-13). */
 export const companionRenameSchema = z
   .strictObject({ name: companionNameSchema.optional(), personType: personTypeSchema.optional() })
-  .refine((value) => Object.keys(value).length > 0, { message: "name at least one value" });
+  .refine((value) => Object.keys(value).length > 0, { error: "name at least one value" });
 
 /** The answer of one person: attendance per invited program item, menu, allergies. */
 export const attendanceSchema = z.object({ programItemId: idSchema, attending: z.boolean() });

@@ -54,7 +54,7 @@ const timezoneSchema = z.string().refine(
       return false;
     }
   },
-  { message: "is not a valid IANA time zone, e.g. Europe/Zurich" },
+  { error: "is not a valid IANA time zone, e.g. Europe/Zurich" },
 );
 const nameSchema = z.string().trim().min(1).max(200);
 const languageSchema = z.string().regex(/^[a-z]{2}$/, "must be a two-letter language code");
@@ -131,6 +131,6 @@ export const eventUpdateSchema = z
         Object.keys(value.settings ?? {}).length +
         [value.name, value.timezone, value.defaultLanguage].filter((x) => x !== undefined).length >
       0,
-    { message: "name at least one value to change" },
+    { error: "name at least one value to change" },
   );
 export type EventUpdate = z.infer<typeof eventUpdateSchema>;

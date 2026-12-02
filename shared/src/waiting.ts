@@ -64,7 +64,7 @@ export const waitingUpdateSchema = z
       value.openingAt !== undefined ||
       value.countdownEnabled !== undefined ||
       Object.keys(value.texts ?? {}).length > 0,
-    { message: "name at least one value to change" },
+    { error: "name at least one value to change" },
   );
 export type WaitingUpdate = z.infer<typeof waitingUpdateSchema>;
 
