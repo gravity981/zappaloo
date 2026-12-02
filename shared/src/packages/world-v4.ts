@@ -795,7 +795,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
     },
     {
       date: "2026-12-02",
-      text: "Format version 4 (epic 6.4, story 6.4f, MAP-33) replaces version 3, which is no longer read: a sheet tileset may have tall tiles, as wide as the world's tile and up to 8 times its height (MAP-32), drawn bottom-aligned on their grid cell. Nothing else changes; a package of version 3 becomes version 4 by its `formatVersion`.",
+      text: "Format version 4 (epic 6.4, story 6.4f.1, MAP-33) replaces version 3, which is no longer read: a sheet tileset may have tall tiles, as wide as the world's tile and up to 8 times its height (MAP-32), drawn bottom-aligned on their grid cell. Nothing else changes; a package of version 3 becomes version 4 by its `formatVersion`.",
     },
   ],
 };

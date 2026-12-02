@@ -178,7 +178,11 @@ The follow-ups of the review of epic 6.2 (its report, findings 9 – 12 and 16):
 Requirements: none new.
 Re-verified: GAME-30, GAME-47, GAME-48, GAME-50, MAP-26, MAP-30, ACH-04 (tests tagged GAME-11, GAME-30, GAME-47, MAP-19, MAP-26, ACH-04).
 
-### Story 6.4f – World format 4 with tall terrain tiles (vertical terrain without height levels)
+### Story 6.4f – World format 4: tall terrain tiles, flyers and figure shadows
+
+Split on 2026-12-02 into four substories (decisions 10, 15 and 16): the world package becomes format version 4, which holds the first three, and the platform reads it alone. 6.4f.1 brings the version and the tall tiles; 6.4f.2 and 6.4f.3 extend the format before it is released (v4.0.0); 6.4f.4 hands the result over to the world project and is the last one, after the format is complete.
+
+### Story 6.4f.1 – World format 4 with tall terrain tiles (vertical terrain without height levels) — Done (2026-12-02)
 
 The world package becomes format version 4 (decision 10); this story brings the version and the tall tiles, story 6.4f.2 the flyers. For cliffs and other vertical terrain painted in tile layers, e.g. with Tiled's terrain brush.
 - **Format 4 only:** `formatVersion` is `4`; version 3 is refused at import, in `zappaloo validate` and in the game preview (as MAP-31 did for version 2); a migration removes imported worlds of version 3 (as `0040`); the JSON Schemas are `world-manifest.v4` and `map.v4`, the version-3 schemas and format documents are no longer produced; the test world is built as version 4. The spec's "Format version 3" paragraphs, the exception paragraph for tall tiles, MAP-20, MAP-31 and MAP-32 are changed accordingly.
@@ -193,7 +197,7 @@ Re-verified: MAP-02, GAME-19, GAME-42.
 
 ### Story 6.4f.2 – Flyers: an airplane with a banner next to the birds
 
-World format 4 (decision 15). Depends on 6.4f.
+World format 4 (decision 15). Depends on 6.4f.1.
 - **Package:** `ambient/bird/<name>/` per flyer, animated (PixelLab `metadata.json`, animation `flying`) or still (`east.png` and/or `west.png`, no metadata); the old `ambient/bird/metadata.json` at the top is no longer valid. A still flyer's pictures need not be square: at most 256 × 128 px per picture, all pictures of one flyer the same size (decided 2026-12-02; the animated bird's canvas stays square as today).
 - **Validator, atlases, server:** one check per flyer (the bird's checks for animated ones, the sizes for still ones); the atlas index lists the flyers; `GET /api/world` still says whether there are any; the format documents and schemas change.
 - **Engine and game preview:** a flight picks one flyer and one of its directions at random, then flies as the bird does (GAME-32); a still flyer has no frame animation.
@@ -211,6 +215,17 @@ World format 4 (decision 16). Independent of 6.4f.2. Some figures are four-legge
 
 Requirements: MAP-34 (new: figures' `body` and `shadow`), GAME-28 (changed).
 Re-verified: GAME-28, GAME-27.
+
+### Story 6.4f.4 – Handover for the world project (6.2, 6.3 and 6.4 in one document)
+
+The people who build the event's world (the Tiled maps and the PixelLab figures) need one document that says what changed in the platform and what they have to do, from format version 2 to the final format 4. The folder `world/` is gitignored and its content is the event's own: this story writes a file there, and nothing of it enters the repository, a commit or an outside service.
+- **One file instead of two:** the existing handover of epic 6.2 (`world/zappaloo-6.2-handover`) and this one become **one markdown file that covers epics 6.2, 6.3 and 6.4**. To decide at the start of the story: the file name (suggestion: `zappaloo-6.4-handover.md`, with the 6.2 file's content merged in and the old file removed once the project owner has read the new one) and the language (the existing file's).
+- **Content, from the spec and the epic reports, not from the world:** per epic what the world maker has to do or may now do, in the order of a conversion — the format version (2 → 3 → 4: the version number, `ambient/bird/` in its final layout from 6.4f.2, the map properties `clouds`, `birds`, `fog`), figures (`tier` `npc`, the wave, `body` and `shadow` from 6.4f.3), NPCs and paths, collectibles with sets and sounds, the loading animation, sound and music, marked walls, special animations, tile animations, atlases (what the server packs), tall terrain tiles with the layer rules (6.4f.1), flyers (6.4f.2), portal and NPC indicators (6.4n), and the quests' pieces that sit in the world (NPCs and collectibles named by a quest). Each item names the requirement, the limit that matters and the finding code a wrong package gets, and links to the format document `world-v4.md` (generated into `dist/formats/`) for the exact rules instead of repeating them.
+- **A conversion checklist** at the top: what to change in a package of format 3 to make it valid in format 4, and how to check it (`zappaloo validate`, the game preview).
+- **Written last,** when 6.4f.1 – 6.4f.3 are done, so it describes the final format. The document is checked against the validator by converting the test world's version-3 files by hand, not the event's world.
+- **Tests:** none (a document outside the repository); the checklist is tried once on a copy of a package of format 3 by the project owner or on the test world.
+
+Requirements: none.
 
 ### Story 6.4g – Portrait library
 
