@@ -48,6 +48,7 @@ Added 2026-12-02 at the project owner's request. Guests get **quests**: a quest 
 18. **A quest reset does not lock a set's achievement** (2026-12-02, the project owner): when the reset (QST-07) deletes finds that completed a collectible set, the set's achievement stays unlocked, as a set reset does not undo a completed quest; each reset touches only its own achievement. Considered and rejected: locking it as a set reset (MAP-26) does.
 19. **Hold to steer: toward the mouse on desktop, a joystick on touch** (2026-12-02, the project owner, story 6.4m, added after the other stories at the end of the epic). Next to the arrow keys and click or tap-to-move, a held press steers the figure directly. **Mouse:** a click released within about 250 ms stays a click (walk there, or to the object, and run its action); held longer, or moved while pressed, the figure walks toward the mouse pointer and follows it until the button is released. **Touch:** a long tap (about 300 ms) or a drag (the finger moves more than about 10 px) shows a joystick centred where the finger went down; the figure walks in the knob's direction until the finger lifts, and a short tap stays tap-to-move. Both walk at the **normal walking speed in any direction** outside a small dead zone (around the figure, or the joystick's centre), like the arrow keys. A held press steers **wherever it started**, also on an object, an NPC, a collectible or an edge indicator; only a short click or tap activates them. The timings and sizes are confirmed with the mock. Considered and rejected: every press steering at once (click-to-move only on objects), a joystick only after the hold time, a speed that follows the distance to the pointer or the knob, and a held press on an object activating it.
 15. **Flyers instead of one bird** (decided 2026-12-02, the project owner: an airplane with a banner next to the birds; world format 4, story 6.4f.2). Everything that flies through the world lives in `ambient/bird/`, one **subfolder per flyer** (`ambient/bird/<name>/`). Every flight picks one flyer at random, with the schedule, speed and fixed world height of the birds today (GAME-32). A flyer is **animated** (a PixelLab `metadata.json` with the animation `flying`, as the bird today) or **still** (a single picture per direction, no metadata). It has a picture **per direction** (`east`, `west`) and flies only the directions it has one for, so a banner's text is never mirrored. The map property `birds` stays the switch (default on), and with reduced motion nothing flies (GAME-34). Without a flyer there are no birds.
+16. **A figure tells its body and its shadow** (decided 2026-12-02, the project owner; story 6.4f.3; world format 4, which is not released yet, so no new version). `avatar/figures.json` gets two optional fields per figure: `body` (`humanoid`, the default, or `quadruped`) and `shadow` (`offsetX`, `offsetY`: whole map pixels, added to the feet position, the same in every direction). The engine draws the shadow ellipse by the body and moves it by the offset, for the player, the guests and the NPCs. Without `shadow` the global offset of today (−3, 0) applies, so a figure without the fields looks as before.
 
 ## Stories
 
@@ -200,6 +201,17 @@ World format 4 (decision 15). Depends on 6.4f.
 
 Requirements: GAME-32 and MAP-20 (changed).
 
+### Story 6.4f.3 – Figure shadows by body and offset
+
+World format 4 (decision 16). Independent of 6.4f.2. Some figures are four-legged, and accessories (a tail, a big hat) shift a figure's visual centre, so one round shadow at a fixed place does not fit them all.
+- **Package:** `avatar/figures.json`: `body` (optional, `humanoid` or `quadruped`, default `humanoid`) and `shadow` (optional, `{ "offsetX": n, "offsetY": n }`, whole numbers of map pixels, limits to decide at the start: e.g. −32 to 32). Another value or an unknown field of `shadow` is refused (`figure_list`). 14.4 (the table of the figure's fields), the JSON Schema of the figures and the format document change.
+- **Engine:** `figure-shadow.ts` gets the body and the offset. A humanoid keeps today's ellipse (0.26 tile widths wide, 2 : 1). A quadruped has a longer ellipse along its body: about 0.5 tile widths wide when it faces east or west, about 0.32 when it faces south or north (the values are tuned against a figure in the game preview); the shadow follows the figure's four directions. The centre is the feet plus `(offsetX, offsetY)`, and without `shadow` the global offset (−3, 0) applies. The same shadow is used for the player, the wandering guests and the NPCs (GAME-28), snapped to the pixel grid as today.
+- **Preview and test world:** the game preview shows the same; the test world gets a quadruped figure (an NPC) and a humanoid with a shadow offset.
+- **Tests:** validator tests (values, defaults, unknown field, offset limits); engine tests for the size by body and direction and for the offset (with and without `shadow`); an e2e check that the quadruped's shadow is wider than a humanoid's.
+
+Requirements: MAP-34 (new: figures' `body` and `shadow`), GAME-28 (changed).
+Re-verified: GAME-28, GAME-27.
+
 ### Story 6.4g – Portrait library
 
 Mock screens: a new tab "Porträts" of Erlebniswelt and the portrait picker in the dialogue editor, added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before they are built.
@@ -271,6 +283,19 @@ Mock screens: the game world with a held mouse button (desktop) and with the joy
 
 Requirements: GAME-52, GAME-53.
 Re-verified: GAME-02, GAME-07, GAME-09, GAME-10, GAME-16, GAME-24 (changed), GAME-47, GAME-51.
+
+### Story 6.4n – Indicators of portals can be turned off, and objects, NPCs and portals in sections of their own
+
+Mock screens: the tab "Objekte & Portale" of Erlebniswelt, changed in `spec/mocks/zappaloo-mocks.html` and confirmed by the project owner before it is built.
+- **Mock first:** the table of the tab, which lists clickable objects and NPCs together (NPCs marked "NPC", MAP-21), is split into **three sections per map**, each a card with its own title and count, in this order: **Objekte** (the clickable objects), **NPCs** and **Portale**. The columns of the first two stay (name, action select, preset, the checkbox for indicator and label); the mark "NPC" goes, as the section says it. The portals, a read-only list today, become a table of their own: name, target (read-only, it stays in Tiled) and the same checkbox. A section without entries is not shown, or says so in one line (to decide with the mock).
+- **The setting for portals:** a portal has `showIndicator` like an object or NPC, on by default. Off, it has neither its edge indicator (the arrow) nor its label in sight (GAME-26, GAME-41). The table `world_hidden_indicators` (migration `0034`) already holds a name per event and map, and the names of portals are unique among the objects, so no migration is needed; the setting survives a new import as for the others. A portal without a target has no indicator anyway.
+- **Server:** `PUT /api/admin/world/objects/:map/:object/indicator` takes a portal (today `404 object_not_found`); `GET /api/admin/world/objects` carries `showIndicator` per portal; `GET /api/world` lists the portals whose setting the admin changed in `indicators`; the audit entry `world.indicator` names the map and the portal only.
+- **Engine and game preview:** an edge indicator and a label in sight of a portal follow its setting; the portal itself stays clickable and keeps its glow and sparkle. The game preview has no admin settings and shows all of them.
+- **Spec:** GAME-26 and GAME-41 (a portal's indicator also depends on `showIndicator`), the admin part of 14.4 ("NPC settings", "The setting `showIndicator`", "Portals"), the UX decision on objects and NPCs in `spec/mocks/README.md`.
+- **Tests:** API tests (a portal's setting, `404` for an unknown object, `GET /api/world`); engine tests (no indicator, no label in sight for a portal that is off, the others unchanged); component tests of the three sections and the checkbox of a portal; an e2e test that turns a portal's indicator off and shows that the game has none.
+
+Requirements: none new.
+Re-verified: GAME-26 (changed), GAME-41 (changed), MAP-21, CNT-09.
 
 ## Report
 
