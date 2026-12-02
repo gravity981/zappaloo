@@ -95,9 +95,10 @@ Decisions made while building it (2026-12-02):
 - An e2e test with the groom example of decision 6 in the test world: the rings are hidden before the start, the groom's dialogue changes with each stage and stays after completion; a collectible of a later stage appears when the stage before is done.
 - **Follow-up of stories 6.4a and 6.4b (decision 16), built first:** a migration gives `quest_progress` the stage reached and the moment it became current; a find or a talk that moves a guest's stage on stores it, the shared function starts from it, and the quest reset deletes it. A talk counts only when it is later than the moment its stage became current (today `talkSince` takes a talk at that very moment). Tests tagged QST-02: a new talk to the NPC of an earlier stage does not move the guest back, one talk does not do two stages with the same NPC, the start talk is no task of stage 1; and QST-07: the reset puts the stage back.
 - The precedence of decision 17 ("normal action" lets go of the NPC), with a unit test tagged QST-04.
+- **Follow-up of story 6.4b (mock question 72):** when a quest has 20 NPCs with stage dialogues, the quest editor says so next to the disabled choice of a further NPC, as it does for the limits of stages and tasks; a component test tagged QST-01.
 
 Requirements: QST-04, QST-06.
-Re-verified: QST-02, QST-07.
+Re-verified: QST-01, QST-02, QST-07.
 
 ### Story 6.4d – Achievements editor and quest achievements
 
@@ -133,7 +134,7 @@ Needs stories 6.4a – 6.4c.
 - Completing a quest unlocks the achievement linked to it (QST-05). The card "Erfolg freigeschaltet" (ACH-04) appears after the pickup animation when a find completes the quest, and when the dialogue is closed when a talk completes it.
 - An e2e test with a quest without a start and without stage dialogues, whose tasks are talks only ("talk to all the special NPCs"), linked to an achievement: the NPCs keep their normal dialogues, and the card appears when the dialogue of the last one is closed. An e2e test of the rings' quest: its achievement unlocks when the rings are brought back to the groom.
 
-- Follow-up of story 6.4b (QST-07): the reset of a quest per guest also deletes the unlock of the achievement linked to the quest (`QuestService.reset` marks the place); a test tagged QST-07 checks it.
+- Follow-up of story 6.4b (QST-07): the reset of a quest per guest also deletes the unlock of the achievement linked to the quest (`QuestService.reset` marks the place); a test tagged QST-07 checks it, and also that the achievement of a set whose items the reset deleted stays unlocked (decision 18).
 
 Requirements: QST-05.
 Re-verified: ACH-02, ACH-04, ACH-06, QST-07.
