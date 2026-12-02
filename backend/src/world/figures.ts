@@ -9,7 +9,6 @@ import {
   WORLD_DIRECTIONS,
   WORLD_FILE_SEGMENT,
   WORLD_LIMITS,
-  worldFiguresSchema,
   worldFiguresV3Schema,
 } from "@zappaloo/shared";
 import type { WorldFigure } from "@zappaloo/shared";
@@ -34,7 +33,6 @@ function hasUnknownKeys(issues: { code: string }[]): boolean {
 export function checkFigures(
   files: Map<string, Buffer>,
   images: Map<string, PngSize>,
-  formatVersion = 3,
 ): FiguresResult {
   const findings: WorldFinding[] = [];
   const bytes = files.get(FIGURES_FILE);
@@ -49,8 +47,7 @@ export function checkFigures(
     findings.push(errorFinding(FIGURES_FILE, "json_invalid", "not valid JSON"));
     return { findings };
   }
-  // Format version 2 has no tier `npc` and no `wave`: its schema refuses them (14.4).
-  const parsed = (formatVersion >= 3 ? worldFiguresV3Schema : worldFiguresSchema).safeParse(raw);
+  const parsed = worldFiguresV3Schema.safeParse(raw);
   if (!parsed.success) {
     const code = hasUnknownKeys(parsed.error.issues) ? "json_field" : "figure_list";
     findings.push(errorFinding(FIGURES_FILE, code, zodDetail(parsed.error)));

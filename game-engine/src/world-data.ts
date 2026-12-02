@@ -128,14 +128,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
   const maps = new Map<string, ParsedMap>();
   for (const id of summary.maps) {
     if (!source.maps.has(id)) throw new Error(`Missing map ${id}`);
-    maps.set(
-      id,
-      parseMap(id, source.maps.get(id), {
-        clickablePortals: summary.formatVersion >= 3,
-        // Sound is a part of format version 3 (MAP-27); version 2 reports the properties as unknown.
-        sound: summary.formatVersion >= 3,
-      }),
-    );
+    maps.set(id, parseMap(id, source.maps.get(id)));
   }
 
   const atlas = worldAtlasIndexSchema.parse(source.atlas);

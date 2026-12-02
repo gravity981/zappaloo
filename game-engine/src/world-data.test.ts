@@ -189,23 +189,20 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       ],
       tilesets: [],
     };
-    const prepare = (formatVersion: 2 | 3) =>
-      prepareWorld({
-        summary: {
-          version: "import-1",
-          name: "Test world",
-          startMap: "garten",
-          tileWidth: 64,
-          tileHeight: 32,
-          maps: ["garten"],
-          figures: [],
-          formatVersion,
-        },
-        maps: new Map([["garten", map]]),
-        atlas: EMPTY_ATLAS,
-        resolveAsset: (path) => `/files/${path}`,
-      });
-    const world = prepare(3);
+    const world = prepareWorld({
+      summary: {
+        version: "import-1",
+        name: "Test world",
+        startMap: "garten",
+        tileWidth: 64,
+        tileHeight: 32,
+        maps: ["garten"],
+        figures: [],
+      },
+      maps: new Map([["garten", map]]),
+      atlas: EMPTY_ATLAS,
+      resolveAsset: (path) => `/files/${path}`,
+    });
     const garten = world.maps.get("garten");
     expect(garten?.music).toEqual({ file: "musik.mp3", volume: 0.5 });
     expect(
@@ -221,11 +218,6 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
         ["glocke.mp3", "/files/audio/glocke.mp3"],
       ]),
     );
-    // Version 2 has no sound.
-    const old = prepare(2);
-    expect(old.maps.get("garten")?.sounds).toEqual([]);
-    expect(old.maps.get("garten")?.music).toBeUndefined();
-    expect(old.audio.size).toBe(0);
   });
 
   it("[GAME-36] reads the wave of a figure from the atlas index, and loads its frames", () => {

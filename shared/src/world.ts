@@ -1,4 +1,4 @@
-// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format versions 2 and 3 of `manifest.json`
+// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format version 3 of `manifest.json`
 // and `avatar/figures.json`, the figures' PixelLab metadata, the subset of Tiled's JSON that the platform
 // accepts, and the limits of the validator. Shared, so the validator, the JSON Schemas and the admin
 // area read the same rules.
@@ -7,10 +7,10 @@ import { doorSheetSchema } from "./waiting.ts";
 import { achievementTextsSchema } from "./achievements.ts";
 
 /**
- * The format versions the platform reads (14.4, MAP-20). Version 1 was never released and is not read; version 2 stays
- * readable next to version 3, which adds to it (decided 2026-11-18, epic 6).
+ * The format versions the platform reads (14.4, MAP-20, MAP-31). Version 1 was never released and is not read; version 2
+ * was read next to version 3 from v3.0.0 on and is dropped in v4.0.0 (epic 6.3, decided 2026-12-02).
  */
-export const WORLD_FORMAT_VERSIONS = [2, 3] as const;
+export const WORLD_FORMAT_VERSIONS = [3] as const;
 export type WorldFormatVersion = (typeof WORLD_FORMAT_VERSIONS)[number];
 
 export const WORLD_KIND = "zappaloo-world";
@@ -27,9 +27,7 @@ export const WORLD_LIMITS = {
   mapSide: 200,
   /** The size of one tile in pixels, width and height separately (isometric tiles are 2:1). */
   tileSide: { min: 8, max: 128 },
-  /** The number of figures a world offers in format version 2 (decided 2026-11-15). */
-  figures: 50,
-  /** The number of figures in format version 3; the extra ones are `npc` (MAP-22, decided 2026-11-29). */
+  /** The number of figures a world offers; the extra ones, beyond the first 50, are `npc` (MAP-22, decided 2026-11-29). */
   figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
   figureFrameSide: { min: 8, max: 256 },
@@ -144,27 +142,16 @@ export const worldCollectiblesSchema = z.strictObject({
 });
 export type WorldCollectibles = z.infer<typeof worldCollectiblesSchema>;
 
-/** `manifest.json` of one format version: exactly these fields (14.4). `$schema` only names the schema. */
-const manifestOf = <V extends WorldFormatVersion>(formatVersion: V) =>
-  z.strictObject({
-    $schema: z.string().optional(),
-    kind: z.literal(WORLD_KIND),
-    formatVersion: z.literal(formatVersion),
-    name: z.string().trim().min(1).max(WORLD_LIMITS.nameLength),
-    startMap: idSchema,
-    tileWidth: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),
-    tileHeight: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),
-  });
-
-/** `manifest.json` of format version 2. */
-export const worldManifestV2Schema = manifestOf(2);
-/** `manifest.json` of format version 3: the same fields. */
-export const worldManifestV3Schema = manifestOf(3);
-/** `manifest.json` of any version the platform reads. */
-export const worldManifestSchema = z.discriminatedUnion("formatVersion", [
-  worldManifestV2Schema,
-  worldManifestV3Schema,
-]);
+/** `manifest.json`: exactly these fields (14.4). `$schema` only names the schema. */
+export const worldManifestSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal(WORLD_KIND),
+  formatVersion: z.literal(3),
+  name: z.string().trim().min(1).max(WORLD_LIMITS.nameLength),
+  startMap: idSchema,
+  tileWidth: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),
+  tileHeight: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),
+});
 export type WorldManifest = z.infer<typeof worldManifestSchema>;
 
 /** The kinds of figure the avatar editor asks for first (7.3, decided 2026-11-17). */
@@ -183,29 +170,20 @@ export type WorldFigureTier = (typeof WORLD_FIGURE_TIERS_V3)[number];
 export const WORLD_ROLE_TIERS = { vip: "tier1", staff: "tier2", admin: "tier3" } as const;
 
 /**
- * One figure of `avatar/figures.json`: an id, an optional label, the kind, the mandatory tier and its
- * PixelLab metadata (14.4).
+ * One figure of `avatar/figures.json`: an id, an optional label, the kind, the mandatory tier and its PixelLab metadata,
+ * and the optional `wave`, the name of an animation of the metadata that an NPC plays while it stands (14.4).
  */
-export const worldFigureSchema = z.strictObject({
+export const worldFigureV3Schema = z.strictObject({
   id: idSchema,
   label: z.string().trim().min(1).max(WORLD_LIMITS.labelLength).optional(),
   /** The kind the editor asks for first. `other` is a kind of its own, so every figure names one. */
   type: z.enum(WORLD_FIGURE_TYPES),
-  /** Who may choose the figure: `tier1` vip, `tier2` staff, `tier3` admin. */
-  tier: z.enum(WORLD_FIGURE_TIERS),
+  /** Who may choose the figure: `tier1` vip, `tier2` staff, `tier3` admin; `npc` for the figures only NPCs use. */
+  tier: z.enum(WORLD_FIGURE_TIERS_V3),
   /** The metadata file, relative to `avatar/figures.json`, e.g. `wedding-guest/metadata.json`. */
   metadata: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\.json$/, "the path of a JSON file in avatar/"),
-});
-export type WorldFigureV2 = z.infer<typeof worldFigureSchema>;
-
-/**
- * One figure of format version 3: the tier `npc` besides those of the roles, and the optional `wave`, the name of an
- * animation of the figure's metadata that an NPC plays while it stands (14.4).
- */
-export const worldFigureV3Schema = worldFigureSchema.extend({
-  tier: z.enum(WORLD_FIGURE_TIERS_V3),
   /** The animation of the metadata an NPC waves with, e.g. `waving`. */
   wave: z
     .string()
@@ -215,13 +193,6 @@ export const worldFigureV3Schema = worldFigureSchema.extend({
 export type WorldFigure = z.infer<typeof worldFigureV3Schema>;
 
 /** `avatar/figures.json`: the complete figures a guest can choose from (14.4, 7.3). */
-export const worldFiguresSchema = z.strictObject({
-  $schema: z.string().optional(),
-  figures: z.array(worldFigureSchema).min(1).max(WORLD_LIMITS.figures),
-});
-export type WorldFiguresV2 = z.infer<typeof worldFiguresSchema>;
-
-/** `avatar/figures.json` of format version 3. */
 export const worldFiguresV3Schema = z.strictObject({
   $schema: z.string().optional(),
   figures: z.array(worldFigureV3Schema).min(1).max(WORLD_LIMITS.figuresV3),
@@ -831,8 +802,8 @@ export const publicWorldSchema = z.object({
   indicators: z.array(worldIndicatorSettingSchema).default([]),
   /** The id of the welcome dialogue that opens once on the first entry (GAME-17); null: nothing opens. */
   welcomeDialogue: z.string().nullable().default(null),
-  /** The format version of the package: version 3 portals are clicked like clickable objects (story 6.2c.2, 14.2). */
-  formatVersion: z.number().int().default(2),
+  /** The format version of the package (14.4): 3, the only version the platform reads. */
+  formatVersion: z.number().int().default(3),
   /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
   bird: z.boolean().default(false),
   /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */

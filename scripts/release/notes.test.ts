@@ -69,6 +69,21 @@ describe("changelog from commit messages", () => {
     });
   });
 
+  it("[OPS-19] lists a `change:` commit under Changed and drops the prefix", () => {
+    expect(classifyCommit(commit("change: read world format version 3 only"))).toEqual({
+      section: "Changed",
+      text: "Read world format version 3 only",
+    });
+    expect(classifyCommit(commit("change(world): Drop format 2"))).toEqual({
+      section: "Changed",
+      text: "Drop format 2",
+    });
+    expect(classifyCommit(commit("step 6.3a - change: Drop format 2"))).toEqual({
+      section: "Changed",
+      text: "Drop format 2",
+    });
+  });
+
   it("[OPS-19] lists everything without a comparison link before the first release", () => {
     const text = buildChangelog({
       commits: [commit("Something")],

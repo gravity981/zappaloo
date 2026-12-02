@@ -265,7 +265,7 @@ describe("world atlases", () => {
   it("[MAP-30] an import folder without atlases gets them; a second run changes nothing", async () => {
     const folder = mkdtempSync(join(tmpdir(), "zappaloo-atlas-"));
     folders.push(folder);
-    const files = testWorldFiles(2);
+    const files = testWorldFiles();
     for (const [path, bytes] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), bytes);
@@ -280,9 +280,9 @@ describe("world atlases", () => {
     expect(await ensureAtlases(folder, figures, mapIds)).toBe(true);
     const indexPath = join(folder, WORLD_ATLAS_INDEX);
     const index = worldAtlasIndexSchema.parse(JSON.parse(readFileSync(indexPath, "utf8")));
-    // Format version 2: figures and collection tiles, no bird.
-    expect(Object.keys(index.figures)).toHaveLength(5);
-    expect(index.bird).toBeUndefined();
+    // The figures (the NPC's too), the bird and the collection tiles.
+    expect(Object.keys(index.figures)).toHaveLength(6);
+    expect(index.bird).toBeDefined();
     expect(index.pictures["tilesets/portal.png"]).toBeDefined();
     for (const atlas of index.atlases) expect(existsSync(join(folder, atlas.file))).toBe(true);
 
@@ -294,7 +294,7 @@ describe("world atlases", () => {
   it("[MAP-30] the atlases of an older layout are replaced by those of the current one", async () => {
     const folder = mkdtempSync(join(tmpdir(), "zappaloo-atlas-"));
     folders.push(folder);
-    const files = testWorldFiles(2);
+    const files = testWorldFiles();
     for (const [path, bytes] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), bytes);

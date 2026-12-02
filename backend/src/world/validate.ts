@@ -16,7 +16,7 @@ import { checkFigures } from "./figures.ts";
 import { checkDoor } from "./door.ts";
 import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
-import { worldV2, worldV3 } from "@zappaloo/shared";
+import { worldV3 } from "@zappaloo/shared";
 import { checkAudio, checkAudioUsed } from "./audio.ts";
 import { checkBird } from "./bird.ts";
 import { checkCollectibles, checkSetsUsed } from "./collectibles.ts";
@@ -42,34 +42,14 @@ export type WorldCheck =
   | { ok: false; findings: WorldFinding[] };
 
 /**
- * Whether a path is part of the layout of a format version (14.4): an entry of the definition of its kind
+ * Whether a path is part of the layout of the world package (14.4): an entry of the definition of its kind
  * matches it. Folders and files are matched by their own entries, because a folder pattern also matches
- * the paths below it. A version that is not known is checked against the newest layout.
+ * the paths below it.
  */
-export function inWorldLayout(
-  path: string,
-  kind: "file" | "folder" = "file",
-  version = 3,
-): boolean {
-  const definition = version === 2 ? worldV2 : worldV3;
-  return definition.layout.some(
+export function inWorldLayout(path: string, kind: "file" | "folder" = "file"): boolean {
+  return worldV3.layout.some(
     (entry) => (entry.kind === "folder") === (kind === "folder") && entry.match.test(path),
   );
-}
-
-/** The format version a manifest names: 2 or 3; anything else (or no manifest) counts as the newest. */
-function versionOf(entry: { kind: string; data?: Buffer } | undefined): number {
-  if (entry?.data === undefined) return 3;
-  try {
-    const raw = JSON.parse(entry.data.toString("utf8")) as unknown;
-    const version =
-      typeof raw === "object" && raw !== null && "formatVersion" in raw
-        ? raw.formatVersion
-        : undefined;
-    return version === 2 ? 2 : 3;
-  } catch {
-    return 3;
-  }
 }
 
 /** The names of all files in `audio/`, also those refused by `checkAudio` (so a map does not report them again). */
@@ -123,18 +103,16 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
     throw error;
   }
 
-  // The format version decides which layout and which rules apply, so it is read before the files are sorted.
-  const version = versionOf(entries.find((entry) => entry.path === "manifest.json"));
   const findings: WorldFinding[] = [];
   const files = new Map<string, Buffer>();
   for (const entry of entries) {
     if (entry.kind === "directory") {
-      if (!inWorldLayout(entry.path, "folder", version)) {
+      if (!inWorldLayout(entry.path, "folder")) {
         findings.push(errorFinding(entry.path, "file_not_in_layout", "not part of the layout"));
       }
       continue;
     }
-    if (!inWorldLayout(entry.path, "file", version)) {
+    if (!inWorldLayout(entry.path, "file")) {
       findings.push(errorFinding(entry.path, "file_not_in_layout", "not part of the layout"));
       continue;
     }
@@ -142,7 +120,7 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   }
 
   // Sizes and images: every JSON file is at most 5 MB, every PNG at most 8 MB and 4096 pixels a side. The sound files
-  // of format version 3 have limits of their own (`checkAudio`).
+  // have limits of their own (`checkAudio`).
   const images = new Map<string, PngSize>();
   for (const [path, data] of files) {
     if (path.endsWith(".json")) {
@@ -197,7 +175,7 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
         errorFinding(
           "manifest.json",
           "format_version",
-          `format version ${JSON.stringify(version)} is not read by the platform`,
+          `format version ${JSON.stringify(version)} is not read by the platform, which reads version ${WORLD_FORMAT_VERSIONS.join(", ")} only`,
         ),
       );
     } else {
@@ -207,26 +185,23 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
     }
   }
 
-  const figureCheck = checkFigures(files, images, version);
+  const figureCheck = checkFigures(files, images);
   findings.push(...figureCheck.findings);
   const figures = figureCheck.figures;
 
-  // The collectible sets of format version 3, which the maps' collectibles name.
-  const collectibleCheck = version >= 3 ? checkCollectibles(files, images) : undefined;
-  if (collectibleCheck !== undefined) findings.push(...collectibleCheck.findings);
+  // The collectible sets, which the maps' collectibles name.
+  const collectibleCheck = checkCollectibles(files, images);
+  findings.push(...collectibleCheck.findings);
   // A refused file leaves the sets unknown, so that a map does not add a finding for every item.
-  const collectibleSetIds =
-    version < 3
+  const collectibleSetIds = files.has(WORLD_COLLECTIBLES_FILE)
+    ? collectibleCheck.sets === undefined
       ? undefined
-      : files.has(WORLD_COLLECTIBLES_FILE)
-        ? collectibleCheck?.sets === undefined
-          ? undefined
-          : new Set(collectibleCheck.sets.map((set) => set.id))
-        : new Set<string>();
+      : new Set(collectibleCheck.sets.map((set) => set.id))
+    : new Set<string>();
 
-  // The sound files of format version 3, which the maps' sounds and music name (MAP-27).
-  const audioCheck = version >= 3 ? checkAudio(files) : undefined;
-  if (audioCheck !== undefined) findings.push(...audioCheck.findings);
+  // The sound files, which the maps' sounds and music name (MAP-27).
+  const audioCheck = checkAudio(files);
+  findings.push(...audioCheck.findings);
 
   // The maps, each on its own, then the references between them.
   const mapPaths = [...files.keys()].filter((path) => path.startsWith("maps/"));
@@ -243,10 +218,9 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       tileHeight: manifest?.tileHeight,
       files,
       images,
-      formatVersion: manifest?.formatVersion ?? version,
       ...(figures === undefined ? {} : { figureIds: new Set(figures.map((figure) => figure.id)) }),
       ...(collectibleSetIds === undefined ? {} : { collectibleSetIds }),
-      ...(audioCheck === undefined ? {} : { audioFiles: audioPaths(files) }),
+      audioFiles: audioPaths(files),
     });
     findings.push(...result.findings);
     if (result.info !== undefined) infos.push(result.info);
@@ -254,13 +228,13 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
   findings.push(...checkMapReferences(infos, manifest?.startMap, mapIds));
 
   // Sets that no collectible names; reported only when every map could be read.
-  if (collectibleCheck?.sets !== undefined && infos.length === mapPaths.length) {
+  if (collectibleCheck.sets !== undefined && infos.length === mapPaths.length) {
     const used = new Set(infos.flatMap((info) => [...info.collectibleSets]));
     findings.push(...checkSetsUsed(collectibleCheck.sets, used));
   }
 
   // Sound files that no map names; reported only when every map could be read.
-  if (audioCheck !== undefined && infos.length === mapPaths.length) {
+  if (infos.length === mapPaths.length) {
     const used = new Set(infos.flatMap((info) => [...info.audioFiles]));
     findings.push(...checkAudioUsed(audioCheck.names, used));
   }
@@ -277,10 +251,9 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
     }
   }
 
-  // The bird belongs to format version 3; in version 2 the folder `ambient/` is not part of the layout.
-  if (version >= 3) findings.push(...checkBird(files, images).findings);
-  // The loading animation belongs to format version 3 as well (MAP-29).
-  if (version >= 3) findings.push(...checkLoading(files, images).findings);
+  // The bird and the loading animation (MAP-29).
+  findings.push(...checkBird(files, images).findings);
+  findings.push(...checkLoading(files, images).findings);
 
   const door = checkDoor(files, images);
   findings.push(...door.findings);

@@ -339,11 +339,7 @@ function propertyOf(object: TiledObject, name: string): unknown {
 }
 
 /** Parses and prepares a map of the world. `json` is the Tiled JSON as the server sends it. */
-export function parseMap(
-  id: string,
-  json: unknown,
-  options: { clickablePortals?: boolean; sound?: boolean } = {},
-): ParsedMap {
+export function parseMap(id: string, json: unknown): ParsedMap {
   const map = tiledMapSchema.parse(json);
   const size: TileSize = { width: map.tilewidth, height: map.tileheight };
   const sources = tileSources(map.tilesets);
@@ -442,8 +438,8 @@ export function parseMap(
             });
           }
         }
-        if (type === "portal" && options.clickablePortals === true) {
-          // Format version 3: a portal is clicked like a clickable object, with no arrow and no trigger area (14.2).
+        if (type === "portal") {
+          // A portal is clicked like a clickable object, with no arrow and no trigger area (14.2).
           const targetMap = stringOf(propertyOf(object, "targetMap"));
           const targetSpawn = stringOf(propertyOf(object, "targetSpawn"));
           clickables.push({
@@ -454,15 +450,6 @@ export function parseMap(
               ...(targetSpawn === undefined ? {} : { targetSpawn }),
             },
           });
-        } else if (type === "portal" && image.trigger !== undefined) {
-          // Format version 2: a portal's tile is its arrow, and its trigger polygon is the trigger area (14.2).
-          portals.push({
-            name: object.name ?? "",
-            objectId: object.id,
-            polygon: image.trigger.map(toPixel),
-            targetMap: stringOf(propertyOf(object, "targetMap")),
-            targetSpawn: stringOf(propertyOf(object, "targetSpawn")),
-          });
         }
         if (type === "collectible") {
           // A collectible without a set belongs to nothing and is not picked up (the validator refuses it).
@@ -471,7 +458,7 @@ export function parseMap(
             // No action: a collectible takes only the label and the approach point (decision 5).
             const area = clickableOf(object, rectangleToPolygon(x, y, image.width, image.height));
             delete area.preset;
-            const sound = options.sound === true ? pickupSoundOf(object) : undefined;
+            const sound = pickupSoundOf(object);
             collectibles.push({
               ...area,
               objectId: object.id,
@@ -500,7 +487,7 @@ export function parseMap(
         points.set(object.name, toScreen(object.x, object.y));
       } else if (type === "npc" && object.point === true) {
         npcObjects.push({ object, position: toScreen(object.x, object.y) });
-      } else if (type === "sound" && object.point === true && options.sound === true) {
+      } else if (type === "sound" && object.point === true) {
         const sound = soundOf(object, toScreen(object.x, object.y));
         if (sound !== undefined) sounds.push(sound);
       } else if (type === "path" && object.polyline !== undefined) {
@@ -570,7 +557,7 @@ export function parseMap(
     }),
     atmosphere: atmosphereOf(map),
     sounds,
-    ...(options.sound === true ? musicOf(map) : {}),
+    ...musicOf(map),
     drawnLayers,
   };
 }

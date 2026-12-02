@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| open | Living-world pilot | 6.2 | `feature/epic-6.3-drop-world-format-2` |
+| ready | Living-world pilot | 6.2 | `feature/epic-6.3-drop-world-format-2` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 

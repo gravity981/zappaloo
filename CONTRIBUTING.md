@@ -40,7 +40,8 @@ in CI order.
 
 The release notes list the commit messages since the previous release, so write each
 first line for the people who use the app. Start with `feat:` (or `Add`) for something
-new and `fix:` (or `Fix`) for a fix; other commits are listed as changes.
+new, `fix:` (or `Fix`) for a fix and `change:` for a change of something that exists; other
+commits are listed as changes too.
 Housekeeping that users don't care about starts with `chore:`, `docs:`, `test:`, `ci:`
 or `build:` and is left out, as is a bare `step 1d`. Dependabot's commits are listed
 separately. Details: [spec/sw-architecture.md](spec/sw-architecture.md), section 23.3.1.
