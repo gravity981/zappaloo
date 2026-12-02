@@ -2,7 +2,7 @@
 # browser layer below is rebuilt only when that version changes, not on every
 # change of the dependencies. Until the project has a package-lock.json (stage 1
 # creates it), PLAYWRIGHT_FALLBACK_VERSION is used.
-FROM node:26.13.0-bookworm-slim AS playwright-version
+FROM node:26.13.1-bookworm-slim AS playwright-version
 ARG PLAYWRIGHT_FALLBACK_VERSION=1.64.1
 # .devcontainer/Dockerfile always exists, so the wildcard may match no lock file yet
 COPY .devcontainer/Dockerfile package-lock.jso[n] /tmp/ctx/
@@ -46,7 +46,7 @@ RUN curl -fsSL https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg \
 # because the Playwright browsers below need node while the image is built.
 # Keep in sync with .node-version (CI) and infrastructure/docker/Dockerfile (image);
 # scripts/ci/workflows.test.ts checks this.
-ARG NODE_VERSION=26.13.0
+ARG NODE_VERSION=26.13.1
 RUN case "$(dpkg --print-architecture)" in \
         amd64) arch=x64 ;; \
         arm64) arch=arm64 ;; \
