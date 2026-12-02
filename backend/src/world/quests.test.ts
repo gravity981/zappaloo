@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   hiddenCollectibles,
+  npcDialogues,
   questState,
+  questStates,
   type QuestDefinition,
   type QuestFacts,
   type QuestRecord,
@@ -18,7 +20,10 @@ function facts(
     talk?: string[];
     finds?: Record<string, number>;
     talks?: Record<string, TalkTimes>;
-    records?: Record<string, { completed?: number; reset?: number }>;
+    records?: Record<
+      string,
+      { completed?: number; reset?: number; stage?: number; stageAt?: number }
+    >;
   } = {},
 ): QuestFacts {
   const objects = {
@@ -35,6 +40,8 @@ function facts(
         {
           completedAt: record.completed === undefined ? null : at(record.completed),
           resetAt: record.reset === undefined ? null : at(record.reset),
+          stage: record.stage ?? null,
+          stageAt: record.stageAt === undefined ? null : at(record.stageAt),
         },
       ]),
     ),
@@ -258,5 +265,170 @@ describe("the collectibles a quest hides (QST-06)", () => {
       questState(quest, facts()),
     );
     expect(hiddenCollectibles(states)).toEqual(["garten/ring-1", "garten/ring-2"]);
+  });
+});
+
+describe("the stage reached is stored and never goes back (QST-02, decision 16)", () => {
+  it("[QST-02] a new talk to the NPC of an earlier stage does not move the guest back", () => {
+    const quest: QuestDefinition = {
+      id: "two",
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "cook")] }, { tasks: [ring("ring-1")] }],
+    };
+    // The cook was talked to at minute 1, so stage 2 is current since then and stored; the cook is talked to again.
+    const stored = { two: { stage: 2, stageAt: 1 } };
+    const state = questState(
+      quest,
+      facts({ talks: { "garten/cook": talk(1, 9) }, records: stored }),
+    );
+    expect(state).toMatchObject({ stage: 2, done: 0, total: 1, since: at(1) });
+    // Without the stored stage the rules start at stage 1 and find it done again; with it nothing is redone.
+    expect(state.hidden).toEqual([]);
+  });
+
+  it("[QST-02] a stored stage survives a quest edit that removes stages: the last one stays current", () => {
+    const state = questState(
+      groomQuest,
+      facts({ records: { rings: { stage: 7, stageAt: 3 } }, talks: { "kirche/groom": talk(1) } }),
+    );
+    expect(state).toMatchObject({ stage: 2, complete: false });
+  });
+
+  it("[QST-02] one talk never does the tasks of two stages in a row", () => {
+    const quest: QuestDefinition = {
+      id: "twice",
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "cook")] }, { tasks: [talkTo("garten", "cook")] }],
+    };
+    // One talk at minute 5: stage 1 is done, stage 2 became current at that very moment and needs a later talk.
+    expect(questState(quest, facts({ talks: { "garten/cook": talk(5) } }))).toMatchObject({
+      stage: 2,
+      complete: false,
+      since: at(5),
+    });
+    // A second talk, later, does stage 2.
+    expect(questState(quest, facts({ talks: { "garten/cook": talk(5, 6) } }))).toMatchObject({
+      stage: 3,
+      complete: true,
+    });
+  });
+
+  it("[QST-02] the start talk is no task of the first stage", () => {
+    const quest: QuestDefinition = {
+      id: "start",
+      start: { map: "kirche", object: "groom" },
+      stages: [{ tasks: [talkTo("kirche", "groom")] }],
+    };
+    // The talk that starts the quest does not do the first stage's task of talking to the same NPC.
+    expect(questState(quest, facts({ talks: { "kirche/groom": talk(2) } }))).toMatchObject({
+      started: true,
+      stage: 1,
+      done: 0,
+      since: at(2),
+    });
+    expect(questState(quest, facts({ talks: { "kirche/groom": talk(2, 3) } }))).toMatchObject({
+      complete: true,
+    });
+  });
+
+  it("[QST-07] the reset puts the stage back: a stored stage is gone with the reset", () => {
+    // After the reset the record has a reset time and no stage; talks before it count for nothing.
+    const state = questState(
+      groomQuest,
+      facts({ talks: { "kirche/groom": talk(1) }, records: { rings: { reset: 2 } } }),
+    );
+    expect(state).toMatchObject({ started: false, stage: 0 });
+    expect(state.hidden).toEqual(["garten/ring-1", "garten/ring-2"]);
+  });
+});
+
+describe("the dialogue each NPC shows (QST-04, decisions 6, 7, 12 and 17)", () => {
+  const entry = (stage: number, dialogue: string | null, map = "kirche", object = "groom") => ({
+    stage,
+    map,
+    object,
+    dialogue,
+  });
+  /** The groom of decision 6: "not started" says the rings are lost, stage 2 asks for them, "complete" thanks. */
+  const groom: QuestDefinition = {
+    ...groomQuest,
+    dialogues: [entry(0, "lost"), entry(2, "bring"), entry(3, "thanks")],
+  };
+  const showing = (quests: QuestDefinition[], input: Parameters<typeof facts>[0] = {}) =>
+    npcDialogues(quests, questStates(quests, facts(input)));
+
+  it("[QST-04] the NPC shows the dialogue of the guest's state, and a stage without an entry keeps the one before", () => {
+    expect(showing([groom]).get("kirche/groom")).toBe("lost");
+    const started = { "kirche/groom": talk(1) };
+    // Stage 1 has no entry: the dialogue of "not started" stays until stage 2 names another.
+    expect(showing([groom], { talks: started }).get("kirche/groom")).toBe("lost");
+    const rings = { "garten/ring-1": 2, "garten/ring-2": 3 };
+    expect(showing([groom], { talks: started, finds: rings }).get("kirche/groom")).toBe("bring");
+    // Complete: the last entry stays, so the groom never falls back to "I lost the rings!".
+    expect(
+      showing([groom], { talks: { "kirche/groom": talk(1, 4) }, finds: rings }).get("kirche/groom"),
+    ).toBe("thanks");
+  });
+
+  it("[QST-04] an NPC without an entry in a state it has reached is not listed and runs its normal action", () => {
+    const later: QuestDefinition = { ...groom, dialogues: [entry(3, "thanks")] };
+    expect(showing([later]).has("kirche/groom")).toBe(false);
+    expect(showing([{ ...groom, dialogues: undefined }]).size).toBe(0);
+  });
+
+  it("[QST-04] unfinished quests come first in the admin's order, then the completed ones", () => {
+    const done: QuestDefinition = {
+      id: "done",
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "cook")] }],
+      dialogues: [entry(2, "first-done", "kirche", "groom")],
+    };
+    const open: QuestDefinition = {
+      id: "open",
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "gardener")] }],
+      dialogues: [entry(1, "second-open", "kirche", "groom")],
+    };
+    // The completed quest comes first in the tab, the unfinished one still decides: it is not blocked.
+    expect(showing([done, open], { talks: { "garten/cook": talk(1) } }).get("kirche/groom")).toBe(
+      "second-open",
+    );
+    // Both unfinished: the order of the tab decides.
+    expect(showing([open, { ...done, dialogues: [entry(1, "other")] }]).get("kirche/groom")).toBe(
+      "second-open",
+    );
+  });
+
+  it('[QST-04] an entry "normal action" lets go of the NPC: a later quest\'s dialogue shows, and without one the NPC runs its normal action', () => {
+    const priest = (dialogue: string | null, id: string): QuestDefinition => ({
+      id,
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "cook")] }],
+      dialogues: [entry(1, dialogue, "kirche", "priest")],
+    });
+    expect(showing([priest(null, "a"), priest("later-quest", "b")]).get("kirche/priest")).toBe(
+      "later-quest",
+    );
+    expect(showing([priest(null, "a")]).has("kirche/priest")).toBe(false);
+    // The first quest whose entry is a dialogue decides, also when a quest after it says "normal action".
+    expect(
+      showing([priest("first", "a"), priest(null, "b"), priest("third", "c")]).get("kirche/priest"),
+    ).toBe("first");
+  });
+
+  it('[QST-04] a stage that says "normal action" returns the NPC to its own action', () => {
+    const priest: QuestDefinition = {
+      id: "p",
+      start: null,
+      stages: [{ tasks: [talkTo("garten", "cook")] }],
+      dialogues: [
+        entry(1, "quest-dialogue", "kirche", "priest"),
+        entry(2, null, "kirche", "priest"),
+      ],
+    };
+    expect(showing([priest]).get("kirche/priest")).toBe("quest-dialogue");
+    expect(showing([priest], { talks: { "garten/cook": talk(1) } }).has("kirche/priest")).toBe(
+      false,
+    );
   });
 });

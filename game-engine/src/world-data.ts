@@ -69,6 +69,11 @@ export interface LoadedWorld {
   audio: Map<string, string>;
   /** The collectibles the guest has picked up, as `<map id>/<object name>`; they are not drawn (GAME-47). */
   collected: Set<string>;
+  /**
+   * The collectibles of quests the guest has not reached, as `<map id>/<object name>`: they are not drawn and cannot be
+   * picked up until a start talk or a completed stage shows them (QST-06). The game removes a key when it is shown.
+   */
+  hidden: Set<string>;
   /** The actions the admin assigned to clickable objects, by `<map id>/<object name>` (MAP-15). */
   actions: Map<string, WorldObjectAction>;
   /** The NPCs whose action is a dialogue, by `<map id>/<NPC name>` (MAP-21, CNT-09): figure name, greeting and portrait. */
@@ -232,6 +237,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
         .map((name) => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)]),
     ),
     collected: new Set(summary.collected.map((item) => `${item.map}/${item.object}`)),
+    hidden: new Set(summary.hiddenCollectibles.map((item) => `${item.map}/${item.object}`)),
     actions: new Map(summary.actions.map((item) => [`${item.map}/${item.object}`, item.action])),
     npcs: new Map(summary.npcs.map((item) => [`${item.map}/${item.name}`, item])),
     dialogues: new Map(summary.dialogues.map((item) => [item.id, item.name])),

@@ -1,6 +1,6 @@
-// The rules of the quests (sw-architecture.md 3.10, QST-02, QST-06, QST-07), without the database: the current stage of
-// each quest, the tasks of that stage the guest has done, the completion, and the collectibles of the stages that are
-// not current yet, which the guest does not see.
+// The rules of the quests (sw-architecture.md 3.10, QST-02, QST-04, QST-06, QST-07), without the database: the current
+// stage of each quest, the tasks of that stage the guest has done, the completion, the collectibles of the stages that
+// are not current yet, which the guest does not see, and the dialogue each NPC shows the guest.
 
 /** One task of a quest: pick up a collectible or talk to an NPC, named by map id and object name (MAP-15, MAP-21). */
 export interface QuestTask {
@@ -14,11 +14,24 @@ export interface QuestStage {
   tasks: QuestTask[];
 }
 
+/**
+ * What an NPC shows in one state of a quest (QST-04): a dialogue, or null for "normal action". `stage` counts as
+ * `QuestState.stage` does: 0 "not started", 1 … n the stages, n + 1 "complete".
+ */
+export interface QuestStageDialogue {
+  stage: number;
+  map: string;
+  object: string;
+  dialogue: string | null;
+}
+
 /** A quest as the admin defined it. `start` is the NPC whose talk starts the quest, null for a quest that is active from the beginning. */
 export interface QuestDefinition {
   id: string;
   start: { map: string; object: string } | null;
   stages: QuestStage[];
+  /** The stage dialogues; a quest may have none. */
+  dialogues?: QuestStageDialogue[];
 }
 
 /** The talks of one guest to one NPC: the time of the first and of the last (QST-03). */
@@ -27,10 +40,15 @@ export interface TalkTimes {
   last: Date;
 }
 
-/** What is stored of a quest for one guest (QST-02, QST-07): the completion and the time of the admin's last reset. */
+/**
+ * What is stored of a quest for one guest (QST-02, QST-07): the completion, the time of the admin's last reset, and the
+ * stage reached with the moment it became current (decision 16), which progress never goes back from.
+ */
 export interface QuestRecord {
   completedAt: Date | null;
   resetAt: Date | null;
+  stage?: number | null;
+  stageAt?: Date | null;
 }
 
 /** What the rules need to know about the world and the guest. Keys are `<map>/<object>`. */
@@ -66,6 +84,8 @@ export interface QuestState {
   completedAt: Date | undefined;
   /** The collectibles of the quest the guest does not see yet, as `<map>/<object>` (QST-06). */
   hidden: string[];
+  /** The moment the current stage became current; undefined for the first stage of a quest active from the beginning. */
+  since: Date | undefined;
 }
 
 const keyOf = (map: string, object: string): string => `${map}/${object}`;
@@ -75,14 +95,15 @@ const later = (a: Date | undefined, b: Date | undefined): Date | undefined =>
   a === undefined ? b : b === undefined || a >= b ? a : b;
 
 /**
- * The moment a talk counts from `since` on (undefined: any talk counts): the first talk when it is not earlier, else
- * the last talk when that is not earlier. The talk table keeps only the first and the last time, so a talk between the
- * two is taken as the last one.
+ * The moment of a talk made after `since` (undefined: any talk counts): the first talk when it is later, else the last
+ * talk when that is later. The talk table keeps only the first and the last time, so a talk between the two is taken as
+ * the last one. A talk at the very moment of `since` does not count: it is the talk that made the stage current, and
+ * one talk never does the tasks of two stages (decision 16).
  */
 function talkSince(talk: TalkTimes | undefined, since: Date | undefined): Date | undefined {
   if (talk === undefined) return undefined;
-  if (since === undefined || talk.first >= since) return talk.first;
-  return talk.last >= since ? talk.last : undefined;
+  if (since === undefined || talk.first > since) return talk.first;
+  return talk.last > since ? talk.last : undefined;
 }
 
 /**
@@ -94,6 +115,8 @@ function talkSince(talk: TalkTimes | undefined, since: Date | undefined): Date |
  *   beginning, so its items do not stay hidden for good. A quest without any counting task is never complete.
  * - The start talk is not a task. The first stage is current from the start talk on, or from the beginning in a quest
  *   without a start; each later stage from the moment the last task of the stage before was done.
+ * - The stage reached is stored with the moment it became current (decision 16): the rules start from it, so progress
+ *   never goes back, also when the guest talks again to an NPC of an earlier stage.
  * - A find counts whenever it was made: a find earlier than its stage is done the moment the stage became current. A
  *   talk counts only from the moment its stage became current; in the first stage of a quest without a start, any talk.
  * - Talks before the admin's last reset of the quest count for nothing in it (QST-07); the reset deleted the finds.
@@ -111,7 +134,7 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
       .slice(index)
       .flatMap((tasks) => tasks.filter((task) => task.kind === "collect"))
       .map((task) => keyOf(task.map, task.object));
-  const base = { id: quest.id, stages: quest.stages.length, done: 0, total: 0 };
+  const base = { id: quest.id, stages: quest.stages.length, done: 0, total: 0, since: undefined };
 
   if (record?.completedAt != null) {
     return {
@@ -129,8 +152,18 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
     quest.start !== null && facts.exists("talk", keyOf(quest.start.map, quest.start.object))
       ? keyOf(quest.start.map, quest.start.object)
       : null;
-  const startedAt = start === null ? undefined : talkSince(facts.talks.get(start), resetAt);
-  const started = start === null || startedAt !== undefined;
+  // A stored stage means the quest was started and reached that stage; it holds after a change of the quest too.
+  const storedStage =
+    record?.stage != null && record.stage >= 1 && record.stageAt != null
+      ? Math.min(record.stage, Math.max(stages.length, 1))
+      : undefined;
+  const startedAt =
+    storedStage !== undefined
+      ? undefined
+      : start === null
+        ? undefined
+        : talkSince(facts.talks.get(start), resetAt);
+  const started = storedStage !== undefined || start === null || startedAt !== undefined;
   const open = { ...base, started, complete: false, stored: false, completedAt: undefined };
   if (!started) return { ...open, stage: 0, hidden: collectiblesFrom(0) };
   if (stages.length === 0 || stages.every((tasks) => tasks.length === 0)) {
@@ -138,9 +171,11 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
     return { ...open, stage: stages.length === 0 ? 0 : 1, hidden: [] };
   }
 
-  // The moment the current stage became current; undefined is "from the beginning" (no start, no reset).
-  let current = startedAt ?? resetAt;
+  // The moment the current stage became current; undefined is "from the beginning" (no start, no reset). The first
+  // stage the rules look at is the stored one: the stages before it are done.
+  let current = storedStage === undefined ? (startedAt ?? resetAt) : (record?.stageAt ?? undefined);
   for (const [index, tasks] of stages.entries()) {
+    if (storedStage !== undefined && index < storedStage - 1) continue;
     const doneAt = tasks.map((task) => {
       const key = keyOf(task.map, task.object);
       if (task.kind === "collect") {
@@ -156,6 +191,7 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
         done: doneAt.filter((at) => at !== undefined).length,
         total: tasks.length,
         hidden: collectiblesFrom(index + 1),
+        since: current,
       };
     }
     for (const at of doneAt) current = later(current, at);
@@ -168,6 +204,7 @@ export function questState(quest: QuestDefinition, facts: QuestFacts): QuestStat
     stored: false,
     completedAt: current ?? new Date(0),
     hidden: [],
+    since: undefined,
   };
 }
 
@@ -179,4 +216,42 @@ export function questStates(quests: readonly QuestDefinition[], facts: QuestFact
 /** The collectibles that at least one quest hides from the guest, as `<map>/<object>`. */
 export function hiddenCollectibles(states: readonly QuestState[]): string[] {
   return [...new Set(states.flatMap((state) => state.hidden))];
+}
+
+/** What the NPCs show the guest, by `<map>/<object>`: the id of a dialogue; an NPC that is not listed runs its normal action. */
+export type NpcDialogues = ReadonlyMap<string, string>;
+
+/**
+ * The dialogue each NPC shows the guest (QST-04, decisions 7, 12 and 17). Of the quests with an entry for an NPC the
+ * unfinished ones come first in the admin's order, then the completed ones in that order; the first whose entry is a
+ * dialogue decides, an entry "normal action" lets go of the NPC, and without any the NPC runs its normal action. Within
+ * a quest the NPC follows the highest state at or below the guest's with an entry for it, so an entry stays until a later
+ * state names another, also after the quest is complete.
+ */
+export function npcDialogues(
+  quests: readonly QuestDefinition[],
+  states: readonly QuestState[],
+): NpcDialogues {
+  const stateOf = new Map(states.map((state) => [state.id, state]));
+  const ordered = [
+    ...quests.filter((quest) => stateOf.get(quest.id)?.complete !== true),
+    ...quests.filter((quest) => stateOf.get(quest.id)?.complete === true),
+  ];
+  const result = new Map<string, string>();
+  for (const quest of ordered) {
+    const state = stateOf.get(quest.id);
+    if (state === undefined) continue;
+    const best = new Map<string, QuestStageDialogue>();
+    for (const entry of quest.dialogues ?? []) {
+      if (entry.stage > state.stage) continue;
+      const key = keyOf(entry.map, entry.object);
+      const kept = best.get(key);
+      if (kept === undefined || entry.stage > kept.stage) best.set(key, entry);
+    }
+    for (const [key, entry] of best) {
+      // "Normal action" lets go of the NPC: a later quest's dialogue still shows (decision 17).
+      if (entry.dialogue !== null && !result.has(key)) result.set(key, entry.dialogue);
+    }
+  }
+  return result;
 }

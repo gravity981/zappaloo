@@ -257,6 +257,18 @@ export function setGamePlayerHeld(game: GameInstance, held: boolean): void {
 }
 
 /**
+ * Tells the running game what a find or a talk changed in the guest's quests (QST-04, QST-06), from the server's answer:
+ * collectibles that are shown now appear without an effect, and NPCs show their new dialogue, without a reload.
+ */
+export function applyQuestChanges(
+  game: GameInstance,
+  changes: Parameters<WorldScene["applyQuestChanges"]>[0],
+): void {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (scene instanceof WorldScene) scene.applyQuestChanges(changes);
+}
+
+/**
  * The game's sound (GAME-48): `on` is the guest's choice (the speaker button), `hushed` a page open over the game
  * (GAME-11), which fades it out; an NPC dialogue does not hush it. Turning it on inside a click needs
  * `unlockGameSound` in that click as well (iOS).

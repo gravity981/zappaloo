@@ -14,6 +14,7 @@ import {
   dialogues,
   eventSettings,
   questProgress,
+  questStageDialogues,
   questStages,
   questTasks,
   quests,
@@ -49,6 +50,8 @@ import type {
   Achievement,
   AchievementTexts,
   UnlockedAchievement,
+  NpcDialogueChange,
+  QuestChanges,
   TalkResponse,
   WorldObjects,
   WorldStatus,
@@ -67,7 +70,9 @@ import { completeSets, listAchievements, type CollectibleSetInfo } from "./achie
 import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
 import {
   hiddenCollectibles,
+  npcDialogues,
   questStates,
+  type NpcDialogues,
   type QuestDefinition,
   type QuestFacts,
   type QuestRecord,
@@ -86,6 +91,39 @@ const GUEST_ACCESS_SETTING = "worldGuestAccess";
 function keyToObject(key: string): { map: string; object: string } {
   const slash = key.indexOf("/");
   return { map: key.slice(0, slash), object: key.slice(slash + 1) };
+}
+
+interface DialogueRow {
+  id: string;
+  name: string;
+  greeting: string | null;
+  version: Date;
+  hasPortrait: number;
+}
+
+/**
+ * What the game knows of an NPC whose effective action is a dialogue (GAME-37, CNT-09): the figure name, the greeting
+ * for its speech bubble (none when it is empty) and the portrait (CNT-08). None for any other action.
+ */
+function publicNpcOf(
+  rows: ReadonlyMap<string, DialogueRow>,
+  map: string,
+  name: string,
+  action: WorldObjectAction | undefined,
+): PublicNpc | undefined {
+  const row = action?.kind === "dialog" ? rows.get(action.dialogId) : undefined;
+  if (row === undefined) return undefined;
+  return {
+    map,
+    name,
+    title: row.name,
+    ...(row.greeting === null || row.greeting === "" ? {} : { dialog: row.greeting }),
+    ...(row.hasPortrait === 1
+      ? {
+          portrait: `/api/dialogues/${encodeURIComponent(row.id)}/portrait?v=${String(row.version.getTime())}`,
+        }
+      : {}),
+  };
 }
 
 /** A refused package: nothing was imported, and these are its findings (MAP-06). */
@@ -326,6 +364,11 @@ export class WorldService {
   publicWorld(userId?: number): PublicWorld | null {
     const active = this.active();
     if (active === undefined) return null;
+    // What the quests make the NPCs show this guest (QST-04); none without a guest.
+    const questNpcs =
+      userId === undefined
+        ? new Map<string, string>()
+        : this.#questView(active, userId, this.#database.db).dialogues;
     return {
       version: active.importId,
       name: active.name,
@@ -334,8 +377,8 @@ export class WorldService {
       tileHeight: active.tileHeight,
       maps: active.maps.map((map) => map.id),
       figures: active.figures,
-      actions: this.#overridesOf(active),
-      npcs: this.#publicNpcs(active),
+      actions: this.#overridesOf(active, questNpcs),
+      npcs: this.#publicNpcs(active, questNpcs),
       dialogues: this.#dialogueNames(),
       greetings: this.#publicGreetings(active),
       welcomeDialogue: this.welcomeDialogue(),
@@ -345,7 +388,7 @@ export class WorldService {
       hiddenCollectibles:
         userId === undefined
           ? []
-          : this.#hiddenFor(active, userId, this.#database.db).map(keyToObject),
+          : this.#questView(active, userId, this.#database.db).hidden.map(keyToObject),
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
@@ -399,6 +442,11 @@ export class WorldService {
       .where(eq(questTasks.eventId, eventId))
       .orderBy(questTasks.position)
       .all();
+    const entries = db
+      .select()
+      .from(questStageDialogues)
+      .where(eq(questStageDialogues.eventId, eventId))
+      .all();
     return db
       .select()
       .from(quests)
@@ -407,6 +455,14 @@ export class WorldService {
       .all()
       .map((quest) => ({
         id: quest.id,
+        dialogues: entries
+          .filter((entry) => entry.questId === quest.id)
+          .map((entry) => ({
+            stage: entry.stage,
+            map: entry.mapId,
+            object: entry.npcName,
+            dialogue: entry.dialogueId,
+          })),
         start:
           quest.startMapId !== null && quest.startNpcName !== null
             ? { map: quest.startMapId, object: quest.startNpcName }
@@ -460,7 +516,12 @@ export class WorldService {
         .all()
         .map((row): [string, QuestRecord] => [
           row.questId,
-          { completedAt: row.completedAt, resetAt: row.resetAt },
+          {
+            completedAt: row.completedAt,
+            resetAt: row.resetAt,
+            stage: row.stage,
+            stageAt: row.stageAt,
+          },
         ]),
     );
     return { exists: (kind, key) => keys[kind].has(key), finds, talks, records };
@@ -471,6 +532,25 @@ export class WorldService {
     const definitions = this.#questDefinitions(db);
     if (definitions.length === 0) return [];
     return questStates(definitions, this.#questFacts(world, userId, db));
+  }
+
+  /**
+   * What the quests make of the world for the user: the collectibles they hide (QST-06) and the dialogue each NPC
+   * shows (QST-04), both computed from the same states.
+   */
+  #questView(
+    world: StoredWorld,
+    userId: number,
+    db: Reader,
+  ): { hidden: string[]; dialogues: NpcDialogues; states: QuestState[] } {
+    const definitions = this.#questDefinitions(db);
+    if (definitions.length === 0) return { hidden: [], dialogues: new Map(), states: [] };
+    const states = questStates(definitions, this.#questFacts(world, userId, db));
+    return {
+      hidden: hiddenCollectibles(states),
+      dialogues: npcDialogues(definitions, states),
+      states,
+    };
   }
 
   /**
@@ -488,28 +568,85 @@ export class WorldService {
     return active === undefined ? undefined : this.#objectsOf(active);
   }
 
-  /** The collectibles the quests hide from the user (QST-06), as `<map>/<object>`. */
-  #hiddenFor(world: StoredWorld, userId: number, db: Reader): string[] {
-    return hiddenCollectibles(this.#questStatesOf(world, userId, db));
+  /**
+   * Stores what a find or a talk moved on (QST-02, decision 16): the completion of every quest the user has completed
+   * and that is not stored yet, with the moment its last task was done, so that it stays completed; and the stage of
+   * every quest that reached a stage it has not stored, with the moment it became current, so that progress never goes
+   * back. Answers the view of the quests after it.
+   */
+  #storeProgress(world: StoredWorld, userId: number, tx: Tx) {
+    const stored = new Map(
+      tx
+        .select()
+        .from(questProgress)
+        .where(
+          and(eq(questProgress.eventId, this.#event.eventId), eq(questProgress.userId, userId)),
+        )
+        .all()
+        .map((row) => [row.questId, row]),
+    );
+    const view = this.#questView(world, userId, tx);
+    const target = [questProgress.eventId, questProgress.userId, questProgress.questId];
+    const key = { eventId: this.#event.eventId, userId };
+    for (const state of view.states) {
+      if (state.complete && !state.stored) {
+        const completedAt = state.completedAt ?? this.#now();
+        tx.insert(questProgress)
+          .values({ ...key, questId: state.id, completedAt })
+          .onConflictDoUpdate({ target, set: { completedAt } })
+          .run();
+      } else if (
+        !state.complete &&
+        state.stage >= 1 &&
+        state.since !== undefined &&
+        (stored.get(state.id)?.stage ?? 0) < state.stage
+      ) {
+        const values = { stage: state.stage, stageAt: state.since };
+        tx.insert(questProgress)
+          .values({ ...key, questId: state.id, ...values })
+          .onConflictDoUpdate({ target, set: values })
+          .run();
+      }
+    }
+    return view;
   }
 
   /**
-   * Stores the completion of every quest the user has completed and that is not stored yet (QST-02), with the moment
-   * its last task was done, so that it stays completed. Answers the states after it.
+   * What changed in the quests between two views (QST-04, QST-06): the collectibles that are shown now, and the NPCs
+   * whose dialogue is another one, with the texts of the one they show.
    */
-  #storeCompletions(world: StoredWorld, userId: number, tx: Tx): QuestState[] {
-    const states = this.#questStatesOf(world, userId, tx);
-    for (const state of states.filter((candidate) => candidate.complete && !candidate.stored)) {
-      const completedAt = state.completedAt ?? this.#now();
-      tx.insert(questProgress)
-        .values({ eventId: this.#event.eventId, userId, questId: state.id, completedAt })
-        .onConflictDoUpdate({
-          target: [questProgress.eventId, questProgress.userId, questProgress.questId],
-          set: { completedAt },
-        })
-        .run();
+  #changes(
+    world: StoredWorld,
+    before: { hidden: string[]; dialogues: NpcDialogues },
+    after: { hidden: string[]; dialogues: NpcDialogues },
+  ): QuestChanges {
+    const stillHidden = new Set(after.hidden);
+    const stored = new Map(
+      this.#storedOverrides().map((item) => [`${item.map}/${item.object}`, item.action]),
+    );
+    const rows = this.#dialogueRows();
+    const npcs: NpcDialogueChange[] = [];
+    for (const map of this.#objectsOf(world)) {
+      for (const npc of map.npcs) {
+        const key = `${map.id}/${npc.name}`;
+        if (before.dialogues.get(key) === after.dialogues.get(key)) continue;
+        const dialogId = after.dialogues.get(key);
+        const action =
+          dialogId === undefined
+            ? (stored.get(key) ?? null)
+            : ({ kind: "dialog", dialogId } as const);
+        npcs.push({
+          map: map.id,
+          name: npc.name,
+          action,
+          npc: publicNpcOf(rows, map.id, npc.name, action ?? npc.preset) ?? null,
+        });
+      }
     }
-    return states;
+    return {
+      shown: before.hidden.filter((key) => !stillHidden.has(key)).map(keyToObject),
+      npcs,
+    };
   }
 
   /**
@@ -517,7 +654,11 @@ export class WorldService {
    * repeat a request that may not have arrived; the first time of the find stays. Answers the achievements the find
    * unlocked (ACH-03, ACH-04): the set it completed, usually none.
    */
-  collect(userId: number, mapId: string, objectName: string): UnlockedAchievement[] {
+  collect(
+    userId: number,
+    mapId: string,
+    objectName: string,
+  ): QuestChanges & { unlocked: UnlockedAchievement[] } {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
     const item = this.#objectsOf(active)
@@ -530,11 +671,12 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const unlocked = this.#database.db.transaction((tx) => {
+    const { unlocked, changes } = this.#database.db.transaction((tx) => {
       const key = `${mapId}/${objectName}`;
+      const before = this.#questView(active, userId, tx);
       // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
       // quest existed is not refused again, so that repeating a request stays harmless.
-      if (this.#hiddenFor(active, userId, tx).includes(key) && !this.#hasFound(userId, key, tx)) {
+      if (before.hidden.includes(key) && !this.#hasFound(userId, key, tx)) {
         throw new WorldObjectError(
           "object_not_found",
           `the map ${mapId} has no collectible ${objectName}`,
@@ -552,15 +694,21 @@ export class WorldService {
         })
         .onConflictDoNothing()
         .run();
-      this.#storeCompletions(active, userId, tx);
-      return this.#unlockCompleteSets(sets, userId, tx);
+      const after = this.#storeProgress(active, userId, tx);
+      return {
+        unlocked: this.#unlockCompleteSets(sets, userId, tx),
+        changes: this.#changes(active, before, after),
+      };
     });
-    return listAchievements(
-      sets.filter((set) => unlocked.includes(set.id)),
-      this.#achievementTexts(),
-      new Map(),
-      (icon) => this.#fileAddress(active, icon),
-    ).map(({ id, title, picture }) => ({ id, title, picture }));
+    return {
+      unlocked: listAchievements(
+        sets.filter((set) => unlocked.includes(set.id)),
+        this.#achievementTexts(),
+        new Map(),
+        (icon) => this.#fileAddress(active, icon),
+      ).map(({ id, title, picture }) => ({ id, title, picture })),
+      ...changes,
+    };
   }
 
   #hasFound(userId: number, key: string, db: Reader): boolean {
@@ -579,8 +727,8 @@ export class WorldService {
 
   /**
    * Stores that the user talked to an NPC, when the game opened its dialogue (QST-03). The first time stays and the
-   * last time follows, so the game can repeat a request that may not have arrived. Answers the collectibles the talk
-   * made visible by starting a quest (QST-06).
+   * last time follows, so the game can repeat a request that may not have arrived. Answers what the talk changed in
+   * the guest's quests: the collectibles it made visible (QST-06) and the NPCs whose dialogue changed (QST-04).
    */
   talk(userId: number, mapId: string, npcName: string): TalkResponse {
     const active = this.active();
@@ -591,8 +739,8 @@ export class WorldService {
     if (!exists) {
       throw new WorldObjectError("object_not_found", `the map ${mapId} has no NPC ${npcName}`);
     }
-    const shown = this.#database.db.transaction((tx) => {
-      const before = this.#hiddenFor(active, userId, tx);
+    return this.#database.db.transaction((tx) => {
+      const before = this.#questView(active, userId, tx);
       const now = this.#now();
       tx.insert(worldNpcTalks)
         .values({
@@ -613,10 +761,8 @@ export class WorldService {
           set: { lastTalkAt: now },
         })
         .run();
-      const after = new Set(hiddenCollectibles(this.#storeCompletions(active, userId, tx)));
-      return before.filter((key) => !after.has(key));
+      return this.#changes(active, before, this.#storeProgress(active, userId, tx));
     });
-    return { shown: shown.map(keyToObject) };
   }
 
   /**
@@ -951,11 +1097,29 @@ export class WorldService {
    * the Tiled preset) is a dialogue, the figure name, the greeting for its speech bubble (none when the greeting is
    * empty) and the portrait (CNT-08). An NPC with another action, or none, is not listed.
    */
-  #publicNpcs(world: StoredWorld): PublicNpc[] {
+  #publicNpcs(world: StoredWorld, quest: NpcDialogues = new Map()): PublicNpc[] {
     const actions = new Map(
       this.#storedOverrides().map((item) => [`${item.map}/${item.object}`, item.action]),
     );
-    const rows = new Map(
+    const rows = this.#dialogueRows();
+    return this.#objectsOf(world).flatMap((map) =>
+      map.npcs.flatMap((npc) => {
+        const key = `${map.id}/${npc.name}`;
+        const dialogId = quest.get(key);
+        // A dialogue of a quest replaces the NPC's own action for this guest (QST-04).
+        const action =
+          dialogId === undefined
+            ? (actions.get(key) ?? npc.preset)
+            : { kind: "dialog" as const, dialogId };
+        const texts = publicNpcOf(rows, map.id, npc.name, action);
+        return texts === undefined ? [] : [texts];
+      }),
+    );
+  }
+
+  /** The dialogues of the event by id, with what the game needs of an NPC that shows one (CNT-09, CNT-08). */
+  #dialogueRows(): Map<string, DialogueRow> {
+    return new Map(
       this.#database.db
         .select({
           id: dialogues.id,
@@ -968,26 +1132,6 @@ export class WorldService {
         .where(eq(dialogues.eventId, this.#event.eventId))
         .all()
         .map((row) => [row.id, row]),
-    );
-    return this.#objectsOf(world).flatMap((map) =>
-      map.npcs.flatMap((npc) => {
-        const action = actions.get(`${map.id}/${npc.name}`) ?? npc.preset;
-        const row = action?.kind === "dialog" ? rows.get(action.dialogId) : undefined;
-        if (row === undefined) return [];
-        return [
-          {
-            map: map.id,
-            name: npc.name,
-            title: row.name,
-            ...(row.greeting === null || row.greeting === "" ? {} : { dialog: row.greeting }),
-            ...(row.hasPortrait === 1
-              ? {
-                  portrait: `/api/dialogues/${encodeURIComponent(row.id)}/portrait?v=${String(row.version.getTime())}`,
-                }
-              : {}),
-          },
-        ];
-      }),
     );
   }
 
@@ -1019,14 +1163,30 @@ export class WorldService {
   }
 
   /** The assignments of the admin for objects that exist in the world; the others wait for their object. */
-  #overridesOf(world: StoredWorld): WorldActionOverride[] {
+  #overridesOf(world: StoredWorld, quest: NpcDialogues = new Map()): WorldActionOverride[] {
     const existing = new Set(
       this.#objectsOf(world).flatMap((map) => [
         ...map.clickables.map((clickable) => `${map.id}/${clickable.name}`),
         ...map.npcs.map((npc) => `${map.id}/${npc.name}`),
       ]),
     );
-    return this.#storedOverrides().filter((item) => existing.has(`${item.map}/${item.object}`));
+    // The dialogue a quest makes an NPC show replaces the NPC's own assignment for this guest (QST-04).
+    const fromQuest = this.#objectsOf(world).flatMap((map) =>
+      map.npcs.flatMap((npc) => {
+        const dialogId = quest.get(`${map.id}/${npc.name}`);
+        return dialogId === undefined
+          ? []
+          : [{ map: map.id, object: npc.name, action: { kind: "dialog", dialogId } as const }];
+      }),
+    );
+    const taken = new Set(fromQuest.map((item) => `${item.map}/${item.object}`));
+    return [
+      ...this.#storedOverrides().filter(
+        (item) =>
+          existing.has(`${item.map}/${item.object}`) && !taken.has(`${item.map}/${item.object}`),
+      ),
+      ...fromQuest,
+    ];
   }
 
   #storedOverrides(): WorldActionOverride[] {

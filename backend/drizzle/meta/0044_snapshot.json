@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ac61db12-5894-4fcf-9808-dadc7a42d5cb",
-  "prevId": "7260cee7-6ef4-4b81-852c-d5590ffe1956",
+  "id": "b24fde49-ebdf-499c-a5a0-4ecbd68a2657",
+  "prevId": "ac61db12-5894-4fcf-9808-dadc7a42d5cb",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -2300,6 +2300,20 @@
         },
         "reset_at": {
           "name": "reset_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "stage_at": {
+          "name": "stage_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

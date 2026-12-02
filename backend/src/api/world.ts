@@ -300,12 +300,9 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     },
     async (request, reply) => {
       try {
-        const unlocked = world.collect(
-          signedIn(request).user.id,
-          request.params.map,
-          request.params.object,
+        return await reply.send(
+          world.collect(signedIn(request).user.id, request.params.map, request.params.object),
         );
-        return await reply.send({ unlocked });
       } catch (error) {
         if (error instanceof WorldObjectError) {
           return reply.status(404).send({ error: { code: error.code, message: error.message } });

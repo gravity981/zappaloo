@@ -65,7 +65,7 @@ Decisions made while building it (2026-12-02, with the project owner):
 - ~~Only a talk can be marked "after the others"~~ (migration `0042`): replaced on 2026-12-02 by stages (decision 4); the mark, its check and its rules are removed in story 6.4b.
 - The stage of a quest with a start stays 0 until the start talk is stored; finds made before do not move it.
 - **Follow-up of 2026-12-02 (quest progress and reset, decision 15):** the completion of a quest is stored per account (table `quest_progress`: event, user, quest, completion time, reset time) when a find or a talk completes it, and a completed quest stays completed, with its stage "complete". Built in a follow-up commit of this story, before 6.4c, which shows the dialogue of the stage.
-- QST-02 and QST-03 are done. **QST-06 stays on the "not yet implemented" list until story 6.4c**: the server hides and refuses, but the engine still draws a hidden item until 6.4c skips it and adds the items a start talk shows.
+- QST-02 and QST-03 are done. **QST-06 stays on the "not yet implemented" list until story 6.4c**: the server hides and refuses, but the engine still draws a hidden item until 6.4c skips it and adds the items a start talk shows. Done in story 6.4c.
 
 ### Story 6.4b – Quest editor in Erlebniswelt — Done (2026-12-02)
 
@@ -87,7 +87,7 @@ Decisions made while building it (2026-12-02):
 - **Audit entries:** `quest.create`, `quest.update`, `quest.delete` (`{ quest }`), `quest.order` (`{ quests }`), `quest.reset` (`{ user, quest }`).
 - QST-01 is done. **QST-07 counts as partially implemented** (`spec/test-strategy.md`): locking the achievement linked to the quest comes with story 6.4d.3.
 
-### Story 6.4c – Quest-driven dialogues in the game
+### Story 6.4c – Quest-driven dialogues in the game — Done (2026-12-02)
 
 - `GET /api/world` carries, per NPC, the dialogue it shows for this guest (decisions 6, 7, 12), or none when a stage entry says "normal action", instead of only its normal action; the greeting bubble follows that dialogue (GAME-37), and so do its name and label (GAME-40).
 - After a find or a talk the stage can change: the answer of the find (`POST /api/world/collectibles/…`) and of the talk carries the changed NPC dialogues, so the next tap on the groom shows the new one without a reload. The find's answer also lists the collectibles that are now shown (a find can complete a stage), as the talk's answer does since story 6.4a (`shown`).
@@ -99,6 +99,14 @@ Decisions made while building it (2026-12-02):
 
 Requirements: QST-04, QST-06.
 Re-verified: QST-01, QST-02, QST-07.
+
+Decisions made while building it (2026-12-02):
+- **The dialogue reaches the game as an assignment, not as a new kind of data.** `GET /api/world` replaces, per guest, the NPC's entry in `actions` by the quest's dialogue and computes `npcs` from the effective action, so the engine's bubbles, labels and indicators (GAME-37, GAME-40) needed no knowledge of quests. The answers of a find and a talk carry `npcs`: per changed NPC the assignment that applies now (null: the map's preset) and its texts (null: none).
+- **`LoadedWorld.hidden` and live NPC data:** a hidden collectible is hidden at map build (its picture, shadow and ring effects) and revealed silently (`applyQuestChanges`); the key is removed from the world's set, so a map built later shows it. `NpcCrowd` keeps an area for every NPC and decides each time whether it is tappable (an NPC whose action is "none" is no object), so a quest can make an NPC tappable or take the dialogue away again.
+- **Stored stage** (decision 16): migration `0044` adds `stage` and `stage_at` to `quest_progress`. A stored stage beyond the quest's last stage (an edit removed stages) is read as the last stage, so the guest still has to finish it. A talk at the very moment its stage became current does not count (strictly later), so one talk never does two stages; the same strictness applies to the talk after a reset.
+- **A find and a talk are one transaction with the quest storage:** the stage and the completion are stored in the same transaction as the find or talk, and the answer is the difference between the views before and after.
+- **Fix found on the way (story 6.4b):** the e2e test of the quest editor failed on the clean HEAD too: "back" showed the list loaded before a guest completed the quest. The list is now loaded again when the admin goes back to it.
+- **Spawn "eingang" of the church** puts the player at a spot with no path to the sexton, so the e2e tests return to the church by its spawn "start".
 
 ### Story 6.4d – Achievements editor and quest achievements
 

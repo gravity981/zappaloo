@@ -40,10 +40,6 @@ export const unlockedAchievementSchema = achievementSchema.pick({
 });
 export type UnlockedAchievement = z.infer<typeof unlockedAchievementSchema>;
 
-/** `POST /api/world/collectibles/<map>/<object>`: the achievements this find unlocked, usually none. */
-export const collectResponseSchema = z.object({ unlocked: z.array(unlockedAchievementSchema) });
-export type CollectResponse = z.infer<typeof collectResponseSchema>;
-
 /** The admin's texts of a set's achievement (ACH-05); null where the default applies. */
 export const achievementTextsSchema = z.object({
   title: z.string().nullable(),

@@ -545,8 +545,8 @@ export class QuestService {
   }
 
   /**
-   * Resets the quest for one guest (QST-07): deletes the guest's finds of the quest's collectibles and the stored
-   * completion, and stores the time of the reset, before which talks no longer count for this quest. Talks stay, so
+   * Resets the quest for one guest (QST-07): deletes the guest's finds of the quest's collectibles, the stored stage and
+   * the stored completion, and stores the time of the reset, before which talks no longer count for this quest. Talks stay, so
    * other quests keep them. The audit entry names the account id and the quest id only.
    */
   reset(id: string, userId: number, actor: Actor): void {
@@ -574,10 +574,18 @@ export class QuestService {
       }
       const resetAt = this.#now();
       tx.insert(questProgress)
-        .values({ eventId, userId, questId: id, completedAt: null, resetAt })
+        .values({
+          eventId,
+          userId,
+          questId: id,
+          completedAt: null,
+          resetAt,
+          stage: null,
+          stageAt: null,
+        })
         .onConflictDoUpdate({
           target: [questProgress.eventId, questProgress.userId, questProgress.questId],
-          set: { completedAt: null, resetAt },
+          set: { completedAt: null, resetAt, stage: null, stageAt: null },
         })
         .run();
       // Story 6.4d.3 locks the achievement linked to the quest's completion here (QST-07, ACH-06).

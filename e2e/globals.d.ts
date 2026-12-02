@@ -66,6 +66,8 @@ declare global {
           ax: number;
           ay: number;
           collected: boolean;
+          /** Whether a quest hides it from the guest for now (QST-06). */
+          hidden: boolean;
         }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;

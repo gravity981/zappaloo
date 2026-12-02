@@ -23,7 +23,7 @@ import {
 import { NpcCrowd } from "./npc-crowd.ts";
 import { npcTitle, npcKey } from "./npc-texts.ts";
 import { GuestCrowd } from "./guest-crowd.ts";
-import type { GuestFigure } from "@zappaloo/shared";
+import type { GuestFigure, PublicNpc, WorldObjectAction } from "@zappaloo/shared";
 import { figureDepth, figureOcclusionSegment, occlusionSegmentRelation } from "./draw-order.ts";
 import { distanceToRect, interiorPoint, mapBounds, type Point, tileToPixel } from "./geometry.ts";
 import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
@@ -276,6 +276,8 @@ export class WorldScene extends Phaser.Scene {
    * and those of this run. The preview has no server and keeps the finds of the running game only.
    */
   #collected = new Set<string>();
+  /** The ring effects of the hidden collectibles that are rings, by the Tiled id of their object, until they are shown (QST-06). */
+  #hiddenRings = new Map<number, RingPicture>();
   /** What an object has beside its picture (a ring's shadow), which goes with it when it is picked up. */
   #extras = new Map<ObjectPicture, Phaser.GameObjects.GameObject[]>();
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
@@ -488,6 +490,7 @@ export class WorldScene extends Phaser.Scene {
     this.#tileAnimations = undefined;
     this.#special = undefined;
     this.#extras = new Map();
+    this.#hiddenRings = new Map();
     this.#ringGlintTimer = undefined;
     this.#ringSparkleTimer = undefined;
     this.#rings = [];
@@ -546,6 +549,9 @@ export class WorldScene extends Phaser.Scene {
     // An item the guest has picked up before is not there when they come back to the map (GAME-47).
     for (const area of map.collectibles) {
       if (this.#collected.has(this.#collectibleKey(map, area))) this.#removeObject(area.objectId);
+      // An item of a quest the guest has not reached is not there yet; it appears silently later (QST-06).
+      else if (this.#world?.hidden.has(this.#collectibleKey(map, area)) === true)
+        this.#hideObject(area.objectId);
     }
     this.#createWalls(map);
     // The guides lie above every layer, the foreground ones included (MAP-18).
@@ -1200,9 +1206,15 @@ export class WorldScene extends Phaser.Scene {
   #interactiveMap(map: ParsedMap): ParsedMap {
     const areas = [
       ...(this.#npcs?.areas ?? []),
-      ...map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+      ...map.collectibles.filter((area) => !this.#gone(map, area)),
     ];
     return areas.length === 0 ? map : { ...map, clickables: [...map.clickables, ...areas] };
+  }
+
+  /** Whether the collectible is not there for the guest: picked up, or hidden by a quest that is not that far (QST-06). */
+  #gone(map: ParsedMap, area: ClickableArea): boolean {
+    const key = this.#collectibleKey(map, area);
+    return this.#collected.has(key) || this.#world?.hidden.has(key) === true;
   }
 
   #collectibleKey(map: ParsedMap, area: ClickableArea): string {
@@ -1347,9 +1359,82 @@ export class WorldScene extends Phaser.Scene {
     this.#glowTargets = this.#glowTargets.filter((target) => target.sprite !== picture);
   }
 
+  /**
+   * Hides a collectible the guest has not reached (QST-06): its picture and what it has beside it, and its ring
+   * effects, which come back when it is shown (`#revealObject`). Not for a pickup, which takes the object out for good.
+   */
+  #hideObject(objectId: number | undefined): void {
+    const picture = objectId === undefined ? undefined : this.#objectSprites.get(objectId);
+    if (picture === undefined || objectId === undefined) return;
+    picture.setVisible(false);
+    for (const extra of this.#extras.get(picture) ?? []) {
+      (
+        extra as Phaser.GameObjects.GameObject & { setVisible?: (visible: boolean) => unknown }
+      ).setVisible?.(false);
+    }
+    const ring = this.#rings.find((candidate) => candidate.picture === picture);
+    if (ring !== undefined) {
+      this.#hiddenRings.set(objectId, ring);
+      this.#rings = this.#rings.filter((candidate) => candidate !== ring);
+    }
+  }
+
+  /** Shows a hidden collectible again, as it was: no sound, no flash, no animation of its own (QST-06). */
+  #revealObject(objectId: number | undefined): void {
+    const picture = objectId === undefined ? undefined : this.#objectSprites.get(objectId);
+    if (picture === undefined || objectId === undefined) return;
+    picture.setVisible(true);
+    for (const extra of this.#extras.get(picture) ?? []) {
+      (
+        extra as Phaser.GameObjects.GameObject & { setVisible?: (visible: boolean) => unknown }
+      ).setVisible?.(true);
+    }
+    const ring = this.#hiddenRings.get(objectId);
+    if (ring === undefined) return;
+    this.#hiddenRings.delete(objectId);
+    this.#rings.push(ring);
+    // The sparkles and shines of the rings start only when the map has a ring to show: this may be the first.
+    if (this.#ringSparkleTimer === undefined) this.#startRingEffects();
+  }
+
+  /**
+   * What a find or a talk changed in the guest's quests (QST-04, QST-06), told by the host from the server's answer:
+   * the collectibles that are shown now appear on the map the player is in without an effect, and the NPCs whose dialogue
+   * changed show the new one (their action, name, greeting and portrait are read from the world each time).
+   */
+  applyQuestChanges(changes: {
+    shown: readonly { map: string; object: string }[];
+    npcs: readonly {
+      map: string;
+      name: string;
+      action: WorldObjectAction | null;
+      npc: PublicNpc | null;
+    }[];
+  }): void {
+    const world = this.#world;
+    if (world === undefined) return;
+    for (const change of changes.npcs) {
+      const key = npcKey(change.map, change.name);
+      if (change.action === null) world.actions.delete(key);
+      else world.actions.set(key, change.action);
+      if (change.npc === null) world.npcs.delete(key);
+      else world.npcs.set(key, change.npc);
+    }
+    this.#npcs?.refresh();
+    const map = this.#map;
+    for (const item of changes.shown) {
+      const key = `${item.map}/${item.object}`;
+      world.hidden.delete(key);
+      const area =
+        item.map === map?.id ? map.collectibles.find((a) => a.name === item.object) : undefined;
+      if (area !== undefined && !this.#collected.has(key)) this.#revealObject(area.objectId);
+    }
+  }
+
   /** A glow on the figure of each tappable NPC, dark until the player walks to it (GAME-38). */
   #glowNpcs(npcs: NpcCrowd): void {
-    for (const area of npcs.areas) {
+    // Every NPC gets one: a quest can make an NPC tappable later (QST-04).
+    for (const area of npcs.allAreas) {
       if (area.objectId === undefined) continue;
       const sprite = npcs.spriteOf(area.objectId);
       if (sprite === undefined) continue;
@@ -1628,7 +1713,7 @@ export class WorldScene extends Phaser.Scene {
 
     // Walking onto an item picks it up (GAME-47).
     const under = collectibleUnder(
-      map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+      map.collectibles.filter((area) => !this.#gone(map, area)),
       this.#position,
       map.size.width / 3,
     );
@@ -2757,6 +2842,8 @@ export class WorldScene extends Phaser.Scene {
     ax: number;
     ay: number;
     collected: boolean;
+    /** Whether a quest hides it from the guest for now (QST-06). */
+    hidden: boolean;
   }[] {
     const map = this.#map;
     if (map === undefined) return [];
@@ -2769,6 +2856,7 @@ export class WorldScene extends Phaser.Scene {
         ax: area.approach.x,
         ay: area.approach.y,
         collected: this.#collected.has(this.#collectibleKey(map, area)),
+        hidden: this.#world?.hidden.has(this.#collectibleKey(map, area)) === true,
       };
     });
   }

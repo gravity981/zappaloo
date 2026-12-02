@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
   AchievementsResponse,
   CollectResponse,
+  TalkResponse,
   PublicWorld,
   WorldCollectiblesAdmin,
   WorldObjects,
@@ -1520,7 +1521,11 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
 
   it("[ACH-03][ACH-04][ACH-02] the find of the last item of a set unlocks its achievement once, with the set's label and icon", async () => {
     const { ctx, guest } = await setUp();
-    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-1"))).toEqual({ unlocked: [] });
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-1"))).toEqual({
+      unlocked: [],
+      shown: [],
+      npcs: [],
+    });
     const last = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
     expect(last.unlocked).toHaveLength(1);
     expect(last.unlocked[0]).toMatchObject({ id: "collectibles:ringe", title: "Ringe" });
@@ -1532,7 +1537,11 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
     expect(icon.statusCode).toBe(200);
     expect(icon.headers["content-type"]).toBe("image/png");
     // Finding it again unlocks nothing new.
-    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"))).toEqual({ unlocked: [] });
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"))).toEqual({
+      unlocked: [],
+      shown: [],
+      npcs: [],
+    });
     const [achievement] = await achievements(ctx, guest);
     expect(achievement).toMatchObject({ id: "collectibles:ringe", text: null, hint: null });
     expect(achievement?.unlockedAt).not.toBeNull();
@@ -1765,8 +1774,9 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
   it("[QST-03] a talk is stored per account, repeating it is harmless, and only an NPC of the active world can be talked to", async () => {
     const { ctx, guest } = await setup(false);
     expect((await talk(ctx, guest, "kirche", "kuester")).statusCode).toBe(200);
-    expect(bodyOf<{ shown: unknown[] }>(await talk(ctx, guest, "kirche", "kuester"))).toEqual({
+    expect(bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"))).toEqual({
       shown: [],
+      npcs: [],
     });
     const rows = ctx.database.db.select().from(worldNpcTalks).all();
     expect(rows).toHaveLength(1);
@@ -1861,7 +1871,10 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
     const { ctx, admin, guest } = await setup();
     await talk(ctx, guest, "kirche", "kuester");
     await find(ctx, guest, "garten", "ring-1");
-    expect(ctx.database.db.select().from(questProgress).all()).toEqual([]);
+    // The start talk stored the stage reached (decision 16), not a completion.
+    expect(ctx.database.db.select().from(questProgress).all()).toMatchObject([
+      { completedAt: null, stage: 1 },
+    ]);
     await find(ctx, guest, "garten", "ring-2");
     const [stored] = ctx.database.db.select().from(questProgress).all();
     expect(stored?.completedAt).toBeInstanceOf(Date);
@@ -1887,6 +1900,145 @@ describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)"
       stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] }],
     });
     await talk(ctx, guest, "garten", "gaertner");
+    expect(ctx.database.db.select().from(questProgress).all()[0]?.completedAt).toBeInstanceOf(Date);
+  });
+
+  /** Makes a dialogue of the figure `npcName` and answers its id. */
+  const dialogueOf = async (ctx: TestContext, admin: Headers, npcName: string) =>
+    bodyOf<{ id: string }>(
+      await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/dialogues",
+        headers: admin,
+        payload: { npcName, lines: ["Hallo"], greeting: `Gruss von ${npcName}` },
+      }),
+    ).id;
+  const npcOf = (body: PublicWorld, name: string) =>
+    body.npcs.find((item) => item.map === "kirche" && item.name === name);
+
+  it("[QST-04] the sexton shows the dialogue of the guest's stage, and a find or a talk that changes it says so in its answer", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const lost = await dialogueOf(ctx, admin, "Ringe verloren");
+    const bring = await dialogueOf(ctx, admin, "Ringe bringen");
+    const thanks = await dialogueOf(ctx, admin, "Danke");
+    const kuester = { map: "kirche", object: "kuester" };
+    await createQuest(ctx, admin, {
+      ...ringQuest,
+      stages: [
+        ringQuest.stages[0],
+        { name: "Zurückbringen", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+      ],
+      dialogues: [
+        { stage: 0, ...kuester, dialogue: lost },
+        { stage: 2, ...kuester, dialogue: bring },
+        { stage: 3, ...kuester, dialogue: thanks },
+      ],
+    });
+    const actionOf = (body: PublicWorld) =>
+      body.actions.find((item) => item.map === "kirche" && item.object === "kuester")?.action;
+
+    // Not started: the dialogue of the state, with its figure name and greeting, instead of the sexton's own action.
+    let body = await world(ctx, guest);
+    expect(actionOf(body)).toEqual({ kind: "dialog", dialogId: lost });
+    expect(npcOf(body, "kuester")).toMatchObject({
+      title: "Ringe verloren",
+      dialog: "Gruss von Ringe verloren",
+    });
+
+    // The start talk keeps the state's dialogue (stage 1 has no entry) and says which rings are shown now.
+    const started = bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"));
+    expect(started.shown).toEqual([
+      { map: "garten", object: "ring-1" },
+      { map: "garten", object: "ring-2" },
+    ]);
+    expect(started.npcs).toEqual([]);
+
+    // The second ring completes stage 1: the sexton now asks for the rings, and the answer carries the new dialogue.
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "garten", "ring-1")).npcs).toEqual([]);
+    const second = bodyOf<CollectResponse>(await find(ctx, guest, "garten", "ring-2"));
+    expect(second.npcs).toMatchObject([
+      {
+        map: "kirche",
+        name: "kuester",
+        action: { kind: "dialog", dialogId: bring },
+        npc: { title: "Ringe bringen", dialog: "Gruss von Ringe bringen" },
+      },
+    ]);
+    body = await world(ctx, guest);
+    expect(actionOf(body)).toEqual({ kind: "dialog", dialogId: bring });
+    expect(npcOf(body, "kuester")?.title).toBe("Ringe bringen");
+
+    // Brought back: complete, and the last entry stays for good.
+    const done = bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"));
+    expect(done.npcs).toHaveLength(1);
+    expect(done.npcs[0]?.action).toEqual({ kind: "dialog", dialogId: thanks });
+    expect(actionOf(await world(ctx, guest))).toEqual({ kind: "dialog", dialogId: thanks });
+    // Another guest is not affected (progress is per account).
+    const other = await signIn(ctx, "zweiter", ["vip"]);
+    expect(actionOf(await world(ctx, other))).toEqual({ kind: "dialog", dialogId: lost });
+  });
+
+  it("[QST-04] an entry 'normal action' gives the NPC its own action back, and the answer sends it as no assignment", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const quest = await dialogueOf(ctx, admin, "Aus der Quest");
+    const kuester = { map: "kirche", object: "kuester" };
+    await createQuest(ctx, admin, {
+      title: "Zum Pfarrer",
+      start: null,
+      stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] }],
+      dialogues: [
+        { stage: 1, ...kuester, dialogue: quest },
+        { stage: 2, ...kuester, dialogue: null },
+      ],
+    });
+    const actionOf = (body: PublicWorld) =>
+      body.actions.find((item) => item.map === "kirche" && item.object === "kuester");
+    expect(actionOf(await world(ctx, guest))?.action).toEqual({ kind: "dialog", dialogId: quest });
+    const answer = bodyOf<TalkResponse>(await talk(ctx, guest, "garten", "gaertner"));
+    // The sexton's own action is the map's preset (no assignment of the admin): the game drops its override.
+    expect(answer.npcs).toMatchObject([{ map: "kirche", name: "kuester", action: null }]);
+    expect(actionOf(await world(ctx, guest))).toBeUndefined();
+  });
+
+  it("[QST-02] the stage is stored when a find or a talk moves it on, and a quest reset deletes it (QST-07)", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const id = await createQuest(ctx, admin, {
+      ...ringQuest,
+      stages: [
+        ringQuest.stages[0],
+        { name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+      ],
+    });
+    const rows = () => ctx.database.db.select().from(questProgress).all();
+    await talk(ctx, guest, "kirche", "kuester");
+    expect(rows()).toMatchObject([{ stage: 1, completedAt: null }]);
+    await find(ctx, guest, "garten", "ring-1");
+    await find(ctx, guest, "garten", "ring-2");
+    expect(rows()).toMatchObject([{ stage: 2, completedAt: null }]);
+    // The stored moment is the one the second stage became current at: the second find.
+    expect(rows()[0]?.stageAt).toBeInstanceOf(Date);
+    const userId = rows()[0]?.userId ?? 0;
+    const reset = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/world/quests/${id}/guests/${String(userId)}`,
+      headers: admin,
+    });
+    expect(reset.statusCode).toBe(200);
+    expect(rows()).toMatchObject([{ stage: null, stageAt: null, completedAt: null }]);
+    expect(rows()[0]?.resetAt).toBeInstanceOf(Date);
+  });
+
+  it("[QST-02] a talk to the only NPC of a quest without a start completes it, whatever its dialogue entry says", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    const kuester = { map: "kirche", object: "kuester" };
+    await createQuest(ctx, admin, {
+      title: "Den Küster grüssen",
+      start: null,
+      stages: [{ name: "", tasks: [{ kind: "talk", ...kuester }] }],
+      dialogues: [{ stage: 2, ...kuester, dialogue: null }],
+    });
+    const answer = bodyOf<TalkResponse>(await talk(ctx, guest, "kirche", "kuester"));
+    expect(answer).toEqual({ shown: [], npcs: [] });
     expect(ctx.database.db.select().from(questProgress).all()[0]?.completedAt).toBeInstanceOf(Date);
   });
 

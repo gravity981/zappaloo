@@ -4,7 +4,7 @@
 // area read the same rules.
 import { z } from "zod";
 import { doorSheetSchema } from "./waiting.ts";
-import { achievementTextsSchema } from "./achievements.ts";
+import { achievementTextsSchema, unlockedAchievementSchema } from "./achievements.ts";
 
 /**
  * The format versions the platform reads (14.4, MAP-20, MAP-31). Version 1 was never released and is not read; version 2
@@ -744,10 +744,39 @@ export const worldCollectedSchema = z.object({ map: z.string(), object: z.string
 export type WorldCollected = z.infer<typeof worldCollectedSchema>;
 
 /**
- * `POST /api/world/npcs/<map>/<name>/talk`: the collectibles that the talk made visible because it started a quest
- * (QST-06); the game adds them to the running map without an effect. Usually none.
+ * What an NPC shows the guest now, sent when a find or a talk changed it (QST-04): `action` is the assignment that
+ * applies (a quest's dialogue, or the admin's own), null where the map's preset applies, and `npc` the texts of the
+ * dialogue the NPC then shows (null: none). The game replaces what it knows of the NPC without a reload.
  */
-export const talkResponseSchema = z.object({ shown: z.array(worldCollectedSchema) });
+export const npcDialogueChangeSchema = z.object({
+  map: z.string(),
+  name: z.string(),
+  action: worldActionSchema.nullable(),
+  npc: publicNpcSchema.nullable(),
+});
+export type NpcDialogueChange = z.infer<typeof npcDialogueChangeSchema>;
+
+/**
+ * What a find or a talk changed in the guest's quests (QST-04, QST-06): the collectibles that are now shown (the game
+ * adds them to the running map without an effect) and the NPCs whose dialogue changed. Usually none of either.
+ */
+export const questChangesSchema = z.object({
+  shown: z.array(worldCollectedSchema).default([]),
+  npcs: z.array(npcDialogueChangeSchema).default([]),
+});
+export type QuestChanges = z.infer<typeof questChangesSchema>;
+
+/**
+ * `POST /api/world/collectibles/<map>/<object>`: the achievements this find unlocked, usually none, and what it
+ * changed in the guest's quests (QST-04, QST-06): a find can complete a stage.
+ */
+export const collectResponseSchema = questChangesSchema.extend({
+  unlocked: z.array(unlockedAchievementSchema),
+});
+export type CollectResponse = z.infer<typeof collectResponseSchema>;
+
+/** `POST /api/world/npcs/<map>/<name>/talk`: what the talk changed (story 6.4a, 6.4c). */
+export const talkResponseSchema = questChangesSchema;
 export type TalkResponse = z.infer<typeof talkResponseSchema>;
 
 /**

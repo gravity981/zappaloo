@@ -45,10 +45,11 @@ interface Member {
   walker: NpcWalker;
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse;
-  /** The clickable area of an NPC with an action; it moves with the figure. */
-  area: ClickableArea | undefined;
-  /** What the admin gave it: name, short dialog and portrait (MAP-21). */
-  texts: PublicNpc | undefined;
+  /**
+   * The clickable area of the NPC; it moves with the figure. An NPC is tappable only while its action is not "none":
+   * a quest can give it a dialogue or take it away again (QST-04), so `tappable` is asked each time.
+   */
+  area: ClickableArea;
   /** Milliseconds of walking, which the walk animation runs on. */
   clock: number;
 }
@@ -56,6 +57,7 @@ interface Member {
 export class NpcCrowd {
   readonly #map: ParsedMap;
   readonly #zoom: number;
+  readonly #world: LoadedWorld;
   readonly #ratio: () => number;
   readonly #members: Member[] = [];
   readonly #board: BubbleBoard | undefined;
@@ -76,6 +78,7 @@ export class NpcCrowd {
     this.#board = board;
     this.#onTap = onTap;
     this.#map = map;
+    this.#world = world;
     this.#zoom = zoom;
     this.#ratio = ratio;
     for (const spec of map.npcs) {
@@ -90,8 +93,7 @@ export class NpcCrowd {
       const sprite = pictureSprite(scene, 0, 0, figure.standing.south).setOrigin(0.5, 1);
       const shadow = scene.add.ellipse(0, 0, 1, 1, 0x000000, 1);
       const area = this.#areaOf(spec, figure, walker, world);
-      const texts = world.npcs.get(npcKey(map.id, spec.name));
-      const member: Member = { spec, figure, walker, sprite, shadow, area, texts, clock: 0 };
+      const member: Member = { spec, figure, walker, sprite, shadow, area, clock: 0 };
       this.#members.push(member);
       this.#place(member);
     }
@@ -99,7 +101,29 @@ export class NpcCrowd {
 
   /** The tappable NPCs, as clickable areas that follow the figures. */
   get areas(): ClickableArea[] {
-    return this.#members.flatMap((member) => (member.area === undefined ? [] : [member.area]));
+    return this.#members.flatMap((member) => (this.#tappable(member) ? [member.area] : []));
+  }
+
+  /** The areas of every NPC of the map, tappable now or not: a quest can make an NPC tappable later (QST-04). */
+  get allAreas(): ClickableArea[] {
+    return this.#members.map((member) => member.area);
+  }
+
+  /** Whether a tap on the NPC does anything: an NPC without an action is no object, a tap on it is a tap on the ground. */
+  #tappable(member: Member): boolean {
+    return actionOf(this.#world.actions, this.#map.id, member.area).kind !== "none";
+  }
+
+  /** The texts of the dialogue the NPC shows now, read from the world each time so that a quest can change them. */
+  #textsOf(spec: NpcSpec): PublicNpc | undefined {
+    return this.#world.npcs.get(npcKey(this.#map.id, spec.name));
+  }
+
+  /** The names of the areas follow what the NPCs show now; called when a quest changed a dialogue (QST-04). */
+  refresh(): void {
+    for (const member of this.#members) {
+      member.area.label = npcTitle(member.spec, this.#textsOf(member.spec));
+    }
   }
 
   /** Every NPC's body as a polygon where it stands now, with its name and label: what its edge indicator points at. */
@@ -141,7 +165,7 @@ export class NpcCrowd {
       y: Math.round(walker.position.y),
       moving: walker.moving,
       waving: walker.waveElapsed !== undefined,
-      tappable: area !== undefined,
+      tappable: actionOf(this.#world.actions, this.#map.id, area).kind !== "none",
       bubble: this.#board?.isOpen(`npc:${spec.name}`) ?? false,
     }));
   }
@@ -153,7 +177,8 @@ export class NpcCrowd {
   participants(player: Point): BubbleParticipant[] {
     const onTap = this.#onTap;
     return this.#members.flatMap((member) => {
-      const { spec, walker, figure, texts, area } = member;
+      const { spec, walker, figure, area } = member;
+      const texts = this.#textsOf(spec);
       if (this.#board === undefined || texts?.dialog === undefined) return [];
       const id = `npc:${spec.name}`;
       return [
@@ -166,7 +191,7 @@ export class NpcCrowd {
           openTiles: GREETING_BUBBLE_OPEN_TILES,
           closeTiles: GREETING_BUBBLE_CLOSE_TILES,
           // A tap on the bubble does what a tap on the NPC does; an NPC without an action pins it like a guest.
-          ...(area === undefined || onTap === undefined
+          ...(!this.#tappable(member) || onTap === undefined
             ? {}
             : {
                 onTap: () => {
@@ -207,12 +232,7 @@ export class NpcCrowd {
   }
 
   /** The area of an NPC with an action: its figure's body, and the point below it where the player stops. */
-  #areaOf(
-    spec: NpcSpec,
-    figure: FigureData,
-    walker: NpcWalker,
-    world: LoadedWorld,
-  ): ClickableArea | undefined {
+  #areaOf(spec: NpcSpec, figure: FigureData, walker: NpcWalker, world: LoadedWorld): ClickableArea {
     const area: ClickableArea = {
       name: spec.name,
       // The name of the NPC, which names the page its action opens (the admin's, else the Tiled label).
@@ -224,8 +244,7 @@ export class NpcCrowd {
       ...(spec.preset === undefined ? {} : { preset: spec.preset }),
     };
     this.#follow(area, figure, walker.position);
-    // An NPC without an action is no object: a tap on it is a tap on the ground.
-    return actionOf(world.actions, this.#map.id, area).kind === "none" ? undefined : area;
+    return area;
   }
 
   /** The box around a figure's body where it stands. */
@@ -270,6 +289,6 @@ export class NpcCrowd {
       .setSize(ground.width, ground.height)
       .setFillStyle(0x000000, ground.opacity)
       .setDepth(depth - SHADOW_DEPTH_BELOW);
-    if (area !== undefined) this.#follow(area, figure, walker.position);
+    this.#follow(area, figure, walker.position);
   }
 }

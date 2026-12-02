@@ -1,4 +1,5 @@
 export {
+  applyQuestChanges,
   createGame,
   getGameClickables,
   getGameCollectibles,

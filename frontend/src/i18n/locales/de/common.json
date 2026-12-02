@@ -772,6 +772,7 @@
         "holds": "gilt weiter: {{entry}}",
         "noColumns": "Keine Figur hat hier einen eigenen Dialog: die Quest zählt nur mit. Füge eine Figur hinzu, wenn sie je Stufe etwas anderes sagen soll.",
         "addColumn": "Figur hinzufügen …",
+        "columnsLimit": "{{count}} von höchstens {{max}} Figuren mit eigenem Dialog: mehr sind nicht möglich.",
         "notStarted": "nicht begonnen",
         "complete": "abgeschlossen",
         "saved": "Gespeichert.",

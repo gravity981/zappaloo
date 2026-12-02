@@ -219,6 +219,42 @@ describe("game world › Quests (QST-01)", () => {
     expect(sent.dialogues).toEqual(rings.dialogues);
   });
 
+  it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {
+    const names = Array.from({ length: 21 }, (_, index) => `npc-${String(index + 1)}`);
+    const crowd = {
+      maps: [
+        {
+          id: "kirche",
+          name: "Kirche",
+          npcs: names.map((name) => ({ name, label: null })),
+          collectibles: [],
+        },
+      ],
+      dialogues: choices.dialogues,
+    };
+    const full = {
+      ...greet,
+      dialogues: names
+        .slice(0, 20)
+        .map((object) => ({ stage: 1, map: "kirche", object, dialogue: "verloren" })),
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": () => ({
+        status: 200,
+        body: { quests: [full], choices: crowd },
+      }),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    const add = await screen.findByLabelText("Figur hinzufügen …");
+    expect(add).toBeDisabled();
+    expect(
+      screen.getByText("20 von höchstens 20 Figuren mit eigenem Dialog: mehr sind nicht möglich."),
+    ).toBeVisible();
+  });
+
   it("[QST-01] a task without an object is not sent, and a refused quest names the reason", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,

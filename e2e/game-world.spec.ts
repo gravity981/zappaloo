@@ -60,7 +60,15 @@ test.afterEach(async ({ browser, baseURL }) => {
 
 /** The figure names of the dialogues that tests make for the sexton, which the hook above removes. */
 const LONG_NAME = "Anreise, Parkplätze und Haltestellen rund um die Kirche";
-const SEXTON_DIALOGUES = ["Küster Fritz", "Wirt", LONG_NAME];
+const SEXTON_DIALOGUES = [
+  "Küster Fritz",
+  "Wirt",
+  LONG_NAME,
+  "Küster Verloren",
+  "Küster Bringen",
+  "Küster Danke",
+  "Gärtner Verloren",
+];
 
 /** The CSRF header of the signed-in user, for the requests that change something. */
 async function csrfHeaders(page: Page): Promise<Record<string, string>> {
@@ -1785,4 +1793,197 @@ test("[QST-01][QST-07] the admin makes a quest in Erlebniswelt › Quests, sees 
 
   await holdButton(page, page.getByRole("button", { name: de.admin.world.quests.deleteQuest }));
   await expect(page.getByText(de.admin.world.quests.none)).toBeVisible();
+});
+
+/** Makes a quest through the API (QST-01); the hook above deletes it after the test. */
+async function createQuest(page: Page, quest: object): Promise<void> {
+  const result = await page.request.post("/api/admin/world/quests", {
+    headers: await csrfHeaders(page),
+    data: quest,
+  });
+  if (!result.ok()) throw new Error(`the quest was refused: ${await result.text()}`);
+}
+
+/** Taps an NPC's body until his dialogue box is open; the player walks to him, game time is advanced by hand. */
+async function openNpcDialogue(page: Page, name: string): Promise<void> {
+  const box = page.getByTestId("dialogue-box");
+  await advanceUntil(
+    page,
+    async () => {
+      if (await box.isVisible()) return true;
+      // A second tap while the player is on the way would only start the walk again.
+      if ((await gameState(page)).walk.marker !== null) return false;
+      const npc = (await gameState(page)).npcs.find((candidate) => candidate.name === name);
+      if (npc === undefined) throw new Error(`there is no NPC ${name} on this map`);
+      const target = await pagePoint(page, { x: npc.x, y: npc.y - 8 });
+      await page.mouse.click(target.x, target.y);
+      return false;
+    },
+    60_000,
+  );
+}
+
+/** Reads a one-line dialogue and closes it with a tap. */
+async function readAndCloseDialogue(page: Page, title: string): Promise<void> {
+  const box = page.getByTestId("dialogue-box");
+  await expect(box).toContainText(title);
+  await expect(box).toHaveAttribute("data-settled", "true");
+  const layer = page.getByTestId("dialogue-layer");
+  await expect(layer).toHaveAttribute("data-typing", "false");
+  await layer.click({ position: { x: 20, y: 20 } });
+  await expect(box).toHaveCount(0);
+}
+
+/** Plays until the new map is running (its files load in real time). */
+async function arriveAt(page: Page, map: string, spawn: string): Promise<void> {
+  await page.evaluate(
+    ([mapId, spawnName]) => window.__zappaloo?.game?.selectSpawn(mapId ?? "", spawnName ?? ""),
+    [map, spawn],
+  );
+  // The scene has no state while it is built again, so the map is read without waiting for one.
+  await advanceUntil(
+    page,
+    async () => (await page.evaluate(() => window.__zappaloo?.game?.state()?.mapId)) === map,
+    120_000,
+    50,
+  );
+  await gameState(page);
+}
+
+const collectiblesOf = async (page: Page) =>
+  (await page.evaluate(() => window.__zappaloo?.game?.collectibles())) ?? [];
+
+/** Taps a collectible until it is picked up. */
+async function pickUp(page: Page, name: string): Promise<void> {
+  await advanceUntil(
+    page,
+    async () => {
+      const item = (await collectiblesOf(page)).find((candidate) => candidate.name === name);
+      if (item === undefined) throw new Error(`there is no collectible ${name}`);
+      if (item.collected) return true;
+      if ((await gameState(page)).walk.marker !== null) return false;
+      const target = await pagePoint(page, item);
+      await page.mouse.click(target.x, target.y);
+      return false;
+    },
+    60_000,
+  );
+}
+
+test("[QST-04][QST-06][QST-02] the sexton says something else as the guest gets further in the quest: the rings are hidden until he started it, his dialogue changes with the stages and stays after the quest is complete", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await signInAsAdmin(page, context);
+  const lost = await ensureDialogue(page, "Küster Verloren", "", ["Ich habe die Ringe verloren!"]);
+  const bring = await ensureDialogue(page, "Küster Bringen", "", ["Hast du meine Ringe?"]);
+  const thanks = await ensureDialogue(page, "Küster Danke", "", ["Danke für die Ringe!"]);
+  const kuester = { map: "kirche", object: "kuester" };
+  await createQuest(page, {
+    title: "Die Ringe",
+    start: kuester,
+    stages: [
+      {
+        name: "Ringe suchen",
+        tasks: ["ring-1", "ring-2"].map((object) => ({ kind: "collect", map: "garten", object })),
+      },
+      { name: "Ringe zurückbringen", tasks: [{ kind: "talk", ...kuester }] },
+    ],
+    dialogues: [
+      { stage: 0, ...kuester, dialogue: lost },
+      { stage: 2, ...kuester, dialogue: bring },
+      { stage: 3, ...kuester, dialogue: thanks },
+    ],
+  });
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await gameState(page);
+
+  // Not started: the rings in the garden are not there (the server left them out of the world), ...
+  await arriveAt(page, "garten", "start");
+  const before = (await collectiblesOf(page)).filter((item) => item.name.startsWith("ring-"));
+  expect(before.map((item) => [item.name, item.hidden])).toEqual([
+    ["ring-1", true],
+    ["ring-2", true],
+  ]);
+  await arriveAt(page, "kirche", "start");
+  // ... and the sexton's dialogue is "lost".
+  const started = page.waitForResponse((response) =>
+    response.url().endsWith("/npcs/kirche/kuester/talk"),
+  );
+  await openNpcDialogue(page, "kuester");
+  await readAndCloseDialogue(page, "Küster Verloren");
+  expect((await started).ok()).toBe(true);
+  // The start talk showed them: the answer of the talk lists them, and the map built next has them.
+  await arriveAt(page, "garten", "start");
+  const rings = (await collectiblesOf(page)).filter((item) => item.name.startsWith("ring-"));
+  expect(rings.map((item) => [item.name, item.hidden, item.collected])).toEqual([
+    ["ring-1", false, false],
+    ["ring-2", false, false],
+  ]);
+
+  // Stage 1 has no entry: the dialogue stays. The second ring completes it, and the answer changes the dialogue.
+  await pickUp(page, "ring-1");
+  const second = page.waitForResponse((response) =>
+    response.url().endsWith("/collectibles/garten/ring-2"),
+  );
+  await pickUp(page, "ring-2");
+  expect((await second).ok()).toBe(true);
+  await arriveAt(page, "kirche", "start");
+
+  // Stage 2: "bring the rings"; this talk is the stage's task. No reload happened in between.
+  const brought = page.waitForResponse((response) =>
+    response.url().endsWith("/npcs/kirche/kuester/talk"),
+  );
+  await openNpcDialogue(page, "kuester");
+  await readAndCloseDialogue(page, "Küster Bringen");
+  expect((await brought).ok()).toBe(true);
+  await advance(page, 300);
+
+  // Complete: the last entry stays for good.
+  await openNpcDialogue(page, "kuester");
+  await readAndCloseDialogue(page, "Küster Danke");
+});
+
+test("[QST-06] the rings appear without an effect on the map the guest is on when the start talk is stored, and can be picked up", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await signInAsAdmin(page, context);
+  const lost = await ensureDialogue(page, "Gärtner Verloren", "", ["Meine Ringe sind weg!"]);
+  const gaertner = { map: "garten", object: "gaertner" };
+  await createQuest(page, {
+    title: "Die Ringe des Gärtners",
+    start: gaertner,
+    stages: [
+      {
+        name: "",
+        tasks: ["ring-1", "ring-2"].map((object) => ({ kind: "collect", map: "garten", object })),
+      },
+    ],
+    dialogues: [{ stage: 0, ...gaertner, dialogue: lost }],
+  });
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await gameState(page);
+  await arriveAt(page, "garten", "start");
+  const hidden = () =>
+    collectiblesOf(page).then((items) =>
+      items.filter((item) => item.name.startsWith("ring-")).map((item) => item.hidden),
+    );
+  expect(await hidden()).toEqual([true, true]);
+
+  // The gardener walks his path: tap his body until his dialogue opens.
+  const answered = page.waitForResponse((response) =>
+    response.url().endsWith("/npcs/garten/gaertner/talk"),
+  );
+  await openNpcDialogue(page, "gaertner");
+  await readAndCloseDialogue(page, "Gärtner Verloren");
+  expect((await answered).ok()).toBe(true);
+  // No reload of the map: the rings are there now, picked up like any other.
+  await expect.poll(async () => hidden()).toEqual([false, false]);
+  await pickUp(page, "ring-1");
+  expect((await collectiblesOf(page)).find((item) => item.name === "ring-1")?.collected).toBe(true);
 });

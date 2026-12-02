@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  applyQuestChanges,
   createGame,
   entryPoint,
   setGameFigure,
@@ -18,6 +19,7 @@ import {
   collectResponseSchema,
   contentResponseSchema,
   guestFiguresResponseSchema,
+  talkResponseSchema,
 } from "@zappaloo/shared";
 import type { GuestFigure, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
@@ -173,6 +175,8 @@ export default function GameCanvas({
         const parsed = collectResponseSchema.safeParse(result.body);
         if (result.ok && parsed.success) {
           unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
+          // A find can complete a stage: items appear and NPCs say something else without a reload (QST-04, QST-06).
+          if (game.current) applyQuestChanges(game.current, parsed.data);
         }
         return result;
       },
@@ -183,14 +187,20 @@ export default function GameCanvas({
     for (const key of finds.waitingKeys) status.world.collected.add(key);
     void finds.flush();
     // The talks to NPCs go the same way: an NPC's dialogue opened (QST-03). A talk is stored again each time, the
-    // server keeps the first time and the last. The answer's collectibles that a start talk shows come with story 6.4c.
+    // server keeps the first time and the last. Its answer says what the talk changed: the collectibles a start talk
+    // shows and the NPCs whose dialogue is another one now (QST-04, QST-06).
     const talks = new CollectQueue(
-      (talk) =>
-        apiRequest(
+      async (talk) => {
+        const result = await apiRequest(
           "POST",
           `/api/world/npcs/${encodeURIComponent(talk.mapId)}/${encodeURIComponent(talk.object)}/talk`,
           { csrfToken: csrf.current },
-        ),
+        );
+        const parsed = talkResponseSchema.safeParse(result.body);
+        if (result.ok && parsed.success && game.current)
+          applyQuestChanges(game.current, parsed.data);
+        return result;
+      },
       tab === undefined || userId.current === undefined
         ? undefined
         : { storage: tab, userId: userId.current, key: talksKey(userId.current) },

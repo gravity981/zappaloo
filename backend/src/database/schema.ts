@@ -1052,7 +1052,9 @@ export const questStageDialogues = sqliteTable(
 /**
  * A guest's stored state of a quest (sw-architecture.md 3.10, QST-02, QST-07): the time the quest was completed, which
  * stays when the finds of its collectibles are reset in Sammelobjekte, and the time of the admin's last reset of the
- * quest for this guest, before which talks no longer count for this quest. A row exists once either is set.
+ * quest for this guest, before which talks no longer count for this quest. The stage the guest has reached is stored
+ * with the moment it became current (decision 16): progress never goes back, and a talk counts for a stage only when
+ * it is later than that moment. A row exists once any of them is set.
  */
 export const questProgress = sqliteTable(
   "quest_progress",
@@ -1066,6 +1068,9 @@ export const questProgress = sqliteTable(
     questId: text("quest_id").notNull(),
     completedAt: integer("completed_at", { mode: "timestamp_ms" }),
     resetAt: integer("reset_at", { mode: "timestamp_ms" }),
+    /** The stage the guest has reached (1 … n) and the moment it became current (decision 16); null: none stored. */
+    stage: integer("stage"),
+    stageAt: integer("stage_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.userId, table.questId] }),

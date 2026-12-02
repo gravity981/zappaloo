@@ -120,7 +120,7 @@ export default function AdminWorldQuests() {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const call = useAdminCall();
-  const { data, failed, replace } = useAdminData(PATH, questsAdminSchema);
+  const { data, failed, replace, reload } = useAdminData(PATH, questsAdminSchema);
   /** The quest being edited: its id, `new` for a new one, or none for the list. */
   const [editing, setEditing] = useState<string>();
   /** Counts the quests opened from the list, so that the id a new quest gets on saving does not start the editor over. */
@@ -159,6 +159,8 @@ export default function AdminWorldQuests() {
         }}
         onBack={() => {
           setEditing(undefined);
+          // Guests complete quests while the admin edits: the list shows the counts of now.
+          reload();
         }}
       />
     );
@@ -838,6 +840,14 @@ function QuestEditor({
                   </option>
                 ))}
             </select>
+            {draft.columns.length >= QUEST_LIMITS.npcs && (
+              <span className="hint">
+                {t("admin.world.quests.columnsLimit", {
+                  count: draft.columns.length,
+                  max: QUEST_LIMITS.npcs,
+                })}
+              </span>
+            )}
           </>
         )}
       </div>
