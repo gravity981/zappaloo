@@ -4,7 +4,7 @@
 // area read the same rules.
 import { z } from "zod";
 import { doorSheetSchema } from "./waiting.ts";
-import { achievementTextsSchema, unlockedAchievementSchema } from "./achievements.ts";
+import { unlockedAchievementSchema } from "./achievements.ts";
 
 /**
  * The format versions the platform reads (14.4, MAP-20, MAP-31). Version 1 was never released and is not read; version 2
@@ -791,10 +791,6 @@ export const worldCollectiblesAdminSchema = z.object({
       total: z.number().int(),
       /** The address of the set's icon, null when the package has none (story 6.2j). */
       icon: z.string().nullable(),
-      /** The admin's texts of the set's achievement, null where the default applies (ACH-05). */
-      achievement: achievementTextsSchema,
-      /** How many guests have unlocked the set's achievement (ACH-03). */
-      unlocked: z.number().int(),
     }),
   ),
   guests: z.array(

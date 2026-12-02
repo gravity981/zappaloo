@@ -585,13 +585,11 @@ describe("game world › welcome dialogue (GAME-17)", () => {
 });
 
 describe("game world › Sammelobjekte", () => {
-  const ringe = (achievement = { title: null, text: null, hint: null } as object) => ({
+  const ringe = () => ({
     id: "ringe",
     label: "Ringe",
     total: 2,
     icon: "/api/world/w1/collectibles/ringe/icon.png",
-    achievement,
-    unlocked: 1,
   });
   const overview = (guests: unknown[]) => ({
     status: 200,
@@ -638,35 +636,5 @@ describe("game world › Sammelobjekte", () => {
     hold(screen.getByRole("button", { name: "Ringe zurücksetzen" }));
     expect(await screen.findByText("Noch hat niemand ein Sammelobjekt gefunden.")).toBeVisible();
     expect(calls).toEqual(["reset"]);
-  });
-
-  it("[ACH-05] the admin sets title, text and hint of a set's achievement; the title shows the set's label until then", async () => {
-    const backend = fakeBackend({
-      "GET /api/session": asAdmin,
-      "GET /api/admin/world/collectibles": () => overview([anna2]),
-      "PUT /api/admin/world/collectibles/ringe/achievement": () => ({
-        status: 200,
-        body: {
-          sets: [ringe({ title: null, text: "Alle gefunden", hint: "Im Garten" })],
-          guests: [anna2],
-        },
-      }),
-    });
-    renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
-    const form = await screen.findByTestId("achievement-texts");
-    expect(within(form).getByText("Satz ringe · freigeschaltet von 1 Gast")).toBeVisible();
-    const title = within(form).getByLabelText(/^Titel/);
-    expect(title).toHaveValue("");
-    expect(title).toHaveAttribute("placeholder", "Ringe");
-    fireEvent.change(within(form).getByLabelText(/^Text/), { target: { value: "Alle gefunden" } });
-    fireEvent.change(within(form).getByLabelText(/^Hinweis/), { target: { value: "Im Garten" } });
-    user.click(within(form).getByRole("button", { name: "Speichern" }));
-    expect(await within(form).findByText("Gespeichert.")).toBeVisible();
-    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({
-      title: null,
-      text: "Alle gefunden",
-      hint: "Im Garten",
-    });
   });
 });

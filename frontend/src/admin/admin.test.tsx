@@ -59,6 +59,7 @@ describe("admin area", () => {
       "Konten & Rollen",
       "Inhalte",
       "Erlebniswelt",
+      "Erfolge",
       "Einstellungen",
     ]);
     expect(await screen.findByText("Plattform geschlossen")).toBeInTheDocument();

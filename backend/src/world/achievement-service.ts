@@ -1,0 +1,311 @@
+// The achievements editor (sw-architecture.md 3.9, ACH-06): the admin creates, orders, edits and deletes the
+// achievements of the event on the page "Erfolge". Each has an icon (a PNG up to 128 × 128 pixels, kept as uploaded),
+// a title, a text, a hint and exactly one trigger; for now the trigger is a complete collectible set of the active
+// world. A set is the trigger of at most one achievement. A trigger that points to nothing (a set the active world no
+// longer has) is marked and stays when the achievement is saved unchanged. Every change and its audit entry (ids only)
+// run in one transaction.
+import { randomUUID } from "node:crypto";
+import { and, count, eq } from "drizzle-orm";
+import sharp from "sharp";
+import { ACHIEVEMENT_ICON, ACHIEVEMENT_MAX } from "@zappaloo/shared";
+import type {
+  AchievementAdmin,
+  AchievementRequest,
+  AchievementsAdmin,
+  AchievementTriggerChoice,
+} from "@zappaloo/shared";
+import { detectImage } from "../content/images.ts";
+import { achievementUnlocks, achievements } from "../database/schema.ts";
+import type { Database } from "../database/database.ts";
+import type { Actor, EventService } from "../event/service.ts";
+import type { WorldService } from "./service.ts";
+
+export class AchievementError extends Error {
+  readonly code:
+    | "achievement_not_found"
+    | "achievement_limit"
+    | "achievement_trigger_not_found"
+    | "achievement_trigger_taken"
+    | "achievement_icon_required"
+    | "icon_too_large"
+    | "icon_type"
+    | "icon_invalid"
+    | "achievement_invalid";
+
+  constructor(code: AchievementError["code"], message: string) {
+    super(message);
+    this.name = "AchievementError";
+    this.code = code;
+  }
+}
+
+export class AchievementService {
+  readonly #database: Database;
+  readonly #event: EventService;
+  readonly #world: WorldService;
+  readonly #now: () => Date;
+
+  constructor(
+    database: Database,
+    event: EventService,
+    world: WorldService,
+    now: () => Date = () => new Date(),
+  ) {
+    this.#database = database;
+    this.#event = event;
+    this.#world = world;
+    this.#now = now;
+  }
+
+  /** The achievements in the admin's order and the triggers the platform offers (the sets of the active world). */
+  list(): AchievementsAdmin {
+    const eventId = this.#event.eventId;
+    const rows = this.#database.db
+      .select({
+        id: achievements.id,
+        title: achievements.title,
+        text: achievements.text,
+        hint: achievements.hint,
+        hasIcon: achievements.iconMime,
+        updatedAt: achievements.updatedAt,
+        kind: achievements.triggerKind,
+        target: achievements.triggerTarget,
+      })
+      .from(achievements)
+      .where(eq(achievements.eventId, eventId))
+      .orderBy(achievements.position)
+      .all();
+    const unlocked = new Map(
+      this.#database.db
+        .select({ id: achievementUnlocks.achievementId, n: count() })
+        .from(achievementUnlocks)
+        .where(eq(achievementUnlocks.eventId, eventId))
+        .groupBy(achievementUnlocks.achievementId)
+        .all()
+        .map((row) => [row.id, row.n] as const),
+    );
+    const sets = this.#world.collectibleSets();
+    const label = new Map(sets.map((set) => [set.id, set.label]));
+    const owner = new Map(rows.map((row) => [row.target, { id: row.id, title: row.title }]));
+    const items: AchievementAdmin[] = rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      text: row.text,
+      hint: row.hint,
+      picture:
+        row.hasIcon === null
+          ? null
+          : `/api/achievements/${encodeURIComponent(row.id)}/icon?v=${String(row.updatedAt.getTime())}`,
+      trigger: { kind: "collectibles", target: row.target },
+      triggerLabel: label.get(row.target) ?? row.target,
+      missing: !label.has(row.target),
+      unlocked: unlocked.get(row.id) ?? 0,
+    }));
+    const triggers: AchievementTriggerChoice[] = sets.map((set) => ({
+      kind: "collectibles",
+      target: set.id,
+      label: set.label,
+      takenBy: owner.get(set.id) ?? null,
+    }));
+    return { achievements: items, triggers };
+  }
+
+  /** Makes an achievement, last in the order, and answers its id. */
+  async create(input: AchievementRequest, actor: Actor): Promise<string> {
+    const eventId = this.#event.eventId;
+    const total = this.#database.db
+      .select({ n: count() })
+      .from(achievements)
+      .where(eq(achievements.eventId, eventId))
+      .get();
+    if ((total?.n ?? 0) >= ACHIEVEMENT_MAX) {
+      throw new AchievementError(
+        "achievement_limit",
+        `at most ${String(ACHIEVEMENT_MAX)} achievements`,
+      );
+    }
+    if (input.icon === undefined) {
+      throw new AchievementError("achievement_icon_required", "an achievement needs an icon");
+    }
+    const icon = await this.#checkIcon(input.icon);
+    const id = randomUUID();
+    this.#database.db.transaction((tx) => {
+      this.#checkTrigger(tx, input.trigger.target, undefined, undefined);
+      const last = tx
+        .select({ position: achievements.position })
+        .from(achievements)
+        .where(eq(achievements.eventId, eventId))
+        .all()
+        .reduce((max, row) => Math.max(max, row.position), -1);
+      tx.insert(achievements)
+        .values({
+          eventId,
+          id,
+          position: last + 1,
+          title: input.title.trim(),
+          text: blank(input.text),
+          hint: blank(input.hint),
+          icon: icon.bytes,
+          iconMime: icon.mime,
+          triggerKind: input.trigger.kind,
+          triggerTarget: input.trigger.target,
+          updatedAt: this.#now(),
+        })
+        .run();
+      this.#event.audit(actor, "achievement.create", { achievement: id }, tx);
+    });
+    return id;
+  }
+
+  /** Changes an achievement; without `icon` the picture stays, unless it has none yet. */
+  async update(id: string, input: AchievementRequest, actor: Actor): Promise<void> {
+    const eventId = this.#event.eventId;
+    const current = this.#database.db
+      .select()
+      .from(achievements)
+      .where(and(eq(achievements.eventId, eventId), eq(achievements.id, id)))
+      .get();
+    if (current === undefined) {
+      throw new AchievementError("achievement_not_found", "no such achievement");
+    }
+    if (input.icon === undefined && current.icon === null) {
+      throw new AchievementError("achievement_icon_required", "an achievement needs an icon");
+    }
+    const icon = input.icon === undefined ? undefined : await this.#checkIcon(input.icon);
+    this.#database.db.transaction((tx) => {
+      this.#checkTrigger(tx, input.trigger.target, id, current.triggerTarget);
+      tx.update(achievements)
+        .set({
+          title: input.title.trim(),
+          text: blank(input.text),
+          hint: blank(input.hint),
+          triggerKind: input.trigger.kind,
+          triggerTarget: input.trigger.target,
+          ...(icon === undefined ? {} : { icon: icon.bytes, iconMime: icon.mime }),
+          updatedAt: this.#now(),
+        })
+        .where(and(eq(achievements.eventId, eventId), eq(achievements.id, id)))
+        .run();
+      this.#event.audit(actor, "achievement.update", { achievement: id }, tx);
+    });
+  }
+
+  /** Deletes an achievement and the unlocks of the guests; the set stays and can be linked again. */
+  delete(id: string, actor: Actor): void {
+    const eventId = this.#event.eventId;
+    this.#database.db.transaction((tx) => {
+      const gone = tx
+        .delete(achievements)
+        .where(and(eq(achievements.eventId, eventId), eq(achievements.id, id)))
+        .returning({ id: achievements.id })
+        .all();
+      if (gone.length === 0) {
+        throw new AchievementError("achievement_not_found", "no such achievement");
+      }
+      tx.delete(achievementUnlocks)
+        .where(
+          and(eq(achievementUnlocks.eventId, eventId), eq(achievementUnlocks.achievementId, id)),
+        )
+        .run();
+      this.#event.audit(actor, "achievement.delete", { achievement: id }, tx);
+    });
+  }
+
+  /** Puts the achievements in the given order; the ids must name every achievement once. */
+  order(ids: readonly string[], actor: Actor): void {
+    const eventId = this.#event.eventId;
+    this.#database.db.transaction((tx) => {
+      const all = new Set(
+        tx
+          .select({ id: achievements.id })
+          .from(achievements)
+          .where(eq(achievements.eventId, eventId))
+          .all()
+          .map((row) => row.id),
+      );
+      if (
+        ids.length !== all.size ||
+        new Set(ids).size !== ids.length ||
+        ids.some((id) => !all.has(id))
+      ) {
+        throw new AchievementError(
+          "achievement_invalid",
+          "the order must name every achievement once",
+        );
+      }
+      for (const [position, id] of ids.entries()) {
+        tx.update(achievements)
+          .set({ position })
+          .where(and(eq(achievements.eventId, eventId), eq(achievements.id, id)))
+          .run();
+      }
+      this.#event.audit(actor, "achievement.order", { achievements: [...ids] }, tx);
+    });
+  }
+
+  /**
+   * The set must exist in the active world (unless the achievement keeps the trigger it has, ACH-06) and must not be
+   * the trigger of another achievement.
+   */
+  #checkTrigger(
+    db: Pick<Database["db"], "select">,
+    target: string,
+    own: string | undefined,
+    unchanged: string | undefined,
+  ): void {
+    const exists = this.#world.collectibleSets().some((set) => set.id === target);
+    if (!exists && target !== unchanged) {
+      throw new AchievementError(
+        "achievement_trigger_not_found",
+        `the active world has no collectible set ${target}`,
+      );
+    }
+    const taken = db
+      .select({ id: achievements.id })
+      .from(achievements)
+      .where(
+        and(
+          eq(achievements.eventId, this.#event.eventId),
+          eq(achievements.triggerKind, "collectibles"),
+          eq(achievements.triggerTarget, target),
+        ),
+      )
+      .get();
+    if (taken !== undefined && taken.id !== own) {
+      throw new AchievementError(
+        "achievement_trigger_taken",
+        `the set ${target} already unlocks another achievement`,
+      );
+    }
+  }
+
+  /** A PNG of at most 100 KB and 128 × 128 pixels, as Base64; it is kept as uploaded so that pixel art stays crisp. */
+  async #checkIcon(base64: string): Promise<{ bytes: Buffer; mime: "image/png" }> {
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
+      throw new AchievementError("icon_invalid", "the icon is not Base64");
+    }
+    const bytes = Buffer.from(base64, "base64");
+    if (bytes.byteLength > ACHIEVEMENT_ICON.bytes) {
+      throw new AchievementError("icon_too_large", "the icon is larger than 100 KB");
+    }
+    if (detectImage(bytes)?.mime !== "image/png") {
+      throw new AchievementError("icon_type", "the icon is not a PNG image");
+    }
+    let size: { width: number; height: number };
+    try {
+      const meta = await sharp(bytes).metadata();
+      size = { width: meta.width, height: meta.height };
+    } catch {
+      throw new AchievementError("icon_invalid", "the icon cannot be read");
+    }
+    if (size.width > ACHIEVEMENT_ICON.side || size.height > ACHIEVEMENT_ICON.side) {
+      throw new AchievementError("icon_too_large", "the icon is larger than 128 pixels");
+    }
+    return { bytes, mime: "image/png" };
+  }
+}
+
+/** A blank text is no text. */
+function blank(value: string | null | undefined): string | null {
+  return value === undefined || value === null || value.trim() === "" ? null : value.trim();
+}

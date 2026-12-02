@@ -1,11 +1,10 @@
 // Game world › Sammelobjekte (MAP-26; UX mock `admin-world`, variant "collectibles"): the guests with at least one
 // find, with the items found of each set of the active world, and per guest and set a hold-button that resets the
-// guest's finds of that set (audited). Above it, the texts of each set's achievement (ACH-05, story 6.2j).
+// guest's finds of that set (audited). The achievements of the sets are edited on the page "Erfolge" (ACH-06).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { worldCollectiblesAdminSchema } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
-import AchievementTextsForm from "./AchievementTextsForm.tsx";
 import { HoldButton } from "./ui.tsx";
 
 const COLLECTIBLES_PATH = "/api/admin/world/collectibles";
@@ -56,25 +55,6 @@ export default function AdminWorldCollectibles() {
 
   return (
     <>
-      <section className="card" aria-labelledby="achievement-texts-title">
-        <div className="row">
-          <b id="achievement-texts-title" className="grow">
-            {t("admin.world.collectibles.achievements.title", { count: data.sets.length })}
-          </b>
-          <span className="hint">{t("admin.world.collectibles.achievements.info")}</span>
-        </div>
-        <span className="hint">{t("admin.world.collectibles.achievements.intro")}</span>
-        <div className="grid-2">
-          {data.sets.map((set) => (
-            <AchievementTextsForm
-              key={set.id}
-              set={set}
-              path={COLLECTIBLES_PATH}
-              onSaved={replace}
-            />
-          ))}
-        </div>
-      </section>
       <section className="card tight" aria-labelledby="collectibles-title">
         <div className="row tight-head">
           <b id="collectibles-title" className="grow">

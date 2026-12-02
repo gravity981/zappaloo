@@ -13,6 +13,7 @@ import {
   clientAddress,
   holdButton,
   PASSWORD,
+  PIXEL_PNG,
   signInAsAdmin,
   stayOnWebsite,
 } from "./support.ts";
@@ -1722,6 +1723,83 @@ test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card aft
   await expect(section).toContainText("1 von 1");
   await expect(section.getByTestId("achievement")).toHaveAttribute("data-locked", "false");
   await expect(section).toContainText("freigeschaltet am");
+});
+
+test("[ACH-06][ACH-03][ACH-04][ACH-01] the admin makes an achievement for the set on the page Erfolge, and a guest who completes the set sees its card and its entry in the profile", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  try {
+    // The rings' achievement of the setup goes; a new one is made for the same set (the set is free again).
+    await page.goto("/admin/achievements");
+    await page.getByRole("button", { name: "Ringe bearbeiten" }).click();
+    await holdButton(page, page.getByRole("button", { name: de.admin.achievements.delete }));
+    await expect(page.getByText(de.admin.achievements.none)).toBeVisible();
+    await page.getByRole("button", { name: de.admin.achievements.add }).click();
+    await page.getByLabel(/^Titel/).fill("Eheringe");
+    await page.getByLabel(/^Text/).fill("Du hast beide Ringe gefunden.");
+    await page.getByLabel(/^Hinweis/).fill("Schau im Garten.");
+    await page.getByLabel(de.admin.achievements.iconInput).setInputFiles({
+      name: "icon.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(PIXEL_PNG, "base64"),
+    });
+    await page.getByRole("combobox", { name: /^Auslöser/ }).selectOption("ringe");
+    await page.getByRole("button", { name: de.admin.achievements.create }).click();
+    await expect(page.getByRole("heading", { name: "Eheringe" })).toBeVisible();
+
+    // The first ring was found before; the second completes the set in the game.
+    expect(
+      (await page.request.post("/api/world/collectibles/garten/ring-1", { headers })).ok(),
+    ).toBe(true);
+    await enterGame(page);
+    await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+    await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+    const ring = (await page.evaluate(() => window.__zappaloo?.game?.collectibles() ?? [])).find(
+      (item) => item.name === "ring-2",
+    );
+    if (ring === undefined) throw new Error("the garden has no ring-2");
+    await expect(async () => {
+      const target = await pagePoint(page, ring);
+      await page.mouse.click(target.x, target.y);
+      await page.waitForFunction(
+        () =>
+          window.__zappaloo?.game?.collectibles().find((item) => item.name === "ring-2")?.collected,
+        undefined,
+        { timeout: 8_000 },
+      );
+    }).toPass({ timeout: 40_000 });
+    const card = page.getByRole("dialog", { name: "Eheringe" });
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(card).toContainText("Erfolg freigeschaltet");
+    await expect(page.getByTestId("achievement-layer")).toHaveAttribute("data-settled", "true");
+    await page.getByRole("button", { name: "Zu deinen Erfolgen" }).click();
+    const section = page
+      .getByRole("dialog", { name: "Profil" })
+      .getByRole("region", { name: "Erfolge" });
+    await expect(section).toContainText("Eheringe", { timeout: 10_000 });
+    await expect(section).toContainText("Du hast beide Ringe gefunden.");
+    await expect(section.getByTestId("achievement")).toHaveAttribute("data-locked", "false");
+  } finally {
+    // The other tests of the run expect the achievement "Ringe": put the title back.
+    const list = (await (await page.request.get("/api/admin/achievements")).json()) as {
+      achievements: { id: string; title: string }[];
+    };
+    for (const item of list.achievements) {
+      await page.request.put(`/api/admin/achievements/${encodeURIComponent(item.id)}`, {
+        headers,
+        data: {
+          title: "Ringe",
+          text: null,
+          hint: null,
+          trigger: { kind: "collectibles", target: "ringe" },
+        },
+      });
+    }
+  }
 });
 
 test("[GAME-42] the player shows as a silhouette while an object in front covers them, and not in the open", async ({

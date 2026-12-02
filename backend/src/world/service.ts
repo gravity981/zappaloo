@@ -50,7 +50,6 @@ import type {
   WorldActive,
   WorldCollectiblesAdmin,
   Achievement,
-  AchievementTexts,
   UnlockedAchievement,
   NpcDialogueChange,
   QuestChanges,
@@ -90,6 +89,13 @@ import {
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 /** The database or a transaction of it, for reads. */
 type Reader = Pick<Database["db"], "select">;
+
+/** The admin's texts of a set's achievement as ACH-05 kept them, read once by `migrateSetAchievements`. */
+interface LegacyTexts {
+  title: string | null;
+  text: string | null;
+  hint: string | null;
+}
 
 /** The name of the guest-access switch among the event's settings (MAP-19). */
 const GUEST_ACCESS_SETTING = "worldGuestAccess";
@@ -935,7 +941,7 @@ export class WorldService {
     tx: Tx,
     world: StoredWorld,
     set: CollectibleSetInfo,
-    texts: AchievementTexts,
+    texts: LegacyTexts,
     position: number,
   ): void {
     const icon = this.#setIcon(world, set);
@@ -961,7 +967,8 @@ export class WorldService {
    * active world was an achievement, and now becomes an achievement of its own, linked to the set, with the admin's
    * texts (ACH-05) or the set's label, and the set's icon copied. The stored unlocks keep working, because the id is
    * the one they were stored with. Runs once per event; answers whether it ran now. Without a world nothing was an
-   * achievement. The old texts stay in their table until story 6.4d.2.
+   * achievement. The old texts stay in their table (`achievement_texts`, no longer written) until a later story drops
+   * it, because an instance that skips releases runs this step after the migrations of story 6.4d.2.
    */
   migrateSetAchievements(): boolean {
     const step = "set-achievements";
@@ -993,7 +1000,7 @@ export class WorldService {
   }
 
   /** The legacy texts of the sets' achievements by achievement id, for the step above. */
-  #achievementTexts(db: Reader): Map<string, AchievementTexts> {
+  #achievementTexts(db: Reader): Map<string, LegacyTexts> {
     return new Map(
       db
         .select()
@@ -1002,41 +1009,6 @@ export class WorldService {
         .all()
         .map((row) => [row.achievementId, { title: row.title, text: row.text, hint: row.hint }]),
     );
-  }
-
-  /**
-   * Sets the title, text and hint of the achievement linked to a set (ACH-05, until story 6.4d.2): a blank title is the
-   * set's label, a blank text or hint is none. A set without an achievement gets one (nothing is an achievement
-   * automatically, so this is how a set of a new package becomes one until the editor exists). Audited with the set
-   * id only.
-   */
-  setAchievementTexts(setId: string, texts: AchievementTexts, actor: Actor): void {
-    const active = this.active();
-    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
-    const set = this.#setsOf(active).find((candidate) => candidate.id === setId);
-    if (set === undefined) {
-      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
-    }
-    this.#database.db.transaction((tx) => {
-      const linked = this.#linkedTo(setId, tx);
-      if (linked === undefined) {
-        const last = tx
-          .select({ position: achievementRows.position })
-          .from(achievementRows)
-          .where(eq(achievementRows.eventId, this.#event.eventId))
-          .all()
-          .reduce((max, row) => Math.max(max, row.position), -1);
-        this.#createSetAchievement(tx, active, set, texts, last + 1);
-      } else {
-        tx.update(achievementRows)
-          .set({ ...texts, title: texts.title ?? set.label, updatedAt: this.#now() })
-          .where(
-            and(eq(achievementRows.eventId, this.#event.eventId), eq(achievementRows.id, linked)),
-          )
-          .run();
-      }
-      this.#event.audit(actor, "achievement.texts", { set: setId }, tx);
-    });
   }
 
   /** The address the browser loads a file of a world from (MAP-10). */
@@ -1049,6 +1021,12 @@ export class WorldService {
    * sets of the file in its order, then sets that items name but the file does not have (listed by their id). A set
    * without an item is left out.
    */
+  /** The collectible sets of the active world; none without a world (the achievements editor's triggers, ACH-06). */
+  collectibleSets(): CollectibleSetInfo[] {
+    const active = this.active();
+    return active === undefined ? [] : this.#setsOf(active);
+  }
+
   #setsOf(world: StoredWorld): CollectibleSetInfo[] {
     const items = new Map<string, string[]>();
     for (const map of this.#objectsOf(world)) {
@@ -1117,29 +1095,12 @@ export class WorldService {
     }
     const sum = (guest: { found: Record<string, number> }): number =>
       Object.values(guest.found).reduce((a, b) => a + b, 0);
-    const linked = new Map(
-      this.#achievementInfos(this.#database.db).map((item) => [item.trigger.target, item]),
-    );
-    const unlocks = new Map<string, number>();
-    for (const row of this.#database.db
-      .select({ id: achievementUnlocks.achievementId })
-      .from(achievementUnlocks)
-      .where(eq(achievementUnlocks.eventId, this.#event.eventId))
-      .all()) {
-      unlocks.set(row.id, (unlocks.get(row.id) ?? 0) + 1);
-    }
     return {
       sets: sets.map((set) => ({
         id: set.id,
         label: set.label,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
-        achievement: {
-          title: linked.get(set.id)?.title ?? null,
-          text: linked.get(set.id)?.text ?? null,
-          hint: linked.get(set.id)?.hint ?? null,
-        },
-        unlocked: unlocks.get(linked.get(set.id)?.id ?? "") ?? 0,
       })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),

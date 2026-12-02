@@ -3,6 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
+  AchievementsAdmin,
   AchievementsResponse,
   CollectResponse,
   TalkResponse,
@@ -1458,7 +1459,7 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
   });
 });
 
-describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", () => {
+describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6.4d.2)", () => {
   let context: TestContext | undefined;
   afterEach(async () => {
     await context?.close();
@@ -1474,13 +1475,29 @@ describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", (
     bodyOf<WorldCollectiblesAdmin>(
       await ctx.app.inject({ url: "/api/admin/world/collectibles", headers }),
     );
-  const setTexts = (ctx: TestContext, headers: Headers, set: string, payload: object) =>
-    ctx.app.inject({
-      method: "PUT",
-      url: `/api/admin/world/collectibles/${set}/achievement`,
-      headers,
-      payload,
-    });
+  const icon = (side = 16) =>
+    sharp({ create: { width: side, height: side, channels: 4, background: "#e0a81c" } })
+      .png()
+      .toBuffer()
+      .then((bytes) => bytes.toString("base64"));
+  /** The editor's request (ACH-06) for the set `ringe` unless another trigger is given. */
+  const request = async (over: object = {}) => ({
+    title: "Alle Ringe",
+    text: null,
+    hint: null,
+    trigger: { kind: "collectibles", target: "ringe" },
+    icon: await icon(),
+    ...over,
+  });
+  const editor = (
+    ctx: TestContext,
+    headers: Headers,
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    url: string,
+    payload?: object,
+  ) => ctx.app.inject({ method, url: `/api/admin/achievements${url}`, headers, payload });
+  const editorList = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<AchievementsAdmin>(await editor(ctx, headers, "GET", ""));
 
   /** A copy of the test world whose garden's collectibles are changed. */
   function withGardenItems(change: (objects: { name: string; id: number; x: number }[]) => void) {
@@ -1605,7 +1622,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", (
       }),
     );
     expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
-    expect((await overview(ctx, admin)).sets[0]).toMatchObject({ total: 3, unlocked: 1 });
+    expect((await overview(ctx, admin)).sets[0]).toMatchObject({ total: 3 });
 
     const other = await signIn(ctx, "andere", ["vip"]);
     await find(ctx, other, "ring-1");
@@ -1662,46 +1679,37 @@ describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", (
       headers: admin,
     });
     expect((await achievements(ctx, guest))[0]?.unlockedAt).toBeNull();
-    expect((await overview(ctx, admin)).sets[0]?.unlocked).toBe(0);
     await find(ctx, guest, "ring-1");
     expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toHaveLength(1);
   });
 
-  it("[ACH-05] the admin sets title, text and hint of a set's achievement, blank is the default, and it is audited", async () => {
+  it("[ACH-06] the sets of the package are the triggers on offer, the migrated achievements are listed with their set and the unlocks", async () => {
     const { ctx, admin, guest } = await setUp();
-    expect((await overview(ctx, admin)).sets[0]).toMatchObject({
-      icon: expect.stringMatching(/collectibles\/ringe\/icon\.png$/) as unknown,
-      achievement: { title: "Ringe", text: null, hint: null },
-      unlocked: 0,
-    });
-    const saved = await setTexts(ctx, admin, "ringe", {
-      title: " Alle Ringe ",
-      text: "Du hast sie alle.",
-      hint: "Schau im Garten.",
-    });
-    expect(saved.statusCode).toBe(200);
-    expect(bodyOf<WorldCollectiblesAdmin>(saved).sets[0]?.achievement).toEqual({
-      title: "Alle Ringe",
-      text: "Du hast sie alle.",
-      hint: "Schau im Garten.",
-    });
-    expect((await achievements(ctx, guest))[0]).toMatchObject({
-      title: "Alle Ringe",
-      text: "Du hast sie alle.",
-      hint: "Schau im Garten.",
-    });
-    await setTexts(ctx, admin, "ringe", { title: "", text: null, hint: "  " });
-    expect((await achievements(ctx, guest))[0]).toMatchObject({
-      title: "Ringe",
-      text: null,
-      hint: null,
-    });
-    const entries = ctx.event.auditEntries().filter((item) => item.action === "achievement.texts");
-    expect(entries.map((item) => item.details)).toEqual([{ set: "ringe" }, { set: "ringe" }]);
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    const list = await editorList(ctx, admin);
+    expect(list.achievements).toEqual([
+      expect.objectContaining({
+        id: "collectibles:ringe",
+        title: "Ringe",
+        trigger: { kind: "collectibles", target: "ringe" },
+        triggerLabel: "Ringe",
+        missing: false,
+        unlocked: 1,
+      }),
+    ]);
+    expect(list.triggers).toEqual([
+      {
+        kind: "collectibles",
+        target: "ringe",
+        label: "Ringe",
+        takenBy: { id: "collectibles:ringe", title: "Ringe" },
+      },
+    ]);
   });
 
   it("[ACH-03] a set without a linked achievement unlocks nothing, and is not listed", async () => {
-    const { ctx, admin, guest } = await setUp(false);
+    const { ctx, guest } = await setUp(false);
     expect(await achievements(ctx, guest)).toEqual([]);
     await find(ctx, guest, "ring-1");
     expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toEqual([]);
@@ -1712,85 +1720,216 @@ describe("achievements of collectible sets (ACH-01 – ACH-05, story 6.4d.1)", (
       n: number;
     };
     expect(stored.n).toBe(0);
-    // The sets are listed as before, without an unlock count.
-    expect((await overview(ctx, admin)).sets[0]).toMatchObject({ unlocked: 0 });
   });
 
-  it("[ACH-05] saving the texts of a set without an achievement makes one, with the set's icon, last in the order", async () => {
+  it("[ACH-06] the admin creates an achievement for a set: blank texts are none, the picture is served, a find unlocks it, and it is audited with ids", async () => {
     const { ctx, admin, guest } = await setUp(false);
-    expect(
-      (await setTexts(ctx, admin, "ringe", { title: null, text: null, hint: "Im Garten" }))
-        .statusCode,
-    ).toBe(200);
-    expect(await achievements(ctx, guest)).toEqual([
+    const created = await editor(
+      ctx,
+      admin,
+      "POST",
+      "",
+      await request({ title: " Alle Ringe ", text: " ", hint: "Im Garten" }),
+    );
+    expect(created.statusCode).toBe(200);
+    const { id, achievements: items } = bodyOf<AchievementsAdmin & { id: string }>(created);
+    expect(items).toEqual([
       expect.objectContaining({
-        id: "collectibles:ringe",
-        title: "Ringe",
+        id,
+        title: "Alle Ringe",
+        text: null,
         hint: "Im Garten",
-        picture: expect.stringMatching(/icon\?v=\d+$/) as unknown,
+        unlocked: 0,
       }),
     ]);
+    const listed = await achievements(ctx, guest);
+    expect(listed).toEqual([
+      expect.objectContaining({ id, title: "Alle Ringe", hint: "Im Garten" }),
+    ]);
+    const served = await ctx.app.inject({ url: listed[0]?.picture ?? "", headers: guest });
+    expect(served.statusCode).toBe(200);
+    expect(served.headers["content-type"]).toBe("image/png");
     await find(ctx, guest, "ring-1");
     expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).unlocked).toHaveLength(1);
+    const entries = ctx.event
+      .auditEntries()
+      .filter((item) => item.action.startsWith("achievement."));
+    expect(entries.map((item) => [item.action, item.details])).toEqual([
+      ["achievement.create", { achievement: id }],
+    ]);
   });
 
-  it("[ACH-03] the step of story 6.4d.1 makes an achievement of every set with the admin's texts and the set's icon, keeps the stored unlocks, and runs once", async () => {
-    const { ctx, guest } = await setUp(false);
-    const sqlite = ctx.database.sqlite;
-    const eventId = ctx.event.eventId;
-    // What an installation before the story has: the admin's texts and an unlock of the set.
-    sqlite
-      .prepare(
-        "INSERT INTO achievement_texts (event_id, achievement_id, title, text, hint) VALUES (?, 'collectibles:ringe', NULL, 'Alle da', 'Im Garten')",
-      )
-      .run(eventId);
-    const user = sqlite
-      .prepare("SELECT user_id AS id FROM memberships ORDER BY user_id DESC")
-      .get() as {
-      id: number;
-    };
-    sqlite
-      .prepare(
-        "INSERT INTO achievement_unlocks (event_id, user_id, achievement_id, unlocked_at) VALUES (?, ?, 'collectibles:ringe', 1000)",
-      )
-      .run(eventId, user.id);
-    expect(await achievements(ctx, guest)).toEqual([]);
-
-    expect(ctx.auth.world.migrateSetAchievements()).toBe(true);
-    const [achievement] = await achievements(ctx, guest);
-    expect(achievement).toMatchObject({
-      id: "collectibles:ringe",
-      title: "Ringe",
-      text: "Alle da",
-      hint: "Im Garten",
-      picture: expect.stringMatching(/icon\?v=\d+$/) as unknown,
-    });
-    // The unlock stored before keeps pointing to it.
-    expect(achievement?.unlockedAt).toBe("1970-01-01T00:00:01.000Z");
-
-    // A second start changes nothing, and an achievement the admin deleted later is not made again.
-    sqlite.prepare("DELETE FROM achievements").run();
-    expect(ctx.auth.world.migrateSetAchievements()).toBe(false);
-    expect(await achievements(ctx, guest)).toEqual([]);
+  it("[ACH-06] a set is the trigger of at most one achievement, and the set must be in the active world", async () => {
+    const { ctx, admin } = await setUp();
+    const taken = await editor(ctx, admin, "POST", "", await request());
+    expect(taken.statusCode).toBe(409);
+    expect(bodyOf<{ error: { code: string } }>(taken).error.code).toBe("achievement_trigger_taken");
+    const unknown = await editor(
+      ctx,
+      admin,
+      "POST",
+      "",
+      await request({ trigger: { kind: "collectibles", target: "gibt-es-nicht" } }),
+    );
+    expect(unknown.statusCode).toBe(422);
+    // The migrated achievement may keep its own set when it is saved again.
+    const own = await editor(
+      ctx,
+      admin,
+      "PUT",
+      "/collectibles%3Aringe",
+      await request({ icon: undefined }),
+    );
+    expect(own.statusCode).toBe(200);
   });
 
-  it("[ACH-05] the texts survive a new package while the set's id stays; only an admin may change them, within their limits", async () => {
+  it("[ACH-06] the icon is required, a PNG up to 128 × 128 pixels and 100 KB, kept as uploaded; without one in an update the picture stays", async () => {
+    const { ctx, admin } = await setUp(false);
+    const none = await editor(ctx, admin, "POST", "", await request({ icon: undefined }));
+    expect(none.statusCode).toBe(422);
+    expect(bodyOf<{ error: { code: string } }>(none).error.code).toBe("achievement_icon_required");
+    const big = await editor(ctx, admin, "POST", "", await request({ icon: await icon(129) }));
+    expect(big.statusCode).toBe(413);
+    const jpeg = (
+      await sharp({ create: { width: 8, height: 8, channels: 3, background: "#369" } })
+        .jpeg()
+        .toBuffer()
+    ).toString("base64");
+    expect((await editor(ctx, admin, "POST", "", await request({ icon: jpeg }))).statusCode).toBe(
+      415,
+    );
+    expect(
+      (
+        await editor(
+          ctx,
+          admin,
+          "POST",
+          "",
+          await request({ icon: Buffer.from("kein Bild").toString("base64") }),
+        )
+      ).statusCode,
+    ).toBe(415);
+    expect((await editor(ctx, admin, "POST", "", await request({ icon: "***" }))).statusCode).toBe(
+      422,
+    );
+    const exact = await editor(ctx, admin, "POST", "", await request({ icon: await icon(128) }));
+    expect(exact.statusCode).toBe(200);
+    const { id } = bodyOf<{ id: string }>(exact);
+    const before = ctx.database.sqlite
+      .prepare("SELECT icon FROM achievements WHERE id = ?")
+      .get(id) as { icon: Buffer };
+    const changed = await editor(
+      ctx,
+      admin,
+      "PUT",
+      `/${id}`,
+      await request({ title: "Neu", icon: undefined }),
+    );
+    expect(changed.statusCode).toBe(200);
+    const after = ctx.database.sqlite
+      .prepare("SELECT icon FROM achievements WHERE id = ?")
+      .get(id) as { icon: Buffer };
+    expect(after.icon.equals(before.icon)).toBe(true);
+  });
+
+  /** An achievement whose set the world does not have (a package dropped it), as an older package leaves it. */
+  function addVanished(ctx: TestContext, position: number) {
+    ctx.database.sqlite
+      .prepare(
+        "INSERT INTO achievements (event_id, id, position, title, trigger_kind, trigger_target, updated_at) VALUES (?, 'weg', ?, 'Verschwunden', 'collectibles', 'verschwunden', 1000)",
+      )
+      .run(ctx.event.eventId, position);
+  }
+
+  it("[ACH-06] an achievement whose set the world no longer has is marked and not shown to guests, and keeps its unlocks when saved unchanged", async () => {
     const { ctx, admin, guest } = await setUp();
-    await setTexts(ctx, admin, "ringe", { title: null, text: null, hint: "Im Garten" });
+    addVanished(ctx, 1);
+    const gone = (await editorList(ctx, admin)).achievements.find((item) => item.id === "weg");
+    expect(gone).toMatchObject({ missing: true, triggerLabel: "verschwunden", picture: null });
+    expect((await achievements(ctx, guest)).map((item) => item.id)).toEqual(["collectibles:ringe"]);
+    // It has no picture yet, so a save without one is refused; with one it keeps the trigger it has.
+    const bare = await request({
+      icon: undefined,
+      trigger: { kind: "collectibles", target: "verschwunden" },
+    });
+    expect((await editor(ctx, admin, "PUT", "/weg", bare)).statusCode).toBe(422);
+    const saved = await editor(ctx, admin, "PUT", "/weg", { ...bare, icon: await icon() });
+    expect(saved.statusCode).toBe(200);
+    expect(
+      bodyOf<AchievementsAdmin>(saved).achievements.find((item) => item.id === "weg")?.picture,
+    ).toMatch(/icon\?v=\d+$/);
+  });
+
+  it("[ACH-06] the admin orders the achievements, and the guests' list follows the order; deleting one deletes its unlocks and frees the set", async () => {
+    const { ctx, admin, guest } = await setUp();
+    addVanished(ctx, 1);
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
+    const ids = (list: AchievementsAdmin) => list.achievements.map((item) => item.id);
+    const ordered = await editor(ctx, admin, "PUT", "/order", {
+      ids: ["weg", "collectibles:ringe"],
+    });
+    expect(ids(bodyOf<AchievementsAdmin>(ordered))).toEqual(["weg", "collectibles:ringe"]);
+    for (const bad of [["weg"], ["weg", "weg"], ["weg", "anders"]]) {
+      expect((await editor(ctx, admin, "PUT", "/order", { ids: bad })).statusCode).toBe(422);
+    }
+    const deleted = await editor(ctx, admin, "DELETE", "/collectibles%3Aringe");
+    expect(ids(bodyOf<AchievementsAdmin>(deleted))).toEqual(["weg"]);
+    const unlocks = ctx.database.sqlite
+      .prepare("SELECT count(*) AS n FROM achievement_unlocks")
+      .get() as { n: number };
+    expect(unlocks.n).toBe(0);
+    // The set is free again: a new achievement for it unlocks at the next look, with the finds still there.
+    expect((await editorList(ctx, admin)).triggers[0]?.takenBy).toBeNull();
+    expect((await editor(ctx, admin, "POST", "", await request())).statusCode).toBe(200);
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
+    const actions = ctx.event
+      .auditEntries()
+      .map((item) => item.action)
+      .filter((action) => action.startsWith("achievement."));
+    // The newest entry first.
+    expect(actions).toEqual(["achievement.create", "achievement.delete", "achievement.order"]);
+  });
+
+  it("[ACH-06] only an admin may use the editor, within its limits, and an unknown achievement is 404", async () => {
+    const { ctx, admin, guest } = await setUp();
+    expect((await editor(ctx, guest, "POST", "", await request())).statusCode).toBe(403);
+    expect((await editor(ctx, guest, "GET", "")).statusCode).toBe(403);
+    expect((await editor(ctx, guest, "PUT", "/order", { ids: [] })).statusCode).toBe(403);
+    expect((await editor(ctx, guest, "DELETE", "/collectibles%3Aringe")).statusCode).toBe(403);
+    expect(
+      (await editor(ctx, admin, "POST", "", await request({ title: "x".repeat(41) }))).statusCode,
+    ).toBe(400);
+    expect((await editor(ctx, admin, "POST", "", await request({ title: " " }))).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await editor(ctx, admin, "POST", "", await request({ text: "x".repeat(201) }))).statusCode,
+    ).toBe(400);
+    expect(
+      (await editor(ctx, admin, "POST", "", await request({ hint: "x".repeat(121) }))).statusCode,
+    ).toBe(400);
+    expect((await editor(ctx, admin, "POST", "", await request({ extra: 1 }))).statusCode).toBe(
+      400,
+    );
+    expect((await editor(ctx, admin, "PUT", "/gibt-es-nicht", await request())).statusCode).toBe(
+      404,
+    );
+    expect((await editor(ctx, admin, "DELETE", "/gibt-es-nicht")).statusCode).toBe(404);
+  });
+
+  it("[ACH-06] the achievements survive a new package while the set's id stays", async () => {
+    const { ctx, admin, guest } = await setUp();
+    await editor(
+      ctx,
+      admin,
+      "PUT",
+      "/collectibles%3Aringe",
+      await request({ icon: undefined, hint: "Im Garten" }),
+    );
     await upload(ctx, admin, buildTestWorld());
     expect((await achievements(ctx, guest))[0]?.hint).toBe("Im Garten");
-    expect(
-      (await setTexts(ctx, guest, "ringe", { title: null, text: null, hint: null })).statusCode,
-    ).toBe(403);
-    expect(
-      (await setTexts(ctx, admin, "gibt-es-nicht", { title: null, text: null, hint: null }))
-        .statusCode,
-    ).toBe(404);
-    expect(
-      (await setTexts(ctx, admin, "ringe", { title: "x".repeat(41), text: null, hint: null }))
-        .statusCode,
-    ).toBe(400);
-    expect((await setTexts(ctx, admin, "ringe", { title: null })).statusCode).toBe(400);
   });
 });
 

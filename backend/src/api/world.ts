@@ -5,7 +5,6 @@ import fp from "fastify-plugin";
 import { z } from "zod";
 import {
   achievementsResponseSchema,
-  achievementTextsRequestSchema,
   collectResponseSchema,
   publicWorldSchema,
   talkResponseSchema,
@@ -372,34 +371,6 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
         .header("x-content-type-options", "nosniff")
         .header("cache-control", "private, max-age=31536000, immutable")
         .send(icon.bytes);
-    },
-  );
-
-  // The admin's title, text and hint of a set's achievement (ACH-05, audited).
-  app.put(
-    "/api/admin/world/collectibles/:set/achievement",
-    {
-      ...admin,
-      schema: {
-        querystring: noQuery,
-        params: z.strictObject({ set: z.string().max(60) }),
-        body: achievementTextsRequestSchema,
-        response: {
-          200: worldCollectiblesAdminSchema,
-          404: worldRefusalSchema.pick({ error: true }),
-        },
-      },
-    },
-    async (request, reply) => {
-      try {
-        world.setAchievementTexts(request.params.set, request.body, actor(request));
-      } catch (error) {
-        if (error instanceof WorldObjectError) {
-          return reply.status(404).send({ error: { code: error.code, message: error.message } });
-        }
-        throw error;
-      }
-      return await reply.send(world.adminCollectibles());
     },
   );
 

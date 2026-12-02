@@ -5,6 +5,10 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 export const PASSWORD = "correct-horse-battery";
 
+/** A PNG of one pixel, as Base64: the icon of the test achievement (ACH-06). */
+export const PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 /** Presses a hold button (the confirmation of a risky action) for its four seconds, with the mouse. */
 export async function holdButton(page: Page, button: Locator): Promise<void> {
   // The mouse works in the viewport: a button below the fold has to be scrolled to first.

@@ -59,7 +59,9 @@
         "frontend/src/pages/AvatarPage",
         "frontend/src/profile/Achievements",
         "frontend/src/admin/AdminWorldQuests",
-        "backend/src/api/quests"
+        "frontend/src/admin/AdminAchievementsPage",
+        "backend/src/api/quests",
+        "backend/src/api/achievements"
       ],
       "specs": ["e2e/game-world.spec.ts", "e2e/game-preview.spec.ts", "e2e/skeleton.spec.ts"]
     },

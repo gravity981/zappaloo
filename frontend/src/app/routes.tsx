@@ -11,6 +11,7 @@ import AdminRsvpGuestPage from "../admin/AdminRsvpGuestPage.tsx";
 import AdminRsvpPage from "../admin/AdminRsvpPage.tsx";
 import AdminSettingsPage from "../admin/AdminSettingsPage.tsx";
 import AdminSeatingPage from "../admin/AdminSeatingPage.tsx";
+import AdminAchievementsPage from "../admin/AdminAchievementsPage.tsx";
 import AdminWorldPage from "../admin/AdminWorldPage.tsx";
 import AdminUsersPage from "../admin/AdminUsersPage.tsx";
 import AvatarPage from "../pages/AvatarPage.tsx";
@@ -121,6 +122,7 @@ export const routes: RouteObject[] = [
               },
               { path: "seating", element: <AdminSeatingPage /> },
               { path: "world", element: <AdminWorldPage /> },
+              { path: "achievements", element: <AdminAchievementsPage /> },
               { path: "settings", element: <AdminSettingsPage /> },
               { path: "*", element: <NotFoundPage /> },
             ],

@@ -128,16 +128,18 @@ No new screen for guests or admins: after this story everything looks as before,
 Requirements: none new.
 Re-verified: ACH-01, ACH-02, ACH-03 (changed), ACH-04, ACH-05, MAP-26.
 
-### Story 6.4d.2 – The achievements editor
+### Story 6.4d.2 – The achievements editor — Done (2026-12-02)
 
 Mock screens: a new admin page "Erfolge" (list and editor) and its entry in the admin navigation, added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before it is built; the tab "Sammelobjekte" without its card "Erfolge der Sätze".
 - **Editor** (decision 15, ACH-06): the admin page "Erfolge" lists the achievements in the admin's order; create, edit, reorder, delete. Each has an icon (uploaded), title, text, hint and exactly one trigger, picked from the triggers the platform offers: "Sammelobjekte vollständig: `<set>`" (the sets of the active package) for now; story 6.4d.3 adds the quests. A set already linked cannot be picked again. An achievement whose trigger points to nothing is marked. Audited with ids only.
 - The card "Erfolge der Sätze" in Sammelobjekte and `PUT /api/admin/world/collectibles/<set>/achievement` are removed, and ACH-05 is withdrawn (replaced by ACH-06); the rest of Sammelobjekte stays.
 - **Decided 2026-12-02 (the project owner):** the icon is **required**: a PNG up to 128 × 128 px, kept as uploaded like a portrait (CNT-08), shown unsmoothed, so no placeholder picture exists; "Erfolge" is an admin navigation entry **after "Erlebniswelt"**.
-- **Mock status:** drawn on 2026-12-02 (screen "Achievements editor" with the states Liste, Liste: noch keine, Neuer Erfolg, Erfolg bearbeiten, Erfolg bearbeiten: Auslöser fehlt; the card "Erfolge der Sätze" removed from "Sammelobjekte"). **Waiting for the project owner's approval; nothing is built before it** (intermediate commit of the mock and spec first). Open proposal in the mock to veto: deleting an achievement deletes the guests' unlocks.
+- **Mock status:** approved by the project owner on 2026-12-02 (committed before the build); drawn on 2026-12-02 (screen "Achievements editor" with the states Liste, Liste: noch keine, Neuer Erfolg, Erfolg bearbeiten, Erfolg bearbeiten: Auslöser fehlt; the card "Erfolge der Sätze" removed from "Sammelobjekte"). Deleting an achievement deletes the guests' unlocks (proposal in the mock, approved with it).
 - Tests: the editor's API (validation, one trigger per set, order, audit, access for admins only) and its form; an e2e test that creates an achievement for a set, completes the set and sees the card and the profile entry.
 
-Requirements: ACH-06.
+- **As built:** the page `/admin/achievements` with the routes `/api/admin/achievements` (sw-architecture.md 3.9, "Implementation (story 6.4d.2)"); the icon travels as Base64 in the JSON body. **Deviation to veto: the table `achievement_texts` is not dropped**, because an installation updating from v3.0.0 would lose the admin's texts (the step `set-achievements` of 6.4d.1 reads them after both migrations have run); a later story drops it once a release has run the step. ACH-05 is withdrawn, `GET /api/admin/world/collectibles` lost `achievement` and `unlocked`. The e2e global setup makes the rings' achievement through the new API, and the e2e test of this story replaces it by one made on the page and puts the title back afterwards.
+
+Requirements: ACH-06 (partly: the quest trigger comes with 6.4d.3).
 Re-verified: ACH-01, ACH-03, ACH-04.
 
 ### Story 6.4d.3 – Quest achievements
