@@ -6,6 +6,7 @@ import {
   getGameCollectibles,
   getGameRenderStack,
   setGameGuides,
+  setGamePaused,
   fixGameRandom,
   seedGameRandom,
   setGameSelection,
@@ -29,6 +30,8 @@ export interface GameTestHook {
    */
   advance: (ms: number) => void;
   selectSpawn: (mapId: string, spawn: string) => void;
+  /** Stops or runs the game as a page over it does (GAME-11). */
+  setPaused: (paused: boolean) => void;
   setGuides: (guides: GameGuides) => void;
   renderArtwork: (
     mapId: string,
@@ -81,6 +84,9 @@ function publish(): void {
           },
           selectSpawn: (mapId, spawn) => {
             setGameSelection(instance, { mapId, spawn });
+          },
+          setPaused: (paused) => {
+            setGamePaused(instance, paused);
           },
           setGuides: (guides) => {
             setGameGuides(instance, guides);

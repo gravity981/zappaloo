@@ -11,7 +11,9 @@ import { isPlayedByHand } from "./manual-clock.ts";
 import { rememberPause, setLoopAsleep, wakeToFinish } from "./pause.ts";
 import { gameRandom } from "./random.ts";
 import { releaseContext } from "./release-context.ts";
+import { hideLoadingOverlay } from "./loading-overlay.ts";
 import { showStartScreen } from "./start-screen.ts";
+import { hideWhiteout } from "./whiteout.ts";
 import type { GameEngineOptions, GameGuides, GameSelection, GameView } from "./host.ts";
 
 export type GameInstance = Phaser.Game;
@@ -84,6 +86,10 @@ export function createGame({ parent, ...options }: GameMountOptions): GameInstan
   setGameDiagnostics(game, options.diagnostics === true);
   game.events.once(Phaser.Core.Events.DESTROY, () => {
     setGameDiagnostics(game, false);
+    // The veil and the white layer of a portal belong to the game: a game destroyed during a map change would leave
+    // them over its parent, and the veil's give-up timer running (story 6.4e).
+    hideLoadingOverlay(game);
+    hideWhiteout(game, 0);
     // Phaser deletes its GL objects after this event but keeps the context: release it once it is done (PWA-07).
     const gl =
       game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? game.renderer.gl : null;

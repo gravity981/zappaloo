@@ -263,7 +263,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(frame.headers["content-type"]).toBe("image/png");
   });
 
-  it("[MAP-29] the loading animation of the world is served as a GIF and named in the public world", async () => {
+  it("[MAP-29] the loading animation of the world is served as PNG frames and named in the public world", async () => {
     context = await createTestApp();
     const ctx = context;
     ctx.event.setSetting("platformOpen", true, "cli");
@@ -1424,6 +1424,29 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
     ).toBe(403);
   });
 
+  it("[MAP-19][GAME-47] collecting is refused with 403 while guest access is off, and nothing is stored", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const switchAccess = (enabled: boolean) =>
+      ctx.app.inject({
+        method: "PUT",
+        url: "/api/admin/world/guest-access",
+        headers: admin,
+        payload: { enabled },
+      });
+    await switchAccess(false);
+    const refused = await find(ctx, guest, "garten", "ring-1");
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: { code: "world_access_disabled" } });
+    await switchAccess(true);
+    expect(await collected(ctx, guest)).toEqual([]);
+  });
+
   it("[MAP-26] a reset gives the guest's items back, leaves other guests alone, and is audited with ids only", async () => {
     context = await createTestApp();
     const ctx = context;
@@ -1447,6 +1470,8 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
       });
     expect((await reset(target?.userId ?? 0, "ringe", guest)).statusCode).toBe(403);
     expect((await reset(target?.userId ?? 0, "gibt-es-nicht", admin)).statusCode).toBe(404);
+    // A guest that does not exist: refused, and nothing is audited for it (story 6.4e).
+    expect((await reset(99_999, "ringe", admin)).statusCode).toBe(404);
     const response = await reset(target?.userId ?? 0, "ringe", admin);
     expect(response.statusCode).toBe(200);
     expect(bodyOf<WorldCollectiblesAdmin>(response).guests).toHaveLength(1);

@@ -71,6 +71,7 @@ declare global {
         }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;
+        setPaused: (paused: boolean) => void;
         setGuides: (guides: {
           collisions: boolean;
           borders: boolean;

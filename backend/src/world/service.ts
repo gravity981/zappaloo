@@ -21,6 +21,7 @@ import {
   questTasks,
   quests,
   users,
+  memberships,
   worldCollectibleFinds,
   worldNpcTalks,
   worldHiddenIndicators,
@@ -152,7 +153,7 @@ export class WorldRefused extends Error {
 }
 /** Why an action could not be assigned (MAP-15). */
 export class WorldObjectError extends Error {
-  readonly code: "no_world" | "object_not_found" | "target_not_found";
+  readonly code: "no_world" | "object_not_found" | "target_not_found" | "user_not_found";
 
   constructor(code: WorldObjectError["code"], message: string) {
     super(message);
@@ -1208,6 +1209,14 @@ export class WorldService {
     }
     const items = new Set(set.items);
     this.#database.db.transaction((tx) => {
+      // A reset of a guest that does not exist changes nothing and leaves no audit entry (as QuestService.reset).
+      const member = tx
+        .select({ userId: memberships.userId })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get();
+      if (member === undefined)
+        throw new WorldObjectError("user_not_found", "there is no such guest");
       const rows = tx
         .select()
         .from(worldCollectibleFinds)

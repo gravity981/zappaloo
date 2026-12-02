@@ -157,7 +157,7 @@ Needs stories 6.4a – 6.4c.
 Requirements: QST-05.
 Re-verified: ACH-02, ACH-04, ACH-06 (now complete), QST-07 (now complete).
 
-### Story 6.4e – Game robustness after the 6.2 review
+### Story 6.4e – Game robustness after the 6.2 review — Done (2026-12-02)
 
 The follow-ups of the review of epic 6.2 (its report, findings 9 – 12 and 16):
 - 9: a page opened in the 250 ms after a portal's white-out leaves the game on the white screen.
@@ -166,8 +166,15 @@ The follow-ups of the review of epic 6.2 (its report, findings 9 – 12 and 16):
 - 12: the loading veil is not removed when a game is destroyed.
 - 16: stale comments and texts, the audit entry of a reset of an unknown user, the missing 403 test for collecting with guest access off, the speaker button's `aria-pressed`, the card without `aria-modal`, mock/code text drift, wall-clock waits in e2e tests, a collectible's collision after pickup.
 
+- **As built:**
+  - 9: a restart that comes due while the scene is paused waits for the resume (`#restartOnResume`). In the app a sleeping loop never applies the queued pause, so the case only arises when the game keeps stepping (the e2e test plays the game by hand); the fix is cheap and covers it.
+  - 10: the atlas build packs from the sizes in the PNG headers and decodes the pictures of one page at a time, so memory is bounded by a page (2048 × 2048 px), not by the package; a picture that stays a single file is decoded once and freed, so broken pixels are still refused.
+  - 11: the end of a pickup animation is told at the latest when the scene shuts down.
+  - 12: the veil and the white layer are taken down when the game is destroyed (no dedicated test).
+  - 16: done: the comments and test title (3 MB audio, PNG frames, 2 px samples), a reset of an unknown guest is `404 user_not_found` and not audited, the 403 test for collecting with guest access off, the speaker button without `aria-pressed` (its label names the action), `aria-modal` on the achievement card, the settling wait of the reduced-motion test is a poll. **Decided 2026-12-02:** a collectible's collision shapes stay as they are (they also stay after a pickup and while a quest hides the item); written into 14.4 "Collectibles". **Not found / left:** the "tween clock" comment of 6.2f.1f and the "mock/code text drift" could not be located from the review's wording (the card's texts agree); the waits that assert nothing happens (1 s of one music track, the player's figure holding still) need the time.
+
 Requirements: none new.
-Re-verified: GAME-30, GAME-47, GAME-48, GAME-50, MAP-26, MAP-30, ACH-04.
+Re-verified: GAME-30, GAME-47, GAME-48, GAME-50, MAP-26, MAP-30, ACH-04 (tests tagged GAME-11, GAME-30, GAME-47, MAP-19, MAP-26, ACH-04).
 
 ### Story 6.4f – Tall terrain tiles (vertical terrain without height levels)
 

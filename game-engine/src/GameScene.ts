@@ -265,6 +265,10 @@ export class WorldScene extends Phaser.Scene {
   /** Whether portals may take the player: false while the player stands in one after arriving. */
   #armed = true;
   #transitioning = false;
+  /** The restart for the next map of a portal that was due while a page held the game paused (see `#transition`). */
+  #restartOnResume: (() => void) | undefined;
+  /** The ends of the pickup animations still running, told at the latest when the scene ends (see `#collect`). */
+  readonly #pickupEnds = new Set<() => void>();
   /** The text the veil of the last map change showed, so that the next one differs (story 6.2c.2). */
   #mapLoadingText: string | undefined;
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
@@ -513,6 +517,7 @@ export class WorldScene extends Phaser.Scene {
     this.#sparkleTimer = undefined;
     this.#shineTimer = undefined;
     this.#transitioning = false;
+    this.#restartOnResume = undefined;
   }
 
   preload(): void {
@@ -730,6 +735,7 @@ export class WorldScene extends Phaser.Scene {
       if (startsPaused(this.registry)) this.setPaused(true);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      for (const ended of [...this.#pickupEnds]) ended();
       this.#removeShines();
       this.#indicatorLayer?.destroy();
       this.#indicatorLayer = undefined;
@@ -1239,9 +1245,13 @@ export class WorldScene extends Phaser.Scene {
     this.#host?.onCollect?.(collection);
     // The host may show something after the animation, such as the card of an unlocked achievement (ACH-04): it is
     // told when the last sparkle of the burst has faded, or the fade of reduced motion has ended.
+    // A map that starts again (a portal taken during the animation) loses its timers and tweens: the end is told then,
+    // or the card would never come (story 6.4e).
     const ended = (): void => {
+      if (!this.#pickupEnds.delete(ended)) return;
       this.#host?.onCollectEnd?.(collection);
     };
+    this.#pickupEnds.add(ended);
     // The item's sound plays as the picture starts to fly (decided 2026-12-01, GAME-48).
     const sound = area.collectible?.sound;
     if (sound !== undefined) gameAudioOf(this.game)?.playPickup(sound);
@@ -2825,6 +2835,9 @@ export class WorldScene extends Phaser.Scene {
     // An activation key still held when the page closes (Enter on its close button) must not open an object again.
     this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
     this.scene.resume();
+    const restart = this.#restartOnResume;
+    this.#restartOnResume = undefined;
+    restart?.();
     this.#indicatorLayer?.setHidden(false);
     this.#labelLayer?.setHidden(false);
     this.#board?.setHidden(false);
@@ -2921,8 +2934,13 @@ export class WorldScene extends Phaser.Scene {
         // The restart builds the map in one block that keeps the browser from painting, so the veil must be on the
         // screen first (GAME-30); without this, a large map shows nothing but the white.
         afterPaint(() => {
-          if (!this.sys.isActive()) return;
-          this.scene.restart({ mapId, spawn: spawn ?? "start" });
+          const restart = () => {
+            this.scene.restart({ mapId, spawn: spawn ?? "start" });
+          };
+          // A page that opened since the fade has paused the scene and put the loop to sleep, which would never run
+          // the queued restart: it waits for the resume, or the game would stay on the white screen (story 6.4e).
+          if (this.sys.isPaused()) this.#restartOnResume = restart;
+          else if (this.sys.isActive()) restart();
         });
       },
     );

@@ -179,6 +179,21 @@ export class AtlasPictureError extends Error {
   }
 }
 
+/** The size of a PNG, read from its header: no pixel is decoded, so a package of many large pictures costs no memory. */
+async function measure(
+  path: string,
+  read: AtlasSource["read"],
+): Promise<{ width: number; height: number }> {
+  const bytes = read(path);
+  if (bytes === undefined) throw new Error(`the picture ${path} is missing`);
+  try {
+    const { width, height } = await sharp(bytes).metadata();
+    return { width, height };
+  } catch (error) {
+    throw new AtlasPictureError(path, error);
+  }
+}
+
 /** Decodes a PNG to RGBA. */
 async function decode(path: string, read: AtlasSource["read"]): Promise<Picture> {
   const bytes = read(path);
@@ -375,19 +390,22 @@ export async function buildAtlases(source: AtlasSource): Promise<Map<string, Buf
         return [paths.length - 1];
       }),
     );
-    const pictures = await Promise.all(paths.map((path) => decode(path, source.read)));
-    const { pages } = packPages(pictures, units);
+    // Packed from the sizes in the headers; the pixels of a page's pictures are decoded when the page is drawn and
+    // freed after it, so the build holds one page at a time and not every picture of the package (story 6.4e).
+    const sizes: { path: string; width: number; height: number }[] = [];
+    for (const path of paths) sizes.push({ path, ...(await measure(path, source.read)) });
+    const { pages, single } = packPages(sizes, units);
+    // A picture that stays a single file is decoded once as well, so that broken pixels are refused here (story 6.2n).
+    for (const at of single) await decode(sizes[at]?.path ?? "", source.read);
     for (const [number, layout] of pages.entries()) {
       const file = `${WORLD_ATLAS_DIR}${group.name}-${String(number + 1)}.png`;
-      const page: Page = {
-        width: layout.width,
-        height: layout.height,
-        placements: layout.placements.map(({ index: at, x, y }) => {
-          const picture = pictures[at];
-          if (picture === undefined) throw new Error("a placement without its picture");
-          return { picture, x, y };
-        }),
-      };
+      const placements: Placement[] = [];
+      for (const { index: at, x, y } of layout.placements) {
+        const size = sizes[at];
+        if (size === undefined) throw new Error("a placement without its picture");
+        placements.push({ picture: await decode(size.path, source.read), x, y });
+      }
+      const page: Page = { width: layout.width, height: layout.height, placements };
       files.set(file, await drawPage(page, WORLD_ATLAS_PADDING));
       index.atlases.push({ file, width: page.width, height: page.height });
       for (const { picture, x, y } of page.placements) {

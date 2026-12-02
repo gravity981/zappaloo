@@ -332,6 +332,45 @@ test("[GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which 
   expect((await gameState(page)).mapId).toBe("garten");
 });
 
+test("[GAME-30][GAME-11] a page that opens as the white-out is complete holds the map change until the game runs again, and the white screen does not stay", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  // The game moves only by the time advanced here, so that the pause below is applied at once: a restart that finds
+  // the scene paused has to wait for the page to close (story 6.4e).
+  await advance(page, 0);
+  // The game is paused in the very task in which the white layer appears: inside the quarter of a second that the
+  // restart waits for the veil to be painted, as a page that opens at that moment would pause it.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('[data-testid="map-whiteout"]') === null) return;
+      observer.disconnect();
+      window.__zappaloo?.game?.setPaused(true);
+      // A step of the game applies the pause (Phaser queues it).
+      window.__zappaloo?.game?.advance(16);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  const target = await pagePoint(page, { x: 32, y: 176 });
+  await page.mouse.click(target.x, target.y);
+  await advanceUntil(page, async () => (await page.getByTestId("map-whiteout").count()) > 0);
+  // The restart comes due while the scene is paused.
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId("map-whiteout")).toBeVisible();
+  expect((await readState(page))?.mapId).toBe("kirche");
+  // The page closes: the new map is built and entered, and the white screen and the veil are gone.
+  await page.evaluate(() => {
+    window.__zappaloo?.game?.setPaused(false);
+  });
+  await advanceUntil(page, async () => (await readState(page))?.mapId === "garten", 30_000, 100);
+  await advance(page, 3_000);
+  await expect(page.getByTestId("map-whiteout")).toHaveCount(0);
+  await expect(page.getByTestId("map-loading")).toHaveCount(0);
+});
+
 test("[GAME-16] a portal is taken only at its approach point: Enter beside its picture does nothing, and a tap on it from close by walks to the approach point first", async ({
   page,
   context,
@@ -1115,13 +1154,9 @@ test("[GAME-46][MAP-24] the cloud object of the garden bobs a little, the ring h
   await page.goto("/game");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
-  await page.waitForTimeout(1500);
-  expect((await gameState(page)).special).toEqual({
-    rings: 2,
-    clouds: 1,
-    offsets: [0, -6, -6],
-    sparkles: 0,
-  });
+  await expect
+    .poll(async () => (await gameState(page)).special, { timeout: 10_000 })
+    .toEqual({ rings: 2, clouds: 1, offsets: [0, -6, -6], sparkles: 0 });
 });
 
 test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the music plays on into the garden, its fountain is heard by distance, and the choice is remembered", async ({
@@ -1132,15 +1167,12 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
   const button = page.getByRole("button", { name: "Ton einschalten" });
-  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(button).toBeVisible();
   // Off: nothing is loaded, nothing is heard.
   expect((await gameState(page)).sound).toMatchObject({ on: false, audible: false, loaded: [] });
 
   await button.click();
-  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByRole("button", { name: "Ton ausschalten" })).toBeVisible();
   // The church's music is loaded and decoded, and the tap started the sound.
   await expect
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
@@ -1668,6 +1700,40 @@ test("[GAME-41][GAME-40] an object, portal or NPC in sight carries its label, na
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   await expect(label("npc:gaertner")).toHaveText("gaertner", { timeout: 10_000 });
+});
+
+test("[ACH-04][GAME-47] the card of an unlocked achievement still comes when the map starts again during the pickup animation", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const found = await page.request.post("/api/world/collectibles/garten/ring-1", {
+    headers: await csrfHeaders(page),
+  });
+  expect(found.ok()).toBe(true);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const ring = (await page.evaluate(() => window.__zappaloo?.game?.collectibles() ?? [])).find(
+    (item) => item.name === "ring-2",
+  );
+  if (ring === undefined) throw new Error("the garden has no ring-2");
+  const card = page.getByRole("dialog", { name: "Ringe" });
+  await expect(async () => {
+    const target = await pagePoint(page, ring);
+    await page.mouse.click(target.x, target.y);
+    await page.waitForFunction(
+      () =>
+        window.__zappaloo?.game?.collectibles().find((item) => item.name === "ring-2")?.collected,
+      undefined,
+      { timeout: 8_000 },
+    );
+  }).toPass({ timeout: 40_000 });
+  // The map starts again while the item's picture is still flying: its timers are gone with the scene.
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("kirche", "start"));
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(card).toContainText("Erfolg freigeschaltet");
 });
 
 test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
