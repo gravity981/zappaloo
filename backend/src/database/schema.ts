@@ -922,6 +922,106 @@ export const worldCollectibleFinds = sqliteTable(
 );
 
 /**
+ * The NPCs a guest has talked to (sw-architecture.md 14.4, QST-03): a row per user account, map id and NPC name, with
+ * the time of the first and of the last talk. The game reports a talk when it opens the NPC's dialogue. Talks of NPCs
+ * that are no longer in the active world are kept and not served.
+ */
+export const worldNpcTalks = sqliteTable(
+  "world_npc_talks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mapId: text("map_id").notNull(),
+    npcName: text("npc_name").notNull(),
+    firstTalkAt: integer("first_talk_at", { mode: "timestamp_ms" }).notNull(),
+    lastTalkAt: integer("last_talk_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.mapId, table.npcName] }),
+    ofMembership(table),
+  ],
+);
+
+/**
+ * The quests of the event (sw-architecture.md 3.10, QST-01): defined in the admin area, not in the world package, and
+ * ordered by `position`. A quest with a start map and NPC begins with a talk to that NPC (QST-06). Tasks and stage
+ * dialogues name collectibles and NPCs by map id and object name, so they survive a new package (MAP-15).
+ */
+export const quests = sqliteTable(
+  "quests",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    id: text("id").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    startMapId: text("start_map_id"),
+    startNpcName: text("start_npc_name"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.id] }),
+    index("quests_order").on(table.eventId, table.position),
+  ],
+);
+
+/** The tasks of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). */
+export const questTasks = sqliteTable(
+  "quest_tasks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: ["collect", "talk"] }).notNull(),
+    mapId: text("map_id").notNull(),
+    objectName: text("object_name").notNull(),
+    /** The mark "after the others" (QST-02). */
+    afterOthers: integer("after_others", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.questId, table.position] }),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The dialogue an NPC shows at a stage of a quest (QST-04): the stage is the number of the quest's tasks the guest has
+ * done. The dialogue is named by its id; whether a dialogue in use can be deleted is decided in story 6.4b.
+ */
+export const questStageDialogues = sqliteTable(
+  "quest_stage_dialogues",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    stage: integer("stage").notNull(),
+    mapId: text("map_id").notNull(),
+    npcName: text("npc_name").notNull(),
+    dialogueId: text("dialogue_id").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.eventId, table.questId, table.stage, table.mapId, table.npcName],
+    }),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
  * The achievements a user has unlocked (sw-architecture.md 3.9, ACH-02): a row per user account and achievement id
  * (`collectibles:<set>` for a collectible set, ACH-03), with the time it was unlocked. An unlock stays when a new
  * package adds items to the set; a reset of the guest's finds of the set (MAP-26) deletes it.

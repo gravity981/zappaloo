@@ -1,4 +1,4 @@
-// Stores the collectibles a guest picks up (GAME-47). The item is gone in the game at once; the find goes to the
+// Stores the collectibles a guest picks up (GAME-47), and, with another storage key, the NPCs a guest talks to (QST-03). The item is gone in the game at once; the find goes to the
 // server in the background. A find the server did not take (offline, a slow connection) stays in the queue, is sent
 // again with the next find and every RETRY_MS, and never shows an error: the guest has nothing to do about it.
 // The waiting finds are kept in the tab (sessionStorage, per user account), so that a find made just before the game
@@ -21,11 +21,18 @@ export type SendFind = (
 export interface FindStore {
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   userId: number;
+  /** The storage key; the finds' own key (`findsKey`) when not given. A queue of talks passes `talksKey`. */
+  key?: string;
 }
 
 /** The storage key of a user account's waiting finds. */
 export function findsKey(userId: number): string {
   return `zappaloo.game.finds.${String(userId)}`;
+}
+
+/** The storage key of a user account's waiting talks (QST-03). */
+export function talksKey(userId: number): string {
+  return `zappaloo.game.talks.${String(userId)}`;
 }
 
 /** The key of a find: its map and object. */
@@ -48,7 +55,9 @@ function isFind(value: unknown): value is Find {
 function loadFinds(store: FindStore | undefined): Find[] {
   if (store === undefined) return [];
   try {
-    const parsed: unknown = JSON.parse(store.storage.getItem(findsKey(store.userId)) ?? "[]");
+    const parsed: unknown = JSON.parse(
+      store.storage.getItem(store.key ?? findsKey(store.userId)) ?? "[]",
+    );
     return Array.isArray(parsed) ? parsed.filter(isFind) : [];
   } catch {
     return [];
@@ -121,7 +130,7 @@ export class CollectQueue {
 
   #save(): void {
     if (this.#store === undefined) return;
-    const key = findsKey(this.#store.userId);
+    const key = this.#store.key ?? findsKey(this.#store.userId);
     try {
       if (this.#pending.size === 0) this.#store.storage.removeItem(key);
       else this.#store.storage.setItem(key, JSON.stringify([...this.#pending.values()]));

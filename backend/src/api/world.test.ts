@@ -11,6 +11,7 @@ import type {
   WorldStatus,
 } from "@zappaloo/shared";
 import { WORLD_ATLAS_DIR, WORLD_ATLAS_INDEX, worldAtlasIndexSchema } from "@zappaloo/shared";
+import { quests, questTasks, worldNpcTalks } from "../database/schema.ts";
 import { buildArchive } from "../packages/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { ATLAS_RETRY_MS, WorldService } from "../world/service.ts";
@@ -1699,5 +1700,170 @@ describe("achievements of collectible sets (ACH-01 – ACH-05)", () => {
         .statusCode,
     ).toBe(400);
     expect((await setTexts(ctx, admin, "ringe", { title: null })).statusCode).toBe(400);
+  });
+});
+
+describe("the talks of a guest and the collectibles of a quest (QST-03, QST-06)", () => {
+  let context: TestContext | undefined;
+  afterEach(async () => {
+    await context?.close();
+    context = undefined;
+  });
+
+  const talk = (ctx: TestContext, headers: Headers, map: string, name: string) =>
+    ctx.app.inject({ method: "POST", url: `/api/world/npcs/${map}/${name}/talk`, headers });
+  const find = (ctx: TestContext, headers: Headers, map: string, object: string) =>
+    ctx.app.inject({ method: "POST", url: `/api/world/collectibles/${map}/${object}`, headers });
+  const world = async (ctx: TestContext, headers: Headers) =>
+    bodyOf<PublicWorld>(await ctx.app.inject({ url: "/api/world", headers }));
+
+  /** A world, guest access on, one guest; the quest of the groom: the sexton starts it, the two rings follow. */
+  async function setup(withQuest = true) {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: true },
+    });
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    if (withQuest) {
+      const { db } = ctx.database;
+      db.insert(quests)
+        .values({
+          eventId: "event1",
+          id: "rings",
+          position: 0,
+          title: "Die Ringe",
+          startMapId: "kirche",
+          startNpcName: "kuester",
+          updatedAt: new Date(),
+        })
+        .run();
+      db.insert(questTasks)
+        .values(
+          ["ring-1", "ring-2"].map((object, position) => ({
+            eventId: "event1",
+            questId: "rings",
+            position,
+            kind: "collect" as const,
+            mapId: "garten",
+            objectName: object,
+            afterOthers: false,
+          })),
+        )
+        .run();
+    }
+    return { ctx, admin, guest };
+  }
+
+  it("[QST-03] a talk is stored per account, repeating it is harmless, and only an NPC of the active world can be talked to", async () => {
+    const { ctx, guest } = await setup(false);
+    expect((await talk(ctx, guest, "kirche", "kuester")).statusCode).toBe(200);
+    expect(bodyOf<{ shown: unknown[] }>(await talk(ctx, guest, "kirche", "kuester"))).toEqual({
+      shown: [],
+    });
+    const rows = ctx.database.db.select().from(worldNpcTalks).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.lastTalkAt.getTime()).toBeGreaterThanOrEqual(
+      rows[0]?.firstTalkAt.getTime() ?? 0,
+    );
+    expect((await talk(ctx, guest, "kirche", "gibt-es-nicht")).statusCode).toBe(404);
+    // A collectible and a map object that is no NPC are not NPCs.
+    expect((await talk(ctx, guest, "garten", "ring-1")).statusCode).toBe(404);
+    expect((await talk(ctx, guest, "wiese", "kuester")).statusCode).toBe(404);
+  });
+
+  it("[QST-03] talking needs a signed-in guest and open guest access", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    expect(
+      (await ctx.app.inject({ method: "POST", url: "/api/world/npcs/kirche/kuester/talk" }))
+        .statusCode,
+    ).toBe(401);
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: false },
+    });
+    expect((await talk(ctx, guest, "kirche", "kuester")).statusCode).toBe(403);
+  });
+
+  it("[QST-03] a talk survives a new world package while the NPC stays", async () => {
+    const { ctx, admin, guest } = await setup(false);
+    await talk(ctx, guest, "kirche", "kuester");
+    await upload(ctx, admin, buildTestWorld());
+    expect(ctx.database.db.select().from(worldNpcTalks).all()).toHaveLength(1);
+  });
+
+  it("[QST-06] the rings of a quest that is not started are hidden, cannot be picked up, and appear when the start talk is stored", async () => {
+    const { ctx, guest } = await setup();
+    const other = await signIn(ctx, "andere", ["vip"]);
+    const rings = [
+      { map: "garten", object: "ring-1" },
+      { map: "garten", object: "ring-2" },
+    ];
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual(rings);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(404);
+    expect((await world(ctx, guest)).collected).toEqual([]);
+
+    // A talk to another NPC starts nothing; the sexton's talk does, and the answer names what appeared.
+    expect(
+      bodyOf<{ shown: unknown[] }>(await talk(ctx, guest, "garten", "gaertner")).shown,
+    ).toEqual([]);
+    expect(bodyOf<{ shown: unknown[] }>(await talk(ctx, guest, "kirche", "kuester")).shown).toEqual(
+      rings,
+    );
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual([]);
+    expect(bodyOf<{ shown: unknown[] }>(await talk(ctx, guest, "kirche", "kuester")).shown).toEqual(
+      [],
+    );
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+
+    // The start is per guest: another guest still has the rings hidden.
+    expect((await world(ctx, other)).hiddenCollectibles).toEqual(rings);
+    expect((await find(ctx, other, "garten", "ring-2")).statusCode).toBe(404);
+  });
+
+  it("[QST-06] a find made before the quest existed stays valid, and repeating it is harmless", async () => {
+    const { ctx, guest } = await setup(false);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+    // The quest is created afterwards (rows as the editor of story 6.4b will write them).
+    const { db } = ctx.database;
+    db.insert(quests)
+      .values({
+        eventId: "event1",
+        id: "rings",
+        position: 0,
+        title: "Die Ringe",
+        startMapId: "kirche",
+        startNpcName: "kuester",
+        updatedAt: new Date(),
+      })
+      .run();
+    db.insert(questTasks)
+      .values({
+        eventId: "event1",
+        questId: "rings",
+        position: 0,
+        kind: "collect",
+        mapId: "garten",
+        objectName: "ring-1",
+        afterOthers: false,
+      })
+      .run();
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
+    expect((await world(ctx, guest)).collected).toEqual([{ map: "garten", object: "ring-1" }]);
+  });
+
+  it("[QST-06] a quest without a start hides nothing", async () => {
+    const { ctx, guest } = await setup();
+    ctx.database.db.update(quests).set({ startMapId: null, startNpcName: null }).run();
+    expect((await world(ctx, guest)).hiddenCollectibles).toEqual([]);
+    expect((await find(ctx, guest, "garten", "ring-1")).statusCode).toBe(200);
   });
 });

@@ -93,6 +93,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
+| ACH | ACH-06 | 1 |
 | PWA | PWA-08 | 1 |
 | CNT | CNT-11 | 1 |
 | MAP | MAP-32 | 1 |
@@ -100,7 +101,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **69** |
+| **Total** | | **70** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 

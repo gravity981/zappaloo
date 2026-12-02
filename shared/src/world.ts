@@ -744,6 +744,13 @@ export const worldCollectedSchema = z.object({ map: z.string(), object: z.string
 export type WorldCollected = z.infer<typeof worldCollectedSchema>;
 
 /**
+ * `POST /api/world/npcs/<map>/<name>/talk`: the collectibles that the talk made visible because it started a quest
+ * (QST-06); the game adds them to the running map without an effect. Usually none.
+ */
+export const talkResponseSchema = z.object({ shown: z.array(worldCollectedSchema) });
+export type TalkResponse = z.infer<typeof talkResponseSchema>;
+
+/**
  * `GET /api/admin/world/collectibles`: the sets of the active world and, per guest with at least one find, how many
  * items of each set the guest has found (MAP-26). Finds of items that are no longer in the world are not counted.
  */
@@ -815,6 +822,11 @@ export const publicWorldSchema = z.object({
     .default({ frames: [], still: false }),
   /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
   collected: z.array(worldCollectedSchema).default([]),
+  /**
+   * The collectibles of quests the signed-in guest has not started: the game does not show them and the server
+   * refuses their pickup until the start talk is stored (QST-06).
+   */
+  hiddenCollectibles: z.array(worldCollectedSchema).default([]),
 });
 export type PublicWorld = z.infer<typeof publicWorldSchema>;
 

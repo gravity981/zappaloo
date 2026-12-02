@@ -87,6 +87,8 @@ export class PreviewPackageStore {
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],
           collected: [],
+          // The preview shows every item, also those of quests that start with a talk (decision 11, epic 6.4).
+          hiddenCollectibles: [],
           // ... and no dialogues: the NPCs show no speech bubble (GAME-37, CNT-09), and no dialogue names an object.
           npcs: [],
           dialogues: [],

@@ -24,7 +24,7 @@ import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
 import { AchievementCards } from "./achievement-cards.ts";
-import { CollectQueue } from "./collect-queue.ts";
+import { CollectQueue, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { objectTitle } from "./titles.ts";
@@ -182,6 +182,20 @@ export default function GameCanvas({
     );
     for (const key of finds.waitingKeys) status.world.collected.add(key);
     void finds.flush();
+    // The talks to NPCs go the same way: an NPC's dialogue opened (QST-03). A talk is stored again each time, the
+    // server keeps the first time and the last. The answer's collectibles that a start talk shows come with story 6.4c.
+    const talks = new CollectQueue(
+      (talk) =>
+        apiRequest(
+          "POST",
+          `/api/world/npcs/${encodeURIComponent(talk.mapId)}/${encodeURIComponent(talk.object)}/talk`,
+          { csrfToken: csrf.current },
+        ),
+      tab === undefined || userId.current === undefined
+        ? undefined
+        : { storage: tab, userId: userId.current, key: talksKey(userId.current) },
+    );
+    void talks.flush();
     const instance = createGame({
       parent: parent.current,
       world: status.world,
@@ -215,6 +229,13 @@ export default function GameCanvas({
           // React starts on the page, and not in the effect after its first commit: the page then opens without a
           // game drawing behind it (GAME-44).
           if (game.current) setGamePaused(game.current, true);
+          // The dialogue of an NPC opens: the guest talks to it (QST-03). A clickable object is no NPC.
+          if (
+            activation.action.kind === "dialog" &&
+            status.world.npcs.has(`${activation.mapId}/${activation.object}`)
+          ) {
+            talks.add({ mapId: activation.mapId, object: activation.object });
+          }
           activate.current(activation);
         },
       },
@@ -248,6 +269,7 @@ export default function GameCanvas({
     exposeGame(instance);
     return () => {
       finds.stop();
+      talks.stop();
       exposeGame(null);
       game.current = null;
       instance.destroy(true);

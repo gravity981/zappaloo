@@ -223,6 +223,9 @@ describe("data model", () => {
       "privacy_notice",
       "profiles",
       "program_items",
+      "quest_stage_dialogues",
+      "quest_tasks",
+      "quests",
       "relation_options",
       "rsvp_answers",
       "rsvp_attendance",
@@ -234,6 +237,7 @@ describe("data model", () => {
       "waiting_config",
       "world_collectible_finds",
       "world_hidden_indicators",
+      "world_npc_talks",
       "world_object_actions",
       "world_packages",
     ]);

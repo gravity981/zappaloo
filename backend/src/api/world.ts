@@ -8,6 +8,7 @@ import {
   achievementTextsRequestSchema,
   collectResponseSchema,
   publicWorldSchema,
+  talkResponseSchema,
   WORLD_ATLAS_INDEX,
   WORLD_LIMITS,
   worldActionRequestSchema,
@@ -305,6 +306,35 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
           request.params.object,
         );
         return await reply.send({ unlocked });
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // The guest opened an NPC's dialogue (QST-03). Repeating it is harmless: the first talk stays, the last follows.
+  app.post(
+    "/api/world/npcs/:map/:name/talk",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ map: z.string().max(60), name: z.string().max(60) }),
+        body: noBody,
+        response: {
+          200: talkResponseSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          world.talk(signedIn(request).user.id, request.params.map, request.params.name),
+        );
       } catch (error) {
         if (error instanceof WorldObjectError) {
           return reply.status(404).send({ error: { code: error.code, message: error.message } });

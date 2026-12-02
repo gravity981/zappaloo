@@ -13,8 +13,11 @@ import {
   contentPages,
   dialogues,
   eventSettings,
+  questTasks,
+  quests,
   users,
   worldCollectibleFinds,
+  worldNpcTalks,
   worldHiddenIndicators,
   worldObjectActions,
   worldPackages,
@@ -44,6 +47,7 @@ import type {
   Achievement,
   AchievementTexts,
   UnlockedAchievement,
+  TalkResponse,
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
@@ -59,11 +63,26 @@ import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
 import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
 import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
+import {
+  hiddenCollectibles,
+  questStates,
+  type QuestDefinition,
+  type QuestFacts,
+  type TalkTimes,
+} from "./quests.ts";
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
+/** The database or a transaction of it, for reads. */
+type Reader = Pick<Database["db"], "select">;
 
 /** The name of the guest-access switch among the event's settings (MAP-19). */
 const GUEST_ACCESS_SETTING = "worldGuestAccess";
+
+/** `<map>/<object>` as the pair the API serves. Map ids and object names have no slash in their first part. */
+function keyToObject(key: string): { map: string; object: string } {
+  const slash = key.indexOf("/");
+  return { map: key.slice(0, slash), object: key.slice(slash + 1) };
+}
 
 /** A refused package: nothing was imported, and these are its findings (MAP-06). */
 export class WorldRefused extends Error {
@@ -319,6 +338,10 @@ export class WorldService {
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
       formatVersion: active.formatVersion,
       collected: userId === undefined ? [] : this.#collectedBy(active, userId),
+      hiddenCollectibles:
+        userId === undefined
+          ? []
+          : this.#hiddenFor(active, userId, this.#database.db).map(keyToObject),
       // Format version 3: without the metadata of the bird there are no birds (GAME-32).
       bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
@@ -357,6 +380,77 @@ export class WorldService {
       .map((row) => ({ map: row.mapId, object: row.objectName }));
   }
 
+  /** The quests of the event with their tasks, in the admin's order (QST-01). */
+  #questDefinitions(db: Reader): QuestDefinition[] {
+    const tasks = db
+      .select()
+      .from(questTasks)
+      .where(eq(questTasks.eventId, this.#event.eventId))
+      .orderBy(questTasks.position)
+      .all();
+    return db
+      .select()
+      .from(quests)
+      .where(eq(quests.eventId, this.#event.eventId))
+      .orderBy(quests.position)
+      .all()
+      .map((quest) => ({
+        id: quest.id,
+        start:
+          quest.startMapId !== null && quest.startNpcName !== null
+            ? { map: quest.startMapId, object: quest.startNpcName }
+            : null,
+        tasks: tasks
+          .filter((task) => task.questId === quest.id)
+          .map((task) => ({
+            kind: task.kind,
+            map: task.mapId,
+            object: task.objectName,
+            afterOthers: task.afterOthers,
+          })),
+      }));
+  }
+
+  /** What the quest rules need: the objects of the active world and the guest's finds and talks (QST-02). */
+  #questFacts(world: StoredWorld, userId: number, db: Reader): QuestFacts {
+    const objects = this.#objectsOf(world);
+    const keys = {
+      collect: new Set(
+        objects.flatMap((map) => map.collectibles.map((i) => `${map.id}/${i.name}`)),
+      ),
+      talk: new Set(objects.flatMap((map) => map.npcs.map((npc) => `${map.id}/${npc.name}`))),
+    };
+    const own = (table: typeof worldCollectibleFinds | typeof worldNpcTalks) =>
+      and(eq(table.eventId, this.#event.eventId), eq(table.userId, userId));
+    const finds = new Map(
+      db
+        .select()
+        .from(worldCollectibleFinds)
+        .where(own(worldCollectibleFinds))
+        .all()
+        .map((row): [string, Date] => [`${row.mapId}/${row.objectName}`, row.foundAt]),
+    );
+    const talks = new Map(
+      db
+        .select()
+        .from(worldNpcTalks)
+        .where(own(worldNpcTalks))
+        .all()
+        .map((row): [string, TalkTimes] => [
+          `${row.mapId}/${row.npcName}`,
+          { first: row.firstTalkAt, last: row.lastTalkAt },
+        ]),
+    );
+    return { exists: (kind, key) => keys[kind].has(key), finds, talks };
+  }
+
+  /** The collectibles the quests the user has not started hide (QST-06), as `<map>/<object>`. */
+  #hiddenFor(world: StoredWorld, userId: number, db: Reader): string[] {
+    const definitions = this.#questDefinitions(db);
+    if (definitions.length === 0) return [];
+    return hiddenCollectibles(questStates(definitions, this.#questFacts(world, userId, db)));
+  }
+
   /**
    * Stores that the user picked up a collectible (GAME-47). Storing a find again changes nothing, so the game can
    * repeat a request that may not have arrived; the first time of the find stays. Answers the achievements the find
@@ -376,6 +470,15 @@ export class WorldService {
     }
     const sets = this.#setsOf(active);
     const unlocked = this.#database.db.transaction((tx) => {
+      const key = `${mapId}/${objectName}`;
+      // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
+      // quest existed is not refused again, so that repeating a request stays harmless.
+      if (this.#hiddenFor(active, userId, tx).includes(key) && !this.#hasFound(userId, key, tx)) {
+        throw new WorldObjectError(
+          "object_not_found",
+          `the map ${mapId} has no collectible ${objectName}`,
+        );
+      }
       tx.insert(worldCollectibleFinds)
         .values({
           eventId: this.#event.eventId,
@@ -396,6 +499,62 @@ export class WorldService {
       new Map(),
       (icon) => this.#fileAddress(active, icon),
     ).map(({ id, title, picture }) => ({ id, title, picture }));
+  }
+
+  #hasFound(userId: number, key: string, db: Reader): boolean {
+    return db
+      .select({ mapId: worldCollectibleFinds.mapId, objectName: worldCollectibleFinds.objectName })
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .some((row) => `${row.mapId}/${row.objectName}` === key);
+  }
+
+  /**
+   * Stores that the user talked to an NPC, when the game opened its dialogue (QST-03). The first time stays and the
+   * last time follows, so the game can repeat a request that may not have arrived. Answers the collectibles the talk
+   * made visible by starting a quest (QST-06).
+   */
+  talk(userId: number, mapId: string, npcName: string): TalkResponse {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    const exists = this.#objectsOf(active).some(
+      (map) => map.id === mapId && map.npcs.some((npc) => npc.name === npcName),
+    );
+    if (!exists) {
+      throw new WorldObjectError("object_not_found", `the map ${mapId} has no NPC ${npcName}`);
+    }
+    const shown = this.#database.db.transaction((tx) => {
+      const before = this.#hiddenFor(active, userId, tx);
+      const now = this.#now();
+      tx.insert(worldNpcTalks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          mapId,
+          npcName,
+          firstTalkAt: now,
+          lastTalkAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            worldNpcTalks.eventId,
+            worldNpcTalks.userId,
+            worldNpcTalks.mapId,
+            worldNpcTalks.npcName,
+          ],
+          set: { lastTalkAt: now },
+        })
+        .run();
+      const after = new Set(this.#hiddenFor(active, userId, tx));
+      return before.filter((key) => !after.has(key));
+    });
+    return { shown: shown.map(keyToObject) };
   }
 
   /**

@@ -37,6 +37,11 @@ Added 2026-12-02 at the project owner's request. Guests get **quests**: a quest 
     - **Instruction texts** (6.4j): all of them, guest and admin (about 210 `hint` and `muted` texts), each with a shorter proposal, on a private review page where the project owner approves, edits or rejects each one; only then are they changed.
     - **Link preview** (6.4k): the server writes the event's name and the app icon into the page it sends; no description (WEB-16).
     - **App name** (6.4l): a field "App-Name" in Einstellungen, at most 12 characters, empty = the event's name cut to 12 characters as today (PWA-08).
+15. **Achievements get an editor of their own, and a trigger links each one to what unlocks it** (2026-12-02, the project owner, stories 6.4d.1 – 6.4d.3). Until now every collectible set was an achievement automatically (ACH-03); the wedding rings should be a quest's reward instead, not a set's, while the tab "Sammelobjekte" stays as it is.
+    - **The editor** is its own admin entry "Erfolge" (not a tab of Erlebniswelt, because later triggers come from other features): a list of achievements in an order the admin changes, each with icon, title, text and hint, and **exactly one trigger**: a complete collectible set or a completed quest for now, later more (the first minigame played, treasures of the hunt, the first snapshot or keepsake uploaded; 3.9). A set or a quest is the trigger of at most one achievement. An achievement whose trigger points to nothing (a set the active package no longer has, a deleted quest) is not shown to guests and is marked in the editor. Nothing is an achievement automatically any more.
+    - **Migration:** every set that is an achievement today becomes an achievement of the editor linked to that set, with the admin's title, text and hint (or the set's label) and the set's icon copied as its icon; the stored unlocks stay valid. The project owner then deletes the rings' achievement and links a new one to the rings' quest.
+    - **Sammelobjekte stays** (MAP-26): every set is listed as today, the rings' set too; a reset of a set's finds there also counts for the quest (its finds are gone) and locks the achievement linked to the set. Its card "Erfolge der Sätze" (the texts of ACH-05) moves into the editor.
+    - Considered and rejected: the editor as a tab of Erlebniswelt; several triggers per achievement; starting with an empty editor; hiding quest items from Sammelobjekte; and, before that the same day, removing set achievements and the tab "Sammelobjekte" altogether.
 
 ## Stories
 
@@ -53,8 +58,8 @@ Requirements: QST-02, QST-03, QST-06.
 ### Story 6.4b – Quest editor in Erlebniswelt
 
 Mock screens: a new tab "Quests" of Erlebniswelt (admin), added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before it is built.
-- A list of the quests, in an order the admin changes; per quest: title, the optional start (an NPC of a map), tasks (pick a collectible or an NPC of a map from the active world, the mark "after the others"; a collectible already in another quest cannot be picked), and per stage the dialogue of each chosen NPC, with the stage names the guest's situation ("not started", "started", "after 1 task", …, "complete"); the achievement's title, text, hint and picture.
-- To decide at the start of the story: the achievement's picture (an upload checked like a dialogue portrait, CNT-08, or a built-in default), the limits (number of quests, tasks per quest), whether a dialogue in use by a quest can be deleted (today: not while an object shows it, 14.4), and whether the admin sees per quest how many guests completed it and can reset a guest's progress (as with collectible sets, MAP-26).
+- A list of the quests, in an order the admin changes; per quest: title, the optional start (an NPC of a map), tasks (pick a collectible or an NPC of a map from the active world, the mark "after the others"; a collectible already in another quest cannot be picked), and per stage the dialogue of each chosen NPC, with the stage names the guest's situation ("not started", "started", "after 1 task", …, "complete"). The quest's reward is an achievement of the achievements editor linked to its completion (decision 15, story 6.4d); the quest editor has no achievement fields of its own.
+- To decide at the start of the story: the limits (number of quests, tasks per quest), whether a dialogue in use by a quest can be deleted (today: not while an object shows it, 14.4), and whether the admin sees per quest how many guests completed it and can reset a guest's progress (as with collectible sets, MAP-26).
 - Audited with ids only. Quests survive a new world package while the map ids and object names stay; tasks of objects a new package no longer has are marked in the editor.
 
 Requirements: QST-01.
@@ -68,15 +73,42 @@ Requirements: QST-01.
 
 Requirements: QST-04, QST-06.
 
-### Story 6.4d – Quest achievements
+### Story 6.4d – Achievements editor and quest achievements
 
-- Completing a quest unlocks its achievement (`quest:<quest id>`, ACH-02), stored like the unlock of a set; `GET /api/achievements` lists the quests' achievements with those of the sets, in the order of the quests.
-- The card "Erfolg freigeschaltet" (ACH-04) appears after the pickup animation when a find completes the quest, and when the dialogue is closed when a talk completes it.
-- The admin's texts of the quest's achievement use `achievement_texts` like the sets' (ACH-05).
-- An e2e test with a quest without a start and without stage dialogues, whose tasks are talks only ("talk to all the special NPCs"): the NPCs keep their normal dialogues, and the card appears when the dialogue of the last one is closed.
+Split on 2026-12-02 into three substories, built in this order (decision 15). 6.4d.1 and 6.4d.2 do not need the quests and can be built before 6.4a – 6.4c are done; 6.4d.3 needs them.
+
+### Story 6.4d.1 – Achievements with a trigger, migrated from the sets
+
+No new screen for guests or admins: after this story everything looks as before, but the achievements are stored on their own.
+- **Storage:** a table of achievements (event, id, order, icon, title, text, hint, trigger kind and target: `collectibles` with a set id for now), replacing `achievement_texts`; unlocks stay in `achievement_unlocks`, keyed by the achievement.
+- **Migration** (decision 15): one achievement per set that is an achievement today, linked to it, with the admin's texts or the set's label, and the set's icon copied into the achievement; the stored unlocks keep pointing to it. A test runs it on a database with set achievements, texts and unlocks.
+- **Unlocking by the link** (ACH-03 changed): a complete set unlocks the achievement linked to it, no longer every set automatically; a set without one unlocks nothing. A reset of a set's finds (MAP-26) locks the achievement linked to it. `GET /api/achievements` lists the achievements in their order, without those whose trigger points to nothing (ACH-01). The card after the last item of a set (ACH-04) stays.
+- Until story 6.4d.2, the card "Erfolge der Sätze" in Sammelobjekte edits the texts of the achievement linked to the set (ACH-05 keeps working).
+- Tests: the migration, unlocking by the link, a set without a linked achievement unlocks nothing, the reset; the existing tests of ACH-01 – ACH-05 and MAP-26 pass unchanged or are ported.
+
+Requirements: none new.
+Re-verified: ACH-01, ACH-02, ACH-03 (changed), ACH-04, ACH-05, MAP-26.
+
+### Story 6.4d.2 – The achievements editor
+
+Mock screens: a new admin page "Erfolge" (list and editor) and its entry in the admin navigation, added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before it is built; the tab "Sammelobjekte" without its card "Erfolge der Sätze".
+- **Editor** (decision 15, ACH-06): the admin page "Erfolge" lists the achievements in the admin's order; create, edit, reorder, delete. Each has an icon (uploaded), title, text, hint and exactly one trigger, picked from the triggers the platform offers: "Sammelobjekte vollständig: `<set>`" (the sets of the active package) for now; story 6.4d.3 adds the quests. A set already linked cannot be picked again. An achievement whose trigger points to nothing is marked. Audited with ids only.
+- The card "Erfolge der Sätze" in Sammelobjekte and `PUT /api/admin/world/collectibles/<set>/achievement` are removed, and ACH-05 is withdrawn (replaced by ACH-06); the rest of Sammelobjekte stays.
+- To decide at the start of the story: the icon (format and size, e.g. PNG up to 128 × 128 px kept as uploaded like a portrait, CNT-08) and the picture of an achievement without one; the place of "Erfolge" in the admin navigation.
+- Tests: the editor's API (validation, one trigger per set, order, audit, access for admins only) and its form; an e2e test that creates an achievement for a set, completes the set and sees the card and the profile entry.
+
+Requirements: ACH-06.
+Re-verified: ACH-01, ACH-03, ACH-04.
+
+### Story 6.4d.3 – Quest achievements
+
+Needs stories 6.4a – 6.4c.
+- The trigger "Quest abgeschlossen: `<quest>`" in the editor; a quest already linked cannot be picked again, and a deleted quest marks its achievement.
+- Completing a quest unlocks the achievement linked to it (QST-05). The card "Erfolg freigeschaltet" (ACH-04) appears after the pickup animation when a find completes the quest, and when the dialogue is closed when a talk completes it.
+- An e2e test with a quest without a start and without stage dialogues, whose tasks are talks only ("talk to all the special NPCs"), linked to an achievement: the NPCs keep their normal dialogues, and the card appears when the dialogue of the last one is closed. An e2e test of the rings' quest: its achievement unlocks when the rings are brought back to the groom.
 
 Requirements: QST-05.
-Re-verified: ACH-01, ACH-02, ACH-04.
+Re-verified: ACH-02, ACH-04, ACH-06.
 
 ### Story 6.4e – Game robustness after the 6.2 review
 
