@@ -240,6 +240,6 @@ Written into sw-architecture.md 7.4.4. The screens are drawn into the mock: `rsv
 
 | Q | Topic | Decision |
 |---|---|---|
-| 72 | Limits of the quest editor | At most 20 quests, 10 stages per quest and 5 tasks per stage; the editor says so when a limit is reached (QST-01). |
+| 72 | Limits of the quest editor | At most 20 quests, 10 stages per quest, 5 tasks per stage and 20 NPCs with stage dialogues per quest (the columns of the dialogue table); the editor says so when a limit is reached (QST-01). |
 | 73 | A dialogue a quest stage shows | It cannot be deleted, like a dialogue an object shows: the message names the objects and the quests with their stage, and «Verwendet von» of the dialogue lists the quests too (14.4). |
 | 74 | Completions of a quest | The admin sees how many guests completed a quest, in the list of quests («von 12 Gästen abgeschlossen») and in the editor's header. |
