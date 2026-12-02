@@ -16,7 +16,7 @@ import { checkFigures } from "./figures.ts";
 import { checkDoor } from "./door.ts";
 import { errorFinding, warningFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
-import { worldV3 } from "@zappaloo/shared";
+import { worldV4 } from "@zappaloo/shared";
 import { checkAudio, checkAudioUsed } from "./audio.ts";
 import { checkBird } from "./bird.ts";
 import { checkCollectibles, checkSetsUsed } from "./collectibles.ts";
@@ -47,7 +47,7 @@ export type WorldCheck =
  * the paths below it.
  */
 export function inWorldLayout(path: string, kind: "file" | "folder" = "file"): boolean {
-  return worldV3.layout.some(
+  return worldV4.layout.some(
     (entry) => (entry.kind === "folder") === (kind === "folder") && entry.match.test(path),
   );
 }

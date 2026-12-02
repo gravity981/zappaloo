@@ -71,6 +71,7 @@ export function isoTileInView<T extends CullTile>(
   tileY: number,
   layer: CullLayer<T>,
   camera: CullCamera,
+  tallExtra = 0,
 ): boolean {
   const display = layer.tilemapLayer;
   const origin = layerOrigin(layer, camera);
@@ -83,7 +84,7 @@ export function isoTileInView<T extends CullTile>(
     x > view.x + display.scaleX * layer.tileWidth * (-display.cullPaddingX - 0.5) &&
     x < view.right + display.scaleX * layer.tileWidth * (display.cullPaddingX - 0.5) &&
     y > view.y + display.scaleY * layer.tileHeight * (-display.cullPaddingY - 1.0) &&
-    y < view.bottom + display.scaleY * layer.tileHeight * (display.cullPaddingY - 0.5)
+    y < view.bottom + display.scaleY * (layer.tileHeight * (display.cullPaddingY - 0.5) + tallExtra)
   );
 }
 
@@ -96,6 +97,7 @@ export function isoTileInView<T extends CullTile>(
 export function isoTileRange<T extends CullTile>(
   layer: CullLayer<T>,
   camera: CullCamera,
+  tallExtra = 0,
 ): TileRange {
   const all = { left: 0, right: layer.width - 1, top: 0, bottom: layer.height - 1 };
   const display = layer.tilemapLayer;
@@ -107,7 +109,8 @@ export function isoTileRange<T extends CullTile>(
   const minX = view.x + display.scaleX * layer.tileWidth * (-display.cullPaddingX - 0.5);
   const maxX = view.right + display.scaleX * layer.tileWidth * (display.cullPaddingX - 0.5);
   const minY = view.y + display.scaleY * layer.tileHeight * (-display.cullPaddingY - 1.0);
-  const maxY = view.bottom + display.scaleY * layer.tileHeight * (display.cullPaddingY - 0.5);
+  const maxY =
+    view.bottom + display.scaleY * (layer.tileHeight * (display.cullPaddingY - 0.5) + tallExtra);
   // u = x − y and v = x + y of the tiles that can pass.
   const minU = (minX - origin.x) / halfWidth;
   const maxU = (maxX - origin.x) / halfWidth;
@@ -131,13 +134,14 @@ export function cullIsometricInView<T extends CullTile>(
   camera: CullCamera,
   output: T[] = [],
   renderOrder = 0,
+  tallExtra = 0,
 ): T[] {
   output.length = 0;
   const display = layer.tilemapLayer;
   const skip = display.skipCull;
   const range: TileRange = skip
     ? { left: 0, right: layer.width - 1, top: 0, bottom: layer.height - 1 }
-    : isoTileRange(layer, camera);
+    : isoTileRange(layer, camera, tallExtra);
   const rightwards = renderOrder === 0 || renderOrder === 2;
   const downwards = renderOrder === 0 || renderOrder === 1;
   const rows = range.bottom - range.top + 1;
@@ -150,11 +154,25 @@ export function cullIsometricInView<T extends CullTile>(
       const x = rightwards ? range.left + column : range.right - column;
       const tile = line[x];
       if (!tile || tile.index === -1 || !tile.visible || tile.alpha === 0) continue;
-      if (!skip && !isoTileInView(x, y, layer, camera)) continue;
+      if (!skip && !isoTileInView(x, y, layer, camera, tallExtra)) continue;
       output.push(tile);
     }
   }
   display.tilesDrawn = output.length;
   display.tilesTotal = layer.width * layer.height;
   return output;
+}
+
+/**
+ * The culling of a layer with tall tiles (MAP-32): a tile taller than the map's tile is drawn bottom-aligned, so its
+ * picture reaches `tallExtra` pixels above its cell, and a tile whose cell is just below the view can still show.
+ * Fits `TilemapLayer.cullCallback`.
+ */
+export function isoCullWithTallTiles(tallExtra: number) {
+  return <T extends CullTile>(
+    layer: CullLayer<T>,
+    camera: CullCamera,
+    output: T[] = [],
+    renderOrder = 0,
+  ): T[] => cullIsometricInView(layer, camera, output, renderOrder, tallExtra);
 }

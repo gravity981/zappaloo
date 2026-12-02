@@ -52,7 +52,7 @@ function namedWorld(name: string): Buffer {
   files["manifest.json"] = Buffer.from(
     JSON.stringify({
       kind: "zappaloo-world",
-      formatVersion: 3,
+      formatVersion: 4,
       name,
       startMap: "kirche",
       tileWidth: 64,

@@ -83,6 +83,18 @@ function portals() {
   };
 }
 
+/**
+ * The cliff of the garden (MAP-32): a sheet tileset `fels` of two tall tiles of 64 × 96 px (three world tiles high), the
+ * first gid `CLIFF`. Three cells of the layer `fels` hold it, in the row `CLIFF_ROW`; the row after it is a gap, and the
+ * walkable ground lies in front of it.
+ */
+export const CLIFF = 100;
+export const CLIFF_HEIGHT = 3 * TILE_HEIGHT;
+export const CLIFF_ROW = 5;
+export const CLIFF_COLUMNS = { from: 4, to: 6 };
+const isCliff = (x: number, y: number) =>
+  y === CLIFF_ROW && x >= CLIFF_COLUMNS.from && x <= CLIFF_COLUMNS.to;
+
 /** The edge of a map as walls: the collision tile on the edge, nothing inside. */
 const border = (width: number, height: number) => (x: number, y: number) =>
   x === 0 || y === 0 || x === width - 1 || y === height - 1 ? 1 : 0;
@@ -219,19 +231,26 @@ function groupLayer(id: number, name: string, layers: unknown[]) {
   return { id, type: "group", name, layers, x: 0, y: 0, opacity: 1, visible: true };
 }
 
-/** An embedded sheet tileset of one image in `tilesets/`. */
-function sheet(firstgid: number, name: string, columns: number, rows: number, tiles?: unknown[]) {
+/** An embedded sheet tileset of one image in `tilesets/`; `tileHeight` is more than the world's for tall tiles (MAP-32). */
+function sheet(
+  firstgid: number,
+  name: string,
+  columns: number,
+  rows: number,
+  tiles?: unknown[],
+  tileHeight = TILE_HEIGHT,
+) {
   return {
     firstgid,
     name,
     objectalignment: "bottom",
     image: `../tilesets/${name}.png`,
     imagewidth: columns * TILE_WIDTH,
-    imageheight: rows * TILE_HEIGHT,
+    imageheight: rows * tileHeight,
     margin: 0,
     spacing: 0,
     tilewidth: TILE_WIDTH,
-    tileheight: TILE_HEIGHT,
+    tileheight: tileHeight,
     tilecount: columns * rows,
     columns,
     ...(tiles === undefined ? {} : { tiles }),
@@ -502,6 +521,7 @@ function maps(): Record<string, unknown> {
       sheet(17, "dekor", 4, 2),
       collection(30),
       portals(),
+      sheet(CLIFF, "fels", 2, 1, undefined, CLIFF_HEIGHT),
     ],
     [
       tiledLayer(
@@ -511,7 +531,21 @@ function maps(): Record<string, unknown> {
         10,
         csv(14, 10, (x, y) => 1 + ((x * 2 + y) % 4)),
       ),
-      tiledLayer(2, "collision", 14, 10, csv(14, 10, border(14, 10))),
+      // The cliff of tall tiles lies above the ground, under the figures; its footprint blocks (MAP-32).
+      tiledLayer(
+        20,
+        "fels",
+        14,
+        10,
+        csv(14, 10, (x, y) => (isCliff(x, y) ? CLIFF + (x % 2) : 0)),
+      ),
+      tiledLayer(
+        2,
+        "collision",
+        14,
+        10,
+        csv(14, 10, (x, y) => border(14, 10)(x, y) || (isCliff(x, y) ? 1 : 0)),
+      ),
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),
         object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(14, 10))),
@@ -792,13 +826,14 @@ export function testWorldFiles(): Record<string, Buffer> {
   const files: Record<string, Buffer> = {
     "manifest.json": json({
       kind: "zappaloo-world",
-      formatVersion: 3,
+      formatVersion: 4,
       name: TEST_WORLD_NAME,
       startMap: "kirche",
       tileWidth: TILE_WIDTH,
       tileHeight: TILE_HEIGHT,
     }),
     "tilesets/boden.png": tilesetPng(4, 4, false),
+    "tilesets/fels.png": encodePng(2 * TILE_WIDTH, CLIFF_HEIGHT, [0x8a, 0x7a, 0x6a]),
     "tilesets/dekor.png": tilesetPng(4, 2, true),
     "tilesets/objekte.png": tilesetPng(3, 1, false),
     "tilesets/gebaeude-haus.png": encodePng(128, 96, [0xb0, 0x6a, 0x4a]),

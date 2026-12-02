@@ -34,7 +34,7 @@ describe("the JSON Schemas and the documents of the package formats (THM-07, MAP
   });
 
   it("[MAP-17][THM-07] the Markdown documents are build output: one per format version, none committed", () => {
-    expect(Object.keys(generatedDocuments()).sort()).toEqual(["theme-v2.md", "world-v3.md"]);
+    expect(Object.keys(generatedDocuments()).sort()).toEqual(["theme-v2.md", "world-v4.md"]);
     expect(readdirSync(SCHEMA_DIR).filter((name) => name.endsWith(".md"))).toEqual([]);
   });
 
@@ -46,36 +46,36 @@ describe("the JSON Schemas and the documents of the package formats (THM-07, MAP
 
   it("[MAP-17][MAP-20] the test world passes the world schemas", () => {
     const files = testWorldFiles();
-    expect(committed("world-manifest.v3.schema.json").safeParse(json(files["manifest.json"])).success).toBe(true);
-    expect(committed("world-figures.v3.schema.json").safeParse(json(files["avatar/figures.json"])).success).toBe(true);
+    expect(committed("world-manifest.v4.schema.json").safeParse(json(files["manifest.json"])).success).toBe(true);
+    expect(committed("world-figures.v4.schema.json").safeParse(json(files["avatar/figures.json"])).success).toBe(true);
     const maps = Object.keys(files).filter((path) => path.startsWith("maps/"));
     expect(maps).toHaveLength(3);
     for (const path of maps) {
-      expect(committed("world-map.v3.schema.json").safeParse(json(files[path])).success, path).toBe(true);
+      expect(committed("world-map.v4.schema.json").safeParse(json(files[path])).success, path).toBe(true);
     }
   });
 
-  it("[MAP-31] the world schemas of the folder are those of format version 3 only", () => {
+  it("[MAP-33] the world schemas of the folder are those of format version 4 only", () => {
     const world = readdirSync(SCHEMA_DIR).filter((name) => name.startsWith("world-"));
     expect(world.length).toBeGreaterThan(0);
-    expect(world.every((name) => name.includes(".v3."))).toBe(true);
-    expect(Object.keys(SCHEMA_FILES).filter((name) => name.startsWith("world-") && !name.includes(".v3."))).toEqual([]);
+    expect(world.every((name) => name.includes(".v4."))).toBe(true);
+    expect(Object.keys(SCHEMA_FILES).filter((name) => name.startsWith("world-") && !name.includes(".v4."))).toEqual([]);
   });
 
-  it("[MAP-20][MAP-31] the manifest schema takes format version 3 only", () => {
+  it("[MAP-20][MAP-33] the manifest schema takes format version 4 only", () => {
     const manifest = json(testWorldFiles()["manifest.json"]) as object;
-    expect(committed("world-manifest.v3.schema.json").safeParse(manifest).success).toBe(true);
-    expect(committed("world-manifest.v3.schema.json").safeParse({ ...manifest, formatVersion: 2 }).success).toBe(false);
+    expect(committed("world-manifest.v4.schema.json").safeParse(manifest).success).toBe(true);
+    expect(committed("world-manifest.v4.schema.json").safeParse({ ...manifest, formatVersion: 3 }).success).toBe(false);
   });
 
   it("[MAP-17] a schema refuses a manifest with an unknown field, as the validator does", () => {
     const manifest = { ...(json(testWorldFiles()["manifest.json"]) as object), extra: true };
-    expect(committed("world-manifest.v3.schema.json").safeParse(manifest).success).toBe(false);
+    expect(committed("world-manifest.v4.schema.json").safeParse(manifest).success).toBe(false);
   });
 
   it("[MAP-17] a schema refuses a map that is not isometric", () => {
     const map = { ...(json(testWorldFiles()["maps/kirche.json"]) as object), orientation: "orthogonal" };
-    expect(committed("world-map.v3.schema.json").safeParse(map).success).toBe(false);
+    expect(committed("world-map.v4.schema.json").safeParse(map).success).toBe(false);
   });
 
   it("[MAP-16][THM-03] every layout entry names a schema file that exists", () => {

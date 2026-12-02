@@ -4,6 +4,7 @@ export {
   getGameClickables,
   getGameCollectibles,
   getGameRenderStack,
+  getGameTallTiles,
   setGameDiagnostics,
   setGameFigure,
   setGamePaused,

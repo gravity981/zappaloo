@@ -5,6 +5,7 @@ import {
   getGameClickables,
   getGameCollectibles,
   getGameRenderStack,
+  getGameTallTiles,
   setGameGuides,
   setGamePaused,
   fixGameRandom,
@@ -20,6 +21,8 @@ export interface GameTestHook {
   activeScenes: () => string[];
   state: () => GameState | undefined;
   renderStack: () => { type: string; depth: number }[];
+  /** The tall tiles drawn now: where their pictures and their grid cells end (MAP-32). */
+  tallTiles: () => ReturnType<typeof getGameTallTiles>;
   /** The clickable objects of the current map: centre and approach point in map pixels. */
   clickables: () => ReturnType<typeof getGameClickables>;
   /** The collectibles of the current map: centre, approach point and whether picked up (GAME-47). */
@@ -77,6 +80,7 @@ function publish(): void {
           activeScenes: () => instance.scene.getScenes(true).map((scene) => scene.scene.key),
           state: () => read?.(),
           renderStack: () => getGameRenderStack(instance),
+          tallTiles: () => getGameTallTiles(instance),
           clickables: () => getGameClickables(instance),
           collectibles: () => getGameCollectibles(instance),
           advance: (ms) => {

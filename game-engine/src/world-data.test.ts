@@ -423,7 +423,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
         tileHeight: 32,
         maps: ["courtyard"],
         figures: [{ id: "guest", type: "other", tier: "tier1", metadata: "guests/metadata.json" }],
-        formatVersion: 3,
+        formatVersion: 4,
         bird: true,
       },
       maps: new Map([["courtyard", map]]),

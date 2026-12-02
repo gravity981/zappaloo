@@ -715,22 +715,27 @@ function tileObjectSize(map: TiledMap, gid: number, context: MapContext): PngSiz
   return imageName === undefined ? undefined : context.images.get(`tilesets/${imageName}.png`);
 }
 
-/** A sheet's tile size is the world's; without a tile size of the package, nothing is compared. */
+/**
+ * A sheet's tile is as wide as the world's tile and a whole multiple of its height, up to `tallTileFactor` times
+ * (vertical terrain, MAP-32); without a tile size of the package, nothing is compared.
+ */
 function sizeMatches(
   tileset: TiledTileset,
   context: MapContext,
   file: string,
   findings: WorldFinding[],
 ): boolean {
-  if (
-    (context.tileWidth !== undefined && tileset.tilewidth !== context.tileWidth) ||
-    (context.tileHeight !== undefined && tileset.tileheight !== context.tileHeight)
-  ) {
+  const heightOk =
+    context.tileHeight === undefined ||
+    (tileset.tileheight % context.tileHeight === 0 &&
+      tileset.tileheight / context.tileHeight >= 1 &&
+      tileset.tileheight / context.tileHeight <= WORLD_LIMITS.tallTileFactor);
+  if ((context.tileWidth !== undefined && tileset.tilewidth !== context.tileWidth) || !heightOk) {
     findings.push(
       errorFinding(
         file,
         "map_tileset",
-        "the tiles are not of the package's tile size",
+        `the tiles are not of the package's tile size: as wide as the world's tile and one to ${String(WORLD_LIMITS.tallTileFactor)} times its height`,
         tileset.name,
       ),
     );

@@ -227,6 +227,12 @@ export function getGameRenderStack(game: GameInstance): { type: string; depth: n
   return scene.renderStack();
 }
 
+export function getGameTallTiles(game: GameInstance): ReturnType<WorldScene["tallTiles"]> {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (!(scene instanceof WorldScene)) throw new Error("the game world scene is not running");
+  return scene.tallTiles();
+}
+
 export function setGameView(game: GameInstance, view: GameView): void {
   const scene = game.scene.getScene(WORLD_SCENE_KEY);
   if (scene instanceof WorldScene) scene.setView(view);

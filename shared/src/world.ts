@@ -1,4 +1,4 @@
-// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format version 3 of `manifest.json`
+// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format version 4 of `manifest.json`
 // and `avatar/figures.json`, the figures' PixelLab metadata, the subset of Tiled's JSON that the platform
 // accepts, and the limits of the validator. Shared, so the validator, the JSON Schemas and the admin
 // area read the same rules.
@@ -7,10 +7,11 @@ import { doorSheetSchema } from "./waiting.ts";
 import { unlockedAchievementSchema } from "./achievements.ts";
 
 /**
- * The format versions the platform reads (14.4, MAP-20, MAP-31). Version 1 was never released and is not read; version 2
- * was read next to version 3 from v3.0.0 on and is dropped in v4.0.0 (epic 6.3, decided 2026-12-02).
+ * The format versions the platform reads (14.4, MAP-20, MAP-31, MAP-33). Version 1 was never released and is not read; version 2
+ * was read next to version 3 from v3.0.0 on and is dropped in v4.0.0 (epic 6.3); version 3 is replaced by version 4 (epic 6.4,
+ * decided 2026-12-02), which is the only version read.
  */
-export const WORLD_FORMAT_VERSIONS = [3] as const;
+export const WORLD_FORMAT_VERSIONS = [4] as const;
 export type WorldFormatVersion = (typeof WORLD_FORMAT_VERSIONS)[number];
 
 export const WORLD_KIND = "zappaloo-world";
@@ -27,6 +28,8 @@ export const WORLD_LIMITS = {
   mapSide: 200,
   /** The size of one tile in pixels, width and height separately (isometric tiles are 2:1). */
   tileSide: { min: 8, max: 128 },
+  /** A sheet tile may be this many world tiles high (vertical terrain; format version 4, MAP-32). */
+  tallTileFactor: 8,
   /** The number of figures a world offers; the extra ones, beyond the first 50, are `npc` (MAP-22, decided 2026-11-29). */
   figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
@@ -146,7 +149,7 @@ export type WorldCollectibles = z.infer<typeof worldCollectiblesSchema>;
 export const worldManifestSchema = z.strictObject({
   $schema: z.string().optional(),
   kind: z.literal(WORLD_KIND),
-  formatVersion: z.literal(3),
+  formatVersion: z.literal(4),
   name: z.string().trim().min(1).max(WORLD_LIMITS.nameLength),
   startMap: idSchema,
   tileWidth: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),

@@ -50,6 +50,13 @@ declare global {
             }
           | undefined;
         renderStack: () => { type: string; depth: number }[];
+        tallTiles: () => {
+          x: number;
+          y: number;
+          top: number;
+          bottom: number;
+          cellBottom: number;
+        }[];
         clickables: () => {
           name: string;
           x: number;

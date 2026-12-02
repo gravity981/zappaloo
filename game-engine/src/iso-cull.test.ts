@@ -4,6 +4,7 @@ import {
   type CullCamera,
   type CullLayer,
   cullIsometricInView,
+  isoCullWithTallTiles,
   isoTileInView,
   isoTileRange,
 } from "./iso-cull.ts";
@@ -179,5 +180,31 @@ describe("the ground layer is culled to the camera's view (6.2f.1f)", () => {
     expect(cullIsometricInView(layer, cameraAt(5000, 5000, 400, 300))).toEqual([]);
     layer.tilemapLayer.skipCull = true;
     expect(cullIsometricInView(layer, cameraAt(5000, 5000, 400, 300))).toHaveLength(400);
+  });
+});
+
+describe("a layer with tall tiles keeps a tile until its picture leaves the view (MAP-32)", () => {
+  it("[MAP-32] keeps a tall tile whose cell is just below the view but whose picture reaches into it", () => {
+    const layer = layerOf(30, 30);
+    // The view ends 200 px above the cells of the last rows; a tile of 256 px height reaches 224 px above its cell.
+    const camera = cameraAt(-300, 100, 900, 300);
+    const without = cullIsometricInView(layer, camera);
+    const withExtra = isoCullWithTallTiles(224)(layer, camera);
+    expect(withExtra.length).toBeGreaterThan(without.length);
+    for (const tile of without) expect(withExtra).toContain(tile);
+    // Every tile that is added has its cell below the view and its picture (224 px up) inside it.
+    for (const tile of withExtra.filter((candidate) => !without.includes(candidate))) {
+      const cellY = (tile.x + tile.y) * 16;
+      expect(cellY).toBeGreaterThan(camera.worldView.bottom - 16);
+      expect(cellY - 224).toBeLessThan(camera.worldView.bottom + 16); // the usual padding
+    }
+  });
+
+  it("[MAP-32] without tall tiles it draws the same tiles as before", () => {
+    const layer = layerOf(30, 30);
+    const camera = cameraAt(-300, 100, 900, 300);
+    expect(positions(isoCullWithTallTiles(0)(layer, camera))).toEqual(
+      positions(cullIsometricInView(layer, camera)),
+    );
   });
 });

@@ -333,7 +333,7 @@ describe("the manifest (MAP-06, MAP-16)", () => {
 
   it("[MAP-06] accepts $schema, which only names the schema for editors", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.$schema = "https://example.org/world-manifest.v3.schema.json";
+      m.$schema = "https://example.org/world-manifest.v4.schema.json";
     });
     expectAccepted(files);
   });
@@ -545,7 +545,7 @@ describe("the maps: format and layers (MAP-02, MAP-06)", () => {
   });
 
   it("[MAP-06] refuses a map without a tile layer besides collision", () => {
-    const files = edit(world(), "maps/garten.json", (m) => {
+    const files = edit(world(), "maps/saal.json", (m) => {
       m.layers = (m.layers as Json[]).filter((layer) => layer.name !== "boden");
     });
     expectRefused(files, "map_layer");
@@ -614,6 +614,50 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
       tilesetAt(m, 0).tilewidth = 32;
     });
     expectRefused(files, "map_tileset");
+  });
+
+  it("[MAP-32] accepts the cliff of tall tiles of the test world", () => {
+    const garten = read(world(), "maps/garten.json");
+    const cliff = (garten.tilesets as Json[]).find((tileset) => tileset.name === "fels");
+    expect(cliff?.tileheight).toBe(96);
+    expectAccepted(world());
+  });
+
+  it("[MAP-32] accepts a sheet tile of one to eight times the world's tile height", () => {
+    for (const rows of [1, 2, 4, 8]) {
+      const files = world();
+      files["tilesets/fels.png"] = encodePng(128, rows * 32, [0, 0, 0]);
+      const edited = edit(files, "maps/garten.json", (m) => {
+        const cliff = tilesetNamed(m, "fels");
+        cliff.tileheight = rows * 32;
+        cliff.imageheight = rows * 32;
+      });
+      expectAccepted(edited);
+    }
+  });
+
+  it("[MAP-32] refuses a sheet tile that is not a whole multiple of the tile height, or higher than eight tiles", () => {
+    for (const height of [40, 48, 288]) {
+      const files = world();
+      files["tilesets/fels.png"] = encodePng(128, height, [0, 0, 0]);
+      const edited = edit(files, "maps/garten.json", (m) => {
+        const cliff = tilesetNamed(m, "fels");
+        cliff.tileheight = height;
+        cliff.imageheight = height;
+      });
+      expectRefused(edited, "map_tileset");
+    }
+  });
+
+  it("[MAP-32] refuses a sheet tile that is wider than the world's tile", () => {
+    const files = world();
+    files["tilesets/fels.png"] = encodePng(256, 96, [0, 0, 0]);
+    const edited = edit(files, "maps/garten.json", (m) => {
+      const cliff = tilesetNamed(m, "fels");
+      cliff.tilewidth = 128;
+      cliff.imagewidth = 256;
+    });
+    expectRefused(edited, "map_tileset");
   });
 
   it("[MAP-06] refuses overlapping tile ids of two tilesets", () => {
@@ -1411,26 +1455,26 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("ambient/")));
   const BIRD_FILE = "ambient/bird/metadata.json";
 
-  it("[MAP-20] accepts the test world, which names format version 3", () => {
+  it("[MAP-20] accepts the test world, which names format version 4", () => {
     expectAccepted(world());
-    expect(read(world(), "manifest.json").formatVersion).toBe(3);
+    expect(read(world(), "manifest.json").formatVersion).toBe(4);
   });
 
-  it("[MAP-31] a package of format version 2 is refused, and the finding names the version the platform reads", () => {
+  it("[MAP-33] a package of format version 3 is refused, and the finding names the version the platform reads", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.formatVersion = 2;
+      m.formatVersion = 3;
     });
     const result = checkWorldPackage(archive(files));
     expect(result.ok).toBe(false);
     const finding = result.findings.find((item) => item.code === "format_version");
     expect(finding?.file).toBe("manifest.json");
-    expect(finding?.detail).toContain("format version 2 is not read");
-    expect(finding?.detail).toContain("reads version 3 only");
+    expect(finding?.detail).toContain("format version 3 is not read");
+    expect(finding?.detail).toContain("reads version 4 only");
   });
 
-  it("[MAP-20][MAP-31] a version the platform does not read is refused", () => {
+  it("[MAP-20][MAP-33] a version the platform does not read is refused", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.formatVersion = 4;
+      m.formatVersion = 5;
     });
     expectRefused(files, "format_version");
   });

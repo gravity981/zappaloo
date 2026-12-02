@@ -2253,3 +2253,21 @@ test("[QST-05][ACH-04] the achievement of the rings' quest unlocks when the ring
   await readAndCloseDialogue(page, "Küster Fritz");
   await expect(page.getByRole("dialog", { name: "Trauzeuge" })).toBeVisible({ timeout: 10_000 });
 });
+
+test("[MAP-32] the cliff of tall tiles in the garden is drawn bottom-aligned on its grid cells", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const tiles = await page.evaluate(() => window.__zappaloo?.game?.tallTiles() ?? []);
+  // Three cells of the cliff (build.ts): each picture is 96 px high on a 32 px cell and ends where its cell ends.
+  expect(tiles).toHaveLength(3);
+  for (const tile of tiles) {
+    expect(tile.bottom - tile.top).toBe(96);
+    expect(tile.bottom).toBe(tile.cellBottom);
+  }
+});

@@ -302,7 +302,7 @@ describe("release workflows", () => {
     const version = (name: string) => Number(/[.-]v(\d+)\./.exec(name)?.[1]);
     const read: readonly number[] = WORLD_FORMAT_VERSIONS;
     expect(world.filter((name) => !read.includes(version(name)))).toEqual([]);
-    expect(world.filter((name) => version(name) === 2)).toEqual([]);
+    expect(world.filter((name) => version(name) < 4)).toEqual([]);
   });
 });
 

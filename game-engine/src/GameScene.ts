@@ -114,7 +114,8 @@ import {
 } from "./indicators.ts";
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
 import { glowRuns } from "./glow-culling.ts";
-import { cullIsometricInView } from "./iso-cull.ts";
+import { isoCullWithTallTiles } from "./iso-cull.ts";
+import { alignTallTiles } from "./tall-tiles.ts";
 import { ViewCuller } from "./view-culling.ts";
 import { FramePacer, SETTLE_MS } from "./frame-pacing.ts";
 import { gameAudioOf, MAP_FADE_S } from "./game-audio.ts";
@@ -293,6 +294,8 @@ export class WorldScene extends Phaser.Scene {
   #pacingQueued = false;
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
   #foregroundLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  /** Every drawn tile layer of the map, for the tall tiles' bounds (MAP-32, the e2e tests). */
+  #tileLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   #silhouettes: SilhouetteLayer | undefined;
   /** The half width of the target marker's ring in map pixels. */
   #markerRadius = 0;
@@ -477,6 +480,7 @@ export class WorldScene extends Phaser.Scene {
     this.#pictureCuller = new ViewCuller();
     this.#debugObjectsHidden = false;
     this.#foregroundLayers = [];
+    this.#tileLayers = [];
     this.#silhouettes = undefined;
     this.#feedback = NO_FEEDBACK;
     this.#marker = undefined;
@@ -1580,6 +1584,30 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * The tall tiles drawn now (MAP-32): the cell of each (column and row), the top and bottom of its picture and the
+   * bottom of its grid cell, in map pixels. A tile is bottom-aligned when the two bottoms are equal.
+   */
+  tallTiles(): { x: number; y: number; top: number; bottom: number; cellBottom: number }[] {
+    const baseHeight = this.#map?.source.tileheight ?? 0;
+    return this.#tileLayers.flatMap((layer) =>
+      layer.getTilesWithin().flatMap((tile) => {
+        const tileset = tile.index < 0 ? undefined : layer.gidMap[tile.index];
+        if (tileset === undefined || tileset.tileHeight <= baseHeight) return [];
+        const top = layer.y + tile.pixelY - tileset.tileOffset.y;
+        return [
+          {
+            x: tile.x,
+            y: tile.y,
+            top,
+            bottom: top + tileset.tileHeight,
+            cellBottom: layer.y + tile.pixelY + baseHeight,
+          },
+        ];
+      }),
+    );
+  }
+
   renderStack(): { type: string; depth: number }[] {
     return this.children.list.flatMap((object) => {
       if (!("depth" in object) || typeof object.depth !== "number") return [];
@@ -1987,6 +2015,8 @@ export class WorldScene extends Phaser.Scene {
       }
 
       tilesets.push(...tilemap.tilesets.filter((tileset) => tileset.image !== null));
+      // Tall tiles are drawn bottom-aligned on their cell, as Tiled does (MAP-32).
+      const tallExtra = alignTallTiles(tilesets, map.source.tileheight);
       const layerOrder = new Map<number, number>();
       let nextOrder = 0;
       const indexLayers = (layers: typeof map.source.layers): void => {
@@ -2021,11 +2051,13 @@ export class WorldScene extends Phaser.Scene {
           displayLayer instanceof Phaser.Tilemaps.TilemapLayer &&
           displayLayer.layer.orientation === Phaser.Tilemaps.Orientation.ISOMETRIC
         ) {
-          displayLayer.cullCallback = cullIsometricInView;
+          displayLayer.cullCallback = isoCullWithTallTiles(tallExtra);
         }
         // The development switches `&off=ground` and `&off=foreground` leave out the tile layers (6.2f.1f).
         if (this.#debug.off.has(depth > 0 ? "foreground" : "ground"))
           displayLayer.setVisible(false);
+        if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer)
+          this.#tileLayers.push(displayLayer);
         if (depth > 0 && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
           this.#foregroundLayers.push(displayLayer);
         }

@@ -1,5 +1,5 @@
-// The world package, format version 3 (sw-architecture.md 14.4, MAP-20). Declarative: the layout, the limits and
-// the rules of the format. The validator checks packages against it, and the document `world-v3.md` is
+// The world package, format version 4 (sw-architecture.md 14.4, MAP-20, MAP-33). Declarative: the layout, the limits and
+// the rules of the format. The validator checks packages against it, and the document `world-v4.md` is
 // generated from it by `npm run schemas`. The platform reads this version only (epic 6.3, MAP-31): format version 2
 // was dropped in v4.0.0, and the change history below keeps what led to the version.
 import { WORLD_LIMITS, WORLD_PNG_NAME_PATTERN } from "../world.ts";
@@ -98,7 +98,7 @@ const COLLECTIBLES_LAYOUT: LayoutEntry[] = [
     many: false,
     purpose:
       "The sets of collectibles of the world: id, kind `items`, label and the icon of each. A set carries no reward (MAP-25).",
-    schemaFile: "world-collectibles.v3.schema.json",
+    schemaFile: "world-collectibles.v4.schema.json",
   },
   {
     path: "collectibles/",
@@ -203,7 +203,7 @@ const LOADING_LAYOUT: LayoutEntry[] = [
     many: false,
     purpose:
       "The endless animation the game shows above the loading text for at least two seconds whenever a portal is taken (GAME-50): the frames in order and the time each is shown. Without it the veil shows the text alone.",
-    schemaFile: "world-loading-animation.v3.schema.json",
+    schemaFile: "world-loading-animation.v4.schema.json",
   },
   {
     path: "loading/frames/{frame}.png",
@@ -245,9 +245,9 @@ const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
     codes: ["loading_unused"],
   },
 ];
-export const worldV3: PackageDefinition<WorldFindingCode> = {
+export const worldV4: PackageDefinition<WorldFindingCode> = {
   kind: "zappaloo-world",
-  formatVersion: 3,
+  formatVersion: 4,
   title: "World package",
   summary:
     "The game world of an event as one `tar.gz` archive: isometric Tiled maps, their tilesets, the complete figures the guests choose from, a bird that now and then flies through the view and, optionally, the door scene of the waiting page. The whole world is imported at once; a new package replaces it.",
@@ -331,7 +331,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       required: true,
       many: false,
       purpose: "Kind, format version, name, start map and tile size of the world.",
-      schemaFile: "world-manifest.v3.schema.json",
+      schemaFile: "world-manifest.v4.schema.json",
     },
     {
       path: "maps",
@@ -349,7 +349,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       many: true,
       purpose:
         "One map in Tiled JSON, isometric, with embedded tilesets. The file name without `.json` is the map id.",
-      schemaFile: "world-map.v3.schema.json",
+      schemaFile: "world-map.v4.schema.json",
     },
     {
       path: "tilesets",
@@ -383,7 +383,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       required: true,
       many: false,
       purpose: "The list of figures: id, optional label and the path of the metadata of each.",
-      schemaFile: "world-figures.v3.schema.json",
+      schemaFile: "world-figures.v4.schema.json",
     },
     {
       path: "avatar/{figure}/",
@@ -595,7 +595,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-06", "MAP-02", "GAME-20"],
-      text: "Tilesets are embedded. A sheet tileset has the tile width and height of the world and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile or of a sheet tile is checked by `map.animation`.",
+      text: "Tilesets are embedded. A sheet tileset has the tile width of the world and a tile height that is a whole multiple of the world's, up to 8 times (a tall tile is vertical terrain, such as a cliff, drawn bottom-aligned on its grid cell like Tiled draws it), and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile or of a sheet tile is checked by `map.animation`.",
       codes: ["map_tileset"],
     },
     {
@@ -792,6 +792,10 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     {
       date: "2026-12-02",
       text: "The platform reads format version 3 only (epic 6.3, MAP-31): version 2 is no longer read, a package of version 2 is refused, and no schema or document of version 2 is attached to a release from v4.0.0 on.",
+    },
+    {
+      date: "2026-12-02",
+      text: "Format version 4 (epic 6.4, story 6.4f, MAP-33) replaces version 3, which is no longer read: a sheet tileset may have tall tiles, as wide as the world's tile and up to 8 times its height (MAP-32), drawn bottom-aligned on their grid cell. Nothing else changes; a package of version 3 becomes version 4 by its `formatVersion`.",
     },
   ],
 };
