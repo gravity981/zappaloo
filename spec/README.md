@@ -70,7 +70,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | GRP | Guest groups | 12 | 2 | 2 | implemented |
 | PHO | Contributions: snapshots (gallery, photo wall) and keepsakes (keepsake page, printable book) | 13 | 18 (1 withdrawn) | 7 | specified |
 | MOD | Moderation (swipe view) | 13.7 | 5 | 7 | specified |
-| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 25 (5 withdrawn) | 5, 6, 6.2 | in progress |
+| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 26 (5 withdrawn) | 5, 6, 6.2, 6.3 | in progress |
 | DATA | Database and data model | 18 | 5 | 1, 2, 3 | implemented |
 | CFG | Event configuration, installation model | 19, 20 | 7 | 2, 4 | in progress |
 | OPS | Deployment, backup tools, CI/CD, versioning and releases (hosting out of scope) | 21–23 | 17 (2 withdrawn) | 1, 3 | in progress |
@@ -81,7 +81,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | PWA | Installable app (manifest, icons, home screen) | 19.5 | 7 | 3.5, 6.1 | in progress |
 | LIC | Copyright and license notice in the footer | 19.6 | 3 | 3.5 | implemented |
 | THM | Theme package (app icons, colours, fonts) and its editor | 19.7 | 17 | 4, 5.2 | implemented |
-| | **Total** | | **292** (329 IDs, 37 withdrawn) | | |
+| | **Total** | | **293** (330 IDs, 37 withdrawn) | | |
 
 Sections with no requirement table describe architecture and technology choices: 15 (stack), 16 (frontend), 17 (backend), 26 (project structure), 27 (decision summary), 28 (stages) and 29 (principles). Section 30 lists what is out of scope for the first version.
 

@@ -39,7 +39,7 @@ describe("the project spec", () => {
   it("plans epics 1 to 10, with 3.5, 3.9, 5.1 – 5.4, 6.1 and 6.2 inserted", () => {
     expect(epics.errors).toEqual([]);
     expect(epics.value.map((e) => e.number)).toEqual([
-      1, 2, 3, 3.5, 3.9, 4, 5, 5.1, 5.2, 5.3, 5.4, 6, 6.1, 6.2, 7, 8, 9, 10,
+      1, 2, 3, 3.5, 3.9, 4, 5, 5.1, 5.2, 5.3, 5.4, 6, 6.1, 6.2, 6.3, 7, 8, 9, 10,
     ]);
   });
 
