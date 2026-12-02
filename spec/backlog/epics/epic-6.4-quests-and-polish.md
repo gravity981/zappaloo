@@ -239,12 +239,13 @@ Mock screens: a new tab "Porträts" of Erlebniswelt and the portrait picker in t
 Requirements: CNT-11.
 Re-verified: CNT-08.
 
-### Story 6.4h – Guest dialogue instead of a pinned bubble
+### Story 6.4h – Guest dialogue instead of a pinned bubble — Done (2026-12-02)
 
 Mock screens: the game's speech bubble and dialogue (the guest dialogue is added to `spec/mocks/zappaloo-mocks.html` in this story and confirmed by the project owner before it is built).
 - A click or tap on a guest's speech bubble (or on the guest's figure while its bubble is open) opens the **guest dialogue** in the box and place of an NPC dialogue, taller: the profile photo large (about 160 px, the guest's initials without one), the name, the "How I know the couple" badge and line, the greeting ("Hallo 🙂" without one). The guest’s speech bubble disappears while it is open (decided 2026-12-02, the project owner) and comes back when it closes. The figure keeps standing and the player waits while it is open (as with `setGamePlayerHeld`); the game is not paused and the sound goes on, as with an NPC dialogue. A tap anywhere, Enter, Space or Escape closes it; then the bubble behaves as usual.
 - The pinned state, its cross and the "pinned" rule of GAME-37 ("a bubble the player pinned stays until its cross is used") are removed, in the engine (`bubble*.ts`, `guest-crowd.ts`) and the spec (3.6, 14.4 "In the game"). A screen reader hears the dialogue as a dialog with the guest's name.
 - Tests: the engine's and the app's tests of the pinned bubble are changed to the dialogue; an e2e test opens and closes the guest dialogue on a phone and on desktop.
+- Built: the engine reports the tap (`onGuestTalk`), the app shows the dialogue (`GuestDialogue`) and tells the engine (`setGameGuestDialogue`); the guest's bubble is gone while it is open (decided 2026-12-02, the project owner); a tap on the bubble of an NPC without an action does nothing. The e2e test runs in the `game` project, which is desktop Chromium only, so the phone layout is not covered by an e2e test.
 
 Requirements: none new.
 Re-verified: PRES-10 (changed), PRES-13, PRES-15, GAME-37.
