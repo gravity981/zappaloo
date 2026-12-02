@@ -558,7 +558,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "The format version in `manifest.json` is 3, the only version the platform reads. A package of another version (version 2 included) is refused.",
+      text: "The format version in `manifest.json` is 4, the only version the platform reads. A package of another version (versions 2 and 3 included) is refused.",
       codes: ["format_version"],
     },
     {

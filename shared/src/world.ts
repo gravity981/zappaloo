@@ -863,7 +863,7 @@ export const publicWorldSchema = z.object({
   indicators: z.array(worldIndicatorSettingSchema).default([]),
   /** The id of the welcome dialogue that opens once on the first entry (GAME-17); null: nothing opens. */
   welcomeDialogue: z.string().nullable().default(null),
-  /** The format version of the package (14.4): 3, the only version the platform reads. */
+  /** The format version of the package (14.4): 4, the only version the platform reads. */
   formatVersion: z.number().int().default(3),
   /** Whether the world has a flyer (a folder in `ambient/flyers/`, format version 4): without one there are no flyers. */
   flyers: z.boolean().default(false),
