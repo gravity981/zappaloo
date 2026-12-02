@@ -52,6 +52,9 @@ Requirements: MAP-31.
 
 - Check that the release workflows attach only what `schemas/` and `dist/formats/` hold after 6.3a: `release-candidate.yml` attaches `schemas/*.json` and the generated documents; `promote.yml` takes the schema list from the candidate's commit. A test fails if a world schema or format document of version 2 is among the assets that the release would attach.
 - Release notes: the v4.0.0 notes say that world format version 2 is no longer read and that an imported version-2 world is removed (OPS-19; the commit messages of 6.3a and 6.3b are written for that).
+- Decided 2026-12-02: the hint to import a world of version 3 after the upgrade (decision 2) is the first line of this story's commit message, so it is listed under "Changed" like the others. No separate upgrade-notes mechanism.
+
+Done: the test `[MAP-31] attach no world schema or format document of a version the platform does not read` (`scripts/ci/workflows.test.ts`) checks that the candidate attaches `schemas/*.json` and the documents generated into `dist/formats`, that promotion takes the same from the candidate, and that none of them is a world file of a format version the platform does not read (`WORLD_FORMAT_VERSIONS`).
 
 Requirements: MAP-31.
 
