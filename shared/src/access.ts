@@ -23,7 +23,7 @@ const leafSchema = z.discriminatedUnion("type", [
       until: z.iso.datetime().optional(),
     })
     .refine((value) => value.from !== undefined || value.until !== undefined, {
-      message: "needs from or until",
+      error: "needs from or until",
     }),
   /** Manual release by an admin. */
   z.strictObject({ type: z.literal("release"), key: releaseKeySchema }),
