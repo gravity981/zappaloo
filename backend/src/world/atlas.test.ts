@@ -295,7 +295,7 @@ describe("world atlases", () => {
     const indexPath = join(folder, WORLD_ATLAS_INDEX);
     const index = worldAtlasIndexSchema.parse(JSON.parse(readFileSync(indexPath, "utf8")));
     // The figures (the NPC's too), the bird and the collection tiles.
-    expect(Object.keys(index.figures)).toHaveLength(6);
+    expect(Object.keys(index.figures)).toHaveLength(7);
     expect(Object.keys(index.flyers)).toEqual(["airplane", "bird"]);
     expect(index.pictures["tilesets/portal.png"]).toBeDefined();
     for (const atlas of index.atlases) expect(existsSync(join(folder, atlas.file))).toBe(true);

@@ -258,6 +258,28 @@ test(
   },
 );
 
+test("[MAP-34][GAME-28] the dog of the church, a quadruped, has a wider shadow than the player's humanoid figure", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  const stack = await page.evaluate(() => window.__zappaloo?.game?.renderStack() ?? []);
+  const sprites = stack.filter((object) => object.type === "Sprite");
+  // The shadows of the figures lie a hair below a sprite's depth; the church has the player and the dog.
+  const widths = stack
+    .filter(
+      (object) =>
+        object.type === "Ellipse" &&
+        sprites.some((sprite) => Math.abs(sprite.depth - object.depth - 0.001) < 1e-6),
+    )
+    .map((object) => object.width ?? 0);
+  // The tile is 64 px wide: the humanoid's shadow is 0.26 of it, the dog's 0.32 facing south and 0.5 facing east or west.
+  expect(widths.some((width) => Math.abs(width - 16.64) < 0.01)).toBe(true);
+  expect(Math.max(...widths)).toBeGreaterThanOrEqual(20);
+});
+
 test("[GAME-24][GAME-28][GAME-29] a tap on the ground shows the marker while the avatar walks, and it is gone on arrival; the figure has a shadow and the clickable objects glow", async ({
   page,
   context,
@@ -1339,9 +1361,9 @@ test("[GAME-36][MAP-20] the gardener walks his path to the end, waits there and 
   expect(Math.abs((sexton?.y ?? 0) - 176)).toBeLessThanOrEqual(1);
   await advanceUntil(page, async () => (await named("kuester"))?.waving === true, 20_000);
   await page.screenshot({ path: testInfo.outputPath("game-npc-wave.png") });
-  // He stays where he is; the church has no other NPC.
+  // He stays where he is; the church has only the dog besides him, which stands and has no action (MAP-34).
   expect((await named("kuester"))?.moving).toBe(false);
-  expect(await npcs()).toHaveLength(1);
+  expect((await npcs()).map((npc) => npc.name).sort()).toEqual(["hund", "kuester"]);
 
   // The garden: the gardener has no action, so a tap on him is a tap on the ground; he walks his path of 120 pixels.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));

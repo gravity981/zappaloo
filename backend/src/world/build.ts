@@ -443,6 +443,10 @@ function maps(): Record<string, unknown> {
               ],
               { point: true },
             ),
+            // A dog stands near the start, without an action: its shadow is the quadruped's (MAP-34).
+            object(23, "hund", "npc", { x: 200, y: 200 }, [property("figure", "hund")], {
+              point: true,
+            }),
             point(2, "eingang", "spawn", 160, 40),
             tileObject(3, "zum-garten", "portal", { x: 0, y: 192, width: 64, height: 32 }, PORTAL, [
               property("targetMap", "garten"),
@@ -871,7 +875,15 @@ export function testWorldFiles(): Record<string, Buffer> {
           metadata: "wedding-guest/metadata.json",
         },
         { id: "male-guest", type: "male", tier: "tier1", metadata: "male-guest/metadata.json" },
-        { id: "kid", label: "Kind", type: "child", tier: "tier1", metadata: "kid/metadata.json" },
+        // A child whose shadow lies two pixels lower than the default (MAP-34).
+        {
+          id: "kid",
+          label: "Kind",
+          type: "child",
+          tier: "tier1",
+          shadow: { offsetX: -3, offsetY: 2 },
+          metadata: "kid/metadata.json",
+        },
         {
           id: "crew",
           label: "Team",
@@ -895,6 +907,15 @@ export function testWorldFiles(): Record<string, Buffer> {
           wave: "waving",
           metadata: "herold/metadata.json",
         },
+        // The four-legged figure only NPCs use, with the longer shadow of a quadruped (MAP-34).
+        {
+          id: "hund",
+          label: "Hund",
+          type: "other",
+          tier: "npc",
+          body: "quadruped",
+          metadata: "hund/metadata.json",
+        },
       ],
     }),
     "door/door.json": json({
@@ -912,6 +933,7 @@ export function testWorldFiles(): Record<string, Buffer> {
     ...figure("crew", [0x2a, 0xa0, 0x6a]),
     ...figure("pastor", [0x30, 0x30, 0x30]),
     ...figure("herold", [0xd0, 0x90, 0x20], "waving"),
+    ...figure("hund", [0x80, 0x60, 0x40]),
     ...bird(),
     ...airplane(),
     // The loading animation (MAP-29).

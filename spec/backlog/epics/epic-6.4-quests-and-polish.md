@@ -205,7 +205,7 @@ World format 4 (decision 15). Depends on 6.4f.1.
 
 Requirements: GAME-32 and MAP-20 (changed).
 
-### Story 6.4f.3 – Figure shadows by body and offset
+### Story 6.4f.3 – Figure shadows by body and offset — Done (2026-12-02)
 
 World format 4 (decision 16). Independent of 6.4f.2. Some figures are four-legged, and accessories (a tail, a big hat) shift a figure's visual centre, so one round shadow at a fixed place does not fit them all.
 - **Package:** `avatar/figures.json`: `body` (optional, `humanoid` or `quadruped`, default `humanoid`) and `shadow` (optional, `{ "offsetX": n, "offsetY": n }`, whole numbers of map pixels, limits to decide at the start: e.g. −32 to 32). Another value or an unknown field of `shadow` is refused (`figure_list`). 14.4 (the table of the figure's fields), the JSON Schema of the figures and the format document change.

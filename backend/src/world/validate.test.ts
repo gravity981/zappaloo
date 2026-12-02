@@ -169,6 +169,7 @@ describe("the test world", () => {
       "crew",
       "pastor",
       "herold",
+      "hund",
     ]);
     // Kind and tier are both mandatory (7.3): the three tiers, the tier of the NPCs and all kinds are in the test world.
     expect(result.package.figures.map((figure) => figure.tier)).toEqual([
@@ -178,6 +179,7 @@ describe("the test world", () => {
       "tier2",
       "tier3",
       "npc",
+      "npc",
     ]);
     expect(result.package.figures.map((figure) => figure.type)).toEqual([
       "female",
@@ -185,6 +187,7 @@ describe("the test world", () => {
       "child",
       "other",
       "male",
+      "other",
       "other",
     ]);
     expect(result.package.manifest.startMap).toBe("kirche");
@@ -1776,6 +1779,61 @@ describe("format version 3: animated sheet tiles (MAP-23, GAME-45)", () => {
         "map_animation",
       );
     }
+  });
+});
+
+describe("format version 4: the body and the shadow of a figure (MAP-34)", () => {
+  const figureEntry = (figures: Json, index: number): Json => {
+    const found = (figures.figures as Json[])[index];
+    if (found === undefined) throw new Error(`no figure ${String(index)}`);
+    return found;
+  };
+  const withFigure = (change: (figure: Json) => void) =>
+    edit(world(), "avatar/figures.json", (figures) => {
+      change(figureEntry(figures, 0));
+    });
+
+  it("[MAP-34] accepts the test world's quadruped and its child with a shadow offset, and a figure without the fields", () => {
+    const result = checkWorldPackage(buildTestWorld());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = (id: string) => result.package.figures.find((figure) => figure.id === id);
+    expect(byId("hund")?.body).toBe("quadruped");
+    expect(byId("kid")?.shadow).toEqual({ offsetX: -3, offsetY: 2 });
+    expect(byId("wedding-guest")?.body).toBeUndefined();
+    expect(byId("wedding-guest")?.shadow).toBeUndefined();
+  });
+
+  it("[MAP-34] accepts the humanoid body and the offsets at the limit", () => {
+    const files = withFigure((figure) => {
+      figure.body = "humanoid";
+      figure.shadow = { offsetX: -32, offsetY: 32 };
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-34] refuses another body, a missing, fractional or too large offset and an unknown field of shadow", () => {
+    const bad: Json[] = [
+      { body: "biped" },
+      { shadow: { offsetX: 1 } },
+      { shadow: { offsetX: 1.5, offsetY: 0 } },
+      { shadow: { offsetX: 33, offsetY: 0 } },
+      { shadow: { offsetX: 0, offsetY: -33 } },
+      { shadow: { offsetX: 0, offsetY: 0, blur: 2 } },
+    ];
+    for (const change of bad) {
+      const files = withFigure((figure) => Object.assign(figure, change));
+      expectRefused(files, "figure_list");
+    }
+  });
+
+  it("[MAP-34] still refuses an unknown field of the figure itself as a field of the file", () => {
+    expectRefused(
+      withFigure((figure) => {
+        figure.colour = "red";
+      }),
+      "json_field",
+    );
   });
 });
 

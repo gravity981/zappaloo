@@ -8,6 +8,7 @@ import {
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
+  type WorldFigureBody,
   type WorldObjectAction,
 } from "@zappaloo/shared";
 import type { Direction } from "./movement.ts";
@@ -22,6 +23,9 @@ export interface FigureData {
   size: { width: number; height: number };
   standing: Record<Direction, string>;
   walk: Record<Direction, string[]>;
+  /** The shape of the body and the offset of the shadow, as the package names them (format version 4, MAP-34). */
+  body?: WorldFigureBody;
+  shadow?: { offsetX: number; offsetY: number };
   /** The wave an NPC plays while it stands (format version 3), when the figure has one. */
   wave?: Record<Direction, string[]>;
 }
@@ -159,6 +163,8 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     figures.push({
       id: figure.id,
       ...(figure.label === undefined ? {} : { label: figure.label }),
+      ...(figure.body === undefined ? {} : { body: figure.body }),
+      ...(figure.shadow === undefined ? {} : { shadow: figure.shadow }),
       size: frames.size,
       standing: byDirection(frames.standing, key),
       walk: byDirection(frames.walk, many),

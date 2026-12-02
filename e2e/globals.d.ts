@@ -49,7 +49,7 @@ declare global {
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;
-        renderStack: () => { type: string; depth: number }[];
+        renderStack: () => { type: string; depth: number; width?: number }[];
         tallTiles: () => {
           x: number;
           y: number;

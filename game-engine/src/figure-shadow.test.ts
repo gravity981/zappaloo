@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SHADOW_OFFSET_X, SHADOW_OPACITY, figureShadow } from "./figure-shadow.ts";
+import {
+  SHADOW_OFFSET_X,
+  SHADOW_OPACITY,
+  figureShadow,
+  figureShadowSpec,
+} from "./figure-shadow.ts";
 
 describe("the shadow of the player's figure (GAME-28)", () => {
   it("[GAME-28] is a 2 : 1 ellipse of 0.26 tile widths, centred on the feet moved 3 px to the left", () => {
@@ -17,5 +22,55 @@ describe("the shadow of the player's figure (GAME-28)", () => {
     const shadow = figureShadow({ x: 100.1, y: 200.04 }, 64, 2, 3);
     expect(shadow.x).toBeCloseTo(97 + 1 / 6, 10);
     expect(shadow.y).toBeCloseTo(200, 10);
+  });
+});
+
+describe("the shadow by body and offset (MAP-34)", () => {
+  const feet = { x: 100, y: 200 };
+
+  it("[MAP-34][GAME-28] gives a humanoid today's ellipse in every direction, as a figure without the fields does", () => {
+    for (const direction of ["south", "west", "north", "east"]) {
+      const shadow = figureShadow(
+        feet,
+        64,
+        2,
+        1,
+        figureShadowSpec({ body: "humanoid" }, direction),
+      );
+      expect(shadow.width).toBeCloseTo(16.64);
+      expect(shadow).toEqual(figureShadow(feet, 64, 2, 1, figureShadowSpec({}, direction)));
+    }
+  });
+
+  it("[MAP-34][GAME-28] gives a quadruped a longer ellipse, 0.5 tile widths facing east or west and 0.32 facing south or north, still 2 : 1", () => {
+    const quadruped = (direction: string) =>
+      figureShadow(feet, 64, 2, 1, figureShadowSpec({ body: "quadruped" }, direction));
+    expect(quadruped("east").width).toBeCloseTo(32);
+    expect(quadruped("west").width).toBeCloseTo(32);
+    expect(quadruped("south").width).toBeCloseTo(20.48);
+    expect(quadruped("north").width).toBeCloseTo(20.48);
+    expect(quadruped("east").height).toBeCloseTo(16);
+    expect(quadruped("south").width).toBeGreaterThan(figureShadow(feet, 64, 2, 1).width);
+  });
+
+  it("[MAP-34][GAME-28] moves the shadow by the offset from the feet, the same in every direction, and replaces the global offset", () => {
+    const spec = { shadow: { offsetX: 5, offsetY: -4 } };
+    for (const direction of ["south", "east"]) {
+      const shadow = figureShadow(feet, 64, 2, 1, figureShadowSpec(spec, direction));
+      expect(shadow.x).toBe(105);
+      expect(shadow.y).toBe(196);
+    }
+    // An offset of 0, 0 is not "without shadow": the shadow lies right under the feet.
+    const centred = figureShadow(
+      feet,
+      64,
+      2,
+      1,
+      figureShadowSpec({ shadow: { offsetX: 0, offsetY: 0 } }, "south"),
+    );
+    expect(centred.x).toBe(100);
+    expect(figureShadow(feet, 64, 2, 1, figureShadowSpec({}, "south")).x).toBe(
+      100 + SHADOW_OFFSET_X,
+    );
   });
 });

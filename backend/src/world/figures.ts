@@ -24,9 +24,11 @@ export interface FiguresResult {
   findings: WorldFinding[];
 }
 
-/** Whether a zod issue list says a field is unknown (refused, 14.4). */
-function hasUnknownKeys(issues: { code: string }[]): boolean {
-  return issues.some((issue) => issue.code === "unrecognized_keys");
+/** Whether a zod issue list says a field is unknown (refused, 14.4); an unknown field of a figure's `shadow` is a `figure_list` finding (MAP-34). */
+function hasUnknownKeys(issues: { code: string; path?: PropertyKey[] }[]): boolean {
+  return issues.some(
+    (issue) => issue.code === "unrecognized_keys" && !issue.path?.includes("shadow"),
+  );
 }
 
 /** Checks `avatar/figures.json`, every figure's metadata and frames, and the files of avatar/. */

@@ -73,7 +73,7 @@ import {
 import type { Cover } from "./silhouette.ts";
 import { isTypingTarget } from "./keys.ts";
 import { startsPaused } from "./pause.ts";
-import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
+import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
 import {
@@ -1066,7 +1066,13 @@ export class WorldScene extends Phaser.Scene {
 
   /** The shadow of the player's figure: an ellipse on the ground under its feet (GAME-28). */
   #createShadow(map: ParsedMap, sprite: Phaser.GameObjects.Sprite): void {
-    const shadow = figureShadow(this.#position, map.size.width, CAMERA_ZOOM, this.#pixelRatio());
+    const shadow = figureShadow(
+      this.#position,
+      map.size.width,
+      CAMERA_ZOOM,
+      this.#pixelRatio(),
+      figureShadowSpec(this.#figure, this.#direction),
+    );
     this.#shadow = this.add
       .ellipse(shadow.x, shadow.y, shadow.width, shadow.height, 0x000000, shadow.opacity)
       .setDepth(sprite.depth - SHADOW_DEPTH_BELOW);
@@ -1074,7 +1080,13 @@ export class WorldScene extends Phaser.Scene {
 
   /** Moves the shadow with the figure, a hair below it in depth, so that objects in front cover both (GAME-28). */
   #placeShadow(map: ParsedMap, player: Phaser.GameObjects.Sprite): void {
-    const shadow = figureShadow(this.#position, map.size.width, CAMERA_ZOOM, this.#pixelRatio());
+    const shadow = figureShadow(
+      this.#position,
+      map.size.width,
+      CAMERA_ZOOM,
+      this.#pixelRatio(),
+      figureShadowSpec(this.#figure, this.#direction),
+    );
     this.#shadow?.setPosition(shadow.x, shadow.y).setDepth(player.depth - SHADOW_DEPTH_BELOW);
   }
 
@@ -1608,10 +1620,14 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
-  renderStack(): { type: string; depth: number }[] {
+  renderStack(): { type: string; depth: number; width?: number }[] {
     return this.children.list.flatMap((object) => {
       if (!("depth" in object) || typeof object.depth !== "number") return [];
-      return [{ type: object.type, depth: object.depth }];
+      const width =
+        "width" in object && typeof object.width === "number" ? object.width : undefined;
+      return [
+        { type: object.type, depth: object.depth, ...(width === undefined ? {} : { width }) },
+      ];
     });
   }
 

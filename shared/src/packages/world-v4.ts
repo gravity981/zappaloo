@@ -696,8 +696,8 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       id: "figure.list",
       scope: "validator",
       severity: "error",
-      requirements: ["MAP-16", "AVA-01"],
-      text: "`avatar/figures.json` lists 1 to 100 figures, each with an id that is unique and 1–40 characters of `a–z`, `0–9` and `-`, an optional label of 1–30 characters, a mandatory `type` (`male`, `female`, `child` or `other`; `other` is a kind of its own), a mandatory `tier` (`tier1`, `tier2`, `tier3` or `npc`, the tier of the figures only NPCs use), an optional `wave` (the name of an animation of its metadata) and the path of its metadata. At least one figure is `tier1`, so that every guest has a figure to choose.",
+      requirements: ["MAP-16", "AVA-01", "MAP-34"],
+      text: `\`avatar/figures.json\` lists 1 to 100 figures, each with an id that is unique and 1–40 characters of \`a–z\`, \`0–9\` and \`-\`, an optional label of 1–30 characters, a mandatory \`type\` (\`male\`, \`female\`, \`child\` or \`other\`; \`other\` is a kind of its own), a mandatory \`tier\` (\`tier1\`, \`tier2\`, \`tier3\` or \`npc\`, the tier of the figures only NPCs use), an optional \`wave\` (the name of an animation of its metadata), an optional \`body\` (\`humanoid\`, the default, or \`quadruped\`: a quadruped's shadow is longer), an optional \`shadow\` (\`offsetX\` and \`offsetY\`, both mandatory in it: whole map pixels from -${WORLD_LIMITS.shadowOffset} to ${WORLD_LIMITS.shadowOffset} that move the shadow from the feet, in every direction alike; without \`shadow\` the shadow lies 3 px left of the feet) and the path of its metadata. An unknown field of \`shadow\` is refused with \`figure_list\`. At least one figure is \`tier1\`, so that every guest has a figure to choose.`,
       codes: ["figure_list"],
     },
     {

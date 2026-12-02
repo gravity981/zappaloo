@@ -30,6 +30,8 @@ export const WORLD_LIMITS = {
   tileSide: { min: 8, max: 128 },
   /** A sheet tile may be this many world tiles high (vertical terrain; format version 4, MAP-32). */
   tallTileFactor: 8,
+  /** The shadow of a figure may be moved this many map pixels along each axis, either way (format version 4, MAP-34). */
+  shadowOffset: 32,
   /** The number of figures a world offers; the extra ones, beyond the first 50, are `npc` (MAP-22, decided 2026-11-29). */
   figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
@@ -167,6 +169,10 @@ export type WorldFigureType = (typeof WORLD_FIGURE_TYPES)[number];
 export const WORLD_FIGURE_TIERS = ["tier1", "tier2", "tier3"] as const;
 /** The tier of the figures that only NPCs use (format version 3, story 6g): no role and no companion chooses it. */
 export const WORLD_NPC_TIER = "npc";
+/** The bodies a figure can have (format version 4): `humanoid` is the default. */
+export const WORLD_FIGURE_BODIES = ["humanoid", "quadruped"] as const;
+export type WorldFigureBody = (typeof WORLD_FIGURE_BODIES)[number];
+
 /** Every tier a figure can have in the newest format version: the tier of a role, or `npc`. */
 export const WORLD_FIGURE_TIERS_V3 = [...WORLD_FIGURE_TIERS, WORLD_NPC_TIER] as const;
 export type WorldFigureTier = (typeof WORLD_FIGURE_TIERS_V3)[number];
@@ -189,6 +195,15 @@ export const worldFigureV3Schema = z.strictObject({
   metadata: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\.json$/, "the path of a JSON file in avatar/"),
+  /** The shape of the body, which the shadow follows (format version 4, MAP-34): a quadruped has a longer shadow. */
+  body: z.enum(WORLD_FIGURE_BODIES).optional(),
+  /** Moves the shadow from the feet, in whole map pixels, the same in every direction (format version 4, MAP-34). */
+  shadow: z
+    .strictObject({
+      offsetX: z.number().int().min(-WORLD_LIMITS.shadowOffset).max(WORLD_LIMITS.shadowOffset),
+      offsetY: z.number().int().min(-WORLD_LIMITS.shadowOffset).max(WORLD_LIMITS.shadowOffset),
+    })
+    .optional(),
   /** The animation of the metadata an NPC waves with, e.g. `waving`. */
   wave: z
     .string()
