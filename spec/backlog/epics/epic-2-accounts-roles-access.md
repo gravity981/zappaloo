@@ -25,7 +25,7 @@ Requirements: ACC-01, ACC-04, ACC-05, ACC-06, ACC-08, ACC-13, ACC-14, ACC-15, SE
 
 ### Story 2c – Email and account self-service
 
-SMTP sending; optional email verification; password reset for verified addresses only; admin one-time reset link; users delete their own account. Deleting one's own contributions is added to the tests in stage 7.
+SMTP sending; optional email verification; password reset for verified addresses only; admin one-time reset link; users delete their own account. Deleting one's own contributions is added to the tests in stage 9.
 Requirements: ACC-03, ACC-09, ACC-10, ACC-11, ACC-12.
 
 ### Story 2d – Roles, capabilities and guest groups

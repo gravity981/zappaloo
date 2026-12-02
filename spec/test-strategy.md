@@ -88,29 +88,33 @@ All active requirements are listed here until their stage is delivered. Shrink t
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
 | MG | MG-01 – MG-13 | 13 |
-| WEB | WEB-05, WEB-06 | 2 |
+| WEB | WEB-05, WEB-06, WEB-16 | 3 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-05, SCR-07 | 5 |
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
+| PWA | PWA-08 | 1 |
+| CNT | CNT-11 | 1 |
+| MAP | MAP-32 | 1 |
+| QST | QST-01 – QST-06 | 6 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
-| PERF | PERF-01, PERF-03, PERF-04 | 3 |
-| **Total** | | **58** |
+| PERF | PERF-01, PERF-03 – PERF-05 | 4 |
+| **Total** | | **69** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
 **Partially implemented** (decided 2026-11-10). These requirements count as implemented from stage 2 on, because their mechanism exists and is tested, but parts of them belong to features of later stages. Each part is a "Follow-up from stage 2" line of the story that builds the feature in its epic file (`backlog/epics/`), and that step adds tests tagged with the ID:
 
-- ACS-05: the treasure-hunt condition (step 8d); the admin page for manual releases, with the step that stores access conditions (step 8d, HUNT-05; pages carry none in stage 4, decided 2026-11-13).
-- ACS-07: server checks for protected game areas (step 8d; stage 5 checks only sign-in, the open platform and guest access, decided 2026-11-17), contribution upload (7b), moderation (7c), minigame start and result submission (8b).
+- ACS-05: the treasure-hunt condition (story 10a); the admin page for manual releases, with the step that stores access conditions (story 10a, HUNT-05; pages carry none in stage 4, decided 2026-11-13).
+- ACS-07: server checks for protected game areas (story 10a; stage 5 checks only sign-in, the open platform and guest access, decided 2026-11-17), contribution upload (9b), moderation (9c), minigame start and result submission (7b).
 - PRES-07 (tagged in `frontend/src/avatar/avatar.test.tsx`): the accompanying persons' figures, chosen by the VIP in the avatar editor, are done in step 5h; their seats and the table finder come with their own steps.
 - AVA-04: the player's own figure in the game is done in step 5h; the wandering figures of the other guests came with story 6a.
-- GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (stage 8; a preset `minigame` is reported at import and does nothing, and the admin cannot assign it). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
-- GAME-13 and GAME-14 (from step 5i on, decided 2026-11-17): the step "Say hello" (profile photo, greeting, "How I know the couple") came with story 6b; the button "Hochladen" (stage 7).
+- GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (stage 7; a preset `minigame` is reported at import and does nothing, and the admin cannot assign it). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
+- GAME-13 and GAME-14 (from step 5i on, decided 2026-11-17): the step "Say hello" (profile photo, greeting, "How I know the couple") came with story 6b; the button "Hochladen" (stage 9).
 - MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches; the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 3 only (epic 6.3, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only.
-- CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 7d. Unlock conditions are covered by ACS-05.
-- ROLE-06: the capabilities in use: `editWebsiteContent` (4a), `moderateContributions` (7c). Until then only test routes use them.
+- CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 9d. Unlock conditions are covered by ACS-05.
+- ROLE-06: the capabilities in use: `editWebsiteContent` (4a), `moderateContributions` (9c). Until then only test routes use them.
 - ROLE-07: every step that adds an administration function guards it with the admin role and adds a `[ROLE-07]` test that a user without it is refused. The admin pages of stage 2 are built in step 2h; each later admin page adds its own `[ROLE-07]` test.
 
 **Withdrawn** (decided 2026-11-17). MAP-12, MAP-13 and MAP-14 (the template map set, its decoration layers and its import) are withdrawn: no template world will be shipped. They are not tested.

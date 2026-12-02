@@ -227,7 +227,7 @@ export default function GameCanvas({
         defaultGreeting: translate.current("game.defaultGreeting"),
       },
       // The name of what an object or NPC shows names its edge indicator and its label (GAME-40): the figure name of a
-      // dialogue, the title of a page. A minigame has none yet (stage 8).
+      // dialogue, the title of a page. A minigame has none yet (stage 7).
       titleOf: (action) =>
         objectTitle(action, translate.current, status.titles, status.world.dialogues),
       // The photo of a guest for the speech bubble (PRES-10); the version lets the browser keep it.

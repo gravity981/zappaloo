@@ -19,9 +19,9 @@ Refined 2026-11-14 with the project owner, before the stage started. Branch `fea
 - **Maps are not linked to program items** (changed 2026-11-14 in step 5a, replacing the link in "Erlebniswelt" first agreed): the game world and the schedule are different things. The Tiled map property `programItem` is dropped (MAP-03, 14.2). Each guest's figure walks on one map, picked at random and kept for that guest (PRES-02, 3.6, stage 6). WEB-08 ("Hingehen" from the programme) is withdrawn.
 - **Dialogues** belong to the game world. Admins edit them in "Erlebniswelt", tab "Dialoge", not in Inhalte. A dialogue cannot be deleted while an object shows it; its id can be changed (decided 2026-11-14, mock Q63, Q64).
 - **Only admins** use "Erlebniswelt" (import, rollback, object actions, dialogues; decided 2026-11-14).
-- **No locked maps or zones in stage 5.** Objects with `type = protected` are accepted by the validator and do nothing yet. ACS-07 for maps means: sign-in and an open platform are checked when the world is served. The admin page for manual releases (ACS-05) moves to the first feature that stores access conditions, the treasure hunt (HUNT-05, stage 8).
+- **No locked maps or zones in stage 5.** Objects with `type = protected` are accepted by the validator and do nothing yet. ACS-07 for maps means: sign-in and an open platform are checked when the world is served. The admin page for manual releases (ACS-05) moves to the first feature that stores access conditions, the treasure hunt (HUNT-05, stage 10).
 - ~~**Avatar assets** are layered sprite sheets per part (body, hair, clothing, accessory), drawn in greyscale and tinted from the palettes named in `avatar/avatar.json`.~~ Replaced 2026-11-15 by complete figures (format version 2, below).
-- **Partially implemented after stage 5** (test-strategy.md, section 5): GAME-13 without the step "Say hello" (profile photo, greeting, "How I know the couple"), which follows in stage 6; GAME-14 without "Hochladen", which follows in stage 7; GAME-06 without the minigame action, which follows in stage 8. Until then "Erlebniswelt" offers no minigame, and a preset `action = minigame` is reported as a warning.
+- **Partially implemented after stage 5** (test-strategy.md, section 5): GAME-13 without the step "Say hello" (profile photo, greeting, "How I know the couple"), which follows in stage 6; GAME-14 without "Hochladen", which follows in stage 9; GAME-06 without the minigame action, which follows in stage 7. Until then "Erlebniswelt" offers no minigame, and a preset `action = minigame` is reported as a warning.
 - **Actions of a clickable object:** `page` opens a full overlay, either a built-in page (`programme`, `rsvp`, `profile`; later stages add theirs) or a content page as `p/<slug>`. ~~`content` shows the text of the content page named by `contentId` (its slug) in a small reading panel, e.g. for a sign.~~ A content page is linked as a page and opens as `p/<slug>` (step 5f, decided 2026-11-17). ~~`dialog` shows a dialogue: a new kind of content item with an NPC name and lines the guest taps through, edited in "Erlebniswelt" and referenced by `contentId`.~~ The action `dialog` comes with step 6d (decided 2026-11-17).
 - **Without an active world or with guest access disabled,** a signed-in guest of an open platform lands on the website and has no guest entry point to the Erlebniswelt; the door scene still comes from the data volume (10.4).
 - **Guest access** (MAP-19): the admin controls it in Erlebniswelt › Welt & Import. It is enabled automatically on the first successful world import. Disabling it hides guest entry points and blocks direct guest navigation and world-serving routes without removing the active package or the admin's management access.
@@ -142,7 +142,7 @@ The project owner confirms that the world renders correctly and that the world-i
 - The standalone preview validates uploaded or locally watched packages. Invalid replacements preserve the last working preview.
 
 Requirements: GAME-01, GAME-02, GAME-03, GAME-07, GAME-09, GAME-10, GAME-19, GAME-20, MAP-02, MAP-06, MAP-16, MAP-17, MAP-18.
-Exit: the shared engine and world-package integration are accepted; step 5f may begin. Step 9c (moved from 5j on 2026-11-17) owns the sign-in-to-playable loading budget.
+Exit: the shared engine and world-package integration are accepted; step 5f may begin. Story 8a (moved from 5j on 2026-11-17, numbered 9c until 2026-12-02) owns the sign-in-to-playable loading budget.
 
 ### Story 5f – Objects and overlays
 
@@ -175,7 +175,7 @@ Done 2026-11-17. Decisions: sw-architecture.md 14.4 "Decisions of step 5i". Mock
 - Size (added 2026-11-17): the game fills a phone's viewport and is a centred window of at most 1280 × 800 pixels on a wide screen.
 Requirements: GAME-12, GAME-13 (without "Say hello"), GAME-14 (without "Hochladen"), GAME-17, GAME-21 (the own-avatar tap was withdrawn in epic 6.1).
 
-### Story 5j – Moved to step 9c (decided 2026-11-17)
+### Story 5j – Moved to step 9c, now story 8a (decided 2026-11-17)
 
 The loading-time test and the size budget wait until a release shows whether the game works at all on devices. PERF-04 stays on the "not yet implemented" list until then.
 
@@ -401,7 +401,7 @@ Each with a unit test where the behaviour is testable; titles with the requireme
   - strike through the format-1 draft block ("Draft layout of the world package, format version 1").
 - `spec/test-strategy.md` section 5:
   - CNT-02 and CNT-03 appear both in the "not yet implemented" table and under "Partially implemented"; keep them only under "Partially implemented" (game-world part done, dialogues in 6d);
-  - the ACS-05 and ACS-07 lines still name step "5b": ACS-05's manual-release page → step 8d (HUNT-05); ACS-07's "protected game areas" → step 8d too, with a note that stage 5 checks only sign-in, open platform and guest access;
+  - the ACS-05 and ACS-07 lines still name step "5b": ACS-05's manual-release page → story 10a (HUNT-05); ACS-07's "protected game areas" → story 10a too, with a note that stage 5 checks only sign-in, open platform and guest access;
   - list PRES-07 (tagged in `frontend/src/avatar/avatar.test.tsx:120`) and AVA-04 (own avatar done in 5h, wandering figures in stage 6) as partially implemented;
   - add MAP-12 – MAP-14 to the withdrawn list.
 - `spec/README.md`: update the topic table (GAME 21 active; total 247 active of 284, 37 withdrawn; MAP and THM "implemented", GAME, AVA, CNT "in progress"; PERF stages "7, 9"); mark the decision row "The project owner draws the template map art (MAP-12)" as superseded; add `game-engine/README.md` to the document index.

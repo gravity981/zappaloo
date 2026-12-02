@@ -4,7 +4,7 @@ import type { WorldObjectAction } from "@zappaloo/shared";
 
 /**
  * A dialogue's figure name (CNT-09), a page's title (the built-in pages by their names in the navigation, a content
- * page `p/<slug>` by its title). A minigame has none yet (stage 8), and neither has a dialogue that no longer exists:
+ * page `p/<slug>` by its title). A minigame has none yet (stage 7), and neither has a dialogue that no longer exists:
  * the object's own label or name stands then.
  */
 export function objectTitle(

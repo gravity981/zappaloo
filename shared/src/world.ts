@@ -599,14 +599,14 @@ export const worldActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("page"), page: z.string().min(1).max(100) }),
   /** A dialogue the guest taps through (CNT-02). */
   z.strictObject({ kind: z.literal("dialog"), dialogId: z.string().min(1).max(100) }),
-  /** A minigame (stage 8): only a preset of the Tiled file can name one. */
+  /** A minigame (stage 7): only a preset of the Tiled file can name one. */
   z.strictObject({ kind: z.literal("minigame"), minigameId: z.string().min(1).max(100) }),
   /** Nothing happens. */
   z.strictObject({ kind: z.literal("none") }),
 ]);
 export type WorldObjectAction = z.infer<typeof worldActionSchema>;
 
-/** The actions an admin can assign: everything but the minigame (from stage 8). */
+/** The actions an admin can assign: everything but the minigame (from stage 7). */
 export const worldAssignableActionSchema = z.discriminatedUnion("kind", [
   worldActionSchema.options[0],
   worldActionSchema.options[1],

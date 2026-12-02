@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| done | Living-world pilot | 6.2 | `feature/epic-6.3-drop-world-format-2` |
+| done | Quests (v4.0.0) | 6.2 | `feature/epic-6.3-drop-world-format-2` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -23,7 +23,7 @@ Added 2026-12-02 at the project owner's request. The platform stops reading worl
 **Decisions** (2026-12-02, with the project owner):
 1. **Major version.** Dropping a released format version is an incompatible change (sw-architecture.md 19.7, "Compatibility of the formats"; 23.1). The release that contains this epic is **v4.0.0**. A minor v3.x release with a recorded exception was considered and rejected.
 2. **Imported version-2 worlds are deleted by a migration**, as with format version 1 (migration `0021_world_format_2`, 14.4). The built-in door scene applies until a world of version 3 is imported. The folders of deleted worlds stay in the data volume. The release notes of v4.0.0 tell the admin to import a world of version 3 after the upgrade.
-3. **Placement:** before the Living-world pilot release point. It depends on epic 6.2.
+3. **Placement:** before the Living-world pilot release point. It depends on epic 6.2. Changed 2026-12-02: the Living-world pilot went out after epic 6.2 (v3.0.0), so this epic ships with the Quests release, v4.0.0, together with epic 6.4 (roadmap).
 4. **Release artifacts:** no `*.v2.schema.json` of the world package and no world format-2 document is attached to a release from v4.0.0 on. Releases already published keep their assets. The theme package's own format version 2 (`theme*.v2.schema.json`) is a different format and is not affected.
 
 ## Stories

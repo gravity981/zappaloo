@@ -21,7 +21,7 @@ function propertyValues(object: TiledObject): Map<string, unknown> {
 
 /**
  * The preset warnings of a package. `maps` holds the bytes of each map by its id. Minigames do not
- * exist before stage 8, so every minigame preset is reported (MAP-08).
+ * exist before stage 7, so every minigame preset is reported (MAP-08).
  */
 export function presetWarnings(
   maps: ReadonlyMap<string, Buffer>,

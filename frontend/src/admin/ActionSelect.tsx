@@ -24,7 +24,7 @@ export default function ActionSelect({
   const options = [
     ...targets.pages.map((page) => `page:${page}`),
     ...targets.dialogues.map((id) => `dialog:${id}`),
-    // A preset can name a minigame, which an admin cannot assign (stage 8): it is listed so it can be shown.
+    // A preset can name a minigame, which an admin cannot assign (stage 7): it is listed so it can be shown.
     ...(preset?.kind === "minigame" ? [selectValue(preset)] : []),
   ];
   // The select shows the action that applies; a target that does not exist shows as «– keine –» (the preset

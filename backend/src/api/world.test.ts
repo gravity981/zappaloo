@@ -145,7 +145,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(imported.statusCode).toBe(200);
     const warnings = bodyOf<WorldStatus>(imported).active?.warnings ?? [];
     const codes = warnings.map((warning) => `${warning.code}:${warning.object ?? ""}`);
-    // "spiel" starts a minigame, which does not exist before stage 8.
+    // "spiel" starts a minigame, which does not exist before stage 7.
     expect(codes).toContain("preset_minigame:spiel");
     // "schild" and "sprecher" show the content page "anreise", which the installation does not have.
     expect(codes).toContain("preset_missing:schild");

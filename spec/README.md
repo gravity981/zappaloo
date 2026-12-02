@@ -53,35 +53,36 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | Prefix | Topic | Section in sw-architecture.md | Reqs (active) | Stage | Status |
 |---|---|---|---|---|---|
 | GAME | Game world: entry, guided start, controls, movement, objects and rendering fidelity, NPCs and atmosphere | 3 | 50 (1 withdrawn) | 5, 5.1, 6, 6.1, 6.2 | in progress |
-| PRES | Guest presence (wandering figures, speech bubble with profile) and seating | 3.6 | 13 (2 withdrawn) | 6 | specified |
-| HUNT | Treasure hunt | 3.7 | 7 | 8 | specified |
+| PRES | Guest presence (wandering figures, speech bubble with profile) and seating | 3.6 | 13 (2 withdrawn) | 6, 6.4 | specified |
+| HUNT | Treasure hunt | 3.7 | 7 | 10 | specified |
 | ACH | Achievements (unlocked by triggers of the features, shown in the profile) | 3.9 | 5 | 6.2 | implemented |
-| MG | Minigames, results, highscores | 4 | 13 | 8 | specified |
-| WEB | Classic website | 5 | 14 (1 withdrawn) | 4, 5, 5.3, 6.2, 7, 8 | in progress |
+| QST | Quests: tasks in the game world, quest-driven dialogues, an achievement as reward | 3.10 | 6 | 6.4 | specified |
+| MG | Minigames, results, highscores | 4 | 13 | 7 | specified |
+| WEB | Classic website | 5 | 15 (1 withdrawn) | 4, 5, 5.3, 6.2, 6.4, 7, 9 | in progress |
 | LANG | Language and i18n | 5.3 | 3 | 1, 4, 5.4 | in progress |
-| SCR | Event screen (photo wall, live rankings) | 5.4 | 5 (2 withdrawn) | 7, 8 | specified |
-| CNT | Shared content base, Markdown editing, images, places | 6 | 9 | 4, 5, 6.1, 7 | in progress |
+| SCR | Event screen (photo wall, live rankings) | 5.4 | 5 (2 withdrawn) | 9 | specified |
+| CNT | Shared content base, Markdown editing, images, places, dialogue portraits | 6 | 10 | 4, 5, 6.1, 6.4, 9 | in progress |
 | ACC | User accounts, account states, authentication, email | 7, 23.8 | 19 (1 withdrawn) | 2, 3, 3.9 | in progress |
 | AVA | Avatars | 7.3 | 5 | 5, 6, 6.2 | in progress |
 | RSVP | RSVP, program items and their activities, accompanying persons, person types | 7.4 | 24 | 3, 3.9, 5.3, 5.4 | in progress |
 | ROLE | Roles (vip, staff, admin) and staff capabilities | 8 | 9 (2 withdrawn) | 2, 5.4 | in progress |
 | INV | VIP invitations | 9 | 16 (6 withdrawn) | 2, 3.9 | in progress |
-| ACS | Sign-in, opening the platform, waiting page, upload links, access control | 10, 11 | 10 (4 withdrawn) | 2, 3, 7 | in progress |
+| ACS | Sign-in, opening the platform, waiting page, upload links, access control | 10, 11 | 10 (4 withdrawn) | 2, 3, 9 | in progress |
 | GRP | Guest groups | 12 | 2 | 2 | implemented |
-| PHO | Contributions: snapshots (gallery, photo wall) and keepsakes (keepsake page, printable book) | 13 | 18 (1 withdrawn) | 7 | specified |
-| MOD | Moderation (swipe view) | 13.7 | 5 | 7 | specified |
-| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 26 (5 withdrawn) | 5, 6, 6.2, 6.3 | in progress |
+| PHO | Contributions: snapshots (gallery, photo wall) and keepsakes (keepsake page, printable book) | 13 | 18 (1 withdrawn) | 9 | specified |
+| MOD | Moderation (swipe view) | 13.7 | 5 | 9 | specified |
+| MAP | World packages, importer, Erlebniswelt access and development preview | 14 | 27 (5 withdrawn) | 5, 6, 6.2, 6.3, 6.4 | in progress |
 | DATA | Database and data model | 18 | 5 | 1, 2, 3 | implemented |
 | CFG | Event configuration, installation model | 19, 20 | 7 | 2, 4 | in progress |
 | OPS | Deployment, backup tools, CI/CD, versioning and releases (hosting out of scope) | 21–23 | 17 (2 withdrawn) | 1, 3 | in progress |
-| SEC | Security and privacy (Swiss FADP) | 24 | 11 | 1, 2, 3, 10 | in progress |
-| PERF | Performance and load | 25 | 3 (1 withdrawn) | 7, 9 | specified |
+| SEC | Security and privacy (Swiss FADP) | 24 | 11 | 1, 2, 3, 12 | in progress |
+| PERF | Performance and load | 25 | 4 (1 withdrawn) | 8, 9, 11 | specified |
 | MP | Multiplayer — removed | 3.3 | 0 (6 withdrawn) | – | withdrawn |
 | GB | Guestbook — merged into PHO | 13.6 | 0 (4 withdrawn) | – | withdrawn |
-| PWA | Installable app (manifest, icons, home screen) | 19.5 | 7 | 3.5, 6.1 | in progress |
+| PWA | Installable app (manifest, icons, home screen) | 19.5 | 8 | 3.5, 6.1, 6.4 | in progress |
 | LIC | Copyright and license notice in the footer | 19.6 | 3 | 3.5 | implemented |
 | THM | Theme package (app icons, colours, fonts) and its editor | 19.7 | 17 | 4, 5.2 | implemented |
-| | **Total** | | **293** (330 IDs, 37 withdrawn) | | |
+| | **Total** | | **304** (341 IDs, 37 withdrawn) | | |
 
 Sections with no requirement table describe architecture and technology choices: 15 (stack), 16 (frontend), 17 (backend), 26 (project structure), 27 (decision summary), 28 (stages) and 29 (principles). Section 30 lists what is out of scope for the first version.
 
@@ -133,8 +134,8 @@ Sections with no requirement table describe architecture and technology choices:
 | 2026-11-04 | The waiting page is a teaser: a pixel-art door ajar with figures building the world behind it, texts by RSVP status with name and number of waiting guests (DE defaults, editable), an optional countdown, and a "the door is open" email when the platform opens (ACS-11–14). |
 | 2026-11-04 | The project owner draws the door scene for the waiting page. It is the first art task, needed for Release 1 (stage 3) before any maps (ACS-12). |
 | 2026-11-04 | The backend stays TypeScript on Node.js, after Python (FastAPI) and Go were reconsidered once Colyseus was gone. Main reason: code shared between game and server (Tiled parsing, schemas, result structures), plus one language and toolchain (sw-architecture.md 15.1). Backend framework and database library are decided in stage 1. |
-| 2026-11-04 | Spec approved. Implementation follows implementation-plan.md, with a status report after each completed stage. To avoid dependencies on later stages, ACS-04 moves to stage 7, WEB-08 to stage 5 and AVA-04 to stage 6. |
-| 2026-11-04 | Releases aligned with stages. Stage 9 "Event Readiness" (load test, release checklist) completes Event-ready. New stage 10 "After the Event" holds export, shutdown and deletion (mandatory before the shutdown date) and automated deployment (quality of life). The release "Production-ready" is renamed "After the event". |
+| 2026-11-04 | Spec approved. Implementation follows implementation-plan.md, with a status report after each completed stage. To avoid dependencies on later stages, ACS-04 moves to stage 9, WEB-08 to stage 5 and AVA-04 to stage 6. |
+| 2026-11-04 | Releases aligned with stages. Stage 11 "Event Readiness" (load test, release checklist) completes Event-ready. New stage 12 "After the Event" holds export, shutdown and deletion (mandatory before the shutdown date) and automated deployment (quality of life). The release "Production-ready" is renamed "After the event". |
 | 2026-11-04 | Everything guests contribute is moderated in one queue before it appears on the event screen, in the gallery or in the guestbook. Swipe right approves and left rejects, with undo and a rejected list (MOD-01–05, SCR-03 withdrawn). Approved guestbook entries can appear on the event screen (SCR-06). |
 | 2026-11-04 | Hosting is out of scope: the project ships the image and the deployment bundle; the operator provides the hosts (prod on the operator's own server with a public IP and dynamic DNS, staging on the same machine on ports 8080/8443), network, router, firewall, SSH, domain, DNS and off-site backup storage (sw-architecture.md 21). OPS-03 now covers the ports the stack publishes; OPS-05 covers backup tools and documentation; OPS-07 withdrawn; step 1g dropped, Let's Encrypt is verified at the Release 1 go-live (3e). Replaces the VPS-related parts of the decisions below. |
 | 2026-11-04 | Staging keeps Caddy's local CA; test devices accept the certificate warning once instead of installing the root certificate (optional). A public certificate via DNS challenge was considered and not chosen (sw-architecture.md 23.4). |
@@ -153,7 +154,7 @@ Sections with no requirement table describe architecture and technology choices:
 | 2026-11-17 | **Clickable objects: assigned actions and the page overlay** (sw-architecture.md 14.4 "Decisions of step 5f"; GAME-06, GAME-11, GAME-16, MAP-15). The admin's action per object is stored by map id and object name and survives a new import (rows of vanished objects are dropped with a warning); `GET /api/world` carries them. A page opens as an overlay rendered in the application with a router of its own, not as an `iframe`. |
 | 2026-11-17 | **No template world; guest access can be disabled** (sw-architecture.md 14.5, MAP-12 – MAP-14 withdrawn, MAP-19). The platform ships no template world. Admins control guest access in Erlebniswelt › Welt & Import; it is enabled on the first successful world import. Disabling it removes guest entry/navigation and blocks guest world-serving routes without removing the active package or admin management. |
 | 2026-11-19 | **Epic 6.1 and the Living-world pilot** (backlog/roadmap.md, sw-architecture.md 19.5; GAME-42 – GAME-44, CNT-09, PWA-06, PWA-07 added). The release after epic 6 is a further pilot, not the Opening; epic 6.1 polishes the living world before it. The installed app checks for a new release and reloads itself; there is still no service worker, and on iOS a changed home-screen icon needs the app to be added again. |
-| 2026-11-30 | **Achievements as their own topic** (sw-architecture.md 3.9; ACH-01 – ACH-05 added, GAME-47 changed). A complete collectible set of the game world unlocks an achievement, shown in a section "Erfolge" of the guest's profile (private; locked ones greyed out with a hint; a card in the game when one is unlocked). Achievements are separate from the treasure hunt (3.7): the hunt, minigames and uploads add their own triggers later. Built in epic 6.2, story 6.2j; it replaces "the reward of a complete set comes with the treasure hunt (epic 8)". |
+| 2026-11-30 | **Achievements as their own topic** (sw-architecture.md 3.9; ACH-01 – ACH-05 added, GAME-47 changed). A complete collectible set of the game world unlocks an achievement, shown in a section "Erfolge" of the guest's profile (private; locked ones greyed out with a hint; a card in the game when one is unlocked). Achievements are separate from the treasure hunt (3.7): the hunt, minigames and uploads add their own triggers later. Built in epic 6.2, story 6.2j; it replaces "the reward of a complete set comes with the treasure hunt (epic 10)". |
 
 ## Open points
 
