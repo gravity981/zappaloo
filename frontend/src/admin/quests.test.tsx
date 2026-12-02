@@ -363,7 +363,7 @@ describe("game world › Dialoge › used by quests (QST-01)", () => {
               npcName: "Bräutigam",
               greeting: "",
               lines: 1,
-              portrait: false,
+              portrait: null,
               usedBy: [use],
             },
           ],

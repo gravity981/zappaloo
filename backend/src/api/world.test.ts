@@ -1194,7 +1194,7 @@ describe("the NPCs in Erlebniswelt: action and indicator like an object; name an
     ]);
   });
 
-  it("[MAP-21][GAME-37] the portrait of the NPC's dialogue is named by its address, with the version, once the action is that dialogue", async () => {
+  it("[MAP-21][GAME-37] the portrait of the NPC's dialogue is named by its address (the portrait's id and version) once the action is that dialogue", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -1215,19 +1215,26 @@ describe("the NPCs in Erlebniswelt: action and indicator like an object; name an
     const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#369" } })
       .png()
       .toBuffer();
-    const portrait = await ctx.app.inject({
-      method: "PUT",
-      url: "/api/admin/dialogues/kuester/portrait",
+    const madePortrait = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/portraits?name=K%C3%BCster",
       headers: { ...admin, "content-type": "image/png" },
       payload: png,
     });
-    const version = portrait.json<{ portrait: number }>().portrait;
+    const { id, version } = madePortrait.json<{ id: number; version: number }>();
+    // Picking the portrait for the dialogue names its address by the portrait's id, with the version (CNT-11).
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/dialogues/kuester",
+      headers: admin,
+      payload: { npcName: "Küster", greeting: "", lines: ["Grüss Gott!"], portraitId: id },
+    });
     expect((await world(ctx, admin)).npcs).toEqual([
       {
         map: "kirche",
         name: "kuester",
         title: "Küster",
-        portrait: `/api/dialogues/kuester/portrait?v=${String(version)}`,
+        portrait: `/api/portraits/${String(id)}/picture?v=${String(version)}`,
       },
     ]);
     // An action that is no dialogue has no portrait.

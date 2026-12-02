@@ -1,5 +1,6 @@
 // The dialogues of the game world (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09): the figure's name, a
-// greeting for its speech bubble and lines in Markdown that the guest taps through, with an optional portrait. The
+// greeting for its speech bubble and lines in Markdown that the guest taps through, with an optional portrait picked
+// from the portrait library (CNT-11). The
 // admin edits them in Erlebniswelt › Dialoge; a clickable object or an NPC with the action `dialog` shows one.
 import { z } from "zod";
 
@@ -12,9 +13,6 @@ export const DIALOGUE_LIMITS = {
   /** How many lines, and the length of one in characters. */
   lines: 30,
   line: 500,
-  /** The portrait as uploaded: bytes and pixels per side (CNT-08). */
-  portraitBytes: 1024 * 1024,
-  portraitSide: 512,
 } as const;
 
 export const DIALOGUE_ID_PATTERN = /^[a-z0-9-]+$/;
@@ -53,6 +51,8 @@ export const dialogueRequestSchema = z.strictObject({
     .array(z.string().trim().min(1).max(DIALOGUE_LIMITS.line))
     .min(1)
     .max(DIALOGUE_LIMITS.lines),
+  /** The portrait of the library that the dialogue shows (CNT-11); null: none. */
+  portraitId: z.number().int().positive().nullable().default(null),
 });
 export type DialogueRequest = z.infer<typeof dialogueRequestSchema>;
 
@@ -63,7 +63,8 @@ export const dialogueSummarySchema = z.object({
   /** The greeting of the speech bubble; empty without one. */
   greeting: z.string(),
   lines: z.number().int(),
-  portrait: z.boolean(),
+  /** The portrait it shows, or null (CNT-11). */
+  portrait: z.object({ id: z.number().int(), name: z.string() }).nullable(),
   /** The objects that show it; empty while it is not used. */
   usedBy: z.array(dialogueUseSchema),
 });
@@ -73,24 +74,25 @@ export type DialogueSummary = z.infer<typeof dialogueSummarySchema>;
 export const dialoguesResponseSchema = z.object({ dialogues: z.array(dialogueSummarySchema) });
 export type DialoguesResponse = z.infer<typeof dialoguesResponseSchema>;
 
-/** One dialogue for the editor: everything but the picture itself, whose version is the address of it. */
+/** One dialogue for the editor (the portrait is picked by its id, CNT-11). */
 export const dialogueDetailSchema = z.object({
   id: z.string(),
   npcName: z.string(),
   /** The greeting of the speech bubble; empty without one. */
   greeting: z.string(),
   lines: z.array(z.string()),
-  /** The version of the portrait for its address, or null without one. */
-  portrait: z.number().int().nullable(),
+  /** The id of the portrait it shows, or null (CNT-11). */
+  portraitId: z.number().int().nullable(),
   usedBy: z.array(dialogueUseSchema),
 });
 export type DialogueDetail = z.infer<typeof dialogueDetailSchema>;
 
-/** `GET /api/dialogues/:id`: what the game shows (CNT-02): the NPC, its lines and the portrait's version. */
+/** `GET /api/dialogues/:id`: what the game shows (CNT-02): the NPC, its lines and the portrait's id and version. */
 export const dialogueGuestSchema = z.object({
   id: z.string(),
   npcName: z.string(),
   lines: z.array(z.string()),
-  portrait: z.number().int().nullable(),
+  /** The portrait: its id and version for the address `/api/portraits/:id/picture?v=` (CNT-11), or null. */
+  portrait: z.object({ id: z.number().int(), version: z.number().int() }).nullable(),
 });
 export type DialogueGuest = z.infer<typeof dialogueGuestSchema>;

@@ -7,7 +7,7 @@ import { z } from "zod";
 export const QUEST_LIMITS = {
   quests: 20,
   stages: 10,
-  tasks: 5,
+  tasks: 10,
   /** The NPCs with stage dialogues of one quest (the columns of the table «Dialoge je Stufe»). */
   npcs: 20,
   title: 60,

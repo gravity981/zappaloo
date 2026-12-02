@@ -1,10 +1,8 @@
 // The dialogues of the game world (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09): the admin edits them in
-// Erlebniswelt › Dialoge; a clickable object or an NPC with the action `dialog` shows one. The id is made from the
-// figure's name when the dialogue is created and never changes, so the assignments and the Tiled presets that name it
+// Erlebniswelt › Dialoge; a clickable object or an NPC with the action `dialog` shows one, and the portrait is picked
+// from the library of Erlebniswelt › Porträts (CNT-11). The id is made from the figure's name when the dialogue is created and never changes, so the assignments and the Tiled presets that name it
 // stay valid. A dialogue in use cannot be deleted. Every change and its audit entry (ids only) run in one transaction.
 import { and, eq } from "drizzle-orm";
-import sharp from "sharp";
-import { DIALOGUE_LIMITS } from "@zappaloo/shared";
 import type {
   DialogueDetail,
   DialogueGuest,
@@ -12,8 +10,7 @@ import type {
   DialogueSummary,
   DialogueUse,
 } from "@zappaloo/shared";
-import { detectImage } from "../content/images.ts";
-import { dialogues } from "../database/schema.ts";
+import { dialogues, portraits } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import type { WorldService } from "../world/service.ts";
@@ -21,12 +18,7 @@ import { questDialogueUses } from "../world/quest-service.ts";
 import { newDialogueId } from "./id.ts";
 
 export class DialogueError extends Error {
-  readonly code:
-    | "dialogue_not_found"
-    | "dialogue_in_use"
-    | "portrait_too_large"
-    | "portrait_type"
-    | "portrait_invalid";
+  readonly code: "dialogue_not_found" | "dialogue_in_use" | "portrait_not_found";
   /** For `dialogue_in_use`: the objects and the quest stages that show the dialogue. */
   readonly used: DialogueUse[];
 
@@ -107,6 +99,23 @@ export class DialogueService {
     return used;
   }
 
+  /** The portrait of the event by id, or undefined. */
+  #portrait(id: number | null): typeof portraits.$inferSelect | undefined {
+    if (id === null) return undefined;
+    return this.#database.db
+      .select()
+      .from(portraits)
+      .where(and(eq(portraits.eventId, this.#event.eventId), eq(portraits.id, id)))
+      .get();
+  }
+
+  /** A portrait a request names must exist in the library (CNT-11). */
+  #checkPortrait(id: number | null): void {
+    if (id !== null && this.#portrait(id) === undefined) {
+      throw new DialogueError("portrait_not_found", "there is no such portrait");
+    }
+  }
+
   /** All dialogues by id, with the objects that show them. */
   list(): DialogueSummary[] {
     return this.#database.db
@@ -120,9 +129,14 @@ export class DialogueService {
         npcName: row.npcName,
         greeting: row.greeting ?? "",
         lines: linesOf(row).length,
-        portrait: row.portrait !== null,
+        portrait: this.#summaryPortrait(row),
         usedBy: this.usedBy(row.id),
       }));
+  }
+
+  #summaryPortrait(row: Row): DialogueSummary["portrait"] {
+    const portrait = this.#portrait(row.portraitId);
+    return portrait === undefined ? null : { id: portrait.id, name: portrait.name };
   }
 
   #detail(row: Row): DialogueDetail {
@@ -131,7 +145,7 @@ export class DialogueService {
       npcName: row.npcName,
       greeting: row.greeting ?? "",
       lines: linesOf(row),
-      portrait: row.portrait === null ? null : row.updatedAt.getTime(),
+      portraitId: this.#portrait(row.portraitId)?.id ?? null,
       usedBy: this.usedBy(row.id),
     };
   }
@@ -143,6 +157,7 @@ export class DialogueService {
   /** Creates a dialogue; its id is made from the figure's name (CNT-09). */
   create(request: DialogueRequest, actor: Actor): DialogueDetail {
     const eventId = this.#event.eventId;
+    this.#checkPortrait(request.portraitId);
     const id = newDialogueId(request.npcName, (candidate) => this.#row(candidate) !== undefined);
     this.#database.db.transaction((tx) => {
       tx.insert(dialogues)
@@ -152,10 +167,16 @@ export class DialogueService {
           npcName: request.npcName,
           greeting: request.greeting === "" ? null : request.greeting,
           lines: JSON.stringify(request.lines),
+          portraitId: request.portraitId,
           updatedAt: new Date(),
         })
         .run();
-      this.#event.audit(actor, "dialogue.create", { dialogue: id }, tx);
+      this.#event.audit(
+        actor,
+        "dialogue.create",
+        { dialogue: id, portrait: request.portraitId },
+        tx,
+      );
     });
     return this.get(id);
   }
@@ -164,17 +185,24 @@ export class DialogueService {
   update(id: string, request: DialogueRequest, actor: Actor): DialogueDetail {
     const eventId = this.#event.eventId;
     this.#require(id);
+    this.#checkPortrait(request.portraitId);
     this.#database.db.transaction((tx) => {
       tx.update(dialogues)
         .set({
           npcName: request.npcName,
           greeting: request.greeting === "" ? null : request.greeting,
           lines: JSON.stringify(request.lines),
+          portraitId: request.portraitId,
           updatedAt: new Date(),
         })
         .where(and(eq(dialogues.eventId, eventId), eq(dialogues.id, id)))
         .run();
-      this.#event.audit(actor, "dialogue.update", { dialogue: id }, tx);
+      this.#event.audit(
+        actor,
+        "dialogue.update",
+        { dialogue: id, portrait: request.portraitId },
+        tx,
+      );
     });
     return this.get(id);
   }
@@ -195,69 +223,16 @@ export class DialogueService {
     });
   }
 
-  /**
-   * Stores the portrait as uploaded (CNT-08): JPEG, PNG or WebP by content, at most 1 MB and 512 pixels per side. It
-   * is not changed, so pixel art stays crisp.
-   */
-  async setPortrait(id: string, upload: Uint8Array, actor: Actor): Promise<DialogueDetail> {
-    this.#require(id);
-    if (upload.byteLength > DIALOGUE_LIMITS.portraitBytes) {
-      throw new DialogueError("portrait_too_large", "the portrait is larger than 1 MB");
-    }
-    const detected = detectImage(upload);
-    if (detected === undefined) {
-      throw new DialogueError("portrait_type", "the file is not a JPEG, PNG or WebP image");
-    }
-    let size: { width: number; height: number };
-    try {
-      const meta = await sharp(upload).metadata();
-      size = { width: meta.width, height: meta.height };
-    } catch {
-      throw new DialogueError("portrait_invalid", "the portrait cannot be read");
-    }
-    if (size.width > DIALOGUE_LIMITS.portraitSide || size.height > DIALOGUE_LIMITS.portraitSide) {
-      throw new DialogueError("portrait_too_large", "the portrait is larger than 512 pixels");
-    }
-    const eventId = this.#event.eventId;
-    this.#database.db.transaction((tx) => {
-      tx.update(dialogues)
-        .set({ portrait: Buffer.from(upload), portraitMime: detected.mime, updatedAt: new Date() })
-        .where(and(eq(dialogues.eventId, eventId), eq(dialogues.id, id)))
-        .run();
-      this.#event.audit(actor, "dialogue.portrait", { dialogue: id, set: true }, tx);
-    });
-    return this.get(id);
-  }
-
-  deletePortrait(id: string, actor: Actor): DialogueDetail {
-    this.#require(id);
-    const eventId = this.#event.eventId;
-    this.#database.db.transaction((tx) => {
-      tx.update(dialogues)
-        .set({ portrait: null, portraitMime: null, updatedAt: new Date() })
-        .where(and(eq(dialogues.eventId, eventId), eq(dialogues.id, id)))
-        .run();
-      this.#event.audit(actor, "dialogue.portrait", { dialogue: id, set: false }, tx);
-    });
-    return this.get(id);
-  }
-
-  /** The portrait picture, or undefined without one. */
-  portrait(id: string): { bytes: Buffer; mime: string } | undefined {
-    const row = this.#row(id);
-    return row?.portrait != null && row.portraitMime !== null
-      ? { bytes: row.portrait, mime: row.portraitMime }
-      : undefined;
-  }
-
   /** The dialogue as the game shows it (CNT-02); throws `dialogue_not_found`. */
   forGuest(id: string): DialogueGuest {
     const row = this.#require(id);
+    const portrait = this.#portrait(row.portraitId);
     return {
       id: row.id,
       npcName: row.npcName,
       lines: linesOf(row),
-      portrait: row.portrait === null ? null : row.updatedAt.getTime(),
+      portrait:
+        portrait === undefined ? null : { id: portrait.id, version: portrait.updatedAt.getTime() },
     };
   }
 }

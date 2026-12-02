@@ -17,7 +17,9 @@ import { ThemeService } from "./theme/service.ts";
 import { avatarRoutes } from "./api/avatar.ts";
 import { profileRoutes } from "./api/profile.ts";
 import { dialogueRoutes } from "./api/dialogues.ts";
+import { portraitRoutes } from "./api/portraits.ts";
 import { DialogueService } from "./dialogue/service.ts";
+import { PortraitService } from "./portrait/service.ts";
 import { seatingRoutes } from "./api/seating.ts";
 import { SeatingService } from "./seating/service.ts";
 import { ProfileService } from "./profile/service.ts";
@@ -133,6 +135,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   await app.register(dialogueRoutes, {
     dialogue: new DialogueService(options.database, options.event, options.auth.world),
+    world: options.auth.world,
+  });
+  await app.register(portraitRoutes, {
+    portrait: new PortraitService(options.database, options.event),
     world: options.auth.world,
   });
   await app.register(profileRoutes, { profile });

@@ -646,12 +646,31 @@ export const dialogues = sqliteTable(
     welcome: integer("welcome", { mode: "boolean" }).notNull().default(false),
     /** The lines as a JSON array of Markdown texts. */
     lines: text("lines").notNull(),
-    /** The portrait as uploaded (at most 1 MB), kept unchanged so that pixel art stays crisp (CNT-08). */
-    portrait: blob("portrait", { mode: "buffer" }),
-    portraitMime: text("portrait_mime"),
+    /** The portrait the dialogue shows on the left of its box, picked from the portraits of the event (CNT-11); null: none. */
+    portraitId: integer("portrait_id").references((): AnySQLiteColumn => portraits.id),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.id] })],
+);
+
+/**
+ * A portrait of the dialogue library (CNT-11): a name for the admin's list and the picture as uploaded (at most 1 MB and
+ * 512 pixels per side, kept unchanged so that pixel art stays crisp, CNT-08). Dialogues pick one of them or none, as
+ * pages pick places (CNT-07); one in use cannot be deleted. `updatedAt` is the version in the picture's address.
+ */
+export const portraits = sqliteTable(
+  "portraits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    name: text("name").notNull(),
+    picture: blob("picture", { mode: "buffer" }).notNull(),
+    mime: text("mime").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("portraits_event").on(table.eventId)],
 );
 
 // --- Waiting page (sw-architecture.md 10.4; ACS-11, ACS-13) -------------------------------

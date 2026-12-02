@@ -94,7 +94,6 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
 | PWA | PWA-08 | 1 |
-| CNT | CNT-11 | 1 |
 | GAME | GAME-52, GAME-53 | 2 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |

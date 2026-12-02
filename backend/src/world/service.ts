@@ -14,6 +14,7 @@ import {
   dataSteps,
   contentPages,
   dialogues,
+  portraits,
   eventSettings,
   questProgress,
   questStageDialogues,
@@ -112,8 +113,8 @@ interface DialogueRow {
   id: string;
   name: string;
   greeting: string | null;
-  version: Date;
-  hasPortrait: number;
+  /** The id and the version of the dialogue's portrait (CNT-11), or null without one. */
+  portrait: { id: number; version: Date } | null;
 }
 
 /**
@@ -133,11 +134,11 @@ function publicNpcOf(
     name,
     title: row.name,
     ...(row.greeting === null || row.greeting === "" ? {} : { dialog: row.greeting }),
-    ...(row.hasPortrait === 1
-      ? {
-          portrait: `/api/dialogues/${encodeURIComponent(row.id)}/portrait?v=${String(row.version.getTime())}`,
-        }
-      : {}),
+    ...(row.portrait === null
+      ? {}
+      : {
+          portrait: `/api/portraits/${String(row.portrait.id)}/picture?v=${String(row.portrait.version.getTime())}`,
+        }),
   };
 }
 
@@ -1347,13 +1348,25 @@ export class WorldService {
           id: dialogues.id,
           name: dialogues.npcName,
           greeting: dialogues.greeting,
-          version: dialogues.updatedAt,
-          hasPortrait: sql<number>`${dialogues.portrait} IS NOT NULL`,
+          portraitId: portraits.id,
+          portraitVersion: portraits.updatedAt,
         })
         .from(dialogues)
+        .leftJoin(portraits, eq(portraits.id, dialogues.portraitId))
         .where(eq(dialogues.eventId, this.#event.eventId))
         .all()
-        .map((row) => [row.id, row]),
+        .map((row) => [
+          row.id,
+          {
+            id: row.id,
+            name: row.name,
+            greeting: row.greeting,
+            portrait:
+              row.portraitId === null || row.portraitVersion === null
+                ? null
+                : { id: row.portraitId, version: row.portraitVersion },
+          },
+        ]),
     );
   }
 

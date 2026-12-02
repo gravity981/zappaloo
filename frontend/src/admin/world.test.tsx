@@ -542,8 +542,8 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
 describe("game world › welcome dialogue (GAME-17)", () => {
   const dialogueList = {
     dialogues: [
-      { id: "wirt", npcName: "Wirt", greeting: "", lines: 1, portrait: false, usedBy: [] },
-      { id: "braut", npcName: "Braut", greeting: "", lines: 2, portrait: false, usedBy: [] },
+      { id: "wirt", npcName: "Wirt", greeting: "", lines: 1, portrait: null, usedBy: [] },
+      { id: "braut", npcName: "Braut", greeting: "", lines: 2, portrait: null, usedBy: [] },
     ],
   };
 

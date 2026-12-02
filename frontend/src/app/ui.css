@@ -2118,3 +2118,20 @@ button {
     transform: scale(0.95);
   }
 }
+
+/* A portrait in the admin's lists and in the dialogue editor's picker (CNT-11). */
+.portrait-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  background: #e8e8e2;
+  border: 1.5px solid #d5d5ce;
+  border-radius: 8px;
+}
+.portrait-chip-picture {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 50%;
+}

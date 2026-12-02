@@ -1,22 +1,27 @@
 // Erlebniswelt › Dialoge (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09; UX mock `admin-world`, variants
 // "Dialoge" and "Dialog bearbeiten"): the dialogues of the game world, each with the figure's name, a greeting for the
-// speech bubble, lines in Markdown, an optional portrait and the objects that show it. The id is made from the name
+// speech bubble, lines in Markdown, an optional portrait picked from the portrait library (CNT-11, story 6.4g; it is
+// uploaded in the tab Porträts, not here) and the objects that show it. The id is made from the name
 // when the dialogue is created and shown read-only; it never changes. Deleting needs a long press and is refused while
 // an object or the stage of a quest shows the dialogue (decided 2026-12-02, mock question 73).
 import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { DIALOGUE_LIMITS, dialogueDetailSchema, dialoguesResponseSchema } from "@zappaloo/shared";
+import {
+  DIALOGUE_LIMITS,
+  dialogueDetailSchema,
+  dialoguesResponseSchema,
+  portraitsResponseSchema,
+} from "@zappaloo/shared";
 import type { DialogueDetail, DialogueUse } from "@zappaloo/shared";
 import Markdown from "../app/Markdown.tsx";
 import { apiRequest } from "../app/api.ts";
-import { useSession } from "../app/session.ts";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import { pictureUrl } from "./portrait-url.ts";
 import { useQuestStateLabel } from "./quest-labels.ts";
 import { HoldButton } from "./ui.tsx";
 
 const PATH = "/api/admin/dialogues";
-const PORTRAIT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /**
  * "Kirche › pastor": the object as the admin knows it; for the stage of a quest, "Quest «Die Ringe», Ringe suchen:
@@ -128,12 +133,10 @@ function DialogueEditor({
   const { t } = useTranslation();
   const name = useName();
   const call = useAdminCall();
-  const { csrfToken } = useSession();
-  const errorText = useErrorText({
-    portrait_too_large: t("admin.dialogues.portraitTooLarge"),
-    portrait_type: t("admin.dialogues.portraitType"),
-    portrait_invalid: t("admin.dialogues.portraitInvalid"),
-  });
+  const errorText = useErrorText({ portrait_not_found: t("admin.dialogues.portraitGone") });
+  const { data: library } = useAdminData("/api/admin/portraits", portraitsResponseSchema);
+  /** The portrait picked for the dialogue; null: none (CNT-11). */
+  const [portraitId, setPortraitId] = useState<number | null>(null);
   const [detail, setDetail] = useState<DialogueDetail>();
   const [loaded, setLoaded] = useState(id === undefined);
   const [npcName, setNpcName] = useState("");
@@ -141,7 +144,6 @@ function DialogueEditor({
   const [lines, setLines] = useState<string[]>([""]);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   /** The id of the dialogue the editor already holds, so that saving under a new id does not load it again. */
   const known = useRef<string>(undefined);
   /** The latest error texts for the effect below, which must not run again when they are made again. */
@@ -157,6 +159,7 @@ function DialogueEditor({
     setNpcName(next.npcName);
     setGreeting(next.greeting);
     setLines(next.lines);
+    setPortraitId(next.portraitId);
   }
 
   useEffect(() => {
@@ -184,6 +187,7 @@ function DialogueEditor({
       npcName: npcName.trim(),
       greeting: greeting.trim(),
       lines: lines.map((line) => line.trim()),
+      portraitId,
     };
     const result =
       id === undefined ? await call("POST", PATH, body) : await call("PUT", `${PATH}/${id}`, body);
@@ -213,30 +217,6 @@ function DialogueEditor({
         ? t("admin.dialogues.inUse", { objects: used.map(name).join(", ") })
         : errorText(result.errorCode),
     );
-  }
-
-  async function upload(selected: File | undefined) {
-    if (selected === undefined || id === undefined) return;
-    if (!PORTRAIT_TYPES.includes(selected.type)) {
-      setError(t("admin.dialogues.portraitType"));
-      return;
-    }
-    const result = await apiRequest("PUT", `${PATH}/${id}/portrait`, { raw: selected, csrfToken });
-    const parsed = dialogueDetailSchema.safeParse(result.body);
-    if (result.ok && parsed.success) {
-      setError(undefined);
-      setDetail(parsed.data);
-    } else {
-      setError(errorText(result.errorCode));
-    }
-    if (file.current) file.current.value = "";
-  }
-
-  async function removePortrait() {
-    if (id === undefined) return;
-    const result = await call("DELETE", `${PATH}/${id}/portrait`);
-    const parsed = dialogueDetailSchema.safeParse(result.body);
-    if (result.ok && parsed.success) setDetail(parsed.data);
   }
 
   function move(index: number, by: -1 | 1) {
@@ -387,45 +367,34 @@ function DialogueEditor({
       </div>
       <div className="card">
         <span className="eyebrow">{t("admin.dialogues.portrait")}</span>
-        {id === undefined ? (
-          <span className="hint">{t("admin.dialogues.portraitLater")}</span>
-        ) : (
-          <div className="row">
-            {detail?.portrait != null && (
-              <img
-                className="dialogue-portrait"
-                src={`/api/dialogues/${id}/portrait?v=${String(detail.portrait)}`}
-                alt=""
-              />
-            )}
-            <input
-              ref={file}
-              type="file"
-              hidden
-              aria-label={t("admin.dialogues.portraitInput")}
-              accept={PORTRAIT_TYPES.join(",")}
-              onChange={(event) => {
-                void upload(event.currentTarget.files?.[0]);
-              }}
-            />
+        <div className="chips" role="group" aria-label={t("admin.dialogues.portrait")}>
+          {library?.portraits.map((portrait) => (
             <button
+              key={portrait.id}
               type="button"
-              className="btn soft sm"
+              className="chip"
+              aria-pressed={portraitId === portrait.id}
               onClick={() => {
-                file.current?.click();
+                setPortraitId(portrait.id);
+                setSaved(false);
               }}
             >
-              {detail?.portrait == null
-                ? t("admin.dialogues.portraitAdd")
-                : t("admin.dialogues.portraitChange")}
+              <img className="portrait-chip-picture" src={pictureUrl(portrait)} alt="" />
+              {portrait.name}
             </button>
-            {detail?.portrait != null && (
-              <button type="button" className="btn ghost sm" onClick={() => void removePortrait()}>
-                {t("admin.dialogues.portraitRemove")}
-              </button>
-            )}
-          </div>
-        )}
+          ))}
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={portraitId === null}
+            onClick={() => {
+              setPortraitId(null);
+              setSaved(false);
+            }}
+          >
+            {t("admin.dialogues.portraitNone")}
+          </button>
+        </div>
         <span className="hint">{t("admin.dialogues.portraitHint")}</span>
       </div>
       {id !== undefined && (

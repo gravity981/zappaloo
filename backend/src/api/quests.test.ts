@@ -233,7 +233,7 @@ describe("the quest editor (QST-01)", () => {
     expect((await create(ctx, admin, rings({ title: " " }))).statusCode).toBe(400);
   });
 
-  it("[QST-01] the editor allows 20 quests, 10 stages and 5 tasks per stage", async () => {
+  it("[QST-01] the editor allows 20 quests, 10 stages and 10 tasks per stage", async () => {
     const { ctx, admin } = await setup();
     const talkStage = {
       name: "",
@@ -247,9 +247,9 @@ describe("the quest editor (QST-01)", () => {
     const id = (await list(ctx, admin)).quests[0]?.id ?? "";
     const stages = Array.from({ length: QUEST_LIMITS.stages + 1 }, () => talkStage);
     expect((await update(ctx, admin, id, { ...plain, stages })).statusCode).toBe(400);
-    const sixTasks = Array.from({ length: QUEST_LIMITS.tasks + 1 }, () => talkStage.tasks[0]);
+    const tooManyTasks = Array.from({ length: QUEST_LIMITS.tasks + 1 }, () => talkStage.tasks[0]);
     expect(
-      (await update(ctx, admin, id, { ...plain, stages: [{ name: "", tasks: sixTasks }] }))
+      (await update(ctx, admin, id, { ...plain, stages: [{ name: "", tasks: tooManyTasks }] }))
         .statusCode,
     ).toBe(400);
   });

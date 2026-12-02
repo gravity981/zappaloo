@@ -1,8 +1,8 @@
 {
-  "id": "d0d682a7-7413-4c15-8927-20dc7cca7f57",
-  "prevId": "066cb7de-8f88-4954-b4fb-48e5dd4d7e17",
   "version": "6",
   "dialect": "sqlite",
+  "id": "924e338a-1aeb-4998-bd04-2aa5ba25a072",
+  "prevId": "d0d682a7-7413-4c15-8927-20dc7cca7f57",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -34,11 +34,11 @@
         "access_releases_event_id_events_id_fk": {
           "name": "access_releases_event_id_events_id_fk",
           "tableFrom": "access_releases",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -94,11 +94,11 @@
         "achievement_texts_event_id_events_id_fk": {
           "name": "achievement_texts_event_id_events_id_fk",
           "tableFrom": "achievement_texts",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -147,29 +147,29 @@
         "achievement_unlocks_event_id_events_id_fk": {
           "name": "achievement_unlocks_event_id_events_id_fk",
           "tableFrom": "achievement_unlocks",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "achievement_unlocks_user_id_users_id_fk": {
           "name": "achievement_unlocks_user_id_users_id_fk",
           "tableFrom": "achievement_unlocks",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "achievement_unlocks_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "achievement_unlocks",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -273,11 +273,11 @@
         "achievements_event_id_events_id_fk": {
           "name": "achievements_event_id_events_id_fk",
           "tableFrom": "achievements",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -365,29 +365,29 @@
         "activities_event_id_events_id_fk": {
           "name": "activities_event_id_events_id_fk",
           "tableFrom": "activities",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "activities_program_item_id_program_items_id_fk": {
           "name": "activities_program_item_id_program_items_id_fk",
           "tableFrom": "activities",
-          "columnsFrom": ["program_item_id"],
           "tableTo": "program_items",
+          "columnsFrom": ["program_item_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "activities_place_id_content_places_id_fk": {
           "name": "activities_place_id_content_places_id_fk",
           "tableFrom": "activities",
-          "columnsFrom": ["place_id"],
           "tableTo": "content_places",
+          "columnsFrom": ["place_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -451,11 +451,11 @@
         "audit_log_event_id_events_id_fk": {
           "name": "audit_log_event_id_events_id_fk",
           "tableFrom": "audit_log",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -499,29 +499,29 @@
         "companion_attendance_event_id_events_id_fk": {
           "name": "companion_attendance_event_id_events_id_fk",
           "tableFrom": "companion_attendance",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "companion_attendance_companion_id_companions_id_fk": {
           "name": "companion_attendance_companion_id_companions_id_fk",
           "tableFrom": "companion_attendance",
-          "columnsFrom": ["companion_id"],
           "tableTo": "companions",
+          "columnsFrom": ["companion_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "companion_attendance_program_item_id_program_items_id_fk": {
           "name": "companion_attendance_program_item_id_program_items_id_fk",
           "tableFrom": "companion_attendance",
-          "columnsFrom": ["program_item_id"],
           "tableTo": "program_items",
+          "columnsFrom": ["program_item_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -634,38 +634,38 @@
         "companions_event_id_events_id_fk": {
           "name": "companions_event_id_events_id_fk",
           "tableFrom": "companions",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "companions_host_user_id_users_id_fk": {
           "name": "companions_host_user_id_users_id_fk",
           "tableFrom": "companions",
-          "columnsFrom": ["host_user_id"],
           "tableTo": "users",
+          "columnsFrom": ["host_user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "companions_menu_id_menu_options_id_fk": {
           "name": "companions_menu_id_menu_options_id_fk",
           "tableFrom": "companions",
-          "columnsFrom": ["menu_id"],
           "tableTo": "menu_options",
+          "columnsFrom": ["menu_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "companions_event_id_host_user_id_memberships_event_id_user_id_fk": {
           "name": "companions_event_id_host_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "companions",
-          "columnsFrom": ["event_id", "host_user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "host_user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -731,11 +731,11 @@
         "content_images_event_id_events_id_fk": {
           "name": "content_images_event_id_events_id_fk",
           "tableFrom": "content_images",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -772,29 +772,29 @@
         "content_page_places_event_id_events_id_fk": {
           "name": "content_page_places_event_id_events_id_fk",
           "tableFrom": "content_page_places",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "content_page_places_page_id_content_pages_id_fk": {
           "name": "content_page_places_page_id_content_pages_id_fk",
           "tableFrom": "content_page_places",
-          "columnsFrom": ["page_id"],
           "tableTo": "content_pages",
+          "columnsFrom": ["page_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "content_page_places_place_id_content_places_id_fk": {
           "name": "content_page_places_place_id_content_places_id_fk",
           "tableFrom": "content_page_places",
-          "columnsFrom": ["place_id"],
           "tableTo": "content_places",
+          "columnsFrom": ["place_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -875,11 +875,11 @@
         "content_pages_event_id_events_id_fk": {
           "name": "content_pages_event_id_events_id_fk",
           "tableFrom": "content_pages",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -957,20 +957,20 @@
         "content_places_event_id_events_id_fk": {
           "name": "content_places_event_id_events_id_fk",
           "tableFrom": "content_places",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "content_places_map_image_id_content_images_id_fk": {
           "name": "content_places_map_image_id_content_images_id_fk",
           "tableFrom": "content_places",
-          "columnsFrom": ["map_image_id"],
           "tableTo": "content_images",
+          "columnsFrom": ["map_image_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1022,20 +1022,20 @@
         "content_start_event_id_events_id_fk": {
           "name": "content_start_event_id_events_id_fk",
           "tableFrom": "content_start",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "content_start_hero_image_id_content_images_id_fk": {
           "name": "content_start_hero_image_id_content_images_id_fk",
           "tableFrom": "content_start",
-          "columnsFrom": ["hero_image_id"],
           "tableTo": "content_images",
+          "columnsFrom": ["hero_image_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1093,11 +1093,11 @@
         "content_texts_event_id_events_id_fk": {
           "name": "content_texts_event_id_events_id_fk",
           "tableFrom": "content_texts",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1139,11 +1139,11 @@
         "data_steps_event_id_events_id_fk": {
           "name": "data_steps_event_id_events_id_fk",
           "tableFrom": "data_steps",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1201,16 +1201,9 @@
           "notNull": true,
           "autoincrement": false
         },
-        "portrait": {
-          "name": "portrait",
-          "type": "blob",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "portrait_mime": {
-          "name": "portrait_mime",
-          "type": "text",
+        "portrait_id": {
+          "name": "portrait_id",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -1228,11 +1221,20 @@
         "dialogues_event_id_events_id_fk": {
           "name": "dialogues_event_id_events_id_fk",
           "tableFrom": "dialogues",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dialogues_portrait_id_portraits_id_fk": {
+          "name": "dialogues_portrait_id_portraits_id_fk",
+          "tableFrom": "dialogues",
+          "tableTo": "portraits",
+          "columnsFrom": ["portrait_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1274,11 +1276,11 @@
         "event_features_event_id_events_id_fk": {
           "name": "event_features_event_id_events_id_fk",
           "tableFrom": "event_features",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1320,11 +1322,11 @@
         "event_settings_event_id_events_id_fk": {
           "name": "event_settings_event_id_events_id_fk",
           "tableFrom": "event_settings",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1418,11 +1420,11 @@
         "footer_notice_event_id_events_id_fk": {
           "name": "footer_notice_event_id_events_id_fk",
           "tableFrom": "footer_notice",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1465,47 +1467,47 @@
         "guest_group_members_event_id_events_id_fk": {
           "name": "guest_group_members_event_id_events_id_fk",
           "tableFrom": "guest_group_members",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "guest_group_members_group_id_guest_groups_id_fk": {
           "name": "guest_group_members_group_id_guest_groups_id_fk",
           "tableFrom": "guest_group_members",
-          "columnsFrom": ["group_id"],
           "tableTo": "guest_groups",
+          "columnsFrom": ["group_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "guest_group_members_user_id_users_id_fk": {
           "name": "guest_group_members_user_id_users_id_fk",
           "tableFrom": "guest_group_members",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "guest_group_members_group_id_event_id_guest_groups_id_event_id_fk": {
           "name": "guest_group_members_group_id_event_id_guest_groups_id_event_id_fk",
           "tableFrom": "guest_group_members",
-          "columnsFrom": ["group_id", "event_id"],
           "tableTo": "guest_groups",
+          "columnsFrom": ["group_id", "event_id"],
           "columnsTo": ["id", "event_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "guest_group_members_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "guest_group_members_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "guest_group_members",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1572,11 +1574,11 @@
         "guest_groups_event_id_events_id_fk": {
           "name": "guest_groups_event_id_events_id_fk",
           "tableFrom": "guest_groups",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1688,38 +1690,38 @@
         "invitations_event_id_events_id_fk": {
           "name": "invitations_event_id_events_id_fk",
           "tableFrom": "invitations",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "invitations_redeemed_by_users_id_fk": {
           "name": "invitations_redeemed_by_users_id_fk",
           "tableFrom": "invitations",
-          "columnsFrom": ["redeemed_by"],
           "tableTo": "users",
+          "columnsFrom": ["redeemed_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "invitations_replaced_by_invitations_id_fk": {
           "name": "invitations_replaced_by_invitations_id_fk",
           "tableFrom": "invitations",
-          "columnsFrom": ["replaced_by"],
           "tableTo": "invitations",
+          "columnsFrom": ["replaced_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "invitations_user_id_users_id_fk": {
           "name": "invitations_user_id_users_id_fk",
           "tableFrom": "invitations",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1756,29 +1758,29 @@
         "membership_capabilities_event_id_events_id_fk": {
           "name": "membership_capabilities_event_id_events_id_fk",
           "tableFrom": "membership_capabilities",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "membership_capabilities_user_id_users_id_fk": {
           "name": "membership_capabilities_user_id_users_id_fk",
           "tableFrom": "membership_capabilities",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "membership_capabilities_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "membership_capabilities_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "membership_capabilities",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1820,38 +1822,38 @@
         "membership_program_items_event_id_events_id_fk": {
           "name": "membership_program_items_event_id_events_id_fk",
           "tableFrom": "membership_program_items",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "membership_program_items_user_id_users_id_fk": {
           "name": "membership_program_items_user_id_users_id_fk",
           "tableFrom": "membership_program_items",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "membership_program_items_program_item_id_program_items_id_fk": {
           "name": "membership_program_items_program_item_id_program_items_id_fk",
           "tableFrom": "membership_program_items",
-          "columnsFrom": ["program_item_id"],
           "tableTo": "program_items",
+          "columnsFrom": ["program_item_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "membership_program_items_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "membership_program_items_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "membership_program_items",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1893,29 +1895,29 @@
         "membership_roles_event_id_events_id_fk": {
           "name": "membership_roles_event_id_events_id_fk",
           "tableFrom": "membership_roles",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "membership_roles_user_id_users_id_fk": {
           "name": "membership_roles_user_id_users_id_fk",
           "tableFrom": "membership_roles",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "membership_roles_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "membership_roles_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "membership_roles",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1986,29 +1988,29 @@
         "memberships_event_id_events_id_fk": {
           "name": "memberships_event_id_events_id_fk",
           "tableFrom": "memberships",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "memberships_user_id_users_id_fk": {
           "name": "memberships_user_id_users_id_fk",
           "tableFrom": "memberships",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "memberships_vip_invitation_id_invitations_id_fk": {
           "name": "memberships_vip_invitation_id_invitations_id_fk",
           "tableFrom": "memberships",
-          "columnsFrom": ["vip_invitation_id"],
           "tableTo": "invitations",
+          "columnsFrom": ["vip_invitation_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2078,11 +2080,11 @@
         "menu_options_event_id_events_id_fk": {
           "name": "menu_options_event_id_events_id_fk",
           "tableFrom": "menu_options",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2165,11 +2167,79 @@
         "one_time_links_user_id_users_id_fk": {
           "name": "one_time_links_user_id_users_id_fk",
           "tableFrom": "one_time_links",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "portraits": {
+      "name": "portraits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "picture": {
+          "name": "picture",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "portraits_event": {
+          "name": "portraits_event",
+          "columns": ["event_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "portraits_event_id_events_id_fk": {
+          "name": "portraits_event_id_events_id_fk",
+          "tableFrom": "portraits",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2206,11 +2276,11 @@
         "privacy_notice_event_id_events_id_fk": {
           "name": "privacy_notice_event_id_events_id_fk",
           "tableFrom": "privacy_notice",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2295,8 +2365,8 @@
         "profiles_guest": {
           "name": "profiles_guest",
           "columns": ["event_id", "user_id"],
-          "where": "\"profiles\".\"companion_id\" is null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"profiles\".\"companion_id\" is null"
         },
         "profiles_companion": {
           "name": "profiles_companion",
@@ -2308,38 +2378,38 @@
         "profiles_event_id_events_id_fk": {
           "name": "profiles_event_id_events_id_fk",
           "tableFrom": "profiles",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "profiles_user_id_users_id_fk": {
           "name": "profiles_user_id_users_id_fk",
           "tableFrom": "profiles",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "profiles_companion_id_companions_id_fk": {
           "name": "profiles_companion_id_companions_id_fk",
           "tableFrom": "profiles",
-          "columnsFrom": ["companion_id"],
           "tableTo": "companions",
+          "columnsFrom": ["companion_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "profiles_relation_id_relation_options_id_fk": {
           "name": "profiles_relation_id_relation_options_id_fk",
           "tableFrom": "profiles",
-          "columnsFrom": ["relation_id"],
           "tableTo": "relation_options",
+          "columnsFrom": ["relation_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2402,19 +2472,19 @@
         "program_items_meal": {
           "name": "program_items_meal",
           "columns": ["event_id"],
-          "where": "\"program_items\".\"has_meal\" = 1",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"program_items\".\"has_meal\" = 1"
         }
       },
       "foreignKeys": {
         "program_items_event_id_events_id_fk": {
           "name": "program_items_event_id_events_id_fk",
           "tableFrom": "program_items",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2479,38 +2549,38 @@
         "quest_progress_event_id_events_id_fk": {
           "name": "quest_progress_event_id_events_id_fk",
           "tableFrom": "quest_progress",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "quest_progress_user_id_users_id_fk": {
           "name": "quest_progress_user_id_users_id_fk",
           "tableFrom": "quest_progress",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "quest_progress_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "quest_progress_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "quest_progress",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "quest_progress_event_id_quest_id_quests_event_id_id_fk": {
           "name": "quest_progress_event_id_quest_id_quests_event_id_id_fk",
           "tableFrom": "quest_progress",
-          "columnsFrom": ["event_id", "quest_id"],
           "tableTo": "quests",
+          "columnsFrom": ["event_id", "quest_id"],
           "columnsTo": ["event_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2573,20 +2643,20 @@
         "quest_stage_dialogues_event_id_events_id_fk": {
           "name": "quest_stage_dialogues_event_id_events_id_fk",
           "tableFrom": "quest_stage_dialogues",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "quest_stage_dialogues_event_id_quest_id_quests_event_id_id_fk": {
           "name": "quest_stage_dialogues_event_id_quest_id_quests_event_id_id_fk",
           "tableFrom": "quest_stage_dialogues",
-          "columnsFrom": ["event_id", "quest_id"],
           "tableTo": "quests",
+          "columnsFrom": ["event_id", "quest_id"],
           "columnsTo": ["event_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2635,20 +2705,20 @@
         "quest_stages_event_id_events_id_fk": {
           "name": "quest_stages_event_id_events_id_fk",
           "tableFrom": "quest_stages",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "quest_stages_event_id_quest_id_quests_event_id_id_fk": {
           "name": "quest_stages_event_id_quest_id_quests_event_id_id_fk",
           "tableFrom": "quest_stages",
-          "columnsFrom": ["event_id", "quest_id"],
           "tableTo": "quests",
+          "columnsFrom": ["event_id", "quest_id"],
           "columnsTo": ["event_id", "id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2718,20 +2788,20 @@
         "quest_tasks_event_id_events_id_fk": {
           "name": "quest_tasks_event_id_events_id_fk",
           "tableFrom": "quest_tasks",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "quest_tasks_event_id_quest_id_stage_quest_stages_event_id_quest_id_position_fk": {
           "name": "quest_tasks_event_id_quest_id_stage_quest_stages_event_id_quest_id_position_fk",
           "tableFrom": "quest_tasks",
-          "columnsFrom": ["event_id", "quest_id", "stage"],
           "tableTo": "quest_stages",
+          "columnsFrom": ["event_id", "quest_id", "stage"],
           "columnsTo": ["event_id", "quest_id", "position"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2807,11 +2877,11 @@
         "quests_event_id_events_id_fk": {
           "name": "quests_event_id_events_id_fk",
           "tableFrom": "quests",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2873,11 +2943,11 @@
         "relation_options_event_id_events_id_fk": {
           "name": "relation_options_event_id_events_id_fk",
           "tableFrom": "relation_options",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2942,38 +3012,38 @@
         "rsvp_answers_event_id_events_id_fk": {
           "name": "rsvp_answers_event_id_events_id_fk",
           "tableFrom": "rsvp_answers",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "rsvp_answers_user_id_users_id_fk": {
           "name": "rsvp_answers_user_id_users_id_fk",
           "tableFrom": "rsvp_answers",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "rsvp_answers_menu_id_menu_options_id_fk": {
           "name": "rsvp_answers_menu_id_menu_options_id_fk",
           "tableFrom": "rsvp_answers",
-          "columnsFrom": ["menu_id"],
           "tableTo": "menu_options",
+          "columnsFrom": ["menu_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "rsvp_answers_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "rsvp_answers_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "rsvp_answers",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3022,38 +3092,38 @@
         "rsvp_attendance_event_id_events_id_fk": {
           "name": "rsvp_attendance_event_id_events_id_fk",
           "tableFrom": "rsvp_attendance",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "rsvp_attendance_user_id_users_id_fk": {
           "name": "rsvp_attendance_user_id_users_id_fk",
           "tableFrom": "rsvp_attendance",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "rsvp_attendance_program_item_id_program_items_id_fk": {
           "name": "rsvp_attendance_program_item_id_program_items_id_fk",
           "tableFrom": "rsvp_attendance",
-          "columnsFrom": ["program_item_id"],
           "tableTo": "program_items",
+          "columnsFrom": ["program_item_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "rsvp_attendance_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "rsvp_attendance_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "rsvp_attendance",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3112,11 +3182,11 @@
         "rsvp_config_event_id_events_id_fk": {
           "name": "rsvp_config_event_id_events_id_fk",
           "tableFrom": "rsvp_config",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3153,20 +3223,20 @@
         "seating_assignments_event_id_events_id_fk": {
           "name": "seating_assignments_event_id_events_id_fk",
           "tableFrom": "seating_assignments",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "seating_assignments_table_id_seating_tables_id_fk": {
           "name": "seating_assignments_table_id_seating_tables_id_fk",
           "tableFrom": "seating_assignments",
-          "columnsFrom": ["table_id"],
           "tableTo": "seating_tables",
+          "columnsFrom": ["table_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3201,11 +3271,11 @@
         "seating_config_event_id_events_id_fk": {
           "name": "seating_config_event_id_events_id_fk",
           "tableFrom": "seating_config",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3269,11 +3339,11 @@
         "seating_tables_event_id_events_id_fk": {
           "name": "seating_tables_event_id_events_id_fk",
           "tableFrom": "seating_tables",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3337,11 +3407,11 @@
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3413,11 +3483,11 @@
         "theme_active_event_id_events_id_fk": {
           "name": "theme_active_event_id_events_id_fk",
           "tableFrom": "theme_active",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3502,8 +3572,8 @@
         "users_verified_email": {
           "name": "users_verified_email",
           "columns": ["lower(\"email\")"],
-          "where": "\"users\".\"email_status\" = 'verified'",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"users\".\"email_status\" = 'verified'"
         }
       },
       "foreignKeys": {},
@@ -3563,11 +3633,11 @@
         "waiting_config_event_id_events_id_fk": {
           "name": "waiting_config_event_id_events_id_fk",
           "tableFrom": "waiting_config",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3625,29 +3695,29 @@
         "world_collectible_finds_event_id_events_id_fk": {
           "name": "world_collectible_finds_event_id_events_id_fk",
           "tableFrom": "world_collectible_finds",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "world_collectible_finds_user_id_users_id_fk": {
           "name": "world_collectible_finds_user_id_users_id_fk",
           "tableFrom": "world_collectible_finds",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "world_collectible_finds_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "world_collectible_finds",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3689,11 +3759,11 @@
         "world_hidden_indicators_event_id_events_id_fk": {
           "name": "world_hidden_indicators_event_id_events_id_fk",
           "tableFrom": "world_hidden_indicators",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3756,29 +3826,29 @@
         "world_npc_talks_event_id_events_id_fk": {
           "name": "world_npc_talks_event_id_events_id_fk",
           "tableFrom": "world_npc_talks",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "world_npc_talks_user_id_users_id_fk": {
           "name": "world_npc_talks_user_id_users_id_fk",
           "tableFrom": "world_npc_talks",
-          "columnsFrom": ["user_id"],
           "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "world_npc_talks_event_id_user_id_memberships_event_id_user_id_fk": {
           "name": "world_npc_talks_event_id_user_id_memberships_event_id_user_id_fk",
           "tableFrom": "world_npc_talks",
-          "columnsFrom": ["event_id", "user_id"],
           "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
           "columnsTo": ["event_id", "user_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3827,11 +3897,11 @@
         "world_object_actions_event_id_events_id_fk": {
           "name": "world_object_actions_event_id_events_id_fk",
           "tableFrom": "world_object_actions",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3949,11 +4019,11 @@
         "world_packages_event_id_events_id_fk": {
           "name": "world_packages_event_id_events_id_fk",
           "tableFrom": "world_packages",
-          "columnsFrom": ["event_id"],
           "tableTo": "events",
+          "columnsFrom": ["event_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3964,9 +4034,9 @@
   "views": {},
   "enums": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {
