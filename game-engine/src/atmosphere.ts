@@ -5,6 +5,7 @@
 import Phaser from "phaser";
 import { type AtmospherePlan } from "./atmosphere-plan.ts";
 import { FlightSchedule, flyerFrame } from "./flyers.ts";
+import { bankPuffs } from "./cloud-bank.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
 import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
@@ -15,6 +16,10 @@ import type { LoadedWorld } from "./world-data.ts";
 /** Above the objects, the figures and their name tags, below the editor guides (2 000 000). */
 export const CLOUD_DEPTH = 1_700_000;
 export const FOG_DEPTH = 1_800_000;
+/** The cloud banks at the ends of cliffs (GAME-54): over the cloud shadows and the fog, under the flyers. */
+export const BANK_DEPTH = 1_850_000;
+/** The raster of the baked banks, in map pixels per cell: the banks are soft, so a coarse raster is enough. */
+export const BANK_CELL = 8;
 export const FLYER_DEPTH = 1_900_000;
 
 /** The pictures of the shadows: a few, so that the shadows are not all alike. */
@@ -26,6 +31,8 @@ const MAX_DELTA_MS = 100;
 /** What the test hook shows of the atmosphere of the map. */
 export interface AtmosphereState {
   fog: boolean;
+  /** How many puffs the cloud banks of the map's cliffs have (GAME-54); 0 without a marked layer. */
+  banks: number;
   /** How many cloud shadows are over the map, and how many flyers are in the view now. */
   clouds: number;
   flyers: number;
@@ -70,6 +77,8 @@ export class Atmosphere {
   readonly #scene: Phaser.Scene;
   readonly #world: LoadedWorld;
   readonly #fog: Phaser.GameObjects.Image | undefined;
+  readonly #banks: Phaser.GameObjects.Image | undefined;
+  readonly #bankPuffs: number = 0;
   readonly #field: CloudField | undefined;
   readonly #cloudSprites: Phaser.GameObjects.Image[] = [];
   readonly #schedule: FlightSchedule | undefined;
@@ -81,6 +90,12 @@ export class Atmosphere {
     this.#world = world;
     const bounds = mapBounds(map.columns, map.rows, map.size);
     if (plan.fog) this.#fog = this.#makeFog(map, bounds);
+    // The banks are part of the cliffs' look: the map switch `clouds` and reduced motion do not apply (GAME-54).
+    const puffs = bankPuffs(map.id, map.cloudBanks, map.size);
+    if (puffs.length > 0) {
+      this.#bankPuffs = puffs.length;
+      this.#banks = this.#makeBanks(map, bounds, puffs);
+    }
     if (plan.clouds) {
       this.#field = new CloudField(bounds, CLOUD_SHAPES);
       for (const cloud of this.#field.clouds) this.#cloudSprites.push(this.#makeCloud(cloud.shape));
@@ -131,6 +146,53 @@ export class Atmosphere {
       .setDepth(FOG_DEPTH);
   }
 
+  /**
+   * The cloud banks, baked once: the puffs drawn into one coarse canvas over the map, shown smoothed as one picture
+   * (one draw call a frame, nothing to update).
+   */
+  #makeBanks(
+    map: ParsedMap,
+    bounds: ReturnType<typeof mapBounds>,
+    puffs: ReturnType<typeof bankPuffs>,
+  ): Phaser.GameObjects.Image {
+    const columns = Math.ceil(bounds.width / BANK_CELL);
+    const rows = Math.ceil(bounds.height / BANK_CELL);
+    const key = `atmosphere:banks:${this.#world.version}:${map.id}`;
+    if (!this.#scene.textures.exists(key)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = columns;
+      canvas.height = rows;
+      const context = canvas.getContext("2d");
+      if (context !== null) {
+        const { r, g, b } = FOG_COLOUR;
+        for (const puff of puffs) {
+          const x = (puff.x - bounds.x) / BANK_CELL;
+          const y = (puff.y - bounds.y) / BANK_CELL;
+          const radius = puff.radius / BANK_CELL;
+          const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+          gradient.addColorStop(
+            0,
+            `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(puff.alpha)})`,
+          );
+          gradient.addColorStop(
+            0.5,
+            `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(puff.alpha * 0.7)})`,
+          );
+          gradient.addColorStop(1, `rgba(${String(r)}, ${String(g)}, ${String(b)}, 0)`);
+          context.fillStyle = gradient;
+          context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+        }
+      }
+      this.#scene.textures.addCanvas(key, canvas);
+      this.#scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+    return this.#scene.add
+      .image(bounds.x, bounds.y, key)
+      .setOrigin(0, 0)
+      .setDisplaySize(columns * BANK_CELL, rows * BANK_CELL)
+      .setDepth(BANK_DEPTH);
+  }
+
   #makeCloud(shape: number): Phaser.GameObjects.Image {
     const key = `atmosphere:cloud:${String(shape)}`;
     if (!this.#scene.textures.exists(key)) {
@@ -162,6 +224,7 @@ export class Atmosphere {
     const flight = this.#schedule?.flight;
     return {
       fog: this.#fog !== undefined,
+      banks: this.#bankPuffs,
       clouds: this.#cloudSprites.length,
       flyers: sprite?.visible === true ? 1 : 0,
       ...(sprite?.visible === true && flight !== undefined
@@ -211,6 +274,7 @@ export class Atmosphere {
 
   destroy(): void {
     this.#fog?.destroy();
+    this.#banks?.destroy();
     for (const sprite of this.#cloudSprites) sprite.destroy();
     this.#flyerSprite?.destroy();
     this.#flyerSprite = undefined;

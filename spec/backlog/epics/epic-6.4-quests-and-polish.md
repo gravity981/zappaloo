@@ -343,7 +343,7 @@ World format 4 (decision 20). Extends 6.4f.2 before v4.0.0 is released; independ
 Requirements: none new.
 Re-verified: GAME-32 (changed), MAP-20 (changed), MAP-30, GAME-34.
 
-### Story 6.4p – Cloud banks at the ends of cliffs
+### Story 6.4p – Cloud banks at the ends of cliffs — Done (2026-12-03)
 
 World format 4 (decision 21). Extends 6.4f.1 before v4.0.0 is released; independent of 6.4o. Needed so that the cliffs of the world project (front cliffs below the south edges, rear cliffs above the north edges) end in clouds instead of showing their ends.
 - **To decide at the start of the story** (recommendation first):
@@ -356,7 +356,9 @@ World format 4 (decision 21). Extends 6.4f.1 before v4.0.0 is released; independ
 - **Tests:** validator tests (`foot`, `top`, another value, an object layer, the `collision` layer, no property); engine unit tests of the outline (foot and top tiles of a block, a single tile, a gap, tiles of two layers) and of the stable puff positions; an e2e check in the game that a map with a bank layer shows the bank at the cliff; a manual check on the iPhone (frame rate with the bank on screen, compared with the same map without it).
 - **Spec:** GAME-54 (new: cloud banks at the ends of cliffs) and MAP-35 (new: the layer property `cloudbank`) are in the requirement tables and on the "not yet implemented" list until the story is built; the paragraph "Atmosphere" (3.5 / 14.2) lists the banks.
 
-Requirements: GAME-54 and MAP-35 (new, added to the spec on 2026-12-03 and listed as not yet implemented until the story is built).
+**Built as decided:** the rule per edge (a foot tile gets its south-east edge when the cell to the right and below holds no tile of the layer, its south-west edge when the cell to the left and below holds none; a top tile likewise on the north side of its picture's top face), which equals the rule above for a single tile and follows a diagonal outline better; three puffs per edge, radius 0.6 tile width, at most 600 puffs per map, depth 1 850 000 (over the fog, which goes in 6.4q), baked at 8 map pixels per cell. The numbers are first values to tune in the game preview against `church-hill-prototype.tmx` and on the iPhone (open for the project owner). The test world's garden has a front cliff (`fels`, `foot`) and a rear cliff (`fels-hinten`, `top`).
+
+Requirements: GAME-54 and MAP-35 (implemented in this story; removed from the "not yet implemented" list).
 Re-verified: GAME-34, GAME-42, MAP-32.
 
 ### Story 6.4q – The border is marked, the fog goes, the background is mist

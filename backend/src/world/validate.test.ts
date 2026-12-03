@@ -626,6 +626,48 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
     expectAccepted(world());
   });
 
+  describe("the layer property cloudbank", () => {
+    const setBank = (files: Files, layer: string, value: unknown): Files =>
+      edit(files, "maps/garten.json", (m) => {
+        layerNamed(m, layer).properties = [{ name: "cloudbank", type: "string", value }];
+      });
+
+    it("[MAP-35] accepts foot and top on tile layers (the test world has both)", () => {
+      const garten = read(world(), "maps/garten.json");
+      expect(layerNamed(garten, "fels").properties).toEqual([
+        { name: "cloudbank", type: "string", value: "foot" },
+      ]);
+      expect(layerNamed(garten, "fels-hinten").properties).toEqual([
+        { name: "cloudbank", type: "string", value: "top" },
+      ]);
+      expectAccepted(world());
+      expectAccepted(setBank(world(), "boden", "top"));
+    });
+
+    it("[MAP-35] accepts a layer without the property", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        delete layerNamed(m, "fels").properties;
+      });
+      expectAccepted(files);
+    });
+
+    it.each([["middle"], [true], [1], [""]])("[MAP-35] refuses the value %j", (value) => {
+      const findings = expectRefused(setBank(world(), "fels", value), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels");
+    });
+
+    it.each([["Gameplay"], ["collision"]])(
+      "[MAP-35] warns that the property is unused on the layer %s",
+      (layer) => {
+        const result = checkWorldPackage(archive(setBank(world(), layer, "foot")));
+        expect(result.ok).toBe(true);
+        expect(
+          result.findings.filter((finding) => finding.code === "property_unknown"),
+        ).toMatchObject([{ severity: "warning", object: layer }]);
+      },
+    );
+  });
+
   it("[MAP-32] accepts a sheet tile of one to eight times the world's tile height", () => {
     for (const rows of [1, 2, 4, 8]) {
       const files = world();

@@ -1,0 +1,123 @@
+// Cloud banks at the ends of cliffs (GAME-54, MAP-35; sw-architecture.md 3.5, 14.2): clouds lie over the foot of the
+// front cliffs and the top of the rear cliffs, so the player cannot see where a front cliff ends or how high a rear
+// cliff goes. A Tiled tile layer marks its tiles with the layer property `cloudbank` (`foot` or `top`). This works out
+// where the puffs go: along the outline of the painted cliff, not its inside, at places that depend only on the map's
+// id and the cell, so a bank looks the same at every load. Free of Phaser, so that it can be tested without a browser.
+import type { Point, TileSize } from "./geometry.ts";
+import { tileToPixel } from "./geometry.ts";
+
+export type CloudBankKind = "foot" | "top";
+
+/** The cells of one marked layer that hold a tile, with the height of each tile's picture (a tall tile is taller). */
+export interface CloudBankLayer {
+  kind: CloudBankKind;
+  cells: { column: number; row: number; height: number }[];
+}
+
+/** One puff of cloud: its centre in the map's pixels, its radius, and its opacity at the centre (0 to 1). */
+export interface Puff {
+  x: number;
+  y: number;
+  radius: number;
+  alpha: number;
+}
+
+/** The most puffs of one map: a bank of a large cliff is thinned evenly to this number (chosen with the preview). */
+export const MAX_PUFFS = 600;
+/** A puff reaches this many tile widths out from where it sits (the bank fades over about one tile width). */
+export const PUFF_RADIUS_TILES = 0.6;
+/** The opacity of a puff at its centre; overlapping puffs make the hidden end opaque. */
+export const PUFF_ALPHA = 0.9;
+/** The puffs of one edge of a tile: along the edge, at these shares of its length. */
+const EDGE_SHARES = [0.2, 0.55, 0.9] as const;
+
+/** A number from 0 to 1 from a string and a counter: the same on every device and at every load. */
+export function hashUnit(text: string, counter: number): number {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+  }
+  hash = Math.imul(hash ^ counter, 2654435761);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 2246822519);
+  hash ^= hash >>> 13;
+  return (hash >>> 0) / 0x1_0000_0000;
+}
+
+/**
+ * The edges of the cells that lie on the outline of the layer, as ends of line segments in the map's pixels. A foot
+ * tile has an edge on its south side wherever the cell next to that edge holds no tile of the layer, a top tile one on
+ * its north side. The south edges run along the bottom of the tile's cell, the north edges along the top face of its
+ * picture (a tall tile is as high as its picture).
+ */
+export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Point; to: Point }[] {
+  const held = new Set(layer.cells.map((cell) => `${String(cell.column)},${String(cell.row)}`));
+  const has = (column: number, row: number): boolean =>
+    held.has(`${String(column)},${String(row)}`);
+  const edges: { from: Point; to: Point }[] = [];
+  for (const { column, row, height } of layer.cells) {
+    // The top corner of the cell's diamond; its picture is as wide as the tile, bottom at the cell's bottom corner.
+    const corner = tileToPixel({ x: column, y: row }, size);
+    const centre = corner.x + size.width / 2;
+    const half = { x: size.width / 2, y: size.height / 2 };
+    if (layer.kind === "foot") {
+      const bottom = { x: centre, y: corner.y + size.height };
+      // South-east neighbour (column + 1) and south-west neighbour (row + 1) in the isometric grid.
+      if (!has(column + 1, row)) {
+        edges.push({ from: { x: centre + half.x, y: corner.y + half.y }, to: bottom });
+      }
+      if (!has(column, row + 1)) {
+        edges.push({ from: { x: centre - half.x, y: corner.y + half.y }, to: bottom });
+      }
+    } else {
+      const top = corner.y + size.height - height;
+      const apex = { x: centre, y: top };
+      // North-east neighbour (row - 1) and north-west neighbour (column - 1).
+      if (!has(column, row - 1)) {
+        edges.push({ from: apex, to: { x: centre + half.x, y: top + half.y } });
+      }
+      if (!has(column - 1, row)) {
+        edges.push({ from: { x: centre - half.x, y: top + half.y }, to: apex });
+      }
+    }
+  }
+  return edges;
+}
+
+/**
+ * The puffs of a map's banks. The puffs of an edge sit along it with a small shift that depends on the map id and
+ * the edge, and lie a little towards the open side (below a foot, above a top), so the bank is opaque at the hidden
+ * end and fades towards the open side. More than `limit` are thinned evenly.
+ */
+export function bankPuffs(
+  mapId: string,
+  layers: readonly CloudBankLayer[],
+  size: TileSize,
+  limit: number = MAX_PUFFS,
+): Puff[] {
+  const radius = PUFF_RADIUS_TILES * size.width;
+  const puffs: Puff[] = [];
+  layers.forEach((layer, layerIndex) => {
+    // A foot opens downward, a top upward.
+    const open = layer.kind === "foot" ? 1 : -1;
+    outlineEdges(layer, size).forEach((edge, edgeIndex) => {
+      const seed = `${mapId}:${String(layerIndex)}:${String(edgeIndex)}:${String(edge.from.x)}:${String(edge.from.y)}`;
+      EDGE_SHARES.forEach((share, shareIndex) => {
+        const along = share + (hashUnit(seed, shareIndex * 3) - 0.5) * 0.2;
+        const outward = hashUnit(seed, shareIndex * 3 + 1) * 0.3 * size.width * open;
+        puffs.push({
+          x: edge.from.x + (edge.to.x - edge.from.x) * along,
+          y: edge.from.y + (edge.to.y - edge.from.y) * along + outward,
+          radius: radius * (0.8 + 0.4 * hashUnit(seed, shareIndex * 3 + 2)),
+          alpha: PUFF_ALPHA,
+        });
+      });
+    });
+  });
+  if (puffs.length <= limit) return puffs;
+  const step = puffs.length / limit;
+  // Keep the puff at the start of each of `limit` equal stretches of the list.
+  return puffs.filter(
+    (_, index) => Math.floor(index / step) !== Math.floor((index - 1) / step) || index === 0,
+  );
+}

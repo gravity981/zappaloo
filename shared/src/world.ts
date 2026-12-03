@@ -301,6 +301,14 @@ export type PixelLabFlyer = z.infer<typeof pixelLabFlyerSchema>;
 export const WORLD_MAP_SWITCHES = ["clouds", "flyers", "fog"] as const;
 export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
+/**
+ * The optional layer property `cloudbank` of a tile layer (format version 4, MAP-35, GAME-54): `foot` marks a layer of
+ * front cliffs (clouds along the foot of its tiles), `top` a layer of rear cliffs (clouds along their top).
+ */
+export const WORLD_CLOUDBANK_PROPERTY = "cloudbank";
+export const WORLD_CLOUDBANK_VALUES = ["foot", "top"] as const;
+export type WorldCloudBank = (typeof WORLD_CLOUDBANK_VALUES)[number];
+
 /** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/flyers/<name>/`. */
 export const WORLD_FLYER_FOLDER = "ambient/flyers/";
 /** The metadata file of an animated flyer, in its folder. */

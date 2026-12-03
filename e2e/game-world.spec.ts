@@ -1081,7 +1081,12 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   // The hall switches clouds, flyers and fog off (it is indoors).
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("saal", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "saal");
-  expect((await gameState(page)).atmosphere).toEqual({ fog: false, clouds: 0, flyers: 0 });
+  expect((await gameState(page)).atmosphere).toEqual({
+    fog: false,
+    banks: 0,
+    clouds: 0,
+    flyers: 0,
+  });
   // The garden has no switch: everything is on.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
@@ -1096,6 +1101,32 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   expect(reduced.atmosphere.clouds).toBe(0);
   expect(reduced.atmosphere.flyers).toBe(0);
   expect(reduced.atmosphere.fog).toBe(["kirche", "garten"].includes(reduced.mapId));
+});
+
+test("[GAME-54][MAP-35] the garden's cliffs have cloud banks, the other maps have none, and reduced motion changes nothing", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The church has no marked layer.
+  expect((await gameState(page)).atmosphere.banks).toBe(0);
+  // The garden has a front cliff (foot) and a rear cliff (top): puffs along both outlines.
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const banks = (await gameState(page)).atmosphere.banks;
+  expect(banks).toBeGreaterThanOrEqual(6);
+  await page.screenshot({ path: testInfo.outputPath("game-cloud-banks.png") });
+  // The banks are static: a device that asks for reduced motion shows the same.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/game");
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
+  const reduced = (await gameState(page)).atmosphere;
+  expect(reduced.clouds).toBe(0);
+  expect(reduced.banks).toBe(banks);
 });
 
 test("[GAME-32][MAP-20] now and then one of the world's flyers crosses the view, and the airplane flies along the grid", async ({

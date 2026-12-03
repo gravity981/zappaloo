@@ -7,6 +7,8 @@ import {
   WORLD_ACTIONS,
   WORLD_AUDIO_NAME_PATTERN,
   WORLD_BUILTIN_PAGES,
+  WORLD_CLOUDBANK_PROPERTY,
+  WORLD_CLOUDBANK_VALUES,
   WORLD_ID_PATTERN,
   WORLD_LIMITS,
   WORLD_MAP_SWITCHES,
@@ -333,6 +335,40 @@ function checkRenderingSettings(
   }
 }
 
+/**
+ * The layer property `cloudbank` (MAP-35): `foot` or `top` on a tile layer. Another value is an error; the property on
+ * an object layer, a group layer or the `collision` layer has no meaning and is reported like other misplaced properties.
+ */
+function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
+  for (const layer of layers) {
+    const label = layer.name || "(unnamed)";
+    const value = layer.properties?.find((item) => item.name === WORLD_CLOUDBANK_PROPERTY)?.value;
+    const present = layer.properties?.some((item) => item.name === WORLD_CLOUDBANK_PROPERTY);
+    if (present === true) {
+      if (layer.type !== "tilelayer" || layer.name === "collision") {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            `the layer property ${WORLD_CLOUDBANK_PROPERTY} is only used by a tile layer that is drawn`,
+            label,
+          ),
+        );
+      } else if (!(WORLD_CLOUDBANK_VALUES as readonly unknown[]).includes(value)) {
+        findings.push(
+          errorFinding(
+            file,
+            "map_layer",
+            `layer ${label} has ${WORLD_CLOUDBANK_PROPERTY}=${JSON.stringify(value)}; only foot or top is allowed`,
+            label,
+          ),
+        );
+      }
+    }
+    if (layer.type === "group") checkCloudBanks(layer.layers, file, findings);
+  }
+}
+
 /** Checks one Tiled map of the package. */
 export function checkMap(id: string, bytes: Buffer, context: MapContext): MapResult {
   const file = mapFile(id);
@@ -397,6 +433,7 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
     }
   }
   checkRenderingSettings(map.layers, file, findings);
+  checkCloudBanks(map.layers, file, findings);
   if (
     context.tileWidth !== undefined &&
     context.tileHeight !== undefined &&

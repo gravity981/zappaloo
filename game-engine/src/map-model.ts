@@ -21,6 +21,7 @@ import {
   tileToPixel,
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
+import type { CloudBankKind, CloudBankLayer } from "./cloud-bank.ts";
 import type { Occluder } from "./draw-order.ts";
 import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
@@ -163,6 +164,8 @@ export interface ParsedMap {
   sounds: SoundSpec[];
   /** The music that loops under the map (format version 3, the map property `music`), when it has one. */
   music?: MusicSpec;
+  /** The tile layers marked `cloudbank` (MAP-35, GAME-54) and the cells of each that hold a tile. */
+  cloudBanks: CloudBankLayer[];
   /** The number of tile layers that are drawn (for the tests and the test hook). */
   drawnLayers: number;
 }
@@ -354,6 +357,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const blockedCells = new Set<string>();
   let drawnLayers = 0;
   let order = 0;
+  const cloudBanks: CloudBankLayer[] = [];
   for (const layer of layers) {
     if (layer.type !== "tilelayer") continue;
     const values = tileValues(layer.data, layer.encoding);
@@ -370,11 +374,16 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     if (layer.visible === false) continue;
     drawnLayers += 1;
     order += 1;
+    const bank = cloudBankOf(layer);
+    const bankLayer: CloudBankLayer | undefined =
+      bank === undefined ? undefined : { kind: bank, cells: [] };
+    if (bankLayer !== undefined) cloudBanks.push(bankLayer);
     values.forEach((value, index) => {
       const image = imageOf(value);
       if (image === undefined) return;
       const column = index % layer.width;
       const row = Math.floor(index / layer.width);
+      bankLayer?.cells.push({ column, row, height: image.height });
       // A tile's image sits with its bottom centre at the bottom corner of its cell (Tiled's isometric rule).
       // Like Phaser's isometric tile layers, a tile is drawn with its top-left at the top corner of its cell.
       const top = tileToPixel({ x: column, y: row }, size);
@@ -558,6 +567,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     atmosphere: atmosphereOf(map),
     sounds,
     ...musicOf(map),
+    cloudBanks,
     drawnLayers,
   };
 }
@@ -606,6 +616,14 @@ function specialAnimationOf(object: TiledObject, type: string): WorldSpecialAnim
   if (!(WORLD_SPECIAL_ANIMATION_TYPES as readonly string[]).includes(type)) return undefined;
   const value = propertyOf(object, "specialAnimation");
   return WORLD_SPECIAL_ANIMATIONS.find((item) => item === value);
+}
+
+/** The layer property `cloudbank` of a tile layer (MAP-35): `foot` or `top`; anything else marks no bank. */
+function cloudBankOf(layer: {
+  properties?: { name: string; value: unknown }[] | undefined;
+}): CloudBankKind | undefined {
+  const value = layer.properties?.find((property) => property.name === "cloudbank")?.value;
+  return value === "foot" || value === "top" ? value : undefined;
 }
 
 /** The effects a map has: each is on unless the map property of the same name is `false` (GAME-34). */

@@ -202,6 +202,26 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.name).toBe("Kirche");
   });
 
+  it("[MAP-35] the tiles of a layer marked cloudbank are kept with their kind and picture height; other layers are not", () => {
+    const json = tiledMap() as { layers: { layers?: { properties?: unknown }[] }[] };
+    const boden = json.layers[0]?.layers?.[0];
+    if (boden === undefined) throw new Error("no layer");
+    expect(parseMap("kirche", json).cloudBanks).toEqual([]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "foot" }];
+    const [bank, ...others] = parseMap("kirche", json).cloudBanks;
+    expect(others).toEqual([]);
+    expect(bank?.kind).toBe("foot");
+    // The layer has four tiles at the start of its data (the others are empty).
+    expect(bank?.cells.map(({ column, row }) => [column, row])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "sideways" }];
+    expect(parseMap("kirche", json).cloudBanks).toEqual([]);
+  });
+
   it("[MAP-02] the collision layer blocks its cells and is not drawn", () => {
     const map = parseMap("kirche", tiledMap());
     expect([...map.obstacles.blockedCells]).toEqual(["1,1"]);

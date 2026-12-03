@@ -94,6 +94,11 @@ export const CLIFF_ROW = 5;
 export const CLIFF_COLUMNS = { from: 4, to: 6 };
 const isCliff = (x: number, y: number) =>
   y === CLIFF_ROW && x >= CLIFF_COLUMNS.from && x <= CLIFF_COLUMNS.to;
+/** The rear cliff of the garden (GAME-54): two tall tiles of the same tileset in the row `REAR_CLIFF_ROW`, whose top gets a bank. */
+export const REAR_CLIFF_ROW = 1;
+export const REAR_CLIFF_COLUMNS = { from: 10, to: 11 };
+const isRearCliff = (x: number, y: number) =>
+  y === REAR_CLIFF_ROW && x >= REAR_CLIFF_COLUMNS.from && x <= REAR_CLIFF_COLUMNS.to;
 
 /** The edge of a map as walls: the collision tile on the edge, nothing inside. */
 const border = (width: number, height: number) => (x: number, y: number) =>
@@ -197,6 +202,7 @@ function tiledLayer(
   data: number[] | string,
   encoding?: "csv" | "base64",
   visible = true,
+  properties: TiledProperty[] = [],
 ) {
   return {
     id,
@@ -210,6 +216,7 @@ function tiledLayer(
     visible,
     data,
     ...(encoding === undefined ? {} : { encoding }),
+    ...(properties.length === 0 ? {} : { properties }),
   };
 }
 
@@ -542,13 +549,28 @@ function maps(): Record<string, unknown> {
         14,
         10,
         csv(14, 10, (x, y) => (isCliff(x, y) ? CLIFF + (x % 2) : 0)),
+        undefined,
+        true,
+        // Clouds lie along the foot of the front cliff (MAP-35, GAME-54).
+        [property("cloudbank", "foot")],
+      ),
+      // The rear cliff: clouds lie along its top.
+      tiledLayer(
+        21,
+        "fels-hinten",
+        14,
+        10,
+        csv(14, 10, (x, y) => (isRearCliff(x, y) ? CLIFF + (x % 2) : 0)),
+        undefined,
+        true,
+        [property("cloudbank", "top")],
       ),
       tiledLayer(
         2,
         "collision",
         14,
         10,
-        csv(14, 10, (x, y) => border(14, 10)(x, y) || (isCliff(x, y) ? 1 : 0)),
+        csv(14, 10, (x, y) => border(14, 10)(x, y) || (isCliff(x, y) || isRearCliff(x, y) ? 1 : 0)),
       ),
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),

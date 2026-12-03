@@ -36,6 +36,7 @@ declare global {
               }[];
               atmosphere: {
                 fog: boolean;
+                banks: number;
                 clouds: number;
                 flyers: number;
                 flight?: { x: number; y: number; path: "level" | "grid" };

@@ -798,7 +798,7 @@ export class WorldScene extends Phaser.Scene {
         glows: this.#glows.size,
         guests: this.#crowd?.states ?? [],
         npcs: this.#npcs?.states ?? [],
-        atmosphere: this.#atmosphere?.state ?? { fog: false, clouds: 0, flyers: 0 },
+        atmosphere: this.#atmosphere?.state ?? { fog: false, banks: 0, clouds: 0, flyers: 0 },
         silhouettes: this.#silhouettes?.state(this.#player) ?? {
           player: false,
           figures: 0,
