@@ -27,6 +27,8 @@ import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 export const events = sqliteTable("events", {
   id: text("id").primaryKey(),
   name: text("name"),
+  /** The name under the home screen icon (PWA-08); null: the event's name, cut. */
+  appName: text("app_name"),
   timezone: text("timezone"),
   defaultLanguage: text("default_language"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

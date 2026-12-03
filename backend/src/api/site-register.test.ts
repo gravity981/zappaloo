@@ -24,6 +24,7 @@ describe("the brand of the pages without sign-in (ACS-09, SEC-09)", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       name: "Event Muster",
+      appName: null,
       copyright: expect.stringMatching(/^© \d{4} Event Muster$/) as string,
       sourceUrl: "https://github.com/gravity981/zappaloo",
       theme: null,

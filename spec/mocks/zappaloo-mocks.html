@@ -1883,7 +1883,7 @@ add({
     const designFindings = dv !== "refused" ? "" : '<div class="m-card flat"><b class="sm">Das Paket wurde abgelehnt</b><span class="m-hint">Das aktive Design bleibt unverändert. Alle Befunde:</span><ul class="m-list sm"><li>icons/icon-192.png: falsche Grösse (200 × 200 instead of 192 × 192)</li><li>theme.json: Feld unbekannt oder ungültig (unknown field «shadow»)</li><li>theme.json: Kontrast zu gering («text» on «surface»: 3.1 : 1 (at least 4.5 : 1))</li></ul></div>';
     return admin("admin-settings", `<h1 class="m-h1">Einstellungen</h1>
     <div class="m-card"><b>Veranstaltung</b><span class="m-hint">Name, Zeitzone und Sprache kannst du jederzeit ändern. Die Zeitzone ändert nur die Anzeige der Zeiten, nicht die gespeicherten.</span>
-      <div class="m-grid-d2">${field("Name", inp("as-name", "Anna & Ben"))}${field("Zeitzone", inp("as-tz", "Europe/Zurich", 'list="tz-list"'))}</div>
+      <div class="m-grid-d2">${field("Name", inp("as-name", "Anna & Ben"))}${field("App-Name", inp("as-appname", "", 'placeholder="Leer: Name der Veranstaltung" maxlength="12"'), "Höchstens 12 Zeichen. Diesen Namen schlägt das Handy vor, wenn die Seite zum Startbildschirm hinzugefügt wird. Eine schon hinzugefügte App behält ihren alten Namen.")}${field("Zeitzone", inp("as-tz", "Europe/Zurich", 'list="tz-list"'))}</div>
       ${field("Standardsprache", `<select class="m-input" id="as-lang" style="width:auto"><option selected>Deutsch</option></select>`)}
       <button class="m-btn" style="align-self:flex-start">Speichern</button></div>
     <div class="m-card strong"><div class="m-row2"><b class="m-h2" style="flex:1">Plattform öffnen</b><span class="m-tag warn">Geschlossen</span></div>

@@ -28,7 +28,9 @@ describe("the portrait library migration (CNT-11)", () => {
       sqlite.exec(readFileSync(join(MIGRATIONS_DIR, file), "utf8"));
     };
     const before = files.filter((file) => file < "0047_");
-    expect(files.filter((file) => file >= "0047_")).toEqual(["0047_portrait_library.sql"]);
+    expect(files.filter((file) => file >= "0047_" && file < "0048_")).toEqual([
+      "0047_portrait_library.sql",
+    ]);
     for (const file of before) apply(file);
 
     const now = Date.now();

@@ -115,6 +115,18 @@ describe("the link preview in the page the server sends (WEB-16)", () => {
     expect((await page("/"))?.body).toContain('og:title" content="Neuer Name"');
   });
 
+  it("[PWA-08] writes the app name into the home screen title, else the name cut to 12 letters", async () => {
+    ctx = await createTestApp({ frontendDir: frontendWithTags() });
+    ctx.event.update({ name: "Hochzeit von Anna und Beat" }, "cli");
+    let body = (await page("/"))?.body ?? "";
+    expect(body).toContain('name="apple-mobile-web-app-title" content="Hochzeit von"');
+    expect(body).toContain("<title>Hochzeit von Anna und Beat</title>");
+    ctx.event.update({ appName: "A & B" }, "cli");
+    body = (await page("/"))?.body ?? "";
+    expect(body).toContain('name="apple-mobile-web-app-title" content="A &amp; B"');
+    expect(body).toContain("<title>Hochzeit von Anna und Beat</title>");
+  });
+
   it("[WEB-16] keeps Zappaloo before the event is set up", async () => {
     ctx = await createTestApp({ frontendDir: frontendWithTags(), setup: false });
     const body = (await page("/"))?.body ?? "";

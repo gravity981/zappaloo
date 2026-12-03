@@ -43,6 +43,7 @@ describe("event in the database", () => {
     expect(event.get()).toEqual({
       id: "event1",
       name: null,
+      appName: null,
       timezone: null,
       defaultLanguage: null,
       setupComplete: false,

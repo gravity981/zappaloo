@@ -30,6 +30,7 @@ export const eventApiRoutes: FastifyPluginCallbackZod<EventApiOptions> = (app, o
     },
     () => ({
       name: options.event.get().name,
+      appName: options.event.get().appName,
       copyright: options.footer.copyright(),
       sourceUrl: options.footer.sourceUrl,
       theme: siteTheme(options.theme.active()),

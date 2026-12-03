@@ -12,6 +12,7 @@ afterEach(() => {
 const event = (gallery: boolean) => ({
   id: "event1",
   name: "Event Muster",
+  appName: null,
   setupComplete: true,
   timezone: "Europe/Zurich",
   defaultLanguage: "de",

@@ -278,10 +278,10 @@ Requirements: none new.
 Requirements: WEB-16.
 Re-verified: SEC-10, PWA-03.
 
-### Story 6.4l – App name for the home screen
+### Story 6.4l – App name for the home screen — Done (2026-12-03)
 
 Mock screens: Einstellungen (the field "App-Name" next to the event's name).
-- The setting `appName` (at most 12 characters, trimmed, empty = none) in Einstellungen, audited like the other settings. The manifest's `short_name` (`backend/src/pwa/app-icons.ts`, `shortName`) and the `apple-mobile-web-app-title` (in the page the server sends, story 6.4k, and in `AppTitle.tsx`) use it; without it, the event's name cut to 12 characters as today.
+- The setting `appName` (at most 12 characters counted as letters, trimmed, empty = none; a nullable column `events.app_name`, migration `0048`, not a row of `event_settings`, which holds booleans) in the "Veranstaltung" card of Einstellungen (not in the one-time setup form), audited like the name (`event.set`). The manifest's `short_name` (`backend/src/pwa/app-icons.ts`, `shortName`) and the `apple-mobile-web-app-title` (in the page the server sends, story 6.4k, and in `AppTitle.tsx`) use it; without it, the event's name cut to 12 characters as today.
 - The field's hint says that the name is what the phone proposes when the site is added to the home screen, and that an app already added keeps its old name.
 - Tests: manifest and page with and without the setting, the limit; the settings form.
 

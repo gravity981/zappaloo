@@ -383,6 +383,7 @@ describe("the RSVP wizard", () => {
         body: {
           id: "event1",
           name: "Event Muster",
+          appName: null,
           timezone: "Europe/Zurich",
           defaultLanguage: "de",
           setupComplete: true,

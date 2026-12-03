@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EventResponse } from "@zappaloo/shared";
+import { shortName } from "./app-icons.ts";
 
 const DEFAULT_NAME = "Zappaloo";
 /** The 512-pixel app icon is the preview's picture; the size tags let a messenger lay out the card before it loads the image. */
@@ -28,6 +29,7 @@ function escapeHtml(text: string): string {
  */
 export function renderPage(template: string, event: EventResponse, origin: string): string {
   const name = escapeHtml(event.name ?? DEFAULT_NAME);
+  const homeName = escapeHtml(event.appName ?? shortName(event.name ?? DEFAULT_NAME));
   const tags = [
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${name}" />`,
@@ -40,7 +42,7 @@ export function renderPage(template: string, event: EventResponse, origin: strin
     .replace(/<title>[^<]*<\/title>/, () => `<title>${name}</title>`)
     .replace(
       /(<meta\s+name="apple-mobile-web-app-title"\s+content=")[^"]*(")/,
-      (_match, before: string, after: string) => `${before}${name}${after}`,
+      (_match, before: string, after: string) => `${before}${homeName}${after}`,
     )
     .replace("</head>", () => `    ${tags}\n  </head>`);
 }
