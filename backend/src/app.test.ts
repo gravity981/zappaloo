@@ -67,3 +67,68 @@ describe("serving the built frontend", () => {
     await expect(createTestApp({ frontendDir: empty.path })).rejects.toThrow(/no index.html/);
   });
 });
+
+describe("the link preview in the page the server sends (WEB-16)", () => {
+  /** A frontend whose index.html carries the tags of the real one. */
+  function frontendWithTags(): string {
+    const dir = frontend();
+    writeFileSync(
+      join(dir, "index.html"),
+      [
+        "<!doctype html><html><head>",
+        '<meta name="apple-mobile-web-app-title" content="Zappaloo" />',
+        "<title>Zappaloo</title>",
+        '</head><body><div id="root"></div></body></html>',
+      ].join("\n"),
+    );
+    return dir;
+  }
+  const page = (url: string, headers: Record<string, string> = html) =>
+    ctx?.app.inject({ method: "GET", url, headers: { host: "feier.example", ...headers } });
+
+  it("[WEB-16] writes the event's name and the absolute icon address into every page", async () => {
+    ctx = await createTestApp({ frontendDir: frontendWithTags() });
+    for (const url of ["/", "/index.html", "/game", "/rsvp?x=1"]) {
+      const response = await page(url);
+      expect(response?.statusCode, url).toBe(200);
+      const body = response?.body ?? "";
+      expect(body, url).toContain("<title>Event Muster</title>");
+      expect(body, url).toContain('<meta property="og:title" content="Event Muster" />');
+      expect(body, url).toContain('<meta property="og:type" content="website" />');
+      expect(body, url).toContain(
+        '<meta property="og:image" content="http://feier.example/app-icons/icon-512.png" />',
+      );
+      expect(body, url).toContain('name="apple-mobile-web-app-title" content="Event Muster"');
+      expect(body, url).not.toContain("og:description");
+      expect(body, url).toContain('<div id="root">');
+    }
+  });
+
+  it("[WEB-16] escapes the name, and shows a change of the name at once", async () => {
+    ctx = await createTestApp({ frontendDir: frontendWithTags() });
+    ctx.event.update({ name: `A & B "<script>" $&` }, "cli");
+    const response = await page("/");
+    expect(response?.body).toContain("<title>A &amp; B &quot;&lt;script&gt;&quot; $&amp;</title>");
+    expect(response?.body).not.toContain("<script>");
+    expect(response?.headers["cache-control"]).toBe("no-cache");
+    ctx.event.update({ name: "Neuer Name" }, "cli");
+    expect((await page("/"))?.body).toContain('og:title" content="Neuer Name"');
+  });
+
+  it("[WEB-16] keeps Zappaloo before the event is set up", async () => {
+    ctx = await createTestApp({ frontendDir: frontendWithTags(), setup: false });
+    const body = (await page("/"))?.body ?? "";
+    expect(body).toContain("<title>Zappaloo</title>");
+    expect(body).toContain('og:title" content="Zappaloo"');
+  });
+
+  it("[WEB-16][SEC-10] builds the address from the forwarded host and scheme behind the proxy", async () => {
+    ctx = await createTestApp({ frontendDir: frontendWithTags(), trustProxy: true });
+    const response = await page("/", {
+      ...html,
+      "x-forwarded-proto": "https",
+      "x-forwarded-host": "hochzeit.example",
+    });
+    expect(response?.body).toContain('content="https://hochzeit.example/app-icons/icon-512.png"');
+  });
+});

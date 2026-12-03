@@ -268,11 +268,11 @@ Re-verified: RSVP-06, RSVP-20, SEC-11.
 
 Requirements: none new.
 
-### Story 6.4k – Link preview with the event's name and icon
+### Story 6.4k – Link preview with the event's name and icon — Done (2026-12-03)
 
 - The server sends `index.html` with the event's name in `<title>` and `og:title` (escaped), `og:type` `website`, and `og:image` the absolute address of `/app-icons/icon-512.png` (built from the request's host, as the public address of the installation), for every page navigation (`backend/src/app.ts`), so that a messenger, which does not run scripts, sees them. Without an event, "Zappaloo" stays. `AppTitle.tsx` keeps setting the title in the running app.
 - No description and no other data; the name and the icon are already public (manifest, PWA-01), and the noindex rules stay (SEC-10). The page is not cached across a change of the event's name (the same rule as the manifest).
-- To decide at the start of the story: whether `og:image` needs the size tags (`og:image:width`, `og:image:height`) for WhatsApp's large preview, checked with a real WhatsApp share against staging.
+- **Decided (2026-12-03):** `og:image:width` and `og:image:height` (512) are sent, so a messenger can lay out the large card before it loads the image; they cost nothing and carry no data. The manual check in WhatsApp (staging, iPhone) confirms the preview; if it shows no large picture, the next step is to look at the image, not at the tags.
 - Tests: an integration test of the served page (name, escaping, no event); a manual check in WhatsApp on the iPhone.
 
 Requirements: WEB-16.
