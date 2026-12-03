@@ -370,7 +370,7 @@ describe("the RSVP wizard", () => {
     renderAt("/rsvp");
     expect(
       await screen.findByText(
-        "Für dich sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
+        "Es sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
       ),
     ).toBeInTheDocument();
   });

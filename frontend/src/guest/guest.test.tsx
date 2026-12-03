@@ -116,7 +116,7 @@ describe("the pages without sign-in", () => {
     });
     renderAt("/forgot-password");
     expect(
-      await screen.findByText("Klappt nur mit einer bestätigten E-Mail-Adresse."),
+      await screen.findByText("Klappt nur mit bestätigter E-Mail-Adresse."),
     ).toBeInTheDocument();
     user.type(screen.getByLabelText("Benutzername oder E-Mail"), "anna");
     user.click(screen.getByRole("button", { name: "Link anfordern" }));
@@ -357,9 +357,7 @@ describe("confirming the email address (UX mock verify-email)", () => {
     ).toBeInTheDocument();
     user.click(screen.getByRole("button", { name: "Adresse bestätigen" }));
     expect(await screen.findByRole("heading", { name: "Adresse bestätigt" })).toBeInTheDocument();
-    expect(
-      screen.getByText(/dich einloggen und dein Passwort per E-Mail zurücksetzen/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/dich einloggen und dein Passwort zurücksetzen/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zum Profil" })).toHaveAttribute("href", "/profile");
   });
 

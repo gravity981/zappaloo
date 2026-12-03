@@ -259,7 +259,7 @@ Re-verified: PRES-10 (changed), PRES-13, PRES-15, GAME-37.
 Requirements: none new.
 Re-verified: RSVP-06, RSVP-20, SEC-11.
 
-### Story 6.4j – Instruction texts reviewed by the project owner
+### Story 6.4j – Instruction texts reviewed by the project owner — Done (2026-12-03)
 
 - Inventory of every instruction text shown as `hint` or `muted` in the frontend (about 210, most in the admin area), grouped by screen, each with its key, the current text and a shorter, less technical proposal.
 - Published as a **private review page** for the project owner, who approves, edits or rejects each text there; the agent reads the answers back and changes only what was approved or edited, in the locale files and the mocks. No text is changed without the project owner's answer (CLAUDE.md, "Ask, don't assume").

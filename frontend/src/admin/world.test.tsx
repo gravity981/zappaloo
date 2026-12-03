@@ -83,7 +83,7 @@ describe("game world › Welt & Import", () => {
     });
     renderAt("/admin/world");
     expect(await screen.findByText("Keine Welt")).toBeVisible();
-    expect(screen.getByText(/Es ist noch keine digitale Erlebniswelt importiert/)).toBeVisible();
+    expect(screen.getByText(/Noch keine Erlebniswelt importiert/)).toBeVisible();
     expect(screen.getByText("Welt importieren")).toBeVisible();
   });
 
@@ -392,7 +392,7 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
     });
     renderAt("/admin/world");
     user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
-    expect(await screen.findByText(/noch keine Welt importiert/)).toBeVisible();
+    expect(await screen.findByText(/Noch keine Welt importiert/)).toBeVisible();
   });
 });
 
@@ -462,7 +462,7 @@ describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
     // The map without NPCs and objects says so.
     user.click(screen.getByRole("button", { name: "Garten" }));
     expect(
-      screen.getByText("Diese Karte hat keine anklickbaren Objekte und keine NPCs."),
+      screen.getByText("Diese Karte hat keine anklickbaren Objekte und keine Figuren."),
     ).toBeVisible();
   });
 

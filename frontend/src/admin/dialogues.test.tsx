@@ -108,7 +108,7 @@ describe("the editor", () => {
     expect(id).toHaveAttribute("readonly");
     expect(
       screen.getByText(
-        "Wird beim Anlegen aus dem Namen gebildet und ändert sich nicht. In Tiled als contentId = pfarrer.",
+        "Wird beim Anlegen aus dem Namen gebildet und bleibt gleich. In Tiled: contentId = pfarrer.",
       ),
     ).toBeVisible();
     expect(screen.getByLabelText(/Begrüssung/)).toHaveValue("Grüss Gott!");
@@ -176,7 +176,7 @@ describe("the editor", () => {
       "true",
     );
     // The id is made from the name when the dialogue is saved: there is nothing to type.
-    expect(screen.getByText("Wird beim Anlegen aus dem Namen gebildet.")).toBeVisible();
+    expect(screen.getByText("Wird aus dem Namen gebildet.")).toBeVisible();
     expect(screen.queryByLabelText(/Kennung/)).toBeNull();
     expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
     user.type(screen.getByLabelText("Name der Figur"), "Braut");

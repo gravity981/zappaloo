@@ -202,7 +202,9 @@ describe("game world › Quests (QST-01)", () => {
     expect(screen.getByLabelText("Objekt von Aufgabe 2 der Stufe 1")).toHaveDisplayValue(
       "Garten › ring-x – fehlt im Paket",
     );
-    expect(screen.getByText(/Das aktive Weltpaket hat dieses Objekt nicht mehr/)).toBeVisible();
+    expect(
+      screen.getByText(/Das aktive Weltpaket beinhaltet dieses Objekt nicht mehr/),
+    ).toBeVisible();
     // The unnamed second stage is «Stufe 2» in the dialogue rows.
     expect(screen.getByLabelText("Eintrag von Kirche › braeutigam bei «Stufe 2»")).toHaveValue("");
     user.click(screen.getByRole("button", { name: "Speichern" }));
@@ -251,7 +253,7 @@ describe("game world › Quests (QST-01)", () => {
     const add = await screen.findByLabelText("Figur hinzufügen …");
     expect(add).toBeDisabled();
     expect(
-      screen.getByText("20 von höchstens 20 Figuren mit eigenem Dialog: mehr sind nicht möglich."),
+      screen.getByText("20 von höchstens 20 Figuren mit eigenem Dialog: mehr geht nicht."),
     ).toBeVisible();
   });
 
