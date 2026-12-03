@@ -1260,12 +1260,13 @@ export class WorldService {
     });
   }
 
-  /** The objects and NPCs of the world whose indicator and label the admin turned off. */
+  /** The objects, NPCs and portals of the world whose indicator and label the admin turned off. */
   #hiddenIndicators(world: StoredWorld): { map: string; object: string }[] {
     const existing = new Set(
       this.#objectsOf(world).flatMap((map) => [
         ...map.clickables.map((item) => `${map.id}/${item.name}`),
         ...map.npcs.map((item) => `${map.id}/${item.name}`),
+        ...map.portals.map((item) => `${map.id}/${item.name}`),
       ]),
     );
     const rows = this.#database.db
@@ -1493,7 +1494,10 @@ export class WorldService {
             showIndicator: !hidden.has(key),
           };
         }),
-        portals: map.portals,
+        portals: map.portals.map((portal) => ({
+          ...portal,
+          showIndicator: !hidden.has(`${map.id}/${portal.name}`),
+        })),
       })),
       ...targets,
     };
@@ -1556,7 +1560,7 @@ export class WorldService {
   }
 
   /**
-   * Turns the edge indicator and the label of a clickable object or an NPC of the active world on or off (GAME-26,
+   * Turns the edge indicator and the label of a clickable object, an NPC or a portal of the active world on or off (GAME-26,
    * GAME-41). Live at once. The audit entry names the map and the object only.
    */
   setIndicator(mapId: string, objectName: string, show: boolean, actor: Actor): void {
@@ -1566,12 +1570,13 @@ export class WorldService {
       (map) =>
         map.id === mapId &&
         (map.clickables.some((item) => item.name === objectName) ||
-          map.npcs.some((item) => item.name === objectName)),
+          map.npcs.some((item) => item.name === objectName) ||
+          map.portals.some((item) => item.name === objectName)),
     );
     if (!exists) {
       throw new WorldObjectError(
         "object_not_found",
-        `the map ${mapId} has no clickable object or NPC ${objectName}`,
+        `the map ${mapId} has no clickable object, NPC or portal ${objectName}`,
       );
     }
     const key = and(

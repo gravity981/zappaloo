@@ -759,7 +759,7 @@
       "refusedTitle": "Das Paket wurde abgelehnt",
       "refusedInfo": "Die aktive Welt bleibt unverändert. Alle Befunde:",
       "warningsTitle": "Warnungen ({{count}})",
-      "warningsInfo": "Die Welt gilt trotzdem. Eine Vorgabe wirkt erst, wenn die Seite existiert, oder ändere sie in «Objekte & Portale».",
+      "warningsInfo": "Die Welt gilt trotzdem. Eine Vorgabe wirkt erst, wenn die Seite existiert, oder ändere sie in «Objekte, NPCs & Portale».",
       "mapsTitle": "Karten ({{count}})",
       "startHint": "★ Startkarte",
       "mapColumn": "Karte",
@@ -767,7 +767,7 @@
       "portalsColumn": "Portale",
       "startMarker": "★",
       "tabs": "Bereiche der Erlebniswelt",
-      "tabObjects": "Objekte & Portale",
+      "tabObjects": "Objekte, NPCs & Portale",
       "tabCollectibles": "Sammelobjekte",
       "tabQuests": "Quests",
       "tabImport": "Welt & Import",
@@ -823,12 +823,12 @@
         "dialoguesTitle": "Dialoge je Stufe",
         "dialoguesLater": "Sobald die Quest Stufen hat, erscheinen hier ihre Zeilen (die Stufen, «abgeschlossen»), und du kannst Figuren einen anderen Dialog je Zeile geben.",
         "dialoguesLaterStart": "Sobald die Quest Stufen hat, erscheinen hier ihre Zeilen («nicht begonnen», die Stufen, «abgeschlossen»), und du kannst Figuren einen anderen Dialog je Zeile geben.",
-        "dialoguesHint": "Pro Zeile ein Zustand des Gastes in dieser Quest, pro Spalte eine Figur. Eine Figur zeigt den Eintrag der letzten Zeile bis zum Zustand des Gastes, auch nach dem Abschluss. «– keiner –»: es gilt der Eintrag der Zeile davor. «↺ normale Aktion»: zurück zur Einstellung unter «Objekte & Portale» (Dialog, Seite oder Minispiel; spätere Änderungen dort gelten sofort). Ohne Eintrag macht die Figur ihre normale Aktion.",
+        "dialoguesHint": "Pro Zeile ein Zustand des Gastes in dieser Quest, pro Spalte eine Figur. Eine Figur zeigt den Eintrag der letzten Zeile bis zum Zustand des Gastes, auch nach dem Abschluss. «– keiner –»: es gilt der Eintrag der Zeile davor. «↺ normale Aktion»: zurück zur Einstellung unter «Objekte, NPCs & Portale» (Dialog, Seite oder Minispiel; spätere Änderungen dort gelten sofort). Ohne Eintrag macht die Figur ihre normale Aktion.",
         "stateColumn": "Stufe",
         "removeColumn": "Spalte {{object}} entfernen",
         "entryOf": "Eintrag von {{object}} bei «{{state}}»",
         "noEntry": "– keiner –",
-        "normalActionOption": "↺ normale Aktion (aus «Objekte & Portale»)",
+        "normalActionOption": "↺ normale Aktion (aus «Objekte, NPCs & Portale»)",
         "normalAction": "normale Aktion",
         "holds": "gilt weiter: {{entry}}",
         "noColumns": "Keine Figur hat hier einen eigenen Dialog: die Quest zählt nur mit. Füge eine Figur hinzu, wenn sie je Stufe etwas anderes sagen soll.",
@@ -877,10 +877,17 @@
       "objects": {
         "noWorld": "Noch keine Welt importiert. Objekte und Portale erscheinen nach dem Import.",
         "maps": "Karten",
-        "title": "Anklickbare Objekte und NPCs ({{count}})",
+        "objects": {
+          "title": "Anklickbare Objekte ({{count}})",
+          "none": "Keine anklickbaren Objekte auf dieser Karte."
+        },
+        "npcs": {
+          "title": "NPCs ({{count}})",
+          "none": "Keine NPCs auf dieser Karte."
+        },
         "info": "aus der Tiled-Datei · Änderungen sind sofort live",
-        "none": "Diese Karte hat keine anklickbaren Objekte und keine Figuren.",
-        "object": "Objekt",
+        "name": "Name",
+        "target": "Ziel",
         "action": "Aktion",
         "actionOf": "Aktion von {{name}}",
         "presetColumn": "Vorgabe aus Tiled",
@@ -892,14 +899,14 @@
         "missing": "fehlt",
         "saved": "Gespeichert.",
         "portalsTitle": "Portale ({{count}})",
-        "portalsInfo": "Portale verbinden Karten. Ziel und Spawnpunkt stehen in der Tiled-Datei.",
+        "portalsNone": "Keine Portale auf dieser Karte.",
+        "portalsInfo": "Portale verbinden Karten. Ziel und Spawnpunkt stehen in der Tiled-Datei. Ein Portal bleibt anklickbar, auch wenn sein Hinweis aus ist; es hat dann nur keinen Pfeil am Rand und kein Label.",
         "kinds": {
           "page": "Seite: {{target}}",
           "dialog": "Dialog: {{target}}",
           "minigame": "Minispiel: {{target}}",
           "none": "– keine –"
-        },
-        "npc": "NPC"
+        }
       },
       "tabDialogues": "Dialoge",
       "tabPortraits": "Porträts"
@@ -998,7 +1005,7 @@
       "none": "Noch keine Dialoge.",
       "edit": "Dialog {{name}} bearbeiten",
       "unused": "nicht verwendet",
-      "hint": "Ein Objekt oder eine Figur zeigt einen Dialog, wenn ihre Aktion «Dialog» ist (unter «Objekte & Portale»).",
+      "hint": "Ein Objekt oder eine Figur zeigt einen Dialog, wenn ihre Aktion «Dialog» ist (unter «Objekte, NPCs & Portale»).",
       "back": "‹ Dialoge",
       "newTitle": "Neuer Dialog",
       "npcName": "Name der Figur",

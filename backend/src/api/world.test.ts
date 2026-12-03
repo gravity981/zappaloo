@@ -1299,7 +1299,32 @@ describe("the edge indicator and label of an object or NPC (GAME-26, GAME-41)", 
     expect(entries).toHaveLength(3);
   });
 
-  it("[GAME-41] the object must exist, a portal is no object of this kind, the body is a boolean, and only admins set it", async () => {
+  it("[GAME-26][GAME-41] a portal has the setting too: the admin's list carries it, the world lists the portals that are off, and the audit entry names map and portal only", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    const kirche = (await objects(ctx, admin)).maps.find((map) => map.id === "kirche");
+    expect(kirche?.portals.every((item) => item.showIndicator)).toBe(true);
+
+    const off = await setIndicator(ctx, admin, "kirche", "zum-garten", { showIndicator: false });
+    expect(off.statusCode).toBe(200);
+    const list = off.json<WorldObjects>().maps.find((map) => map.id === "kirche");
+    expect(list?.portals.find((item) => item.name === "zum-garten")?.showIndicator).toBe(false);
+    expect((await world(ctx, admin)).indicators).toEqual([
+      { map: "kirche", object: "zum-garten", showIndicator: false },
+    ]);
+
+    await setIndicator(ctx, admin, "kirche", "zum-garten", { showIndicator: true });
+    expect((await world(ctx, admin)).indicators).toEqual([]);
+    const entries = ctx.event.auditEntries().filter((item) => item.action === "world.indicator");
+    expect(entries.map((item) => item.details)).toEqual([
+      { map: "kirche", object: "zum-garten" },
+      { map: "kirche", object: "zum-garten" },
+    ]);
+  });
+
+  it("[GAME-41] the object must exist, the body is a boolean, and only admins set it", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -1309,7 +1334,8 @@ describe("the edge indicator and label of an object or NPC (GAME-26, GAME-41)", 
     expect(gone.statusCode).toBe(404);
     expect(gone.json<{ error: { code: string } }>().error.code).toBe("object_not_found");
     expect(
-      (await setIndicator(ctx, admin, "kirche", "zum-garten", { showIndicator: false })).statusCode,
+      (await setIndicator(ctx, admin, "kirche", "zum-nirgendwo", { showIndicator: false }))
+        .statusCode,
     ).toBe(404);
     expect(
       (await setIndicator(ctx, admin, "kirche", "altar", { showIndicator: "no" })).statusCode,

@@ -974,7 +974,13 @@ export class WorldScene extends Phaser.Scene {
       if (area.portal !== undefined) {
         // A portal of format version 3 is clickable, but its indicator keeps the arrow and the name of the map it
         // leads to, so that it can be told from a clickable object (GAME-26).
-        if (!portalWantsIndicator(area.portal.targetMap !== undefined)) continue;
+        if (
+          !portalWantsIndicator(
+            area.portal.targetMap !== undefined,
+            indicatorShown(world.showIndicator, npcKey(map.id, area.name)),
+          )
+        )
+          continue;
         const portalBox = bounds(area.objectId, area.polygon);
         sources.push({
           id: `portal:${area.name}`,
@@ -1008,7 +1014,13 @@ export class WorldScene extends Phaser.Scene {
       });
     }
     for (const portal of map.portals) {
-      if (!portalWantsIndicator(portal.targetMap !== undefined)) continue;
+      if (
+        !portalWantsIndicator(
+          portal.targetMap !== undefined,
+          indicatorShown(world.showIndicator, npcKey(map.id, portal.name)),
+        )
+      )
+        continue;
       const box = bounds(portal.objectId, portal.polygon);
       sources.push({
         id: `portal:${portal.name}`,

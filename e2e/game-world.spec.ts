@@ -21,7 +21,7 @@ import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json"
 
 /**
  * After every test the settings that tests change are as the others expect them: guest access on, the sexton back at his
- * preset action and the indicators of the altar, the sexton and osterei on, and the dialogues that tests made for him gone (MAP-19, MAP-21,
+ * preset action and the indicators of the altar, the sexton, osterei and the portal zum-garten on, and the dialogues that tests made for him gone (MAP-19, MAP-21,
  * GAME-41). A test that fails halfway has not put them back itself. The API is used, not the pages: it is quick, and
  * works after a timeout. The admin is a fresh one, because the test's own session may be gone.
  */
@@ -37,7 +37,7 @@ test.afterEach(async ({ browser, baseURL }) => {
     await page.request.put("/api/admin/world/guest-access", { headers, data: { enabled: true } });
     await assignAction(page, "kirche", "kuester", null);
     await assignAction(page, "kirche", "altar", null);
-    for (const object of ["altar", "kuester", "osterei"]) {
+    for (const object of ["altar", "kuester", "osterei", "zum-garten"]) {
       await page.request.put(`/api/admin/world/objects/kirche/${object}/indicator`, {
         headers,
         data: { showIndicator: true },
@@ -1446,7 +1446,7 @@ test("[GAME-38][GAME-36] a tap on the sexton walks the player to him, he waits a
   await page.screenshot({ path: testInfo.outputPath("game-npc-tap.png") });
 });
 
-/** Opens the tab Objekte & Portale of Erlebniswelt on the map of the church. */
+/** Opens the tab Objekte, NPCs & Portale of Erlebniswelt on the map of the church. */
 async function openObjects(page: Page): Promise<void> {
   await page.goto("/admin/world");
   await page.getByRole("button", { name: de.admin.world.tabObjects }).click();
@@ -1612,6 +1612,29 @@ test("[GAME-37][CNT-09] an object and an NPC with a greeting show it in a speech
     30_000,
   );
   await expect(dialogue).toContainText("Wirt");
+});
+
+test("[GAME-26][GAME-41] the admin turns the indicator of a portal off in its own card; in the game the portal has no arrow at the edge, while the object's indicator stays", async ({
+  page,
+  context,
+}) => {
+  // The same phone-sized view as above, where the portal zum-garten has its arrow when its setting is on.
+  await page.setViewportSize({ width: 360, height: 420 });
+  await signInAsAdmin(page, context);
+  await setIndicator(page, "kuester", false);
+  await openObjects(page);
+  const portals = page.getByRole("region", { name: "Portale (1)" });
+  const checkbox = portals.getByRole("checkbox", {
+    name: "Randhinweis und Label von zum-garten zeigen",
+  });
+  await expect(checkbox).toBeChecked();
+  await checkbox.click();
+  await expect(page.getByText(de.admin.world.objects.saved)).toBeVisible();
+  await expect(checkbox).not.toBeChecked();
+
+  await enterGame(page);
+  await expect(page.locator('[data-indicator="object:altar"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-indicator="portal:zum-garten"]')).toHaveCount(0);
 });
 
 test("[GAME-26][GAME-41] a long name is not cut off: the label of an object in sight stays on one line when the view allows, the label of an edge indicator wraps", async ({

@@ -713,10 +713,10 @@ export const worldNpcSchema = z.object({
 });
 export type WorldNpc = z.infer<typeof worldNpcSchema>;
 
-/** `PUT /api/admin/world/objects/:map/:object/indicator`: whether the object or NPC shows its indicator and label. */
+/** `PUT /api/admin/world/objects/:map/:object/indicator`: whether the object, NPC or portal shows its indicator and label. */
 export const worldIndicatorRequestSchema = z.strictObject({ showIndicator: z.boolean() });
 
-/** The setting `showIndicator` of an object or NPC of a map, by the map's id and its Tiled name. */
+/** The setting `showIndicator` of an object, NPC or portal of a map, by the map's id and its Tiled name. */
 export const worldIndicatorSettingSchema = z.strictObject({
   map: z.string(),
   object: z.string(),
@@ -724,11 +724,13 @@ export const worldIndicatorSettingSchema = z.strictObject({
 });
 export type WorldIndicatorSetting = z.infer<typeof worldIndicatorSettingSchema>;
 
-/** One portal of a map, read-only (MAP-15). */
+/** One portal of a map: its target is read-only (MAP-15); its indicator can be turned off like an object's. */
 export const worldPortalSchema = z.object({
   name: z.string(),
   targetMap: z.string().optional(),
   targetSpawn: z.string().optional(),
+  /** Whether the portal shows its edge indicator (the arrow) and its label in the game; on unless the admin turns it off. */
+  showIndicator: z.boolean().default(true),
 });
 
 /** `GET /api/admin/world/objects`: the objects of every map of the active world and what can be assigned. */
@@ -857,7 +859,7 @@ export const publicWorldSchema = z.object({
     .array(z.object({ map: z.string(), object: z.string(), greeting: z.string() }))
     .default([]),
   /**
-   * The objects and NPCs whose `showIndicator` the admin changed (GAME-26, GAME-41); every other object and NPC
+   * The objects, NPCs and portals whose `showIndicator` the admin changed (GAME-26, GAME-41); every other one
    * shows its edge indicator and label.
    */
   indicators: z.array(worldIndicatorSettingSchema).default([]),

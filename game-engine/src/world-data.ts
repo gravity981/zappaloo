@@ -90,7 +90,7 @@ export interface LoadedWorld {
   /** The greetings of the clickable objects that show a dialogue, by `<map id>/<object name>` (GAME-37, CNT-09). */
   greetings: Map<string, string>;
   /**
-   * The `showIndicator` the admin set for objects and NPCs, by `<map id>/<name>`; one that is not listed shows its edge
+   * The `showIndicator` the admin set for objects, NPCs and portals, by `<map id>/<name>`; one that is not listed shows its edge
    * indicator and label (GAME-26, GAME-41).
    */
   showIndicator: Map<string, boolean>;

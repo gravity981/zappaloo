@@ -285,7 +285,7 @@ const site = {
   start: { heroImageId: null, heroAlt: null, countdown: true },
 };
 
-describe("game world › Objekte & Portale (MAP-15)", () => {
+describe("game world › Objekte, NPCs & Portale (MAP-15)", () => {
   const objects = {
     maps: [
       {
@@ -327,8 +327,11 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
       "GET /api/content": () => ({ status: 200, body: site }),
     });
     renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
-    expect(await screen.findByText("Anklickbare Objekte und NPCs (3)")).toBeVisible();
+    user.click(await screen.findByRole("button", { name: "Objekte, NPCs & Portale" }));
+    expect(await screen.findByText("Anklickbare Objekte (3)")).toBeVisible();
+    // Objects, NPCs and portals are three cards of their own; a card without entries says so.
+    expect(screen.getByRole("region", { name: "NPCs (0)" })).toBeVisible();
+    expect(screen.getByText("Keine NPCs auf dieser Karte.")).toBeVisible();
     // The select shows the action that applies; the preset has its own column.
     const altar = screen.getByRole("combobox", { name: "Aktion von Programm" });
     expect(altar).toHaveValue("page:programme");
@@ -343,10 +346,12 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
     expect(screen.getByText("Portale (1)")).toBeVisible();
     expect(screen.getByText("zum-garten")).toBeVisible();
     expect(screen.getByText("→ Garten · Spawn «start»")).toBeVisible();
-    // Portals are read-only: nothing to change in their list.
+    // The target of a portal is read-only (no select); its indicator is a checkbox like an object's.
+    const portals = within(screen.getByRole("region", { name: "Portale (1)" }));
+    expect(portals.queryByRole("combobox")).toBeNull();
     expect(
-      within(screen.getByRole("region", { name: "Portale (1)" })).queryByRole("combobox"),
-    ).toBeNull();
+      portals.getByRole("checkbox", { name: "Randhinweis und Label von zum-garten zeigen" }),
+    ).toBeChecked();
   });
 
   it("[MAP-15] picking an action saves it at once; the preset can be restored", async () => {
@@ -361,7 +366,7 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
       "PUT /api/admin/world/objects/kirche/altar": () => ({ status: 200, body: objects }),
     });
     renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
+    user.click(await screen.findByRole("button", { name: "Objekte, NPCs & Portale" }));
     const altar = await screen.findByRole("combobox", { name: "Aktion von Programm" });
     fireEvent.change(altar, { target: { value: "page:p/anreise" } });
     expect(await screen.findByText("Gespeichert.")).toBeVisible();
@@ -391,12 +396,12 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
       }),
     });
     renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
+    user.click(await screen.findByRole("button", { name: "Objekte, NPCs & Portale" }));
     expect(await screen.findByText(/Noch keine Welt importiert/)).toBeVisible();
   });
 });
 
-describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
+describe("game world › Objekte, NPCs & Portale › NPCs (MAP-21, GAME-37)", () => {
   const withNpcs = {
     maps: [
       {
@@ -433,17 +438,19 @@ describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
       ...extra,
     });
     renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
-    await screen.findByText("Anklickbare Objekte und NPCs (3)");
+    user.click(await screen.findByRole("button", { name: "Objekte, NPCs & Portale" }));
+    await screen.findByText("Anklickbare Objekte (1)");
     return calls;
   };
 
-  it("[MAP-21] a map's NPCs are rows of the same table as its objects, marked as NPCs, with the action, the preset of the Tiled file and the indicator; they have no name or short dialog of their own", async () => {
+  it("[MAP-21] a map's NPCs are rows of a card of their own, with the same columns as an object: the action, the preset of the Tiled file and the indicator; they have no name or short dialog of their own", async () => {
     await open();
     const sexton = screen.getByRole("combobox", { name: "Aktion von Küster" }).closest("tr");
     expect(sexton).not.toBeNull();
     if (sexton === null) return;
-    expect(within(sexton).getByText("NPC")).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "NPCs (2)" })).getByText("kuester"),
+    ).toBeVisible();
     expect(within(sexton).getByText("kuester")).toBeVisible();
     expect(within(sexton).getByRole("combobox")).toHaveValue("page:programme");
     // The third column is the preset of the Tiled file.
@@ -451,19 +458,25 @@ describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
     expect(
       within(sexton).getByRole("checkbox", { name: "Randhinweis und Label von Küster zeigen" }),
     ).toBeChecked();
-    // An NPC without a preset in Tiled is listed too, and an object is not marked as an NPC.
-    const gardener = screen.getByRole("combobox", { name: "Aktion von gaertner" }).closest("tr");
-    expect(gardener && within(gardener).getByText("NPC")).toBeVisible();
-    const altar = screen.getByRole("combobox", { name: "Aktion von Programm" }).closest("tr");
-    expect(altar && within(altar).queryByText("NPC")).toBeNull();
+    // An NPC without a preset in Tiled is listed too; the object is in the other card, and nothing is marked "NPC".
+    expect(screen.getByRole("combobox", { name: "Aktion von gaertner" })).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "Anklickbare Objekte (1)" })).getByRole(
+        "combobox",
+        {
+          name: "Aktion von Programm",
+        },
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("NPC")).toBeNull();
     // The name and the greeting of a figure are those of its dialogue: there is nothing to type here.
     expect(screen.queryByLabelText(/Kurzer Dialog/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Speichern/ })).toBeNull();
-    // The map without NPCs and objects says so.
+    // The map without objects, NPCs and portals says so in each card.
     user.click(screen.getByRole("button", { name: "Garten" }));
-    expect(
-      screen.getByText("Diese Karte hat keine anklickbaren Objekte und keine Figuren."),
-    ).toBeVisible();
+    expect(screen.getByText("Keine anklickbaren Objekte auf dieser Karte.")).toBeVisible();
+    expect(screen.getByText("Keine NPCs auf dieser Karte.")).toBeVisible();
+    expect(screen.getByText("Keine Portale auf dieser Karte.")).toBeVisible();
   });
 
   it("[MAP-21][GAME-38] the action of an NPC is picked like an object's and saved at once; the preset can be restored", async () => {
@@ -484,7 +497,7 @@ describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
   });
 });
 
-describe("game world › Objekte & Portale › indicator and label (GAME-26, GAME-41)", () => {
+describe("game world › Objekte, NPCs & Portale › indicator and label (GAME-26, GAME-41)", () => {
   const list = {
     maps: [
       {
@@ -495,7 +508,7 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
           { name: "glocke", hidden: false, missing: false, showIndicator: false },
         ],
         npcs: [{ name: "kuester", label: "Küster", missing: false, showIndicator: false }],
-        portals: [],
+        portals: [{ name: "zum-garten", targetMap: "kirche", showIndicator: false }],
       },
     ],
     startMap: "kirche",
@@ -503,7 +516,7 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
     dialogues: [],
   };
 
-  it("[GAME-41] each object and NPC has a checkbox for its indicator and label, which shows what is set and saves at once", async () => {
+  it("[GAME-41] each object, NPC and portal has a checkbox for its indicator and label, which shows what is set and saves at once", async () => {
     const calls = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world": () => ({
@@ -514,9 +527,13 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
       "GET /api/content": () => ({ status: 200, body: site }),
       "PUT /api/admin/world/objects/kirche/altar/indicator": () => ({ status: 200, body: list }),
       "PUT /api/admin/world/objects/kirche/kuester/indicator": () => ({ status: 200, body: list }),
+      "PUT /api/admin/world/objects/kirche/zum-garten/indicator": () => ({
+        status: 200,
+        body: list,
+      }),
     });
     renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
+    user.click(await screen.findByRole("button", { name: "Objekte, NPCs & Portale" }));
     const altar = await screen.findByRole("checkbox", {
       name: "Randhinweis und Label von Programm zeigen",
     });
@@ -528,11 +545,18 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
       name: "Randhinweis und Label von Küster zeigen",
     });
     expect(sexton).not.toBeChecked();
+    // A portal has the same checkbox (story 6.4n).
+    const portal = screen.getByRole("checkbox", {
+      name: "Randhinweis und Label von zum-garten zeigen",
+    });
+    expect(portal).not.toBeChecked();
     user.click(altar);
     user.click(sexton);
+    user.click(portal);
     await waitFor(() => {
       expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
         { showIndicator: false },
+        { showIndicator: true },
         { showIndicator: true },
       ]);
     });

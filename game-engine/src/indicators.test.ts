@@ -39,6 +39,13 @@ describe("which objects get an indicator (GAME-26, GAME-41)", () => {
     expect(portalWantsIndicator(true)).toBe(true);
     expect(portalWantsIndicator(false)).toBe(false);
   });
+
+  it("[GAME-26][GAME-41] a portal whose setting is off has neither arrow nor label, a portal not listed keeps both", () => {
+    const settings = new Map([["kirche/zum-garten", false]]);
+    expect(portalWantsIndicator(true, indicatorShown(settings, "kirche/zum-garten"))).toBe(false);
+    expect(portalWantsIndicator(true, indicatorShown(settings, "kirche/zur-party"))).toBe(true);
+    expect(portalWantsIndicator(true, indicatorShown(new Map(), "kirche/zum-garten"))).toBe(true);
+  });
 });
 
 describe("whether an object is outside the view (GAME-26)", () => {

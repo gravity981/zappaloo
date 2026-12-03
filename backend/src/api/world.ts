@@ -202,7 +202,7 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     },
   );
 
-  // Whether a clickable object or an NPC shows its edge indicator and label in the game; live at once.
+  // Whether a clickable object, an NPC or a portal shows its edge indicator and label in the game; live at once.
   app.put(
     "/api/admin/world/objects/:map/:object/indicator",
     {
