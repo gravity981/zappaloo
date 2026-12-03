@@ -34,7 +34,12 @@ declare global {
                 tappable: boolean;
                 bubble: boolean;
               }[];
-              atmosphere: { fog: boolean; clouds: number; flyers: number };
+              atmosphere: {
+                fog: boolean;
+                clouds: number;
+                flyers: number;
+                flight?: { x: number; y: number; path: "level" | "grid" };
+              };
               tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
               walls: number[];
               special: { rings: number; clouds: number; offsets: number[]; sparkles: number };

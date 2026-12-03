@@ -7,8 +7,12 @@ import {
   pixelLabFlyerSchema,
   WORLD_DIRECTIONS,
   WORLD_FILE_SEGMENT,
+  worldFlyerSchema,
+  WORLD_FLYER_FILE,
   WORLD_FLYER_FOLDER,
+  WORLD_FLYER_FRAME_PATTERN,
   WORLD_FLYER_METADATA,
+  WORLD_FLYER_STILL_FOLDERS,
   WORLD_FLYER_STILLS,
   WORLD_LIMITS,
 } from "@zappaloo/shared";
@@ -56,6 +60,11 @@ export function checkFlyers(
       : checkStill(images, folder, paths, label);
     findings.push(...flyer.findings);
     for (const path of flyer.named) named.add(path);
+    const flight = `${folder}${WORLD_FLYER_FILE}`;
+    if (files.has(flight)) {
+      named.add(flight);
+      findings.push(...checkFlight(files.get(flight) ?? Buffer.alloc(0), flight, label));
+    }
   }
   // Every file of `ambient/` belongs to a flyer: a file beside the folders (the old metadata of the bird of format version
   // 3 among them), or one a flyer does not name, is a mistake.
@@ -72,7 +81,22 @@ interface FlyerResult {
   named: Set<string>;
 }
 
-/** A still flyer: `east.png` and/or `west.png`, at most 256 × 128 pixels, all of one size. */
+/** The `flyer.json` of a flyer (story 6.4o): exactly the field `path`, `level` or `grid`. */
+function checkFlight(bytes: Buffer, path: string, label: string): WorldFinding[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(bytes.toString("utf8")) as unknown;
+  } catch {
+    return [errorFinding(path, "flyer_path", "not valid JSON", label)];
+  }
+  const parsed = worldFlyerSchema.safeParse(raw);
+  return parsed.success ? [] : [errorFinding(path, "flyer_path", zodDetail(parsed.error), label)];
+}
+
+/**
+ * A still flyer: for each direction either a picture (`east.png`, `west.png`) or a folder of frames (`east/0.png`, …,
+ * numbered from 0 without a gap, 1 to 16), never both; at most 256 × 256 pixels, all of one size.
+ */
 function checkStill(
   images: Map<string, PngSize>,
   folder: string,
@@ -81,44 +105,77 @@ function checkStill(
 ): FlyerResult {
   const findings: WorldFinding[] = [];
   const named = new Set<string>();
-  const stills = Object.values(WORLD_FLYER_STILLS).map((file) => `${folder}${file}`);
-  const present = stills.filter((path) => paths.includes(path));
-  if (present.length === 0) {
-    findings.push(
-      errorFinding(
-        folder,
-        "flyer_still",
-        `a still flyer needs ${Object.values(WORLD_FLYER_STILLS).join(" or ")} (an animated one needs ${WORLD_FLYER_METADATA})`,
-        label,
-      ),
+  const fail = (path: string, detail: string): void => {
+    findings.push(errorFinding(path, "flyer_still", detail, label));
+  };
+  const pictures: string[] = [];
+  let flies = false;
+  for (const direction of ["east", "west"] as const) {
+    const picture = `${folder}${WORLD_FLYER_STILLS[direction]}`;
+    const frameFolder = `${folder}${WORLD_FLYER_STILL_FOLDERS[direction]}`;
+    const hasPicture = paths.includes(picture);
+    const numbered = paths
+      .filter(
+        (path) => path.startsWith(frameFolder) && !path.slice(frameFolder.length).includes("/"),
+      )
+      .map((path) => ({ path, name: path.slice(frameFolder.length) }))
+      .filter((frame) => WORLD_FLYER_FRAME_PATTERN.test(frame.name))
+      .map((frame) => ({ path: frame.path, number: Number.parseInt(frame.name, 10) }))
+      .sort((a, b) => a.number - b.number);
+    if (hasPicture && numbered.length > 0) {
+      fail(
+        picture,
+        `${direction} has a picture and a folder of frames (${WORLD_FLYER_STILL_FOLDERS[direction]}); a direction has one or the other`,
+      );
+    }
+    if (hasPicture) {
+      flies = true;
+      named.add(picture);
+      pictures.push(picture);
+    }
+    if (numbered.length === 0) continue;
+    flies = true;
+    const limit = WORLD_LIMITS.stillFlyerFrames;
+    if (numbered.some((frame, index) => frame.number !== index)) {
+      fail(
+        frameFolder,
+        `the frames of ${direction} must be numbered 0.png, 1.png, … one after the other, without a gap`,
+      );
+    }
+    if (numbered.length > limit.max) {
+      fail(
+        frameFolder,
+        `${String(numbered.length)} frames in ${direction}; at most ${String(limit.max)}`,
+      );
+    }
+    for (const frame of numbered) {
+      named.add(frame.path);
+      pictures.push(frame.path);
+    }
+  }
+  if (!flies) {
+    fail(
+      folder,
+      `a still flyer needs a picture or a folder of frames for ${Object.values(WORLD_FLYER_STILLS).join(" or ")} (an animated one needs ${WORLD_FLYER_METADATA})`,
     );
   }
   const max = WORLD_LIMITS.stillFlyer;
   let first: PngSize | undefined;
-  for (const path of present) {
-    named.add(path);
+  for (const path of pictures) {
     const size = images.get(path);
     if (size === undefined) continue;
     if (size.width > max.width || size.height > max.height) {
-      findings.push(
-        errorFinding(
-          path,
-          "flyer_still",
-          `the picture is ${String(size.width)} × ${String(size.height)}; at most ${String(max.width)} × ${String(max.height)} pixels`,
-          label,
-        ),
+      fail(
+        path,
+        `the picture is ${String(size.width)} × ${String(size.height)}; at most ${String(max.width)} × ${String(max.height)} pixels`,
       );
     } else if (
       first !== undefined &&
       (first.width !== size.width || first.height !== size.height)
     ) {
-      findings.push(
-        errorFinding(
-          path,
-          "flyer_still",
-          `the picture is ${String(size.width)} × ${String(size.height)}; the other is ${String(first.width)} × ${String(first.height)}, and all pictures of a flyer are the same size`,
-          label,
-        ),
+      fail(
+        path,
+        `the picture is ${String(size.width)} × ${String(size.height)}; the other is ${String(first.width)} × ${String(first.height)}, and all pictures of a flyer are the same size`,
       );
     }
     first ??= size;

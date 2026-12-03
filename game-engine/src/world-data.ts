@@ -38,6 +38,8 @@ export interface FlyerData {
   /** The canvas of every frame, in pixels. */
   size: { width: number; height: number };
   flying: { east: string[]; west: string[] };
+  /** How it flies (story 6.4o): straight across the view, or along the map's grid axis. */
+  path: "level" | "grid";
 }
 
 /** A picture packed into an atlas (MAP-30): the texture of its page and its rectangle there. */
@@ -184,6 +186,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
       flyers.push({
         size: frames.size,
         flying: { east: frames.east.map(key), west: frames.west.map(key) },
+        path: frames.path,
       });
     }
   }

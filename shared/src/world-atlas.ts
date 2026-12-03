@@ -65,6 +65,8 @@ export const worldAtlasFlyerSchema = z.strictObject({
   size: sizeSchema,
   east: z.array(z.string()),
   west: z.array(z.string()),
+  /** The flight path (story 6.4o): `level` unless the flyer has a `flyer.json` that says `grid`. */
+  path: z.enum(["level", "grid"]).default("level"),
 });
 
 /** `atlas/index.json`. A picture that is not listed (larger than a page, or of a sheet tileset) is a single file. */

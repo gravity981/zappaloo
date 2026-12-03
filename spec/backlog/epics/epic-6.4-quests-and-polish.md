@@ -320,7 +320,9 @@ Mock screens: the tab "Objekte, NPCs & Portale" of Erlebniswelt (renamed from "O
 Requirements: none new.
 Re-verified: GAME-26 (changed), GAME-41 (changed), MAP-21, CNT-09.
 
-### Story 6.4o – Flyers along the grid, and larger, animated still flyers
+### Story 6.4o – Flyers along the grid, and larger, animated still flyers — Done (2026-12-03)
+
+Decided at the start (2026-12-03): all five recommendations taken; the horizontal speed stays for a grid flight.
 
 World format 4 (decision 20). Extends 6.4f.2 before v4.0.0 is released; independent of the other open stories. Needed for the wedding plane of the world project (proposals 3.8 and 3.9 of its `upstream-proposals.md`, in `world/`, which is gitignored: nothing of its content enters the repository).
 - **To decide at the start of the story** (recommendation first):

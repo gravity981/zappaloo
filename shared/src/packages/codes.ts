@@ -43,6 +43,7 @@ export const WORLD_FINDING_CODES = [
   "flyer_metadata",
   "flyer_frame",
   "flyer_still",
+  "flyer_path",
   // The tile animations of format version 3
   "map_animation",
   // The loading animation of format version 3

@@ -825,22 +825,33 @@ function bird(): Record<string, Buffer> {
   return files;
 }
 
-/** The size of the pictures of the still airplane of the test world (not square, with room for the banner). */
-export const AIRPLANE_SIZE = { width: 48, height: 16 };
+/** The size of the pictures of the still airplane of the test world: larger than 256 × 128 (6.4o), with room for the banner. */
+export const AIRPLANE_SIZE = { width: 256, height: 160 };
 
-/** The airplane with a banner, a still flyer: one picture per direction, no metadata (6.4f.2). */
+/**
+ * The airplane with a banner, a still flyer (6.4f.2): a picture to the west and, to the east, two frames in a folder
+ * (6.4o, the propeller turns); `flyer.json` makes it fly along the grid.
+ */
 function airplane(): Record<string, Buffer> {
-  const picture = (flip: boolean) =>
+  const picture = (flip: boolean, propeller: boolean) =>
     encodePngPixels(AIRPLANE_SIZE.width, AIRPLANE_SIZE.height, (x, y) => {
       const at = flip ? AIRPLANE_SIZE.width - 1 - x : x;
-      // The plane at the front, the banner behind it.
-      const plane = at >= 36 && y >= 5 && y < 10;
-      const banner = at < 34 && y >= 3 && y < 13;
-      return [plane ? 180 : 250, plane ? 60 : 240, plane ? 60 : 200, plane || banner ? 255 : 0];
+      // The plane at the front, the banner behind it, and the propeller at the very nose.
+      const plane = at >= 200 && at < 244 && y >= 70 && y < 90;
+      const banner = at < 196 && y >= 60 && y < 100;
+      const blade = at >= 244 && (propeller ? y >= 60 && y < 100 : y >= 76 && y < 84);
+      return [
+        plane || blade ? 180 : 250,
+        plane || blade ? 60 : 240,
+        plane || blade ? 60 : 200,
+        plane || banner || blade ? 255 : 0,
+      ];
     });
   return {
-    "ambient/flyers/airplane/east.png": picture(false),
-    "ambient/flyers/airplane/west.png": picture(true),
+    "ambient/flyers/airplane/flyer.json": json({ path: "grid" }),
+    "ambient/flyers/airplane/east/0.png": picture(false, false),
+    "ambient/flyers/airplane/east/1.png": picture(false, true),
+    "ambient/flyers/airplane/west.png": picture(true, false),
   };
 }
 

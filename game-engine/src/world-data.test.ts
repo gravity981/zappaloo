@@ -426,6 +426,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           size: { width: 48, height: 16 },
           east: [],
           west: ["ambient/flyers/airplane/west.png"],
+          path: "grid" as const,
         },
       },
     };
@@ -455,7 +456,9 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(airplane).toEqual({
       size: { width: 48, height: 16 },
       flying: { east: [], west: ["frame:$flyer/airplane:west.png"] },
+      path: "grid",
     });
+    expect(bird?.path).toBe("level");
     // Packed pictures are frames of their pages; the pages they use are loaded, an unused one is not.
     expect(world.atlases.frames.get("frame:guest:walk-south.png")).toEqual({
       texture: "atlas:atlas/figure-guest-1.png",

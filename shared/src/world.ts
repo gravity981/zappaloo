@@ -40,8 +40,10 @@ export const WORLD_LIMITS = {
   walkFrames: { min: 1, max: 16 },
   /** The flying frames of one direction of an animated flyer (format version 3). */
   flyFrames: { min: 1, max: 16 },
-  /** The size of a picture of a still flyer, at most (format version 4, story 6.4f.2); all pictures of one flyer are the same size. */
-  stillFlyer: { width: 256, height: 128 },
+  /** The size of a picture of a still flyer, at most (format version 4, stories 6.4f.2 and 6.4o); all pictures of one flyer are the same size. */
+  stillFlyer: { width: 256, height: 256 },
+  /** The frames of one direction of a still flyer that has a folder of frames instead of one picture (story 6.4o). */
+  stillFlyerFrames: { min: 1, max: 16 },
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
@@ -305,6 +307,23 @@ export const WORLD_FLYER_FOLDER = "ambient/flyers/";
 export const WORLD_FLYER_METADATA = "metadata.json";
 /** The pictures of a still flyer, in its folder, one per direction it flies. */
 export const WORLD_FLYER_STILLS = { east: "east.png", west: "west.png" } as const;
+/** The folders of the frames of a still flyer, in its folder, in place of a picture: `east/0.png`, `east/1.png`, … (story 6.4o). */
+export const WORLD_FLYER_STILL_FOLDERS = { east: "east/", west: "west/" } as const;
+/** The name of a frame of a still flyer in its direction's folder: a number from 0 up and `.png`. */
+export const WORLD_FLYER_FRAME_PATTERN = /^(0|[1-9][0-9]{0,2})\.png$/;
+/** The optional file of a flyer, in its folder: how it flies (story 6.4o). */
+export const WORLD_FLYER_FILE = "flyer.json";
+
+/** How a flyer flies: along the screen (`level`, the default) or along the grid axis of the map that runs downward in its direction (`grid`). */
+export const WORLD_FLYER_PATHS = ["level", "grid"] as const;
+export type WorldFlyerPath = (typeof WORLD_FLYER_PATHS)[number];
+
+/** `ambient/flyers/<name>/flyer.json` (story 6.4o): the flight path of an animated or a still flyer. */
+export const worldFlyerSchema = z.strictObject({
+  $schema: z.string().optional(),
+  path: z.enum(WORLD_FLYER_PATHS),
+});
+export type WorldFlyer = z.infer<typeof worldFlyerSchema>;
 
 /** The loading animation (a PNG per frame and a JSON with the delays) and its still image in a package of format version 3 (14.4, MAP-29). */
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";

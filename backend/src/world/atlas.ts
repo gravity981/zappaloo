@@ -13,9 +13,13 @@ import sharp from "sharp";
 import { z } from "zod";
 import {
   pixelLabFlyerSchema,
+  worldFlyerSchema,
+  WORLD_FLYER_FILE,
   WORLD_FLYER_FOLDER,
   WORLD_FLYER_METADATA,
+  WORLD_FLYER_STILL_FOLDERS,
   WORLD_FLYER_STILLS,
+  WORLD_LIMITS,
   pixelLabDirectionsSchema,
   pixelLabMetadataSchema,
   WORLD_ATLAS_DIR,
@@ -127,6 +131,17 @@ function figureFrames(figure: WorldFigure, read: AtlasSource["read"]): WorldAtla
   };
 }
 
+/** The flight path of a flyer from its `flyer.json` (story 6.4o); `level` without one (the validator has refused a wrong one). */
+function flightPath(bytes: Buffer | undefined): "level" | "grid" {
+  if (bytes === undefined) return "level";
+  try {
+    const parsed = worldFlyerSchema.safeParse(JSON.parse(bytes.toString("utf8")));
+    return parsed.success ? parsed.data.path : "level";
+  } catch {
+    return "level";
+  }
+}
+
 /**
  * The pictures of the flyers (format version 4): the flight of an animated one in its two directions, the picture of a
  * still one; the standing frames of an animated one are packed too. A still flyer's size is the size of its pictures.
@@ -140,34 +155,46 @@ function flyerFrames(
   for (const name of names) {
     const folder = `${WORLD_FLYER_FOLDER}${name}/`;
     const metadata = `${folder}${WORLD_FLYER_METADATA}`;
+    const path = flightPath(read(`${folder}${WORLD_FLYER_FILE}`));
     const bytes = read(metadata);
     if (bytes !== undefined) {
       const state = pixelLabFlyerSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
       if (state === undefined) continue;
-      const path = (frame: string) => frameIn(metadata, frame);
+      const framePath = (frame: string) => frameIn(metadata, frame);
       const flying = state.frames.animations.flying;
       flyers[name] = {
+        path,
         size: { width: state.character.size.width, height: state.character.size.height },
-        east: flying.east.map(path),
-        west: flying.west.map(path),
+        east: flying.east.map(framePath),
+        west: flying.west.map(framePath),
       };
       units.push([
-        ...WORLD_DIRECTIONS.map((direction) => path(state.frames.rotations[direction])),
+        ...WORLD_DIRECTIONS.map((direction) => framePath(state.frames.rotations[direction])),
         ...flyers[name].east,
         ...flyers[name].west,
       ]);
       continue;
     }
-    const still = (file: string): string[] =>
-      read(`${folder}${file}`) === undefined ? [] : [`${folder}${file}`];
-    const east = still(WORLD_FLYER_STILLS.east);
-    const west = still(WORLD_FLYER_STILLS.west);
+    // A direction has its picture or a folder of numbered frames (story 6.4o).
+    const still = (direction: "east" | "west"): string[] => {
+      const file = `${folder}${WORLD_FLYER_STILLS[direction]}`;
+      if (read(file) !== undefined) return [file];
+      const frames: string[] = [];
+      for (let number = 0; number < WORLD_LIMITS.stillFlyerFrames.max; number++) {
+        const frame = `${folder}${WORLD_FLYER_STILL_FOLDERS[direction]}${String(number)}.png`;
+        if (read(frame) === undefined) break;
+        frames.push(frame);
+      }
+      return frames;
+    };
+    const east = still("east");
+    const west = still("west");
     const picture = east[0] ?? west[0];
     const bytesOfPicture = picture === undefined ? undefined : read(picture);
     if (bytesOfPicture === undefined) continue;
     const size = pngSize(bytesOfPicture);
     if (size === undefined) continue;
-    flyers[name] = { size, east, west };
+    flyers[name] = { size, east, west, path };
     units.push([...east, ...west]);
   }
   return { flyers, units };

@@ -112,11 +112,14 @@ describe("world atlases", () => {
     // and the size of its pictures.
     expect(Object.keys(index.flyers)).toEqual(["airplane", "bird"]);
     expect(index.flyers.bird?.east.length).toBeGreaterThan(1);
+    // The airplane flies along the grid (flyer.json) and has two frames to the east in a folder (6.4o).
     expect(index.flyers.airplane).toEqual({
-      size: { width: 48, height: 16 },
-      east: ["ambient/flyers/airplane/east.png"],
+      size: { width: 256, height: 160 },
+      east: ["ambient/flyers/airplane/east/0.png", "ambient/flyers/airplane/east/1.png"],
       west: ["ambient/flyers/airplane/west.png"],
+      path: "grid",
     });
+    expect(index.flyers.bird?.path).toBe("level");
     for (const flyer of Object.values(index.flyers)) {
       for (const path of [...flyer.east, ...flyer.west]) {
         expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);

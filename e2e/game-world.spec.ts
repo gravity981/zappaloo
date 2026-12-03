@@ -1098,7 +1098,7 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   expect(reduced.atmosphere.fog).toBe(["kirche", "garten"].includes(reduced.mapId));
 });
 
-test("[GAME-32] now and then one of the world's flyers crosses the view", async ({
+test("[GAME-32][MAP-20] now and then one of the world's flyers crosses the view, and the airplane flies along the grid", async ({
   page,
   context,
 }, testInfo) => {
@@ -1110,6 +1110,16 @@ test("[GAME-32] now and then one of the world's flyers crosses the view", async 
   expect((await gameState(page)).atmosphere.flyers).toBe(0);
   await advanceUntil(page, async () => (await gameState(page)).atmosphere.flyers >= 1, 40_000, 500);
   await page.screenshot({ path: testInfo.outputPath("game-flyers.png") });
+  // With the lowest random number the flight is the test world's airplane to the east. Its `flyer.json` says `grid`, so it
+  // moves along the map's grid axis: right and down at the slope tileHeight / tileWidth (6.4o).
+  const first = (await gameState(page)).atmosphere.flight;
+  expect(first?.path).toBe("grid");
+  await advance(page, 1000);
+  const later = (await gameState(page)).atmosphere.flight;
+  expect(later?.path).toBe("grid");
+  const run = (later?.x ?? 0) - (first?.x ?? 0);
+  expect(run).toBeGreaterThan(30);
+  expect(((later?.y ?? 0) - (first?.y ?? 0)) / run).toBeCloseTo(32 / 64, 2);
   // The flight leaves the view on the other side, and then there are none until the next one.
   await advanceUntil(
     page,

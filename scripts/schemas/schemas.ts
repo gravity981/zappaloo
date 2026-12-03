@@ -8,6 +8,7 @@ import {
   tiledMapSchema,
   worldCollectiblesSchema,
   worldFiguresV3Schema,
+  worldFlyerSchema,
   worldLoadingAnimationSchema,
   worldManifestSchema,
 } from "../../shared/src/world.ts";
@@ -22,6 +23,7 @@ export const SCHEMA_FILES: Record<string, z.ZodType> = {
   "world-figures.v4.schema.json": worldFiguresV3Schema,
   "world-map.v4.schema.json": tiledMapSchema,
   "world-collectibles.v4.schema.json": worldCollectiblesSchema,
+  "world-flyer.v4.schema.json": worldFlyerSchema,
   "world-loading-animation.v4.schema.json": worldLoadingAnimationSchema,
 };
 

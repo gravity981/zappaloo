@@ -20,6 +20,14 @@ const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
     codes: ["flyer_metadata"],
   },
   {
+    id: "flyer.path",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-20", "GAME-32"],
+    text: "An animated or a still flyer may have a `flyer.json` with exactly the field `path`, `level` or `grid`. A flyer without it flies `level`, as before: straight across the view. `grid` makes the flight follow the grid axis of the map that runs downward in the flight's direction, at the slope `tileHeight / tileWidth` of the map's grid (`east`: to the right and down, `west`: to the left and down), which is the direction a flyer drawn from above at 45° points in. The horizontal speed is the same for both.",
+    codes: ["flyer_path"],
+  },
+  {
     id: "flyer.frames",
     scope: "validator",
     severity: "error",
@@ -32,7 +40,7 @@ const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: `A still flyer has \`east.png\`, \`west.png\` or both, and no metadata: the game shows the picture without a frame animation and the flyer flies only the directions it has a picture for, so a banner's text is never mirrored. A picture need not be square: it is at most ${String(WORLD_LIMITS.stillFlyer.width)} × ${String(WORLD_LIMITS.stillFlyer.height)} pixels, and all pictures of one flyer are the same size.`,
+    text: `A still flyer has, for each direction it flies, either a picture (\`east.png\`, \`west.png\`) or a folder of frames (\`east/\`, \`west/\` with \`0.png\`, \`1.png\`, … numbered from 0 without a gap, ${range(WORLD_LIMITS.stillFlyerFrames.min, WORLD_LIMITS.stillFlyerFrames.max)} frames, played at 8 frames per second in a loop), never both for one direction, and no metadata. The flyer flies only the directions it has a picture or frames for, so a banner's text is never mirrored. A picture need not be square: it is at most ${String(WORLD_LIMITS.stillFlyer.width)} × ${String(WORLD_LIMITS.stillFlyer.height)} pixels, and all pictures and frames of one flyer are the same size.`,
     codes: ["flyer_still"],
   },
 ];
@@ -84,7 +92,7 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
     required: false,
     many: true,
     purpose:
-      "The folder of one flyer: animated (a PixelLab metadata file and its frames, in any sub-folders) or still (`east.png` and/or `west.png`).",
+      "The folder of one flyer: animated (a PixelLab metadata file and its frames, in any sub-folders) or still (`east.png` or a folder `east/` of frames, and/or the same for `west`), and optionally a `flyer.json`.",
   },
   {
     path: "ambient/flyers/<name>/metadata.json",
@@ -96,15 +104,25 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
       "The PixelLab metadata of an animated flyer, unchanged. Only the fields of 14.4 are read; the others are ignored. A flyer without it is a still flyer.",
   },
   {
+    path: "ambient/flyers/<name>/flyer.json",
+    match: /^ambient\/flyers\/[^/]+\/flyer\.json$/,
+    kind: "json",
+    required: false,
+    many: true,
+    purpose:
+      'How the flyer flies: `{ "path": "level" }` (the default, straight across the view) or `{ "path": "grid" }` (along the map\'s grid axis that runs downward in its direction). Animated and still flyers alike.',
+    schemaFile: "world-flyer.v4.schema.json",
+  },
+  {
     path: "ambient/flyers/<name>/{frame}.png",
     match: /^ambient\/flyers\/[^/]+\/(?:[^/]+\/)*[^/]+\.png$/,
     kind: "png",
     required: false,
     many: true,
     purpose:
-      "A picture of a flyer: the standing pose per direction and the flying frames of an animated one, named by its metadata; `east.png` and `west.png` of a still one, which fly to the east and to the west.",
+      "A picture of a flyer: the standing pose per direction and the flying frames of an animated one, named by its metadata; `east.png` and `west.png`, or the frames `east/<n>.png` and `west/<n>.png`, of a still one, which fly to the east and to the west.",
     sizeNote:
-      "the canvas of an animated flyer (`character.size` in its metadata); at most 256 × 128 pixels for a still flyer, all pictures of one flyer the same size",
+      "the canvas of an animated flyer (`character.size` in its metadata); at most 256 × 256 pixels for a still flyer, all pictures and frames of one flyer the same size",
   },
 ];
 
@@ -335,6 +353,11 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       label: "Radius of a sound",
       value: `${range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max)} tiles, on the ground`,
       requirement: "MAP-27",
+    },
+    {
+      label: "Frames per direction of a still flyer",
+      value: range(WORLD_LIMITS.stillFlyerFrames.min, WORLD_LIMITS.stillFlyerFrames.max),
+      requirement: "MAP-20",
     },
     {
       label: "Flying frames per direction",
@@ -721,7 +744,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `east.png` or `west.png` of a still flyer.",
+      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `flyer.json`, `east.png` or `west.png` or a numbered frame in `east/` or `west/` of a still flyer.",
       codes: ["file_unreferenced"],
     },
     {
@@ -818,7 +841,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
     },
     {
       date: "2026-12-02",
-      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the folder `ambient/bird/` becomes `ambient/flyers/` and the bird moves into a subfolder of its own, `ambient/flyers/<name>/`; the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 128 pixels, no metadata). Every flight picks one flyer and one of its directions at random. `ambient/bird/` is no longer read: rename the folder to `flyers` and move the bird into a subfolder of it. The map property `birds` is renamed `flyers` (a switch like `clouds` and `fog`, on unless `false`); `birds` is an unknown property and is reported (version 4 is not released yet, so the version number stays).",
+      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the folder `ambient/bird/` becomes `ambient/flyers/` and the bird moves into a subfolder of its own, `ambient/flyers/<name>/`; the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 256 pixels, no metadata). Story 6.4o added, before the release and so without a new version number, two optional extensions: a `flyer.json` of a flyer, `{ path: level | grid }` (without it a flyer flies level, as before), and for a still flyer a folder `east/` or `west/` of numbered frames in place of `east.png` or `west.png`, played at 8 frames per second. Every flight picks one flyer and one of its directions at random. `ambient/bird/` is no longer read: rename the folder to `flyers` and move the bird into a subfolder of it. The map property `birds` is renamed `flyers` (a switch like `clouds` and `fog`, on unless `false`); `birds` is an unknown property and is reported (version 4 is not released yet, so the version number stays).",
     },
   ],
 };

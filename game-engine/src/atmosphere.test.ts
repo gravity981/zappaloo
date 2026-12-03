@@ -11,9 +11,11 @@ import {
 } from "./clouds.ts";
 import {
   FLIGHT_EVERY_MS,
+  FLIGHT_HEIGHT,
   FLIGHT_SPEED,
   FlightSchedule,
   flightGone,
+  flyerFrame,
   flyFlight,
   makeFlight,
   nextFlightIn,
@@ -226,6 +228,92 @@ describe("the flyers (GAME-32)", () => {
     const started = west.x;
     flyFlight(west, 2000);
     expect(west.x).toBe(started - 2 * west.speed);
+  });
+
+  it("[GAME-32] a grid flight follows the map's grid axis: east to the right and down, west to the left and down, at the horizontal speed of a level one", () => {
+    const grid = [{ directions: ["east", "west"], margin, path: "grid" }] as const;
+    const slope = 0.5;
+    const east = makeFlight(view, grid, () => 0, slope);
+    const level = makeFlight(view, flyers, () => 0, slope);
+    const levelTop = level.y;
+    expect(east.slope).toBe(slope);
+    expect(level.slope).toBe(0);
+    const top = east.y;
+    flyFlight(east, 2000);
+    expect(east.x).toBe(view.x - margin + 2 * east.speed);
+    expect(east.y).toBeCloseTo(top + slope * 2 * east.speed);
+    // Same speed along x as a level flight, which does not sink.
+    flyFlight(level, 2000);
+    expect(level.x).toBeCloseTo(east.x);
+    expect(level.y).toBe(levelTop);
+    const west = makeFlight(view, grid, () => 0.999999, slope);
+    expect(west.direction).toBe("west");
+    const start = { x: west.x, y: west.y };
+    flyFlight(west, 1000);
+    expect(west.x).toBe(start.x - west.speed);
+    expect(west.y).toBeCloseTo(start.y + slope * west.speed);
+    // The slope is the map's tile height over its width.
+    const steep = makeFlight(view, grid, () => 0, 1);
+    const y = steep.y;
+    flyFlight(steep, 1000);
+    expect(steep.y - y).toBeCloseTo(steep.speed);
+  });
+
+  it("[GAME-32] a grid flight starts at a height from which it still crosses the view's width; a level flight keeps the whole range", () => {
+    const grid = [{ directions: ["east"], margin, path: "grid" }] as const;
+    const level = [{ directions: ["east"], margin }] as const;
+    const slope = 0.5;
+    // A wide view: the drop over its width (0.5 × 440 map pixels of 300) takes the whole range, so every flight starts at the minimum.
+    for (const draw of [0, 0.5, 0.999999]) {
+      expect(makeFlight(view, grid, () => draw, slope).y).toBeCloseTo(
+        view.y + FLIGHT_HEIGHT.min * view.height,
+      );
+    }
+    // A narrow view: the drop is taken off the top of the range.
+    const narrow = { x: 0, y: 0, width: 100, height: 300 };
+    const drop = (slope * (narrow.width + 2 * margin)) / narrow.height;
+    const highest = makeFlight(narrow, grid, () => 0.999999, slope);
+    expect(highest.y / narrow.height).toBeCloseTo(FLIGHT_HEIGHT.max - drop, 3);
+    // The same view with a level flight has the range as ever.
+    expect(makeFlight(narrow, level, () => 0.999999, slope).y / narrow.height).toBeCloseTo(
+      FLIGHT_HEIGHT.max,
+      3,
+    );
+    // Whatever the start, a grid flight starting at the minimum is inside the view.
+    const lowest = makeFlight(view, grid, () => 0, slope);
+    expect(lowest.y).toBeGreaterThan(view.y);
+  });
+
+  it("[GAME-32] a grid flight is gone below the view as well as on the far side; a level flight never leaves at the bottom", () => {
+    const grid = [{ directions: ["east"], margin, marginY: 10, path: "grid" }] as const;
+    const flight = makeFlight(view, grid, () => 0, 0.5);
+    expect(flightGone(flight, view)).toBe(false);
+    flight.y = view.y + view.height + 10;
+    expect(flightGone(flight, view)).toBe(false);
+    flight.y = view.y + view.height + 11;
+    expect(flightGone(flight, view)).toBe(true);
+    // The schedule ends a grid flight that sinks out of a small view before it has crossed.
+    const small = { x: 0, y: 0, width: 400, height: 40 };
+    const schedule = new FlightSchedule(grid, () => 0, 0.5);
+    schedule.update(FLIGHT_EVERY_MS.min + 1, small);
+    expect(schedule.flight).toBeDefined();
+    let steps = 0;
+    while (schedule.flight !== undefined && steps < 10_000) {
+      schedule.update(100, small);
+      steps += 1;
+    }
+    expect(schedule.flight).toBeUndefined();
+  });
+
+  it("[GAME-32] the frames of a still flyer are played at 8 frames per second in a loop; one picture stays", () => {
+    const frames = ["a", "b", "c"];
+    expect(flyerFrame(frames, 0)).toBe("a");
+    expect(flyerFrame(frames, 124)).toBe("a");
+    expect(flyerFrame(frames, 125)).toBe("b");
+    expect(flyerFrame(frames, 250)).toBe("c");
+    expect(flyerFrame(frames, 375)).toBe("a");
+    expect(flyerFrame(["only"], 99_999)).toBe("only");
+    expect(flyerFrame<string>([], 0)).toBeUndefined();
   });
 
   it("[GAME-32] a flight is gone when it has left the view on the other side", () => {

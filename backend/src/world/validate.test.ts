@@ -1559,8 +1559,10 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
   it("[GAME-32] the test world has two flyers, the animated bird and a still airplane, and a package may have any number", () => {
     const files = world();
     expect(files[BIRD_FILE]).toBeDefined();
-    expect(files[`${PLANE}east.png`]).toBeDefined();
+    // The airplane flies to the east with frames of a folder and to the west with a picture, and flies along the grid (6.4o).
+    expect(files[`${PLANE}east/0.png`]).toBeDefined();
     expect(files[`${PLANE}west.png`]).toBeDefined();
+    expect(files[`${PLANE}flyer.json`]).toBeDefined();
     expectAccepted(files);
     // Only the airplane, or only a second airplane next to the others.
     const onlyPlane = Object.fromEntries(
@@ -1576,32 +1578,97 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     const without = (...removed: string[]): Files =>
       Object.fromEntries(Object.entries(world()).filter(([path]) => !removed.includes(path)));
     expectAccepted(without(`${PLANE}west.png`));
-    expectAccepted(without(`${PLANE}east.png`));
-    const none = without(`${PLANE}east.png`, `${PLANE}west.png`);
+    expectAccepted(without(`${PLANE}east/0.png`, `${PLANE}east/1.png`));
+    const none = without(`${PLANE}east/0.png`, `${PLANE}east/1.png`, `${PLANE}west.png`);
     none[`${PLANE}notes.png`] = encodePng(8, 8, [1, 2, 3]);
     expectRefused(none, "flyer_still");
   });
 
-  it("[GAME-32] the pictures of a still flyer are at most 256 × 128 pixels, all of one size, and nothing else is in its folder", () => {
-    const widest = world();
-    widest[`${PLANE}east.png`] = encodePng(256, 128, [1, 2, 3]);
-    widest[`${PLANE}west.png`] = encodePng(256, 128, [1, 2, 3]);
-    expectAccepted(widest);
+  it("[GAME-32] the pictures of a still flyer are at most 256 × 256 pixels, all of one size, and nothing else is in its folder", () => {
+    const biggest = world();
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      biggest[`${PLANE}${file}`] = encodePng(256, 256, [1, 2, 3]);
+    }
+    expectAccepted(biggest);
     const tooWide = world();
-    tooWide[`${PLANE}east.png`] = encodePng(257, 16, [1, 2, 3]);
-    tooWide[`${PLANE}west.png`] = encodePng(257, 16, [1, 2, 3]);
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      tooWide[`${PLANE}${file}`] = encodePng(257, 16, [1, 2, 3]);
+    }
     expectRefused(tooWide, "flyer_still");
     const tooHigh = world();
-    tooHigh[`${PLANE}east.png`] = encodePng(48, 129, [1, 2, 3]);
-    tooHigh[`${PLANE}west.png`] = encodePng(48, 129, [1, 2, 3]);
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      tooHigh[`${PLANE}${file}`] = encodePng(48, 257, [1, 2, 3]);
+    }
     expectRefused(tooHigh, "flyer_still");
     const unequal = world();
     unequal[`${PLANE}west.png`] = encodePng(40, 16, [1, 2, 3]);
     expectRefused(unequal, "flyer_still");
     // A picture that is not `east.png` or `west.png` names no flight.
     const stray = world();
-    stray[`${PLANE}north.png`] = encodePng(48, 16, [1, 2, 3]);
+    stray[`${PLANE}north.png`] = encodePng(256, 160, [1, 2, 3]);
     expectRefused(stray, "file_unreferenced");
+  });
+
+  it("[GAME-32] a still flyer's direction has frames in a folder: consecutive from 0, one to sixteen, one size, not beside a picture", () => {
+    const frame = () => encodePng(256, 160, [1, 2, 3]);
+    const many = (count: number): Files => {
+      const files = world();
+      for (let index = 0; index < count; index++)
+        files[`${PLANE}east/${String(index)}.png`] = frame();
+      return files;
+    };
+    expectAccepted(many(1));
+    expectAccepted(many(16));
+    expectRefused(many(17), "flyer_still");
+    // A gap in the numbers (frames 0 and 2), and numbers that do not start at 0.
+    const gap = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}east/1.png`),
+    );
+    gap[`${PLANE}east/2.png`] = frame();
+    expectRefused(gap, "flyer_still");
+    const late = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}east/0.png`),
+    );
+    expectRefused(late, "flyer_still");
+    // A picture and a folder for one direction.
+    const both = world();
+    both[`${PLANE}east.png`] = frame();
+    expectRefused(both, "flyer_still");
+    // Frames of another size than the rest.
+    const unequal = world();
+    unequal[`${PLANE}east/1.png`] = encodePng(200, 160, [1, 2, 3]);
+    expectRefused(unequal, "flyer_still");
+    // A frame that is not a number is not a frame, and a folder in the folder is not a flyer's.
+    const named = world();
+    named[`${PLANE}east/a.png`] = frame();
+    expectRefused(named, "file_unreferenced");
+    const nested = world();
+    nested[`${PLANE}east/0/0.png`] = frame();
+    expectRefused(nested, "file_unreferenced");
+  });
+
+  it("[GAME-32] an animated or a still flyer may have a flyer.json with the one field path, level or grid", () => {
+    const flight = (path: unknown, folder = PLANE): Files => {
+      const files = world();
+      files[`${folder}flyer.json`] = Buffer.from(JSON.stringify(path));
+      return files;
+    };
+    expectAccepted(flight({ path: "level" }));
+    expectAccepted(flight({ path: "grid" }));
+    // The animated bird takes it too; a flyer without it flies level.
+    expectAccepted(flight({ path: "grid" }, "ambient/flyers/bird/"));
+    const without = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}flyer.json`),
+    );
+    expectAccepted(without);
+    expectRefused(flight({ path: "diagonal" }), "flyer_path");
+    expectRefused(flight({ path: "grid", angle: 45 }), "flyer_path");
+    expectRefused(flight({}), "flyer_path");
+    const broken = world();
+    broken[`${PLANE}flyer.json`] = Buffer.from("{ not json");
+    expectRefused(broken, "flyer_path");
+    // `$schema` is allowed, as in the other JSON files.
+    expectAccepted(flight({ $schema: "x", path: "grid" }));
   });
 
   it("[GAME-32] the folder of a flyer is named like a file", () => {

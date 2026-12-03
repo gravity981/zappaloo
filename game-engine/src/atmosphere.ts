@@ -4,7 +4,7 @@
 // ground, the objects and figures, the cloud shadows over them, the fog over everything, the flyers above it all.
 import Phaser from "phaser";
 import { type AtmospherePlan } from "./atmosphere-plan.ts";
-import { FLYER_FRAMES_PER_SECOND, FlightSchedule } from "./flyers.ts";
+import { FlightSchedule, flyerFrame } from "./flyers.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
 import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
@@ -29,6 +29,8 @@ export interface AtmosphereState {
   /** How many cloud shadows are over the map, and how many flyers are in the view now. */
   clouds: number;
   flyers: number;
+  /** Where the flight in the view is in the world and how it flies, while there is one (test hook, story 6.4o). */
+  flight?: { x: number; y: number; path: "level" | "grid" };
 }
 
 /** A pseudo-random number from a seed, so that the pictures of the shadows are the same on every device. */
@@ -91,8 +93,11 @@ export class Atmosphere {
           (direction) => flyer.flying[direction].length > 0,
         ),
         margin: flyer.size.width / 2 + 8,
+        marginY: flyer.size.height / 2 + 8,
+        path: flyer.path,
       }));
-      this.#schedule = new FlightSchedule(shapes);
+      // A grid flight follows the grid axis of the map: its slope is the tile's height over its width.
+      this.#schedule = new FlightSchedule(shapes, undefined, map.size.height / map.size.width);
     }
   }
 
@@ -153,10 +158,21 @@ export class Atmosphere {
 
   /** What the test hook shows: whether there is fog, how many shadows and how many flyers are there now. */
   get state(): AtmosphereState {
+    const sprite = this.#flyerSprite;
+    const flight = this.#schedule?.flight;
     return {
       fog: this.#fog !== undefined,
       clouds: this.#cloudSprites.length,
-      flyers: this.#flyerSprite?.visible === true ? 1 : 0,
+      flyers: sprite?.visible === true ? 1 : 0,
+      ...(sprite?.visible === true && flight !== undefined
+        ? {
+            flight: {
+              x: flight.x,
+              y: flight.y,
+              path: flight.slope > 0 ? ("grid" as const) : ("level" as const),
+            },
+          }
+        : {}),
     };
   }
 
@@ -188,8 +204,7 @@ export class Atmosphere {
     }
     // A still flyer has one frame; the flight of an animated one is played at a fixed rate.
     this.#flyerSprite ??= pictureSprite(this.#scene, 0, 0, first).setDepth(FLYER_DEPTH);
-    const texture =
-      frames[Math.floor((this.#clock / 1000) * FLYER_FRAMES_PER_SECOND) % frames.length] ?? first;
+    const texture = flyerFrame(frames, this.#clock) ?? first;
     showPicture(this.#flyerSprite, texture);
     this.#flyerSprite.setPosition(flight.x, flight.y).setVisible(true);
   }
