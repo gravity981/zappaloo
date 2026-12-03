@@ -2311,3 +2311,104 @@ test("[MAP-32] the cliff of tall tiles in the garden is drawn bottom-aligned on 
     expect(tile.bottom).toBe(tile.cellBottom);
   }
 });
+
+test("[GAME-52][GAME-16] a mouse button held down away from the figure walks it toward the pointer, without a target marker, until the button is released; a quick click still walks to the point", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  const before = await gameState(page);
+  const target = await pagePoint(page, { x: before.x + 70, y: before.y + 35 });
+  // Held longer than 250 ms: it steers. The game time is played by hand, so the hold time is the game's.
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down();
+  await advance(page, 700);
+  const steered = await gameState(page);
+  expect(Math.hypot(steered.x - before.x, steered.y - before.y)).toBeGreaterThan(15);
+  expect(steered.x).toBeGreaterThan(before.x);
+  expect(steered.walk.marker).toBeNull();
+  // Released: the figure stands, and the release was not a click, so no walk to the point starts.
+  await page.mouse.up();
+  const released = await gameState(page);
+  await advance(page, 700);
+  const later = await gameState(page);
+  expect([later.x, later.y]).toEqual([released.x, released.y]);
+  expect(later.walk.marker).toBeNull();
+
+  // A quick click is a click as before (GAME-24): the marker shows while the avatar walks.
+  const point = await pagePoint(page, { x: later.x - 60, y: later.y + 30 });
+  await page.mouse.click(point.x, point.y);
+  await advance(page, 100);
+  expect((await gameState(page)).walk.marker).not.toBeNull();
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  /** Real touch events of Chromium; one CDP session holds one finger from its start to its end. */
+  async function finger(page: Page) {
+    const cdp = await page.context().newCDPSession(page);
+    return async (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      point?: { x: number; y: number },
+    ): Promise<void> => {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: point === undefined ? [] : [point],
+      });
+    };
+  }
+
+  test("[GAME-53][GAME-10] a long tap or a drag shows the joystick where the finger went down and walks the figure in the knob's direction; lifting the finger hides it and stops the figure; a short tap stays tap-to-move", async ({
+    page,
+    context,
+  }) => {
+    await signInAsAdmin(page, context);
+    await enterGame(page);
+    const before = await gameState(page);
+    const touch = await finger(page);
+    const joystick = page.getByTestId("joystick");
+    await expect(joystick).toHaveCount(1);
+    const down = await pagePoint(page, { x: before.x + 60, y: before.y + 30 });
+
+    // A drag of more than 10 px: the joystick shows, centred where the finger went down.
+    await touch("touchStart", down);
+    await touch("touchMove", { x: down.x + 40, y: down.y });
+    await advance(page, 600);
+    await expect(joystick).toHaveAttribute("data-shown", "true");
+    const ring = await joystick.boundingBox();
+    if (ring === null) throw new Error("no joystick");
+    expect(Math.abs(ring.x + ring.width / 2 - down.x)).toBeLessThan(2);
+    expect(Math.abs(ring.y + ring.height / 2 - down.y)).toBeLessThan(2);
+    const steered = await gameState(page);
+    expect(steered.x).toBeGreaterThan(before.x + 10);
+    expect(steered.walk.marker).toBeNull();
+
+    // Lifted: hidden, and the figure stands.
+    await touch("touchEnd");
+    await advance(page, 100);
+    await expect(joystick).not.toHaveAttribute("data-shown", "true");
+    const lifted = await gameState(page);
+    await advance(page, 600);
+    const later = await gameState(page);
+    expect([later.x, later.y]).toEqual([lifted.x, lifted.y]);
+
+    // A long tap of 300 ms shows the joystick without a drag.
+    const spot = await pagePoint(page, { x: later.x, y: later.y + 40 });
+    await touch("touchStart", spot);
+    await advance(page, 350);
+    await expect(joystick).toHaveAttribute("data-shown", "true");
+    await touch("touchEnd");
+    await advance(page, 100);
+    await expect(joystick).not.toHaveAttribute("data-shown", "true");
+
+    // A short tap stays tap-to-move: a marker, and no joystick.
+    const tap = await pagePoint(page, { x: later.x - 50, y: later.y + 25 });
+    await touch("touchStart", tap);
+    await touch("touchEnd");
+    await advance(page, 100);
+    expect((await gameState(page)).walk.marker).not.toBeNull();
+    await expect(joystick).not.toHaveAttribute("data-shown", "true");
+  });
+});

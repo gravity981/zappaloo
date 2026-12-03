@@ -288,7 +288,9 @@ Mock screens: Einstellungen (the field "App-Name" next to the event's name).
 Requirements: PWA-08.
 Re-verified: PWA-01, PWA-03.
 
-### Story 6.4m – Hold to steer: mouse and touch joystick
+### Story 6.4m – Hold to steer: mouse and touch joystick — Done (2026-12-03)
+
+Built as refined: the mock (state «Steuern mit der Maus» and «Joystick», UX decision 75) was confirmed by the project owner first. The press logic is `game-engine/src/steering.ts` (pure), the joystick `joystick-layer.ts`; `GameScene` follows a press from the window (capture phase, so the edge indicators take part and a steer's release does not click one) and times it by game time, so the e2e tests play it by hand. **Open:** the manual check on the iPhone (no callout, smooth walk) is waiting on the project owner; no row in the manual test protocol before it is done.
 
 Mock screens: the game world with a held mouse button (desktop) and with the joystick (phone), added to `spec/mocks/zappaloo-mocks.html` and confirmed by the project owner **before anything is built** (decision 19).
 - **Mock first:** the screen `game` gets two states: "Steuern mit der Maus" (desktop: the pointer held away from the figure, the figure walking toward it, no target marker) and "Joystick" (phone: the ring centred where the finger went down, the knob pushed toward the finger, the figure walking that way). To propose in the mock: the joystick's look in the family of the game's boxes (GAME-14: a translucent dark ring with a white border, a lighter knob), its size (about 120 px ring, 48 px knob), whether it fades in and out (not with reduced motion), and the timings (250 ms click, 300 ms long tap, 10 px drag, the dead zones). A new row in `spec/mocks/README.md`, "UX decisions for epic 6.4".

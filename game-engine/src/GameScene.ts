@@ -76,6 +76,8 @@ import { startsPaused } from "./pause.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
+import { JoystickLayer } from "./joystick-layer.ts";
+import { SteeringGesture } from "./steering.ts";
 import {
   afterPaint,
   hideLoadingOverlay,
@@ -323,6 +325,14 @@ export class WorldScene extends Phaser.Scene {
    * achievement, ACH-04): taps and keys do not move it or activate anything; the rest of the world goes on.
    */
   #held = false;
+  /** The press that steers or taps (GAME-52, GAME-53), and the joystick it shows (story 6.4m). */
+  readonly #steering = new SteeringGesture();
+  #joystick: JoystickLayer | undefined;
+  #joystickShown = false;
+  /** The press began on the game's canvas; one that began on an edge indicator is a tap for its button's own click. */
+  #pressOnCanvas = true;
+  /** A press that steered ended: the click that follows it, on an edge indicator, is not a tap. */
+  #suppressClick = false;
   /** Whether the walk to the current waypoint still gets nearer; a walk that is stuck is stopped (GAME-10). */
   readonly #walkWatch = new WalkWatch();
   /** The navigation grid of the map and the cells reachable from a start cell, kept while the player taps (GAME-23). */
@@ -413,12 +423,102 @@ export class WorldScene extends Phaser.Scene {
       this.#actNow();
     }
   };
+  readonly #onContextMenu = (event: Event): void => {
+    event.preventDefault();
+  };
+  /** A mouse that leaves the game ends its press (GAME-52); an indicator over the canvas is still inside the parent. */
+  readonly #onPointerLeave = (event: PointerEvent): void => {
+    if (event.pointerType === "mouse") this.#cancelSteering();
+  };
   readonly #onKeyUp = (event: KeyboardEvent): void => {
     if (ACTIVATE_CODES.has(event.code)) this.#activationBlocked = false;
   };
-  readonly #onTap = (pointer: Phaser.Input.Pointer): void => {
+  /** A pointer event's point in CSS pixels of the canvas. */
+  #canvasPoint(event: PointerEvent): Point {
+    const rect = this.game.canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  /**
+   * A press on the canvas or on an edge indicator begins a tap or a steer (GAME-52, GAME-53). The press is followed from
+   * the window, in the capture phase, so that the indicators, which stop their events, take part too. Only the first
+   * finger and the main button count.
+   */
+  readonly #onPointerDown = (event: PointerEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const onCanvas = target === this.game.canvas;
+    if (!onCanvas && target.closest('[data-testid="edge-indicator"]') === null) return;
+    if (!this.sys.isActive() || this.#transitioning || event.button !== 0 || !event.isPrimary)
+      return;
     this.#actNow();
-    const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    if (this.#held) return;
+    const kind = event.pointerType === "mouse" ? "mouse" : "touch";
+    if (this.#steering.down(event.pointerId, kind, this.#canvasPoint(event), this.game.loop.now)) {
+      this.#pressOnCanvas = onCanvas;
+    }
+  };
+
+  readonly #onPointerMove = (event: PointerEvent): void => {
+    if (this.#steering.pressed) this.#steering.move(event.pointerId, this.#canvasPoint(event));
+  };
+
+  readonly #onPointerUp = (event: PointerEvent): void => {
+    const release = this.#steering.up(
+      event.pointerId,
+      this.#canvasPoint(event),
+      this.game.loop.now,
+    );
+    if (release === undefined) return;
+    this.#showJoystick();
+    if (release.kind === "steered") {
+      this.#suppressClick = true;
+      setTimeout(() => {
+        this.#suppressClick = false;
+      }, 0);
+      return;
+    }
+    if (this.#pressOnCanvas && this.sys.isActive() && !this.#transitioning)
+      this.#tapAt(release.point);
+  };
+
+  /** A press that steered must not also activate the edge indicator it ends on. */
+  readonly #onClickCapture = (event: MouseEvent): void => {
+    if (this.#suppressClick) event.stopPropagation();
+  };
+
+  /** The press ends without a tap: `pointercancel`, the pointer leaving the game, a lost window focus, a held player. */
+  readonly #cancelSteering = (): void => {
+    this.#steering.cancel();
+    this.#showJoystick();
+  };
+
+  /** Shows the joystick of the steering press, or hides it. */
+  #showJoystick(): void {
+    const stick = this.#steering.joystick;
+    if (stick !== undefined) {
+      this.#joystick?.show(stick.centre, stick.knob);
+      this.#joystickShown = true;
+    } else if (this.#joystickShown) {
+      this.#joystick?.hide();
+      this.#joystickShown = false;
+    }
+  }
+
+  /** The point on the canvas, in CSS pixels, where a world point is drawn. */
+  #screenPoint(point: Point): Point {
+    const camera = this.cameras.main;
+    const ratio = this.#pixelRatio();
+    return {
+      x: (point.x - camera.midPoint.x) * (camera.zoom / ratio) + camera.width / ratio / 2,
+      y: (point.y - camera.midPoint.y) * (camera.zoom / ratio) + camera.height / ratio / 2,
+    };
+  }
+
+  /** A tap or click (GAME-10, GAME-16, GAME-23): a point of the canvas in CSS pixels. */
+  #tapAt(point: Point): void {
+    const ratio = this.#pixelRatio();
+    const world = this.cameras.main.getWorldPoint(point.x * ratio, point.y * ratio);
     // A tap on a guest figure whose bubble is open opens its dialogue, like a tap on the bubble (PRES-10).
     const talkable = this.#held ? undefined : this.#crowd?.talkableAt(world);
     if (talkable !== undefined) {
@@ -426,7 +526,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.#tapTo({ x: world.x, y: world.y });
-  };
+  }
 
   constructor() {
     super(WORLD_SCENE_KEY);
@@ -763,7 +863,16 @@ export class WorldScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.#onResize);
       window.removeEventListener("keydown", this.#onKeyDown);
       window.removeEventListener("keyup", this.#onKeyUp);
-      this.input.off(Phaser.Input.Events.POINTER_DOWN, this.#onTap);
+      this.game.canvas.removeEventListener("contextmenu", this.#onContextMenu);
+      this.game.canvas.parentElement?.removeEventListener("pointerleave", this.#onPointerLeave);
+      window.removeEventListener("pointerdown", this.#onPointerDown, true);
+      window.removeEventListener("pointermove", this.#onPointerMove, true);
+      window.removeEventListener("pointerup", this.#onPointerUp, true);
+      window.removeEventListener("pointercancel", this.#cancelSteering, true);
+      window.removeEventListener("click", this.#onClickCapture, true);
+      window.removeEventListener("blur", this.#cancelSteering);
+      this.#joystick?.destroy();
+      this.#joystick = undefined;
       this.#sparkleTimer?.remove();
       this.#sparkleTimer = undefined;
       this.#shineTimer?.remove();
@@ -915,6 +1024,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.#indicatorSources = sources;
     this.#labelLayer = new ObjectLabelLayer(parent);
+    this.#joystick = new JoystickLayer(parent);
     // A tap on an indicator does what a tap on the object does.
     this.#indicatorLayer = new EdgeIndicatorLayer(parent, (id) => {
       const source = [...this.#indicatorSources, ...this.#npcIndicatorSources()].find(
@@ -1656,7 +1766,18 @@ export class WorldScene extends Phaser.Scene {
     // A held player stands: no keys, no walk, no activation (ACH-04).
     let move = this.#held ? { x: 0, y: 0 } : keyDirection(this.#keys());
     const keysHeld = move.x !== 0 || move.y !== 0;
-    if (keysHeld) {
+    // A held press steers like the keys do (GAME-52, GAME-53): the keys win while one is down, and a steer ends a
+    // walk to a point, with its marker and glow, from its first frame, also while the pointer is in the dead zone.
+    this.#steering.update(time);
+    const steerDirection =
+      this.#held || keysHeld
+        ? undefined
+        : this.#steering.direction(this.#screenPoint(this.#position));
+    if (steerDirection !== undefined) move = steerDirection;
+    const steering = this.#steering.steering && !this.#held;
+    const inputHeld = keysHeld || steering;
+    this.#showJoystick();
+    if (inputHeld) {
       this.#path = [];
       this.#pending = undefined;
     }
@@ -1683,7 +1804,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     let toWaypoint: number | undefined;
-    while (!keysHeld && this.#path.length > 0) {
+    while (!inputHeld && this.#path.length > 0) {
       const next = this.#path[0];
       if (next === undefined) break;
       const dx = next.x - this.#position.x;
@@ -1697,7 +1818,7 @@ export class WorldScene extends Phaser.Scene {
       this.#path.shift();
       this.#walkWatch.reset();
     }
-    const walking = !keysHeld && (move.x !== 0 || move.y !== 0);
+    const walking = !inputHeld && (move.x !== 0 || move.y !== 0);
 
     const before = this.#position;
     // A walk to a waypoint steps no further than the waypoint, so a long frame does not overshoot it (6.2f.1c).
@@ -1716,7 +1837,13 @@ export class WorldScene extends Phaser.Scene {
     if (moved) this.#direction = directionOf(move);
     this.#walkClock = moved ? this.#walkClock + delta : 0;
     // 50 fps while the player walks or is about to; 20 fps once they have stood for a while (GAME-51).
-    if (keysHeld || moved || this.#path.length > 0 || this.#pending !== undefined) {
+    if (
+      inputHeld ||
+      this.#steering.pressed ||
+      moved ||
+      this.#path.length > 0 ||
+      this.#pending !== undefined
+    ) {
       this.#pacer.keepActive(time);
     }
     this.#pace(time);
@@ -1783,7 +1910,7 @@ export class WorldScene extends Phaser.Scene {
     );
     if (under !== undefined) this.#collect(map, under);
 
-    this.#feedbackEvent({ type: "frame", waypoints: this.#path.length, keysHeld });
+    this.#feedbackEvent({ type: "frame", waypoints: this.#path.length, keysHeld: inputHeld });
     this.#showFeedback(time);
     this.#updateIndicators();
     this.#updateLabels();
@@ -2374,7 +2501,23 @@ export class WorldScene extends Phaser.Scene {
         key(Phaser.Input.Keyboard.KeyCodes.SPACE),
       ];
     }
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.#onTap);
+    // The canvas takes no scroll, selection, callout or menu from a long press (GAME-53).
+    const canvas = this.game.canvas;
+    for (const element of [canvas, canvas.parentElement]) {
+      if (element === null) continue;
+      element.style.touchAction = "none";
+      element.style.userSelect = "none";
+      element.style.setProperty("-webkit-user-select", "none");
+      element.style.setProperty("-webkit-touch-callout", "none");
+    }
+    canvas.addEventListener("contextmenu", this.#onContextMenu);
+    canvas.parentElement?.addEventListener("pointerleave", this.#onPointerLeave);
+    window.addEventListener("pointerdown", this.#onPointerDown, true);
+    window.addEventListener("pointermove", this.#onPointerMove, true);
+    window.addEventListener("pointerup", this.#onPointerUp, true);
+    window.addEventListener("pointercancel", this.#cancelSteering, true);
+    window.addEventListener("click", this.#onClickCapture, true);
+    window.addEventListener("blur", this.#cancelSteering);
     window.addEventListener("keydown", this.#onKeyDown);
     window.addEventListener("keyup", this.#onKeyUp);
   }
@@ -2873,6 +3016,7 @@ export class WorldScene extends Phaser.Scene {
   setHeld(held: boolean): void {
     if (this.#held === held) return;
     this.#held = held;
+    if (held) this.#cancelSteering();
     this.#path = [];
     this.#pending = undefined;
     if (!held) this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
@@ -2888,6 +3032,7 @@ export class WorldScene extends Phaser.Scene {
   setPaused(paused: boolean): void {
     const keyboard = this.input.keyboard;
     if (paused) {
+      this.#cancelSteering();
       this.scene.pause();
       this.#indicatorLayer?.setHidden(true);
       this.#labelLayer?.setHidden(true);

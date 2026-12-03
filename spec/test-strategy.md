@@ -60,7 +60,7 @@ The full report is one self-contained HTML page, `reports/requirements.html` (de
 
 | Topic | Main level(s) | Notes |
 |---|---|---|
-| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
+| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Hold to steer (GAME-52, GAME-53): the press logic (click versus hold, dead zone, joystick ring, first finger only) as unit tests, the mouse hold on desktop and the joystick with real touch events (CDP) as E2E; the iPhone check (no callout, smooth walk) is manual. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
 | PRES | Unit, Integration, E2E | Only guests with an accepted RSVP appear; each figure on one map per guest, kept for that guest, and only inside wander areas (seeded random); own figure replaced by own avatar; speech bubble opening automatically for the nearest figure, closing on walking away, staying open when clicked; profile data shown without moderation and removable by the admin; relation list defined by the admin, chosen option shown as a badge; tablemates in the table finder; accompanying persons with VIP-chosen avatar; default seat at the VIP's table and admin override; hiding. Table finder visibility date with fake timers. |
 | HUNT | Integration, E2E | Collecting once, guessed or invalid tokens rejected, rate limit, time window with fake timers, ranking order, unlocking as an access condition. |
 | MG | Unit, Integration, E2E | Plausibility profiles as unit tests. Attempt IDs, API validation and storage as integration tests. Scene start/return as E2E. |
@@ -93,11 +93,10 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
-| GAME | GAME-52, GAME-53 | 2 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **61** |
+| **Total** | | **59** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 

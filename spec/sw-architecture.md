@@ -308,8 +308,8 @@ The game experience is the core of Zappaloo. A clickable object that opens a web
 
 **Movement.** Avatars move smoothly in all directions, not tile by tile.
 
-- **Desktop:** arrow keys; pressing two keys moves diagonally.
-- **Smartphone and tablet:** tap-to-move. The client computes a path around the map's collision areas and the avatar walks it. The path is as straight as the map allows (GAME-22). A tap on a blocked point, or on one that cannot be reached, leads to the nearest reachable point nearby, or does nothing (GAME-23). A pulsing marker on the ground shows where the avatar is going (GAME-24), and the object it walks to glows (GAME-25). Objects and portals outside the view are shown by indicators at the edge of the game view that can be tapped like the objects themselves (GAME-26). The details are in the decisions of epic 5.1 (14.4).
+- **Desktop:** arrow keys; pressing two keys moves diagonally. Click-to-move works as on a phone, and holding the mouse button steers the avatar toward the pointer (GAME-52).
+- **Smartphone and tablet:** tap-to-move, and a joystick for a long tap or a drag (GAME-53). The client computes a path around the map's collision areas and the avatar walks it. The path is as straight as the map allows (GAME-22). A tap on a blocked point, or on one that cannot be reached, leads to the nearest reachable point nearby, or does nothing (GAME-23). A pulsing marker on the ground shows where the avatar is going (GAME-24), and the object it walks to glows (GAME-25). Objects and portals outside the view are shown by indicators at the edge of the game view that can be tapped like the objects themselves (GAME-26). The details are in the decisions of epic 5.1 (14.4).
 
 Avatars collide with the collision areas of the map. Wandering guest figures (3.6) don't block the player: the avatar passes through them.
 
@@ -373,7 +373,7 @@ A treasure hunt connects the real venue with the game world:
 | GAME-21 | On a phone (viewport narrower than 720 px) the game fills the whole viewport; on a wider viewport it is a centred window of at most 1280 × 800 pixels (decided 2026-11-17, step 5i). | Must |
 | GAME-22 | A tap-to-move path is as straight as the map allows: the avatar walks in straight lines and turns only where an obstacle makes it necessary, without zigzagging along the grid (added 2026-11-17, epic 5.1; the grid is of 8 px cells since 2026-12-01, story 6.2f.1b, so a passage the avatar's footprint fits can be walked, however narrow). | Must |
 | GAME-23 | When the tapped point is blocked or cannot be reached from the avatar's position, the target moves to the nearest point that the avatar fits on and can reach; when there is none within 3 tile widths of the tapped point, the tap does nothing (added 2026-11-17, epic 5.1). | Must |
-| GAME-24 | The target of a walk started by a click or tap is marked by a circle lying flat on the isometric ground that pulses until the walk ends: at the tapped point (or the point it moved to, GAME-23), at the approach point of a clickable object, or in a portal's trigger area. The marker disappears when the avatar arrives, the walk is stopped or blocked, or the arrow keys take over (added 2026-11-17, epic 5.1). | Should |
+| GAME-24 | The target of a walk started by a click or tap is marked by a circle lying flat on the isometric ground that pulses until the walk ends: at the tapped point (or the point it moved to, GAME-23), at the approach point of a clickable object, or in a portal's trigger area. The marker disappears when the avatar arrives, the walk is stopped or blocked, or the arrow keys take over (added 2026-11-17, epic 5.1; changed 2026-12-03, story 6.4m: the marker also disappears when a held press takes over, GAME-52, GAME-53). | Should |
 | GAME-25 | While the avatar walks to a clickable object to activate it, or into a portal, the object or the portal's floating arrow pulses with a glow along its edges until its action runs or the walk ends (added 2026-11-17, portal added the same day, epic 5.1). | Should |
 | GAME-26 | Usable objects outside the visible part of the map are shown by indicators at the edges of the game view that point towards them: clickable objects, NPCs and portals with a target, each kind with its own look and a label beside it, black text on a white background (the name of the object, or for a portal the name of the map it leads to). Whether a clickable object or NPC gets one depends only on its setting `showIndicator`, on unless the admin turns it off (GAME-41; reworded 2026-11-19, story 6i; before, easter eggs and objects without an action got none). Tapping an indicator does the same as tapping its object; the indicator of a portal keeps its arrow in format version 3 too, so that portals can be told from clickable objects (added 2026-11-17, epic 5.1; story 6.2c.2, 2026-11-30). | Should |
 | GAME-27 | While the camera follows the moving avatar, the view (the ground and the objects of the map) moves as smoothly as the avatar on every supported device (iOS Safari and the installed app on iOS, Android Chrome, desktop browsers), without stutter or jitter (added 2026-11-17, epic 5.1, after the view stuttered on an iPhone 16 Pro). | Must |
@@ -3236,7 +3236,7 @@ What matters is a clear separation between:
 | Database | SQLite |
 | Opening | Invitation and RSVP work early behind a teaser waiting page (door ajar, texts by RSVP status, "door is open" email); the admin opens the platform and, separately, snapshot and keepsake uploads |
 | Entry point | Once open, sign-in lands in the game; guided first sign-in; button bar; website one click away |
-| Movement | Smooth, all directions; arrow keys on desktop, tap-to-move on touch devices |
+| Movement | Smooth, all directions; arrow keys on desktop, tap-to-move on touch devices; a held mouse button steers toward the pointer, a long tap or drag on touch shows a joystick |
 | Collisions | With the map only |
 | Minigames | Separate Phaser scenes, shipped with the platform |
 | Minigame communication | Central minigame API |
@@ -3351,7 +3351,7 @@ Requirements: CNT, WEB (except WEB-05, WEB-06, WEB-08), LANG-02, CFG-01, CFG-04,
 ## Stage 5 – Game World and World Importer
 
 - World importer: the whole world as one package (maps, tilesets, objects, door scene, avatar editor figures).
-- Smooth movement with map collisions, arrow keys and tap-to-move.
+- Smooth movement with map collisions, arrow keys, tap-to-move, and hold to steer (mouse pointer, touch joystick).
 - Interactive objects, portals, website overlays, avatars and avatar editor.
 - Landing in the game, guided first entry, button bar at the top, clickable objects that sparkle.
 - Admin view "Erlebniswelt": actions of the clickable objects per map.

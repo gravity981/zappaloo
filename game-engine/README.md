@@ -77,3 +77,5 @@ The preview's **Collision**, **Border**, **Spawn**, and **Portal** guides
 visualize gameplay geometry. Renderer geometry and package constraints are
 covered by independent engine and validator tests; no Tiled executable is
 required in Zappaloo.
+
+**Hold to steer** (GAME-52, GAME-53, story 6.4m): `steering.ts` (pure, tested) follows one press: a mouse press released within 250 ms and moved less than 10 px is a click, longer or further it steers toward the pointer; a finger (or pen) steers after 300 ms or a drag of 10 px and gets the joystick (`joystick-layer.ts`, a ring of 120 px and a knob of 48 px over the canvas, centred where the finger went down). Both walk at the normal speed, with a dead zone of 12 px. `GameScene` follows the press from the window in the capture phase (so a press on an edge indicator steers too, and a steer's release does not click it), times it by the game clock (`loop.now`, so the e2e tests play it by hand), runs the tap on release, and treats a steer like held keys: it ends a walk to a point with its marker and glow. The canvas takes no scroll, selection, callout or context menu from a long press.
