@@ -6,15 +6,25 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import {
   achievementTexts,
   achievementUnlocks,
+  achievements as achievementRows,
+  dataSteps,
   contentPages,
   dialogues,
+  portraits,
   eventSettings,
+  questProgress,
+  questStageDialogues,
+  questStages,
+  questTasks,
+  quests,
   users,
+  memberships,
   worldCollectibleFinds,
+  worldNpcTalks,
   worldHiddenIndicators,
   worldObjectActions,
   worldPackages,
@@ -22,7 +32,6 @@ import {
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import {
-  WORLD_BIRD_METADATA,
   WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
@@ -42,8 +51,10 @@ import type {
   WorldActive,
   WorldCollectiblesAdmin,
   Achievement,
-  AchievementTexts,
   UnlockedAchievement,
+  NpcDialogueChange,
+  QuestChanges,
+  TalkResponse,
   WorldObjects,
   WorldStatus,
 } from "@zappaloo/shared";
@@ -57,13 +68,79 @@ import { mapSummaries } from "./summary.ts";
 import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
-import { completeSets, listAchievements, type CollectibleSetInfo } from "./achievements.ts";
-import { AtlasPictureError, buildAtlases, ensureAtlases } from "./atlas.ts";
+import {
+  listAchievements,
+  unlockedByFinds,
+  unlockedByQuests,
+  type AchievementInfo,
+  type CollectibleSetInfo,
+} from "./achievements.ts";
+import { AtlasPictureError, buildAtlases, ensureAtlases, flyerNamesIn } from "./atlas.ts";
+import { flyerFolders } from "./flyers.ts";
+import {
+  hiddenCollectibles,
+  npcDialogues,
+  questStates,
+  type NpcDialogues,
+  type QuestDefinition,
+  type QuestFacts,
+  type QuestRecord,
+  type QuestState,
+  type TalkTimes,
+} from "./quests.ts";
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
+/** The database or a transaction of it, for reads. */
+type Reader = Pick<Database["db"], "select">;
+
+/** The admin's texts of a set's achievement as ACH-05 kept them, read once by `migrateSetAchievements`. */
+interface LegacyTexts {
+  title: string | null;
+  text: string | null;
+  hint: string | null;
+}
 
 /** The name of the guest-access switch among the event's settings (MAP-19). */
 const GUEST_ACCESS_SETTING = "worldGuestAccess";
+
+/** `<map>/<object>` as the pair the API serves. Map ids and object names have no slash in their first part. */
+function keyToObject(key: string): { map: string; object: string } {
+  const slash = key.indexOf("/");
+  return { map: key.slice(0, slash), object: key.slice(slash + 1) };
+}
+
+interface DialogueRow {
+  id: string;
+  name: string;
+  greeting: string | null;
+  /** The id and the version of the dialogue's portrait (CNT-11), or null without one. */
+  portrait: { id: number; version: Date } | null;
+}
+
+/**
+ * What the game knows of an NPC whose effective action is a dialogue (GAME-37, CNT-09): the figure name, the greeting
+ * for its speech bubble (none when it is empty) and the portrait (CNT-08). None for any other action.
+ */
+function publicNpcOf(
+  rows: ReadonlyMap<string, DialogueRow>,
+  map: string,
+  name: string,
+  action: WorldObjectAction | undefined,
+): PublicNpc | undefined {
+  const row = action?.kind === "dialog" ? rows.get(action.dialogId) : undefined;
+  if (row === undefined) return undefined;
+  return {
+    map,
+    name,
+    title: row.name,
+    ...(row.greeting === null || row.greeting === "" ? {} : { dialog: row.greeting }),
+    ...(row.portrait === null
+      ? {}
+      : {
+          portrait: `/api/portraits/${String(row.portrait.id)}/picture?v=${String(row.portrait.version.getTime())}`,
+        }),
+  };
+}
 
 /** A refused package: nothing was imported, and these are its findings (MAP-06). */
 export class WorldRefused extends Error {
@@ -77,7 +154,7 @@ export class WorldRefused extends Error {
 }
 /** Why an action could not be assigned (MAP-15). */
 export class WorldObjectError extends Error {
-  readonly code: "no_world" | "object_not_found" | "target_not_found";
+  readonly code: "no_world" | "object_not_found" | "target_not_found" | "user_not_found";
 
   constructor(code: WorldObjectError["code"], message: string) {
     super(message);
@@ -112,12 +189,12 @@ export interface StoredWorld {
 
 /**
  * The files a player's browser may load from a world: maps, tileset images, the metadata and frames of the figures
- * (in their folders under avatar/), of the bird (under ambient/bird/), the loading animation (under loading/) and the
+ * (in their folders under avatar/), of the flyers (under ambient/flyers/), the loading animation (under loading/) and the
  * atlases the platform built at import (under atlas/v<n>/, MAP-30). The manifest and the door scene are not served.
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/bird\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
+  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -303,6 +380,11 @@ export class WorldService {
   publicWorld(userId?: number): PublicWorld | null {
     const active = this.active();
     if (active === undefined) return null;
+    // What the quests make the NPCs show this guest (QST-04); none without a guest.
+    const questNpcs =
+      userId === undefined
+        ? new Map<string, string>()
+        : this.#questView(active, userId, this.#database.db).dialogues;
     return {
       version: active.importId,
       name: active.name,
@@ -311,16 +393,20 @@ export class WorldService {
       tileHeight: active.tileHeight,
       maps: active.maps.map((map) => map.id),
       figures: active.figures,
-      actions: this.#overridesOf(active),
-      npcs: this.#publicNpcs(active),
+      actions: this.#overridesOf(active, questNpcs),
+      npcs: this.#publicNpcs(active, questNpcs),
       dialogues: this.#dialogueNames(),
       greetings: this.#publicGreetings(active),
       welcomeDialogue: this.welcomeDialogue(),
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
       formatVersion: active.formatVersion,
       collected: userId === undefined ? [] : this.#collectedBy(active, userId),
-      // Format version 3: without the metadata of the bird there are no birds (GAME-32).
-      bird: existsSync(join(this.directory, active.importId, WORLD_BIRD_METADATA)),
+      hiddenCollectibles:
+        userId === undefined
+          ? []
+          : this.#questView(active, userId, this.#database.db).hidden.map(keyToObject),
+      // Format version 4: whether the world has any flyer, so the game knows whether anything crosses the view (GAME-32).
+      flyers: flyerNamesIn(join(this.directory, active.importId)).length > 0,
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
       loading: this.#loadingOf(active),
     };
@@ -357,12 +443,238 @@ export class WorldService {
       .map((row) => ({ map: row.mapId, object: row.objectName }));
   }
 
+  /** The quests of the event with their stages and tasks, in the admin's order (QST-01). */
+  #questDefinitions(db: Reader): QuestDefinition[] {
+    const eventId = this.#event.eventId;
+    const stages = db
+      .select()
+      .from(questStages)
+      .where(eq(questStages.eventId, eventId))
+      .orderBy(questStages.position)
+      .all();
+    const tasks = db
+      .select()
+      .from(questTasks)
+      .where(eq(questTasks.eventId, eventId))
+      .orderBy(questTasks.position)
+      .all();
+    const entries = db
+      .select()
+      .from(questStageDialogues)
+      .where(eq(questStageDialogues.eventId, eventId))
+      .all();
+    return db
+      .select()
+      .from(quests)
+      .where(eq(quests.eventId, eventId))
+      .orderBy(quests.position)
+      .all()
+      .map((quest) => ({
+        id: quest.id,
+        dialogues: entries
+          .filter((entry) => entry.questId === quest.id)
+          .map((entry) => ({
+            stage: entry.stage,
+            map: entry.mapId,
+            object: entry.npcName,
+            dialogue: entry.dialogueId,
+          })),
+        start:
+          quest.startMapId !== null && quest.startNpcName !== null
+            ? { map: quest.startMapId, object: quest.startNpcName }
+            : null,
+        stages: stages
+          .filter((stage) => stage.questId === quest.id)
+          .map((stage) => ({
+            tasks: tasks
+              .filter((task) => task.questId === quest.id && task.stage === stage.position)
+              .map((task) => ({ kind: task.kind, map: task.mapId, object: task.objectName })),
+          })),
+      }));
+  }
+
+  /** What the quest rules need: the objects of the active world and the guest's finds and talks (QST-02). */
+  #questFacts(world: StoredWorld, userId: number, db: Reader): QuestFacts {
+    const objects = this.#objectsOf(world);
+    const keys = {
+      collect: new Set(
+        objects.flatMap((map) => map.collectibles.map((i) => `${map.id}/${i.name}`)),
+      ),
+      talk: new Set(objects.flatMap((map) => map.npcs.map((npc) => `${map.id}/${npc.name}`))),
+    };
+    const own = (
+      table: typeof worldCollectibleFinds | typeof worldNpcTalks | typeof questProgress,
+    ) => and(eq(table.eventId, this.#event.eventId), eq(table.userId, userId));
+    const finds = new Map(
+      db
+        .select()
+        .from(worldCollectibleFinds)
+        .where(own(worldCollectibleFinds))
+        .all()
+        .map((row): [string, Date] => [`${row.mapId}/${row.objectName}`, row.foundAt]),
+    );
+    const talks = new Map(
+      db
+        .select()
+        .from(worldNpcTalks)
+        .where(own(worldNpcTalks))
+        .all()
+        .map((row): [string, TalkTimes] => [
+          `${row.mapId}/${row.npcName}`,
+          { first: row.firstTalkAt, last: row.lastTalkAt },
+        ]),
+    );
+    const records = new Map(
+      db
+        .select()
+        .from(questProgress)
+        .where(own(questProgress))
+        .all()
+        .map((row): [string, QuestRecord] => [
+          row.questId,
+          {
+            completedAt: row.completedAt,
+            resetAt: row.resetAt,
+            stage: row.stage,
+            stageAt: row.stageAt,
+          },
+        ]),
+    );
+    return { exists: (kind, key) => keys[kind].has(key), finds, talks, records };
+  }
+
+  /** The state of each quest of the event for the user, in the admin's order (QST-02). */
+  #questStatesOf(world: StoredWorld, userId: number, db: Reader): QuestState[] {
+    const definitions = this.#questDefinitions(db);
+    if (definitions.length === 0) return [];
+    return questStates(definitions, this.#questFacts(world, userId, db));
+  }
+
+  /**
+   * What the quests make of the world for the user: the collectibles they hide (QST-06) and the dialogue each NPC
+   * shows (QST-04), both computed from the same states.
+   */
+  #questView(
+    world: StoredWorld,
+    userId: number,
+    db: Reader,
+  ): { hidden: string[]; dialogues: NpcDialogues; states: QuestState[] } {
+    const definitions = this.#questDefinitions(db);
+    if (definitions.length === 0) return { hidden: [], dialogues: new Map(), states: [] };
+    const states = questStates(definitions, this.#questFacts(world, userId, db));
+    return {
+      hidden: hiddenCollectibles(states),
+      dialogues: npcDialogues(definitions, states),
+      states,
+    };
+  }
+
+  /**
+   * The state of each quest for the user in the active world (QST-02), for the quest editor's list of guests (QST-07);
+   * empty without a world.
+   */
+  questStatesOf(userId: number): QuestState[] {
+    const active = this.active();
+    return active === undefined ? [] : this.#questStatesOf(active, userId, this.#database.db);
+  }
+
+  /** The maps of the active world with their NPCs and collectibles (for the quest editor, QST-01); undefined without one. */
+  activeObjects(): MapObjects[] | undefined {
+    const active = this.active();
+    return active === undefined ? undefined : this.#objectsOf(active);
+  }
+
+  /**
+   * Stores what a find or a talk moved on (QST-02, decision 16): the completion of every quest the user has completed
+   * and that is not stored yet, with the moment its last task was done, so that it stays completed; and the stage of
+   * every quest that reached a stage it has not stored, with the moment it became current, so that progress never goes
+   * back. Answers the view of the quests after it.
+   */
+  #storeProgress(world: StoredWorld, userId: number, tx: Tx) {
+    const stored = new Map(
+      tx
+        .select()
+        .from(questProgress)
+        .where(
+          and(eq(questProgress.eventId, this.#event.eventId), eq(questProgress.userId, userId)),
+        )
+        .all()
+        .map((row) => [row.questId, row]),
+    );
+    const view = this.#questView(world, userId, tx);
+    const target = [questProgress.eventId, questProgress.userId, questProgress.questId];
+    const key = { eventId: this.#event.eventId, userId };
+    for (const state of view.states) {
+      if (state.complete && !state.stored) {
+        const completedAt = state.completedAt ?? this.#now();
+        tx.insert(questProgress)
+          .values({ ...key, questId: state.id, completedAt })
+          .onConflictDoUpdate({ target, set: { completedAt } })
+          .run();
+      } else if (
+        !state.complete &&
+        state.stage >= 1 &&
+        state.since !== undefined &&
+        (stored.get(state.id)?.stage ?? 0) < state.stage
+      ) {
+        const values = { stage: state.stage, stageAt: state.since };
+        tx.insert(questProgress)
+          .values({ ...key, questId: state.id, ...values })
+          .onConflictDoUpdate({ target, set: values })
+          .run();
+      }
+    }
+    return view;
+  }
+
+  /**
+   * What changed in the quests between two views (QST-04, QST-06): the collectibles that are shown now, and the NPCs
+   * whose dialogue is another one, with the texts of the one they show.
+   */
+  #changes(
+    world: StoredWorld,
+    before: { hidden: string[]; dialogues: NpcDialogues },
+    after: { hidden: string[]; dialogues: NpcDialogues },
+  ): QuestChanges {
+    const stillHidden = new Set(after.hidden);
+    const stored = new Map(
+      this.#storedOverrides().map((item) => [`${item.map}/${item.object}`, item.action]),
+    );
+    const rows = this.#dialogueRows();
+    const npcs: NpcDialogueChange[] = [];
+    for (const map of this.#objectsOf(world)) {
+      for (const npc of map.npcs) {
+        const key = `${map.id}/${npc.name}`;
+        if (before.dialogues.get(key) === after.dialogues.get(key)) continue;
+        const dialogId = after.dialogues.get(key);
+        const action =
+          dialogId === undefined
+            ? (stored.get(key) ?? null)
+            : ({ kind: "dialog", dialogId } as const);
+        npcs.push({
+          map: map.id,
+          name: npc.name,
+          action,
+          npc: publicNpcOf(rows, map.id, npc.name, action ?? npc.preset) ?? null,
+        });
+      }
+    }
+    return {
+      shown: before.hidden.filter((key) => !stillHidden.has(key)).map(keyToObject),
+      npcs,
+    };
+  }
+
   /**
    * Stores that the user picked up a collectible (GAME-47). Storing a find again changes nothing, so the game can
    * repeat a request that may not have arrived; the first time of the find stays. Answers the achievements the find
    * unlocked (ACH-03, ACH-04): the set it completed, usually none.
    */
-  collect(userId: number, mapId: string, objectName: string): UnlockedAchievement[] {
+  collect(
+    userId: number,
+    mapId: string,
+    objectName: string,
+  ): QuestChanges & { unlocked: UnlockedAchievement[] } {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
     const item = this.#objectsOf(active)
@@ -375,7 +687,17 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const unlocked = this.#database.db.transaction((tx) => {
+    const { unlocked, changes, rows, questIds } = this.#database.db.transaction((tx) => {
+      const key = `${mapId}/${objectName}`;
+      const before = this.#questView(active, userId, tx);
+      // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
+      // quest existed is not refused again, so that repeating a request stays harmless.
+      if (before.hidden.includes(key) && !this.#hasFound(userId, key, tx)) {
+        throw new WorldObjectError(
+          "object_not_found",
+          `the map ${mapId} has no collectible ${objectName}`,
+        );
+      }
       tx.insert(worldCollectibleFinds)
         .values({
           eventId: this.#event.eventId,
@@ -388,20 +710,155 @@ export class WorldService {
         })
         .onConflictDoNothing()
         .run();
-      return this.#unlockCompleteSets(sets, userId, tx);
+      const after = this.#storeProgress(active, userId, tx);
+      return {
+        unlocked: [
+          ...this.#unlockCompleteSets(sets, userId, tx),
+          ...this.#unlockCompletedQuests(userId, tx),
+        ],
+        changes: this.#changes(active, before, after),
+        rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
+      };
     });
-    return listAchievements(
-      sets.filter((set) => unlocked.includes(set.id)),
-      this.#achievementTexts(),
-      new Map(),
-      (icon) => this.#fileAddress(active, icon),
-    ).map(({ id, title, picture }) => ({ id, title, picture }));
+    return {
+      unlocked: listAchievements(
+        rows.filter((row) => unlocked.includes(row.id)),
+        sets,
+        new Map(),
+        (row) => this.#iconAddress(row),
+        questIds,
+      ).map(({ id, title, picture }) => ({ id, title, picture })),
+      ...changes,
+    };
+  }
+
+  #hasFound(userId: number, key: string, db: Reader): boolean {
+    return db
+      .select({ mapId: worldCollectibleFinds.mapId, objectName: worldCollectibleFinds.objectName })
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .some((row) => `${row.mapId}/${row.objectName}` === key);
   }
 
   /**
-   * Stores the achievements of the sets the user has completed and that are not stored yet (ACH-02, ACH-03), with the
-   * time of the last find of the set, and answers their set ids. A set is also completed without a find when a new
-   * package drops the only item the guest had not found; and an unlock stays when a package adds items to the set.
+   * Stores that the user talked to an NPC, when the game opened its dialogue (QST-03). The first time stays and the
+   * last time follows, so the game can repeat a request that may not have arrived. Answers what the talk changed in
+   * the guest's quests: the collectibles it made visible (QST-06) and the NPCs whose dialogue changed (QST-04).
+   */
+  talk(userId: number, mapId: string, npcName: string): TalkResponse {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    const exists = this.#objectsOf(active).some(
+      (map) => map.id === mapId && map.npcs.some((npc) => npc.name === npcName),
+    );
+    if (!exists) {
+      throw new WorldObjectError("object_not_found", `the map ${mapId} has no NPC ${npcName}`);
+    }
+    const sets = this.#setsOf(active);
+    const { changes, ids, rows, questIds } = this.#database.db.transaction((tx) => {
+      const before = this.#questView(active, userId, tx);
+      const now = this.#now();
+      tx.insert(worldNpcTalks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          mapId,
+          npcName,
+          firstTalkAt: now,
+          lastTalkAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            worldNpcTalks.eventId,
+            worldNpcTalks.userId,
+            worldNpcTalks.mapId,
+            worldNpcTalks.npcName,
+          ],
+          set: { lastTalkAt: now },
+        })
+        .run();
+      const after = this.#storeProgress(active, userId, tx);
+      return {
+        changes: this.#changes(active, before, after),
+        ids: this.#unlockCompletedQuests(userId, tx),
+        rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
+      };
+    });
+    return {
+      ...changes,
+      unlocked: listAchievements(
+        rows.filter((row) => ids.includes(row.id)),
+        sets,
+        new Map(),
+        (row) => this.#iconAddress(row),
+        questIds,
+      ).map(({ id, title, picture }) => ({ id, title, picture })),
+    };
+  }
+
+  /**
+   * Stores the achievements linked to the quests the user has completed and that are not stored yet (QST-05, ACH-02),
+   * with the time of the completion, and answers their ids. Called after the progress is stored, so that a completion
+   * the last find or talk caused is stored already.
+   */
+  #unlockCompletedQuests(userId: number, tx: Tx): string[] {
+    const completed = new Map(
+      tx
+        .select({ id: questProgress.questId, at: questProgress.completedAt })
+        .from(questProgress)
+        .where(
+          and(
+            eq(questProgress.eventId, this.#event.eventId),
+            eq(questProgress.userId, userId),
+            isNotNull(questProgress.completedAt),
+          ),
+        )
+        .all()
+        .map((row) => [row.id, row.at] as const),
+    );
+    const stored = new Set(
+      tx
+        .select({ id: achievementUnlocks.achievementId })
+        .from(achievementUnlocks)
+        .where(
+          and(
+            eq(achievementUnlocks.eventId, this.#event.eventId),
+            eq(achievementUnlocks.userId, userId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const fresh = unlockedByQuests(this.#achievementInfos(tx), new Set(completed.keys())).filter(
+      (item) => !stored.has(item.id),
+    );
+    for (const item of fresh) {
+      tx.insert(achievementUnlocks)
+        .values({
+          eventId: this.#event.eventId,
+          userId,
+          achievementId: item.id,
+          unlockedAt: completed.get(item.trigger.target) ?? this.#now(),
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+    return fresh.map((item) => item.id);
+  }
+
+  /**
+   * Stores the achievements linked to the sets the user has completed and that are not stored yet (ACH-02, ACH-03),
+   * with the time of the last find of the set, and answers their ids. A set without a linked achievement unlocks
+   * nothing. A set is also completed without a find when a new package drops the only item the guest had not found;
+   * and an unlock stays when a package adds items to the set.
    */
   #unlockCompleteSets(sets: readonly CollectibleSetInfo[], userId: number, tx: Tx): string[] {
     const finds = tx
@@ -428,92 +885,219 @@ export class WorldService {
         .all()
         .map((row) => row.id),
     );
-    const fresh = completeSets(sets, new Set(foundAt.keys())).filter(
-      (setId) => !stored.has(setAchievementId(setId)),
+    const fresh = unlockedByFinds(this.#achievementInfos(tx), sets, new Set(foundAt.keys())).filter(
+      (item) => !stored.has(item.id),
     );
-    for (const setId of fresh) {
-      const items = sets.find((set) => set.id === setId)?.items ?? [];
-      const last = Math.max(...items.map((item) => foundAt.get(item)?.getTime() ?? 0));
+    for (const item of fresh) {
+      const items = sets.find((set) => set.id === item.trigger.target)?.items ?? [];
+      const last = Math.max(...items.map((key) => foundAt.get(key)?.getTime() ?? 0));
       tx.insert(achievementUnlocks)
         .values({
           eventId: this.#event.eventId,
           userId,
-          achievementId: setAchievementId(setId),
+          achievementId: item.id,
           unlockedAt: new Date(last),
         })
         .onConflictDoNothing()
         .run();
     }
-    return fresh;
+    return fresh.map((item) => item.id);
+  }
+
+  /** The achievements of the event in the admin's order, without their pictures (ACH-06). */
+  #achievementInfos(db: Reader): AchievementInfo[] {
+    return db
+      .select({
+        id: achievementRows.id,
+        position: achievementRows.position,
+        title: achievementRows.title,
+        text: achievementRows.text,
+        hint: achievementRows.hint,
+        hasIcon: sql<number>`${achievementRows.icon} is not null`,
+        updatedAt: achievementRows.updatedAt,
+        kind: achievementRows.triggerKind,
+        target: achievementRows.triggerTarget,
+      })
+      .from(achievementRows)
+      .where(eq(achievementRows.eventId, this.#event.eventId))
+      .orderBy(asc(achievementRows.position))
+      .all()
+      .map((row) => ({
+        id: row.id,
+        position: row.position,
+        title: row.title,
+        text: row.text,
+        hint: row.hint,
+        iconVersion: row.hasIcon ? row.updatedAt.getTime() : null,
+        trigger: { kind: row.kind === "quest" ? "quest" : "collectibles", target: row.target },
+      }));
+  }
+
+  /** The ids of the quests of the event: the triggers that exist (ACH-06). */
+  #questIds(db: Reader): Set<string> {
+    return new Set(
+      db
+        .select({ id: quests.id })
+        .from(quests)
+        .where(eq(quests.eventId, this.#event.eventId))
+        .all()
+        .map((row) => row.id),
+    );
+  }
+
+  /** The address of an achievement's picture; the version lets the browser keep it (and a new one is a new address). */
+  #iconAddress(item: AchievementInfo): string | null {
+    return item.iconVersion === null
+      ? null
+      : `/api/achievements/${encodeURIComponent(item.id)}/icon?v=${String(item.iconVersion)}`;
+  }
+
+  /** The picture of an achievement, or undefined without one. */
+  achievementIcon(id: string): { bytes: Buffer; mime: string } | undefined {
+    const row = this.#database.db
+      .select({ icon: achievementRows.icon, mime: achievementRows.iconMime })
+      .from(achievementRows)
+      .where(and(eq(achievementRows.eventId, this.#event.eventId), eq(achievementRows.id, id)))
+      .get();
+    return row?.icon != null && row.mime !== null ? { bytes: row.icon, mime: row.mime } : undefined;
   }
 
   /**
-   * The achievements of the event for the user (ACH-01): one per collectible set of the active world, none without a
-   * world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
+   * The achievements of the event for the user (ACH-01): those whose trigger exists in the active world, none without
+   * a world. Sets the user has completed without a stored unlock are unlocked first (see `#unlockCompleteSets`).
    */
   achievements(userId: number): Achievement[] {
     const active = this.active();
     if (active === undefined) return [];
     const sets = this.#setsOf(active);
-    if (sets.length === 0) return [];
-    this.#database.db.transaction((tx) => this.#unlockCompleteSets(sets, userId, tx));
-    const unlocked = new Map(
-      this.#database.db
-        .select()
-        .from(achievementUnlocks)
-        .where(
-          and(
-            eq(achievementUnlocks.eventId, this.#event.eventId),
-            eq(achievementUnlocks.userId, userId),
-          ),
-        )
-        .all()
-        .map((row) => [row.achievementId, row.unlockedAt]),
-    );
-    return listAchievements(sets, this.#achievementTexts(), unlocked, (icon) =>
-      this.#fileAddress(active, icon),
-    );
+    const { rows, unlocked, questIds } = this.#database.db.transaction((tx) => {
+      this.#unlockCompleteSets(sets, userId, tx);
+      this.#unlockCompletedQuests(userId, tx);
+      return {
+        rows: this.#achievementInfos(tx),
+        questIds: this.#questIds(tx),
+        unlocked: new Map(
+          tx
+            .select()
+            .from(achievementUnlocks)
+            .where(
+              and(
+                eq(achievementUnlocks.eventId, this.#event.eventId),
+                eq(achievementUnlocks.userId, userId),
+              ),
+            )
+            .all()
+            .map((row) => [row.achievementId, row.unlockedAt] as const),
+        ),
+      };
+    });
+    return listAchievements(rows, sets, unlocked, (row) => this.#iconAddress(row), questIds);
   }
 
-  /** The admin's texts of the achievements by achievement id (ACH-05). */
-  #achievementTexts(): Map<string, AchievementTexts> {
+  /** The achievement linked to a set, by the set's id. */
+  #linkedTo(setId: string, db: Reader = this.#database.db): string | undefined {
+    return db
+      .select({ id: achievementRows.id })
+      .from(achievementRows)
+      .where(
+        and(
+          eq(achievementRows.eventId, this.#event.eventId),
+          eq(achievementRows.triggerKind, "collectibles"),
+          eq(achievementRows.triggerTarget, setId),
+        ),
+      )
+      .get()?.id;
+  }
+
+  /** The icon file of a set from the package, with its type; undefined when the set or the file is missing. */
+  #setIcon(
+    world: StoredWorld,
+    set: CollectibleSetInfo,
+  ): { bytes: Buffer; mime: string } | undefined {
+    if (set.icon === null || !isSafePath(set.icon)) return undefined;
+    try {
+      return {
+        bytes: readFileSync(join(this.directory, world.importId, set.icon)),
+        mime: "image/png",
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Makes the achievement of a set, last in the order, with the set's icon copied (ACH-06). */
+  #createSetAchievement(
+    tx: Tx,
+    world: StoredWorld,
+    set: CollectibleSetInfo,
+    texts: LegacyTexts,
+    position: number,
+  ): void {
+    const icon = this.#setIcon(world, set);
+    tx.insert(achievementRows)
+      .values({
+        eventId: this.#event.eventId,
+        id: setAchievementId(set.id),
+        position,
+        title: texts.title ?? set.label,
+        text: texts.text,
+        hint: texts.hint,
+        icon: icon?.bytes ?? null,
+        iconMime: icon?.mime ?? null,
+        triggerKind: "collectibles",
+        triggerTarget: set.id,
+        updatedAt: this.#now(),
+      })
+      .run();
+  }
+
+  /**
+   * The one-time step of story 6.4d.1 (decision 15), run at start after the migrations: every collectible set of the
+   * active world was an achievement, and now becomes an achievement of its own, linked to the set, with the admin's
+   * texts (ACH-05) or the set's label, and the set's icon copied. The stored unlocks keep working, because the id is
+   * the one they were stored with. Runs once per event; answers whether it ran now. Without a world nothing was an
+   * achievement. The old texts stay in their table (`achievement_texts`, no longer written) until a later story drops
+   * it, because an instance that skips releases runs this step after the migrations of story 6.4d.2.
+   */
+  migrateSetAchievements(): boolean {
+    const step = "set-achievements";
+    return this.#database.db.transaction((tx) => {
+      const done = tx
+        .select()
+        .from(dataSteps)
+        .where(and(eq(dataSteps.eventId, this.#event.eventId), eq(dataSteps.name, step)))
+        .get();
+      if (done !== undefined) return false;
+      const active = this.active();
+      if (active !== undefined) {
+        const texts = this.#achievementTexts(tx);
+        this.#setsOf(active).forEach((set, position) => {
+          this.#createSetAchievement(
+            tx,
+            active,
+            set,
+            texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
+            position,
+          );
+        });
+      }
+      tx.insert(dataSteps)
+        .values({ eventId: this.#event.eventId, name: step, doneAt: this.#now() })
+        .run();
+      return true;
+    });
+  }
+
+  /** The legacy texts of the sets' achievements by achievement id, for the step above. */
+  #achievementTexts(db: Reader): Map<string, LegacyTexts> {
     return new Map(
-      this.#database.db
+      db
         .select()
         .from(achievementTexts)
         .where(eq(achievementTexts.eventId, this.#event.eventId))
         .all()
         .map((row) => [row.achievementId, { title: row.title, text: row.text, hint: row.hint }]),
     );
-  }
-
-  /**
-   * Sets the admin's texts of a set's achievement (ACH-05): null or empty is the default. They are kept by the set's
-   * id, so they survive a new package while the id stays. Audited with the set id only.
-   */
-  setAchievementTexts(setId: string, texts: AchievementTexts, actor: Actor): void {
-    const active = this.active();
-    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
-    if (!this.#setsOf(active).some((set) => set.id === setId)) {
-      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
-    }
-    const achievementId = setAchievementId(setId);
-    this.#database.db.transaction((tx) => {
-      tx.delete(achievementTexts)
-        .where(
-          and(
-            eq(achievementTexts.eventId, this.#event.eventId),
-            eq(achievementTexts.achievementId, achievementId),
-          ),
-        )
-        .run();
-      if (texts.title !== null || texts.text !== null || texts.hint !== null) {
-        tx.insert(achievementTexts)
-          .values({ eventId: this.#event.eventId, achievementId, ...texts })
-          .run();
-      }
-      this.#event.audit(actor, "achievement.texts", { set: setId }, tx);
-    });
   }
 
   /** The address the browser loads a file of a world from (MAP-10). */
@@ -526,6 +1110,12 @@ export class WorldService {
    * sets of the file in its order, then sets that items name but the file does not have (listed by their id). A set
    * without an item is left out.
    */
+  /** The collectible sets of the active world; none without a world (the achievements editor's triggers, ACH-06). */
+  collectibleSets(): CollectibleSetInfo[] {
+    const active = this.active();
+    return active === undefined ? [] : this.#setsOf(active);
+  }
+
   #setsOf(world: StoredWorld): CollectibleSetInfo[] {
     const items = new Map<string, string[]>();
     for (const map of this.#objectsOf(world)) {
@@ -594,23 +1184,12 @@ export class WorldService {
     }
     const sum = (guest: { found: Record<string, number> }): number =>
       Object.values(guest.found).reduce((a, b) => a + b, 0);
-    const texts = this.#achievementTexts();
-    const unlocks = new Map<string, number>();
-    for (const row of this.#database.db
-      .select({ id: achievementUnlocks.achievementId })
-      .from(achievementUnlocks)
-      .where(eq(achievementUnlocks.eventId, this.#event.eventId))
-      .all()) {
-      unlocks.set(row.id, (unlocks.get(row.id) ?? 0) + 1);
-    }
     return {
       sets: sets.map((set) => ({
         id: set.id,
         label: set.label,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
-        achievement: texts.get(setAchievementId(set.id)) ?? { title: null, text: null, hint: null },
-        unlocked: unlocks.get(setAchievementId(set.id)) ?? 0,
       })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
@@ -631,6 +1210,14 @@ export class WorldService {
     }
     const items = new Set(set.items);
     this.#database.db.transaction((tx) => {
+      // A reset of a guest that does not exist changes nothing and leaves no audit entry (as QuestService.reset).
+      const member = tx
+        .select({ userId: memberships.userId })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get();
+      if (member === undefined)
+        throw new WorldObjectError("user_not_found", "there is no such guest");
       const rows = tx
         .select()
         .from(worldCollectibleFinds)
@@ -656,16 +1243,19 @@ export class WorldService {
           )
           .run();
       }
-      // The set's achievement is locked again (ACH-03).
-      tx.delete(achievementUnlocks)
-        .where(
-          and(
-            eq(achievementUnlocks.eventId, this.#event.eventId),
-            eq(achievementUnlocks.userId, userId),
-            eq(achievementUnlocks.achievementId, setAchievementId(setId)),
-          ),
-        )
-        .run();
+      // The achievement linked to the set is locked again (ACH-03); a set without one has nothing to lock.
+      const linked = this.#linkedTo(setId, tx);
+      if (linked !== undefined) {
+        tx.delete(achievementUnlocks)
+          .where(
+            and(
+              eq(achievementUnlocks.eventId, this.#event.eventId),
+              eq(achievementUnlocks.userId, userId),
+              eq(achievementUnlocks.achievementId, linked),
+            ),
+          )
+          .run();
+      }
       this.#event.audit(actor, "world.collectibles_reset", { user: userId, set: setId }, tx);
     });
   }
@@ -730,43 +1320,53 @@ export class WorldService {
    * the Tiled preset) is a dialogue, the figure name, the greeting for its speech bubble (none when the greeting is
    * empty) and the portrait (CNT-08). An NPC with another action, or none, is not listed.
    */
-  #publicNpcs(world: StoredWorld): PublicNpc[] {
+  #publicNpcs(world: StoredWorld, quest: NpcDialogues = new Map()): PublicNpc[] {
     const actions = new Map(
       this.#storedOverrides().map((item) => [`${item.map}/${item.object}`, item.action]),
     );
-    const rows = new Map(
+    const rows = this.#dialogueRows();
+    return this.#objectsOf(world).flatMap((map) =>
+      map.npcs.flatMap((npc) => {
+        const key = `${map.id}/${npc.name}`;
+        const dialogId = quest.get(key);
+        // A dialogue of a quest replaces the NPC's own action for this guest (QST-04).
+        const action =
+          dialogId === undefined
+            ? (actions.get(key) ?? npc.preset)
+            : { kind: "dialog" as const, dialogId };
+        const texts = publicNpcOf(rows, map.id, npc.name, action);
+        return texts === undefined ? [] : [texts];
+      }),
+    );
+  }
+
+  /** The dialogues of the event by id, with what the game needs of an NPC that shows one (CNT-09, CNT-08). */
+  #dialogueRows(): Map<string, DialogueRow> {
+    return new Map(
       this.#database.db
         .select({
           id: dialogues.id,
           name: dialogues.npcName,
           greeting: dialogues.greeting,
-          version: dialogues.updatedAt,
-          hasPortrait: sql<number>`${dialogues.portrait} IS NOT NULL`,
+          portraitId: portraits.id,
+          portraitVersion: portraits.updatedAt,
         })
         .from(dialogues)
+        .leftJoin(portraits, eq(portraits.id, dialogues.portraitId))
         .where(eq(dialogues.eventId, this.#event.eventId))
         .all()
-        .map((row) => [row.id, row]),
-    );
-    return this.#objectsOf(world).flatMap((map) =>
-      map.npcs.flatMap((npc) => {
-        const action = actions.get(`${map.id}/${npc.name}`) ?? npc.preset;
-        const row = action?.kind === "dialog" ? rows.get(action.dialogId) : undefined;
-        if (row === undefined) return [];
-        return [
+        .map((row) => [
+          row.id,
           {
-            map: map.id,
-            name: npc.name,
-            title: row.name,
-            ...(row.greeting === null || row.greeting === "" ? {} : { dialog: row.greeting }),
-            ...(row.hasPortrait === 1
-              ? {
-                  portrait: `/api/dialogues/${encodeURIComponent(row.id)}/portrait?v=${String(row.version.getTime())}`,
-                }
-              : {}),
+            id: row.id,
+            name: row.name,
+            greeting: row.greeting,
+            portrait:
+              row.portraitId === null || row.portraitVersion === null
+                ? null
+                : { id: row.portraitId, version: row.portraitVersion },
           },
-        ];
-      }),
+        ]),
     );
   }
 
@@ -798,14 +1398,30 @@ export class WorldService {
   }
 
   /** The assignments of the admin for objects that exist in the world; the others wait for their object. */
-  #overridesOf(world: StoredWorld): WorldActionOverride[] {
+  #overridesOf(world: StoredWorld, quest: NpcDialogues = new Map()): WorldActionOverride[] {
     const existing = new Set(
       this.#objectsOf(world).flatMap((map) => [
         ...map.clickables.map((clickable) => `${map.id}/${clickable.name}`),
         ...map.npcs.map((npc) => `${map.id}/${npc.name}`),
       ]),
     );
-    return this.#storedOverrides().filter((item) => existing.has(`${item.map}/${item.object}`));
+    // The dialogue a quest makes an NPC show replaces the NPC's own assignment for this guest (QST-04).
+    const fromQuest = this.#objectsOf(world).flatMap((map) =>
+      map.npcs.flatMap((npc) => {
+        const dialogId = quest.get(`${map.id}/${npc.name}`);
+        return dialogId === undefined
+          ? []
+          : [{ map: map.id, object: npc.name, action: { kind: "dialog", dialogId } as const }];
+      }),
+    );
+    const taken = new Set(fromQuest.map((item) => `${item.map}/${item.object}`));
+    return [
+      ...this.#storedOverrides().filter(
+        (item) =>
+          existing.has(`${item.map}/${item.object}`) && !taken.has(`${item.map}/${item.object}`),
+      ),
+      ...fromQuest,
+    ];
   }
 
   #storedOverrides(): WorldActionOverride[] {
@@ -1078,6 +1694,7 @@ export class WorldService {
         figures: worldPackage.figures,
         mapIds: summaries.map((map) => map.id),
         read: (path) => worldPackage.files.get(path),
+        flyers: [...flyerFolders(worldPackage.files.keys()).keys()].sort(),
       });
     } catch (error) {
       if (error instanceof AtlasPictureError) throw new WorldRefused([error.finding()]);

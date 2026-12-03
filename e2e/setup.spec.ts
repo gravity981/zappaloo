@@ -46,7 +46,7 @@ test("[CFG-02][CFG-06] a fresh installation: the operator creates the admin, the
     .getByRole("navigation", { name: de.admin.title })
     .getByRole("link", { name: de.admin.nav.settings })
     .click();
-  await page.getByLabel(de.admin.identity.name).fill("Anna und Ben");
+  await page.getByLabel(de.admin.identity.name, { exact: true }).fill("Anna und Ben");
   await page
     .getByRole("region", { name: de.admin.identity.title })
     .getByRole("button", { name: de.admin.identity.save })

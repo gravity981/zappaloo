@@ -1,6 +1,6 @@
 // The dialogues of the game world (CNT-02, CNT-03, CNT-08, CNT-09; sw-architecture.md 6.2, 14.4): editing, the id made
 // from the figure's name, the greeting, the use by objects (a preset in Tiled or the admin's assignment), deleting only
-// what no object shows, the portrait, and what the guest reads. The test world's object "pastor" of the map "kirche" has the preset
+// what no object shows, the portrait it picks from the library (CNT-11), and what the guest reads. The test world's object "pastor" of the map "kirche" has the preset
 // `dialog` with the contentId "pfarrer-keller".
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import type {
   DialogueDetail,
   DialogueGuest,
   DialoguesResponse,
+  Portrait,
   WorldObjects,
 } from "@zappaloo/shared";
 import { auditLog } from "../database/schema.ts";
@@ -64,25 +65,6 @@ const list = async (ctx: TestContext, admin: Headers) =>
 const worldObjects = async (ctx: TestContext, admin: Headers) =>
   (await ctx.app.inject({ url: "/api/admin/world/objects", headers: admin })).json<WorldObjects>();
 
-const portrait = (width: number, height: number, format: "png" | "jpeg" = "png") =>
-  sharp({ create: { width, height, channels: 3, background: "#369" } })
-    [format]()
-    .toBuffer();
-
-const uploadPortrait = (
-  ctx: TestContext,
-  admin: Headers,
-  id: string,
-  bytes: Buffer,
-  type: string,
-) =>
-  ctx.app.inject({
-    method: "PUT",
-    url: `/api/admin/dialogues/${id}/portrait`,
-    headers: { ...admin, "content-type": type },
-    payload: bytes,
-  });
-
 describe("editing dialogues (CNT-02)", () => {
   it("[CNT-02][CNT-09] a dialogue is made with the figure's name, a greeting and lines in Markdown, and read back; its id comes from the name", async () => {
     const { ctx, admin } = await setup();
@@ -93,7 +75,7 @@ describe("editing dialogues (CNT-02)", () => {
       npcName: "Pfarrer Keller",
       greeting: "Grüss Gott!",
       lines: body().lines,
-      portrait: null,
+      portraitId: null,
     });
     const [item] = await list(ctx, admin);
     expect(item).toMatchObject({
@@ -101,7 +83,7 @@ describe("editing dialogues (CNT-02)", () => {
       npcName: "Pfarrer Keller",
       greeting: "Grüss Gott!",
       lines: 2,
-      portrait: false,
+      portrait: null,
     });
     const read = await ctx.app.inject({
       url: "/api/admin/dialogues/pfarrer-keller",
@@ -290,99 +272,89 @@ describe("dialogues and the objects that show them (CNT-03, GAME-06)", () => {
   });
 });
 
-describe("the portrait (CNT-08)", () => {
-  it("[CNT-08] a portrait is kept as uploaded, shown by its version, and can be removed", async () => {
+describe("the portrait a dialogue picks (CNT-08, CNT-11)", () => {
+  const addPortrait = async (ctx: TestContext, admin: Headers, name: string) => {
+    const bytes = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: "#369" },
+    })
+      .png()
+      .toBuffer();
+    const made = await ctx.app.inject({
+      method: "POST",
+      url: `/api/admin/portraits?name=${encodeURIComponent(name)}`,
+      headers: { ...admin, "content-type": "image/png" },
+      payload: bytes,
+    });
+    expect(made.statusCode).toBe(201);
+    return { ...made.json<Portrait>(), bytes };
+  };
+
+  it("[CNT-11] a dialogue picks a portrait of the library or none; several dialogues can pick the same one, and the list names it", async () => {
     const { ctx, admin, guest } = await setup();
-    await create(ctx, admin);
-    const bytes = await portrait(64, 64);
-    const set = await uploadPortrait(ctx, admin, "pfarrer-keller", bytes, "image/png");
-    expect(set.statusCode).toBe(200);
-    const version = set.json<DialogueDetail>().portrait;
-    expect(version).toEqual(expect.any(Number));
-    // The guest gets the very bytes the admin uploaded: pixel art is not changed.
+    const groom = await addPortrait(ctx, admin, "Bräutigam");
+    const first = await create(ctx, admin, body({ portraitId: groom.id }));
+    expect(first.statusCode).toBe(201);
+    expect(first.json<DialogueDetail>().portraitId).toBe(groom.id);
+    await create(ctx, admin, body({ npcName: "Koch", portraitId: groom.id }));
+    await create(ctx, admin, body({ npcName: "Wirt" }));
+    const items = await list(ctx, admin);
+    expect(items.map((item) => [item.id, item.portrait])).toEqual([
+      ["koch", { id: groom.id, name: "Bräutigam" }],
+      ["pfarrer-keller", { id: groom.id, name: "Bräutigam" }],
+      ["wirt", null],
+    ]);
+    // The guest reads the portrait's id and version, and the picture is the very bytes that were uploaded (CNT-08).
+    const read = await ctx.app.inject({ url: "/api/dialogues/pfarrer-keller", headers: guest });
+    expect(read.json<DialogueGuest>().portrait).toEqual({ id: groom.id, version: groom.version });
     const served = await ctx.app.inject({
-      url: `/api/dialogues/pfarrer-keller/portrait?v=${String(version)}`,
+      url: `/api/portraits/${String(groom.id)}/picture?v=${String(groom.version)}`,
       headers: guest,
     });
-    expect(served.statusCode).toBe(200);
-    expect(served.headers["content-type"]).toBe("image/png");
-    expect(served.rawPayload.equals(bytes)).toBe(true);
-    expect((await list(ctx, admin))[0]?.portrait).toBe(true);
-    const gone = await ctx.app.inject({
-      method: "DELETE",
-      url: "/api/admin/dialogues/pfarrer-keller/portrait",
-      headers: admin,
-    });
-    expect(gone.json<DialogueDetail>().portrait).toBeNull();
+    expect(served.rawPayload.equals(groom.bytes)).toBe(true);
+    // Changing the pick, or choosing none, takes effect at once.
+    const none = await update(ctx, admin, "pfarrer-keller", body({ portraitId: null }));
+    expect(none.json<DialogueDetail>().portraitId).toBeNull();
+    const omitted = await update(ctx, admin, "koch", body({ npcName: "Koch" }));
+    expect(omitted.json<DialogueDetail>().portraitId).toBeNull();
     expect(
-      (await ctx.app.inject({ url: "/api/dialogues/pfarrer-keller/portrait", headers: guest }))
-        .statusCode,
-    ).toBe(404);
+      (await ctx.app.inject({ url: "/api/dialogues/koch", headers: guest })).json<DialogueGuest>()
+        .portrait,
+    ).toBeNull();
   });
 
-  it("[CNT-08] only JPEG, PNG and WebP of at most 1 MB and 512 pixels per side are accepted", async () => {
+  it("[CNT-11] a portrait that does not exist, or belongs to nobody, is refused; the choice is audited with ids only", async () => {
     const { ctx, admin } = await setup();
-    await create(ctx, admin);
-    expect(
-      (
-        await uploadPortrait(
-          ctx,
-          admin,
-          "pfarrer-keller",
-          await portrait(512, 512, "jpeg"),
-          "image/jpeg",
-        )
-      ).statusCode,
-    ).toBe(200);
-    expect(
-      (await uploadPortrait(ctx, admin, "pfarrer-keller", await portrait(513, 100), "image/png"))
-        .statusCode,
-    ).toBe(413);
-    expect(
-      (await uploadPortrait(ctx, admin, "pfarrer-keller", await portrait(100, 513), "image/png"))
-        .statusCode,
-    ).toBe(413);
-    expect(
-      (
-        await uploadPortrait(
-          ctx,
-          admin,
-          "pfarrer-keller",
-          Buffer.alloc(1024 * 1024 + 1, 1),
-          "image/png",
-        )
-      ).statusCode,
-    ).toBe(413);
-    expect(
-      (await uploadPortrait(ctx, admin, "pfarrer-keller", Buffer.from("hallo"), "image/png"))
-        .statusCode,
-    ).toBe(415);
-    const damaged = Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.from("kaputt"),
-    ]);
-    expect(
-      (await uploadPortrait(ctx, admin, "pfarrer-keller", damaged, "image/png")).statusCode,
-    ).toBe(422);
-    expect(
-      (await uploadPortrait(ctx, admin, "gibt-es-nicht", await portrait(8, 8), "image/png"))
-        .statusCode,
-    ).toBe(404);
+    const refused = await create(ctx, admin, body({ portraitId: 999 }));
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json<{ error: { code: string } }>().error.code).toBe("portrait_not_found");
+    const groom = await addPortrait(ctx, admin, "Bräutigam");
+    await create(ctx, admin, body({ portraitId: groom.id }));
+    expect((await update(ctx, admin, "pfarrer-keller", body({ portraitId: 999 }))).statusCode).toBe(
+      422,
+    );
+    const logged = ctx.database.db
+      .select()
+      .from(auditLog)
+      .all()
+      .filter((row) => row.action === "dialogue.create")
+      .map((row) => row.details)
+      .join("");
+    expect(logged).toContain(`"portrait":${String(groom.id)}`);
+    expect(logged).not.toContain("Bräutigam");
   });
 });
 
 describe("what the game reads (CNT-02)", () => {
-  it("[CNT-02] a signed-in guest reads the NPC, the lines and the portrait's version of a dialogue; unknown ones are 404", async () => {
+  it("[CNT-02] a signed-in guest reads the NPC and the lines of a dialogue; unknown ones are 404", async () => {
     const { ctx, admin, guest } = await setup();
     await create(ctx, admin);
-    await uploadPortrait(ctx, admin, "pfarrer-keller", await portrait(32, 32), "image/png");
     const read = await ctx.app.inject({ url: "/api/dialogues/pfarrer-keller", headers: guest });
     expect(read.statusCode).toBe(200);
     expect(read.json<DialogueGuest>()).toMatchObject({
       id: "pfarrer-keller",
       npcName: "Pfarrer Keller",
       lines: body().lines,
-      portrait: expect.any(Number) as number,
+      portrait: null,
     });
     expect(JSON.stringify(read.json())).not.toContain("usedBy");
     expect(

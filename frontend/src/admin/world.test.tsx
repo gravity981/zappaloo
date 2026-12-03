@@ -17,7 +17,7 @@ const asAdmin = () => ({ status: 200, body: { user: admin, csrfToken: "csrf-9" }
 const sommerfest = {
   importId: "imp-2",
   name: "Sommerfest",
-  formatVersion: 3,
+  formatVersion: 4,
   importedAt: "2026-11-14T18:04:00.000Z",
   startMap: "kirche",
   tileWidth: 64,
@@ -60,7 +60,7 @@ describe("game world › Welt & Import", () => {
     expect(await screen.findByText("Aktiv: Sommerfest")).toBeVisible();
     expect(
       screen.getByText(
-        /Format 3 · Kachel 64 × 32 Pixel · 2 Figuren · importiert am .* · Startkarte: kirche/,
+        /Format 4 · Kachel 64 × 32 Pixel · 2 Figuren · importiert am .* · Startkarte: kirche/,
       ),
     ).toBeVisible();
     const kirche = screen.getByText("Kirche & Garten").closest("tr");
@@ -83,7 +83,7 @@ describe("game world › Welt & Import", () => {
     });
     renderAt("/admin/world");
     expect(await screen.findByText("Keine Welt")).toBeVisible();
-    expect(screen.getByText(/Es ist noch keine digitale Erlebniswelt importiert/)).toBeVisible();
+    expect(screen.getByText(/Noch keine Erlebniswelt importiert/)).toBeVisible();
     expect(screen.getByText("Welt importieren")).toBeVisible();
   });
 
@@ -392,7 +392,7 @@ describe("game world › Objekte & Portale (MAP-15)", () => {
     });
     renderAt("/admin/world");
     user.click(await screen.findByRole("button", { name: "Objekte & Portale" }));
-    expect(await screen.findByText(/noch keine Welt importiert/)).toBeVisible();
+    expect(await screen.findByText(/Noch keine Welt importiert/)).toBeVisible();
   });
 });
 
@@ -462,7 +462,7 @@ describe("game world › Objekte & Portale › NPCs (MAP-21, GAME-37)", () => {
     // The map without NPCs and objects says so.
     user.click(screen.getByRole("button", { name: "Garten" }));
     expect(
-      screen.getByText("Diese Karte hat keine anklickbaren Objekte und keine NPCs."),
+      screen.getByText("Diese Karte hat keine anklickbaren Objekte und keine Figuren."),
     ).toBeVisible();
   });
 
@@ -542,8 +542,8 @@ describe("game world › Objekte & Portale › indicator and label (GAME-26, GAM
 describe("game world › welcome dialogue (GAME-17)", () => {
   const dialogueList = {
     dialogues: [
-      { id: "wirt", npcName: "Wirt", greeting: "", lines: 1, portrait: false, usedBy: [] },
-      { id: "braut", npcName: "Braut", greeting: "", lines: 2, portrait: false, usedBy: [] },
+      { id: "wirt", npcName: "Wirt", greeting: "", lines: 1, portrait: null, usedBy: [] },
+      { id: "braut", npcName: "Braut", greeting: "", lines: 2, portrait: null, usedBy: [] },
     ],
   };
 
@@ -585,13 +585,11 @@ describe("game world › welcome dialogue (GAME-17)", () => {
 });
 
 describe("game world › Sammelobjekte", () => {
-  const ringe = (achievement = { title: null, text: null, hint: null } as object) => ({
+  const ringe = () => ({
     id: "ringe",
     label: "Ringe",
     total: 2,
     icon: "/api/world/w1/collectibles/ringe/icon.png",
-    achievement,
-    unlocked: 1,
   });
   const overview = (guests: unknown[]) => ({
     status: 200,
@@ -638,35 +636,5 @@ describe("game world › Sammelobjekte", () => {
     hold(screen.getByRole("button", { name: "Ringe zurücksetzen" }));
     expect(await screen.findByText("Noch hat niemand ein Sammelobjekt gefunden.")).toBeVisible();
     expect(calls).toEqual(["reset"]);
-  });
-
-  it("[ACH-05] the admin sets title, text and hint of a set's achievement; the title shows the set's label until then", async () => {
-    const backend = fakeBackend({
-      "GET /api/session": asAdmin,
-      "GET /api/admin/world/collectibles": () => overview([anna2]),
-      "PUT /api/admin/world/collectibles/ringe/achievement": () => ({
-        status: 200,
-        body: {
-          sets: [ringe({ title: null, text: "Alle gefunden", hint: "Im Garten" })],
-          guests: [anna2],
-        },
-      }),
-    });
-    renderAt("/admin/world");
-    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
-    const form = await screen.findByTestId("achievement-texts");
-    expect(within(form).getByText("Satz ringe · freigeschaltet von 1 Gast")).toBeVisible();
-    const title = within(form).getByLabelText(/^Titel/);
-    expect(title).toHaveValue("");
-    expect(title).toHaveAttribute("placeholder", "Ringe");
-    fireEvent.change(within(form).getByLabelText(/^Text/), { target: { value: "Alle gefunden" } });
-    fireEvent.change(within(form).getByLabelText(/^Hinweis/), { target: { value: "Im Garten" } });
-    user.click(within(form).getByRole("button", { name: "Speichern" }));
-    expect(await within(form).findByText("Gespeichert.")).toBeVisible();
-    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({
-      title: null,
-      text: "Alle gefunden",
-      hint: "Im Garten",
-    });
   });
 });

@@ -11,8 +11,6 @@ export interface BubbleView {
   line?: string | undefined;
   /** The address of the photo; without one the initials are shown. */
   photo?: string | undefined;
-  /** A pinned bubble stays open until its cross is used. */
-  pinned: boolean;
   /** A greeting bubble: the greeting only, no picture, no name, as small as its text allows. */
   compact: boolean;
   /** The top left corner in the game view, in CSS pixels, its width and its estimated height, and the widest it gets. */
@@ -26,12 +24,8 @@ export interface BubbleView {
 }
 
 export interface BubbleCallbacks {
-  /** A click or tap on a bubble pins it. */
-  onPin: (id: string) => void;
-  /** The cross of a pinned bubble. */
-  onClose: (id: string) => void;
-  /** The name of the cross for screen readers; the host's word. */
-  closeLabel: string;
+  /** A click or tap on a bubble, or Enter or Space on it (a guest's opens the guest dialogue, PRES-10). */
+  onTap: (id: string) => void;
 }
 
 /** The first letters of a name, for the round picture without a photo. */
@@ -100,7 +94,6 @@ export class BubbleLayer {
         view.greeting,
         view.line,
         view.photo,
-        view.pinned,
         view.compact,
         view.maxWidth,
       ].join("|");
@@ -146,17 +139,16 @@ export class BubbleLayer {
     root.setAttribute("data-testid", "guest-bubble");
     root.setAttribute("data-guest", view.id);
     root.dataset.compact = String(view.compact);
-    root.setAttribute("data-pinned", String(view.pinned));
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", view.name);
     root.tabIndex = 0;
     root.addEventListener("click", () => {
-      if (!view.pinned) this.#callbacks.onPin(view.id);
+      this.#callbacks.onTap(view.id);
     });
     root.addEventListener("keydown", (event) => {
-      if ((event.key === "Enter" || event.key === " ") && !view.pinned) {
+      if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        this.#callbacks.onPin(view.id);
+        this.#callbacks.onTap(view.id);
       }
     });
     if (view.compact) {
@@ -202,22 +194,6 @@ export class BubbleLayer {
         "border-right:2px solid #222;border-bottom:2px solid #222;transform:rotate(45deg)",
     );
     root.append(tail);
-    if (view.pinned) {
-      const close = element(
-        "button",
-        "position:absolute;top:-10px;right:-10px;box-sizing:border-box;width:24px;height:24px;min-width:0;min-height:0;" +
-          "padding:0;margin:0;border:0;border-radius:50%;" +
-          "background:#222;color:#fff;font:13px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center",
-        "×",
-      );
-      close.type = "button";
-      close.setAttribute("aria-label", this.#callbacks.closeLabel);
-      close.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.#callbacks.onClose(view.id);
-      });
-      root.append(close);
-    }
     return { root, tail };
   }
 }

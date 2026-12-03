@@ -60,7 +60,7 @@ The full report is one self-contained HTML page, `reports/requirements.html` (de
 
 | Topic | Main level(s) | Notes |
 |---|---|---|
-| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
+| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Hold to steer (GAME-52, GAME-53): the press logic (click versus hold, dead zone, joystick ring, first finger only) as unit tests, the mouse hold on desktop and the joystick with real touch events (CDP) as E2E; the iPhone check (no callout, smooth walk) is manual. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
 | PRES | Unit, Integration, E2E | Only guests with an accepted RSVP appear; each figure on one map per guest, kept for that guest, and only inside wander areas (seeded random); own figure replaced by own avatar; speech bubble opening automatically for the nearest figure, closing on walking away, staying open when clicked; profile data shown without moderation and removable by the admin; relation list defined by the admin, chosen option shown as a badge; tablemates in the table finder; accompanying persons with VIP-chosen avatar; default seat at the VIP's table and admin override; hiding. Table finder visibility date with fake timers. |
 | HUNT | Integration, E2E | Collecting once, guessed or invalid tokens rejected, rate limit, time window with fake timers, ranking order, unlocking as an access condition. |
 | MG | Unit, Integration, E2E | Plausibility profiles as unit tests. Attempt IDs, API validation and storage as integration tests. Scene start/return as E2E. |
@@ -88,19 +88,15 @@ All active requirements are listed here until their stage is delivered. Shrink t
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
 | MG | MG-01 – MG-13 | 13 |
-| WEB | WEB-05, WEB-06, WEB-16 | 3 |
+| WEB | WEB-05, WEB-06 | 2 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-05, SCR-07 | 5 |
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
-| PWA | PWA-08 | 1 |
-| CNT | CNT-11 | 1 |
-| MAP | MAP-32 | 1 |
-| QST | QST-01 – QST-06 | 6 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **69** |
+| **Total** | | **59** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
@@ -112,7 +108,7 @@ The stage each requirement belongs to is listed in `sw-architecture.md`, section
 - AVA-04: the player's own figure in the game is done in step 5h; the wandering figures of the other guests came with story 6a.
 - GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (stage 7; a preset `minigame` is reported at import and does nothing, and the admin cannot assign it). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
 - GAME-13 and GAME-14 (from step 5i on, decided 2026-11-17): the step "Say hello" (profile photo, greeting, "How I know the couple") came with story 6b; the button "Hochladen" (stage 9).
-- MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches; the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 3 only (epic 6.3, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only.
+- MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches (the flyers of format 4, story 6.4f.2: the test world has the animated bird and a still airplane with a banner in `ambient/flyers/`); the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 3 only (epic 6.3, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only. MAP-34 (story 6.4f.3): the test world has a quadruped NPC, the dog `hund` in the church, and the child with a shadow offset.
 - CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 9d. Unlock conditions are covered by ACS-05.
 - ROLE-06: the capabilities in use: `editWebsiteContent` (4a), `moderateContributions` (9c). Until then only test routes use them.
 - ROLE-07: every step that adds an administration function guards it with the admin role and adds a `[ROLE-07]` test that a user without it is refused. The admin pages of stage 2 are built in step 2h; each later admin page adds its own `[ROLE-07]` test.

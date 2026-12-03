@@ -1,4 +1,4 @@
-// The engine's random choices (where guests and NPCs start, how long they wait, when it sparkles, where the birds fly).
+// The engine's random choices (where guests and NPCs start, how long they wait, when it sparkles, where the flyers fly).
 // Every one goes through `gameRandom`, so that a test build can seed it and get the same choices on every run
 // (spec/test-strategy.md 8.8). Without a seed it is `Math.random`.
 let source: () => number = Math.random;

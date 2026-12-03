@@ -18,7 +18,7 @@ export async function loadWorld(): Promise<LoadedWorld | undefined> {
   if (summary === null) return undefined;
   const base = worldBase(summary.version);
   // The maps and the atlas index are independent of each other: they are read in parallel. The index names the
-  // frames of the figures and of the bird, and the atlas pages the pictures are drawn from (MAP-30).
+  // frames of the figures and of the flyers, and the atlas pages the pictures are drawn from (MAP-30).
   const [maps, atlas] = await Promise.all([
     Promise.all(
       summary.maps.map(async (id) => [id, await fetchJson(`${base}/maps/${id}.json`)] as const),

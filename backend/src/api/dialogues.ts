@@ -1,6 +1,6 @@
 // The dialogues of the game world (sw-architecture.md 6.2, 14.4; CNT-02, CNT-08): admins edit them in Erlebniswelt ›
-// Dialoge; a signed-in guest reads the one a clickable object shows, and its portrait. A portrait is sent as its own
-// bytes with its image type as Content-Type, a body parser that the content routes register for the whole app (CNT-06).
+// Dialoge; a signed-in guest reads the one a clickable object shows. Its portrait is picked from the library of
+// api/portraits.ts (CNT-11).
 import fp from "fastify-plugin";
 import { z } from "zod";
 import {
@@ -30,9 +30,7 @@ const idParams = z.strictObject({ id: z.string().min(1).max(40) });
 const STATUS = {
   dialogue_not_found: 404,
   dialogue_in_use: 409,
-  portrait_too_large: 413,
-  portrait_type: 415,
-  portrait_invalid: 422,
+  portrait_not_found: 422,
 } as const;
 
 interface DialogueOptions {
@@ -142,54 +140,6 @@ const dialoguePlugin: FastifyPluginAsyncZod<DialogueOptions> = (app, { dialogue,
     },
   );
 
-  app.put(
-    "/api/admin/dialogues/:id/portrait",
-    {
-      ...admin,
-      schema: {
-        querystring: noQuery,
-        params: idParams,
-        body: z.instanceof(Buffer),
-        response: {
-          200: dialogueDetailSchema,
-          404: errorBody,
-          413: errorBody,
-          415: errorBody,
-          422: errorBody,
-        },
-      },
-    },
-    async (request, reply) => {
-      try {
-        return await reply.send(
-          await dialogue.setPortrait(request.params.id, request.body, actor(request)),
-        );
-      } catch (error) {
-        return await fail(reply, error);
-      }
-    },
-  );
-
-  app.delete(
-    "/api/admin/dialogues/:id/portrait",
-    {
-      ...admin,
-      schema: {
-        querystring: noQuery,
-        params: idParams,
-        body: noBody,
-        response: { 200: dialogueDetailSchema, 404: errorBody },
-      },
-    },
-    async (request, reply) => {
-      try {
-        return await reply.send(dialogue.deletePortrait(request.params.id, actor(request)));
-      } catch (error) {
-        return await fail(reply, error);
-      }
-    },
-  );
-
   // What the game shows when an object with the action `dialog` is activated (CNT-02).
   app.get(
     "/api/dialogues/:id",
@@ -207,31 +157,6 @@ const dialoguePlugin: FastifyPluginAsyncZod<DialogueOptions> = (app, { dialogue,
       } catch (error) {
         return await fail(reply, error);
       }
-    },
-  );
-
-  // The portrait; the version in the address lets the browser keep it (and a new one is a new address).
-  app.get(
-    "/api/dialogues/:id/portrait",
-    {
-      preHandler: [requireUser, access],
-      schema: {
-        querystring: z.strictObject({ v: z.string().max(20).optional() }),
-        params: idParams,
-      },
-    },
-    async (request, reply) => {
-      const portrait = dialogue.portrait(request.params.id);
-      if (portrait === undefined) {
-        return await reply
-          .status(404)
-          .send({ error: { code: "no_portrait", message: "no portrait" } });
-      }
-      return await reply
-        .header("content-type", portrait.mime)
-        .header("x-content-type-options", "nosniff")
-        .header("cache-control", "private, max-age=31536000, immutable")
-        .send(portrait.bytes);
     },
   );
 

@@ -38,7 +38,7 @@ export function isPngOfSize(bytes: Buffer, size: number): boolean {
 }
 
 /** The name under the icon: at most 12 characters (whole letters, never half an emoji). */
-function shortName(name: string): string {
+export function shortName(name: string): string {
   const letters = Array.from(new Intl.Segmenter().segment(name), (part) => part.segment);
   return letters.slice(0, 12).join("").trim() || "Zappaloo";
 }
@@ -82,7 +82,7 @@ export class AppIcons {
       `/app-icons/${file}?v=${encodeURIComponent(this.icon(file).version)}`;
     return {
       name,
-      short_name: shortName(name),
+      short_name: event.appName ?? shortName(name),
       lang: event.defaultLanguage ?? "de",
       start_url: "/",
       scope: "/",

@@ -515,13 +515,7 @@ function WizardForm({
               <b>{state.name}</b>
               <span className="tag">{t("rsvp.you")}</span>
             </div>
-            <MenuFields
-              value={own}
-              onChange={setOwn}
-              programItems={programItems}
-              menus={menus}
-              remarks={{ value: remarks, onChange: setRemarks }}
-            />
+            <MenuFields value={own} onChange={setOwn} programItems={programItems} menus={menus} />
           </div>
         )}
         {attendingCompanions.map((companion) => (
@@ -550,7 +544,7 @@ function WizardForm({
     );
   }
 
-  // --- Step 3: companions and song wish ----------------------------------------------------
+  // --- Step 3: companions, song wish and remarks ----------------------------------------------------
   return (
     <Frame
       flow={!admin}
@@ -603,6 +597,23 @@ function WizardForm({
               }}
             />
           </label>
+        </div>
+      )}
+      {attendsAny(own) && (
+        <div className="card">
+          <label className="field">
+            <span>{t("rsvp.remarks")}</span>
+            <textarea
+              className="input"
+              value={remarks}
+              maxLength={500}
+              onChange={(event) => {
+                setRemarks(event.target.value);
+              }}
+            />
+          </label>
+          <span className="hint">{t("rsvp.remarksHint")}</span>
+          <span className="lock">🔒 {t("rsvp.allergiesLock")}</span>
         </div>
       )}
       {alert}

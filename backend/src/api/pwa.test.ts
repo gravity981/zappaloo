@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { eventUpdateSchema } from "@zappaloo/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildThemeArchive, encodePng, validThemeFiles, VALID_COLORS } from "../theme/build.ts";
 import { createTestApp, signIn } from "../test-support.ts";
@@ -96,6 +97,28 @@ describe("the web app manifest (PWA-01)", () => {
     expect((await ctx.app.inject("/manifest.webmanifest")).headers["cache-control"]).toBe(
       "no-cache",
     );
+  });
+
+  it("[PWA-08] uses the app name as short_name, and the cut name again when it is cleared", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.update({ name: "Hochzeit von Anna und Beat", appName: "Anna & Beat" }, "cli");
+    const short = async () =>
+      (await ctx.app.inject("/manifest.webmanifest")).json<Manifest>().short_name;
+    expect(await short()).toBe("Anna & Beat");
+    ctx.event.update({ appName: "" }, "cli");
+    expect(ctx.event.get().appName).toBeNull();
+    expect(await short()).toBe("Hochzeit von");
+  });
+
+  it("[PWA-08] refuses an app name of more than 12 characters, and counts an emoji as one", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    expect(eventUpdateSchema.safeParse({ appName: "1234567890123" }).success).toBe(false);
+    expect(eventUpdateSchema.safeParse({ appName: "123456789012" }).success).toBe(true);
+    expect(eventUpdateSchema.parse({ appName: "  Anna & Beat " }).appName).toBe("Anna & Beat");
+    expect(eventUpdateSchema.safeParse({ appName: "👩‍❤️‍👨".repeat(12) }).success).toBe(true);
+    expect(ctx.event.get().appName).toBeNull();
   });
 
   it("[PWA-01] before the setup the manifest still works, with the platform's name", async () => {

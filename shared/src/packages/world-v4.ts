@@ -1,5 +1,5 @@
-// The world package, format version 3 (sw-architecture.md 14.4, MAP-20). Declarative: the layout, the limits and
-// the rules of the format. The validator checks packages against it, and the document `world-v3.md` is
+// The world package, format version 4 (sw-architecture.md 14.4, MAP-20, MAP-33). Declarative: the layout, the limits and
+// the rules of the format. The validator checks packages against it, and the document `world-v4.md` is
 // generated from it by `npm run schemas`. The platform reads this version only (epic 6.3, MAP-31): format version 2
 // was dropped in v4.0.0, and the change history below keeps what led to the version.
 import { WORLD_LIMITS, WORLD_PNG_NAME_PATTERN } from "../world.ts";
@@ -10,22 +10,30 @@ const MB = 1024 * 1024;
 const megabytes = (bytes: number): string => `${String(bytes / MB)} MB`;
 const range = (min: number, max: number): string => `${String(min)} to ${String(max)}`;
 
-const BIRD_RULES: RuleDefinition<WorldFindingCode>[] = [
+const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
   {
-    id: "bird.metadata",
+    id: "flyer.metadata",
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: "`ambient/bird/metadata.json`, which is optional (without it there are no birds), is a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too.",
-    codes: ["bird_metadata"],
+    text: "Everything that flies through the world is a flyer: a subfolder `ambient/flyers/<name>/`, optional (without a flyer nothing flies through the world). An animated flyer has a `metadata.json`, a PixelLab metadata file like a figure's: its first state names the canvas (`character.size`), the standing pose of the four directions and the animation `flying` for `east` and `west`; `south` and `north` may be there too. A flyer without `metadata.json` is a still flyer (`flyer.still`).",
+    codes: ["flyer_metadata"],
   },
   {
-    id: "bird.frames",
+    id: "flyer.frames",
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: `Every frame the bird's metadata lists is a PNG in \`ambient/bird/\` of exactly the canvas size, with a side of ${range(WORLD_LIMITS.figureFrameSide.min, WORLD_LIMITS.figureFrameSide.max)} pixels, named as the frames of a figure; each direction of the animation has the same number of frames, ${range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max)}. The frames are played at 8 frames per second.`,
-    codes: ["bird_frame"],
+    text: `Every frame the metadata of an animated flyer lists is a PNG in its folder of exactly the canvas size, with a side of ${range(WORLD_LIMITS.figureFrameSide.min, WORLD_LIMITS.figureFrameSide.max)} pixels, named as the frames of a figure; each direction of the animation has the same number of frames, ${range(WORLD_LIMITS.flyFrames.min, WORLD_LIMITS.flyFrames.max)}. The frames are played at 8 frames per second. The name of a flyer's folder has letters, digits, \`.\`, \`_\` and \`-\` only.`,
+    codes: ["flyer_frame"],
+  },
+  {
+    id: "flyer.still",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-20", "GAME-32"],
+    text: `A still flyer has \`east.png\`, \`west.png\` or both, and no metadata: the game shows the picture without a frame animation and the flyer flies only the directions it has a picture for, so a banner's text is never mirrored. A picture need not be square: it is at most ${String(WORLD_LIMITS.stillFlyer.width)} × ${String(WORLD_LIMITS.stillFlyer.height)} pixels, and all pictures of one flyer are the same size.`,
+    codes: ["flyer_still"],
   },
 ];
 
@@ -58,34 +66,45 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
     kind: "folder",
     required: false,
     many: false,
-    purpose: "The things that pass through the world: the bird.",
+    purpose: "The things that pass through the world: the flyers.",
   },
   {
-    path: "ambient/bird/",
-    match: /^ambient\/.+$/,
+    path: "ambient/flyers/",
+    match: /^ambient\/flyers$/,
     kind: "folder",
     required: false,
     many: false,
-    purpose: "The folder of the bird, with its PixelLab metadata and frames, in any sub-folders.",
+    purpose:
+      "The folder of the flyers, one subfolder per flyer. Every flight picks one flyer at random; without a flyer nothing flies through the world.",
   },
   {
-    path: "ambient/bird/metadata.json",
-    match: /^ambient\/bird\/metadata\.json$/,
+    path: "ambient/flyers/<name>/",
+    match: /^ambient\/flyers\/[^/]+(?:\/.+)?$/,
+    kind: "folder",
+    required: false,
+    many: true,
+    purpose:
+      "The folder of one flyer: animated (a PixelLab metadata file and its frames, in any sub-folders) or still (`east.png` and/or `west.png`).",
+  },
+  {
+    path: "ambient/flyers/<name>/metadata.json",
+    match: /^ambient\/flyers\/[^/]+\/metadata\.json$/,
     kind: "json",
     required: false,
-    many: false,
+    many: true,
     purpose:
-      "The PixelLab metadata of the bird, unchanged. Only the fields of 14.4 are read; the others are ignored. Without it there are no birds.",
+      "The PixelLab metadata of an animated flyer, unchanged. Only the fields of 14.4 are read; the others are ignored. A flyer without it is a still flyer.",
   },
   {
-    path: "ambient/bird/{frame}.png",
-    match: /^ambient\/bird\/(?:[^/]+\/)*[^/]+\.png$/,
+    path: "ambient/flyers/<name>/{frame}.png",
+    match: /^ambient\/flyers\/[^/]+\/(?:[^/]+\/)*[^/]+\.png$/,
     kind: "png",
     required: false,
     many: true,
     purpose:
-      "A frame of the bird: the standing pose per direction and the flying frames, named by the metadata.",
-    sizeNote: "the canvas of the bird (`character.size` in its metadata)",
+      "A picture of a flyer: the standing pose per direction and the flying frames of an animated one, named by its metadata; `east.png` and `west.png` of a still one, which fly to the east and to the west.",
+    sizeNote:
+      "the canvas of an animated flyer (`character.size` in its metadata); at most 256 × 128 pixels for a still flyer, all pictures of one flyer the same size",
   },
 ];
 
@@ -98,7 +117,7 @@ const COLLECTIBLES_LAYOUT: LayoutEntry[] = [
     many: false,
     purpose:
       "The sets of collectibles of the world: id, kind `items`, label and the icon of each. A set carries no reward (MAP-25).",
-    schemaFile: "world-collectibles.v3.schema.json",
+    schemaFile: "world-collectibles.v4.schema.json",
   },
   {
     path: "collectibles/",
@@ -203,7 +222,7 @@ const LOADING_LAYOUT: LayoutEntry[] = [
     many: false,
     purpose:
       "The endless animation the game shows above the loading text for at least two seconds whenever a portal is taken (GAME-50): the frames in order and the time each is shown. Without it the veil shows the text alone.",
-    schemaFile: "world-loading-animation.v3.schema.json",
+    schemaFile: "world-loading-animation.v4.schema.json",
   },
   {
     path: "loading/frames/{frame}.png",
@@ -245,12 +264,12 @@ const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
     codes: ["loading_unused"],
   },
 ];
-export const worldV3: PackageDefinition<WorldFindingCode> = {
+export const worldV4: PackageDefinition<WorldFindingCode> = {
   kind: "zappaloo-world",
-  formatVersion: 3,
+  formatVersion: 4,
   title: "World package",
   summary:
-    "The game world of an event as one `tar.gz` archive: isometric Tiled maps, their tilesets, the complete figures the guests choose from, a bird that now and then flies through the view and, optionally, the door scene of the waiting page. The whole world is imported at once; a new package replaces it.",
+    "The game world of an event as one `tar.gz` archive: isometric Tiled maps, their tilesets, the complete figures the guests choose from, the flyers (birds, an airplane with a banner) that now and then fly through the view and, optionally, the door scene of the waiting page. The whole world is imported at once; a new package replaces it.",
   limits: [
     {
       label: "Archive (compressed)",
@@ -331,7 +350,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       required: true,
       many: false,
       purpose: "Kind, format version, name, start map and tile size of the world.",
-      schemaFile: "world-manifest.v3.schema.json",
+      schemaFile: "world-manifest.v4.schema.json",
     },
     {
       path: "maps",
@@ -349,7 +368,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       many: true,
       purpose:
         "One map in Tiled JSON, isometric, with embedded tilesets. The file name without `.json` is the map id.",
-      schemaFile: "world-map.v3.schema.json",
+      schemaFile: "world-map.v4.schema.json",
     },
     {
       path: "tilesets",
@@ -383,7 +402,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       required: true,
       many: false,
       purpose: "The list of figures: id, optional label and the path of the metadata of each.",
-      schemaFile: "world-figures.v3.schema.json",
+      schemaFile: "world-figures.v4.schema.json",
     },
     {
       path: "avatar/{figure}/",
@@ -539,7 +558,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "The format version in `manifest.json` is 3, the only version the platform reads. A package of another version (version 2 included) is refused.",
+      text: "The format version in `manifest.json` is 4, the only version the platform reads. A package of another version (versions 2 and 3 included) is refused.",
       codes: ["format_version"],
     },
     {
@@ -595,7 +614,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-06", "MAP-02", "GAME-20"],
-      text: "Tilesets are embedded. A sheet tileset has the tile width and height of the world and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile or of a sheet tile is checked by `map.animation`.",
+      text: "Tilesets are embedded. A sheet tileset has the tile width of the world and a tile height that is a whole multiple of the world's, up to 8 times (a tall tile is vertical terrain, such as a cliff, drawn bottom-aligned on its grid cell like Tiled draws it), and uses one image from `tilesets/`, a whole number of tiles; an image-collection tileset uses one PNG per tile, each from `tilesets/`, of any size, with the size stated in the tileset (the objects of a map, such as buildings or signs, are image collections). The tile ids do not overlap. Non-zero tile offsets are refused. A tileset used by tile objects must use bottom alignment. The animation of an image-collection tile or of a sheet tile is checked by `map.animation`.",
       codes: ["map_tileset"],
     },
     {
@@ -628,7 +647,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       severity: "error",
       requirements: ["MAP-06", "MAP-03", "MAP-27"],
       text:
-        "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `birds` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25); it may name the MP3 of `audio/` that plays when it is picked up (`sound`) and its `volume` from 0 to 1 (default 1; without `sound` a warning). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
+        "The properties of each object type are present and valid: a portal is a tile object that names a map and a spawn point (both or neither) and is clicked like a clickable object, so its tile needs no `trigger` (6.2c.2), and it may name an `approach` point like a clickable object, a clickable object's action comes with its property (`page`, `contentId` or `minigameId`). The map property `name`, if given, is the name the admin area shows: 1–60 characters. The map properties `clouds`, `flyers` and `fog`, if given, are booleans: an effect is on unless it is set to `false` (an indoor map turns them off). The optional property `visible` of a collision polygon (an object or a tile guide) is a boolean; `true` makes the game show a marker when the player runs into it (MAP-28). An NPC names a `figure` of the package and may name a `path` of the same map; it takes the optional `label` and the preset `action` properties of a clickable object. A collectible names the `set` it belongs to (an id of `collectibles.json`, mandatory) and takes the optional `label` and `approach` properties of a clickable object but no action: `action`, `page`, `contentId` and `minigameId` are unknown on it (a warning, MAP-25); it may name the MP3 of `audio/` that plays when it is picked up (`sound`) and its `volume` from 0 to 1 (default 1; without `sound` a warning). A sound names its `file`, an MP3 of `audio/`, and its `radius`, " +
         range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max) +
         " tiles measured on the ground (a tile is one step along a tile axis; decimals are allowed), and takes an optional boolean `loop` (default `true`) and an optional `volume` from 0 to 1 (default 1, its loudness at its point); the map property `music`, if given, names an MP3 of `audio/`, and the map property `musicVolume` from 0 to 1 (default 1) sets its loudness; `musicVolume` without `music` is a warning (MAP-27).",
       codes: ["map_property"],
@@ -677,8 +696,8 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       id: "figure.list",
       scope: "validator",
       severity: "error",
-      requirements: ["MAP-16", "AVA-01"],
-      text: "`avatar/figures.json` lists 1 to 100 figures, each with an id that is unique and 1–40 characters of `a–z`, `0–9` and `-`, an optional label of 1–30 characters, a mandatory `type` (`male`, `female`, `child` or `other`; `other` is a kind of its own), a mandatory `tier` (`tier1`, `tier2`, `tier3` or `npc`, the tier of the figures only NPCs use), an optional `wave` (the name of an animation of its metadata) and the path of its metadata. At least one figure is `tier1`, so that every guest has a figure to choose.",
+      requirements: ["MAP-16", "AVA-01", "MAP-34"],
+      text: `\`avatar/figures.json\` lists 1 to 100 figures, each with an id that is unique and 1–40 characters of \`a–z\`, \`0–9\` and \`-\`, an optional label of 1–30 characters, a mandatory \`type\` (\`male\`, \`female\`, \`child\` or \`other\`; \`other\` is a kind of its own), a mandatory \`tier\` (\`tier1\`, \`tier2\`, \`tier3\` or \`npc\`, the tier of the figures only NPCs use), an optional \`wave\` (the name of an animation of its metadata), an optional \`body\` (\`humanoid\`, the default, or \`quadruped\`: a quadruped's shadow is longer), an optional \`shadow\` (\`offsetX\` and \`offsetY\`, both mandatory in it: whole map pixels from -${WORLD_LIMITS.shadowOffset} to ${WORLD_LIMITS.shadowOffset} that move the shadow from the feet, in every direction alike; without \`shadow\` the shadow lies 3 px left of the feet) and the path of its metadata. An unknown field of \`shadow\` is refused with \`figure_list\`. At least one figure is \`tier1\`, so that every guest has a figure to choose.`,
       codes: ["figure_list"],
     },
     {
@@ -702,7 +721,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every PNG in `ambient/` is named by the metadata of the bird.",
+      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `east.png` or `west.png` of a still flyer.",
       codes: ["file_unreferenced"],
     },
     {
@@ -745,7 +764,7 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
       text: "While the active world has no atlases (their build at the server's start failed, MAP-30), the admin's view of the world reports it; the game and the figure picker cannot load until they exist. They are built again on the next request for them, at most once a minute, and at the next start. Not a finding of the package.",
       codes: ["atlas_missing"],
     },
-    ...BIRD_RULES,
+    ...FLYER_RULES,
     ...ANIMATION_RULES,
     ...NPC_RULES,
     ...LOADING_RULES,
@@ -792,6 +811,14 @@ export const worldV3: PackageDefinition<WorldFindingCode> = {
     {
       date: "2026-12-02",
       text: "The platform reads format version 3 only (epic 6.3, MAP-31): version 2 is no longer read, a package of version 2 is refused, and no schema or document of version 2 is attached to a release from v4.0.0 on.",
+    },
+    {
+      date: "2026-12-02",
+      text: "Format version 4 (epic 6.4, story 6.4f.1, MAP-33) replaces version 3, which is no longer read: a sheet tileset may have tall tiles, as wide as the world's tile and up to 8 times its height (MAP-32), drawn bottom-aligned on their grid cell. Nothing else changes; a package of version 3 becomes version 4 by its `formatVersion`.",
+    },
+    {
+      date: "2026-12-02",
+      text: "Format version 4 gets flyers (epic 6.4, story 6.4f.2, decision 15, MAP-20, GAME-32): the folder `ambient/bird/` becomes `ambient/flyers/` and the bird moves into a subfolder of its own, `ambient/flyers/<name>/`; the folder holds any number of flyers, animated (a PixelLab `metadata.json`, as the bird was) or still (`east.png` and/or `west.png`, at most 256 × 128 pixels, no metadata). Every flight picks one flyer and one of its directions at random. `ambient/bird/` is no longer read: rename the folder to `flyers` and move the bird into a subfolder of it. The map property `birds` is renamed `flyers` (a switch like `clouds` and `fog`, on unless `false`); `birds` is an unknown property and is reported (version 4 is not released yet, so the version number stays).",
     },
   ],
 };

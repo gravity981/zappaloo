@@ -1,9 +1,9 @@
 // The atlases of an imported world (sw-architecture.md 14.4 "Atlases", MAP-30): the platform packs the frames of the
-// figures and of the bird, and the images of the image-collection tiles, into shared atlas pages when a world is
+// figures and of the flyers, and the images of the image-collection tiles, into shared atlas pages when a world is
 // imported. The package does not change; the atlases are derived files of the import, in `atlas/v<n>/` beside the
 // package's files. The
 // index names every page, the rectangle of every packed picture by its package path, and the frame lists of the
-// figures and of the bird, so that neither the game nor the figure picker reads the metadata files.
+// figures and of the flyers, so that neither the game nor the figure picker reads the metadata files.
 import { z } from "zod";
 import { WORLD_DIRECTIONS } from "./world.ts";
 
@@ -57,15 +57,14 @@ export const worldAtlasFigureSchema = z.strictObject({
   wave: directions(z.array(z.string())).optional(),
 });
 
-/** The frames of the bird's flight as package paths; `east` and `west` always, `south` and `north` when it has them. */
-export const worldAtlasBirdSchema = z.strictObject({
+/**
+ * The pictures of one flyer as package paths (format version 4, GAME-32): the flight of an animated one, the single
+ * picture of a still one; a direction the flyer does not fly has an empty list.
+ */
+export const worldAtlasFlyerSchema = z.strictObject({
   size: sizeSchema,
-  flying: z.strictObject({
-    east: z.array(z.string()),
-    west: z.array(z.string()),
-    south: z.array(z.string()).optional(),
-    north: z.array(z.string()).optional(),
-  }),
+  east: z.array(z.string()),
+  west: z.array(z.string()),
 });
 
 /** `atlas/index.json`. A picture that is not listed (larger than a page, or of a sheet tileset) is a single file. */
@@ -82,11 +81,11 @@ export const worldAtlasIndexSchema = z.strictObject({
   pictures: z.record(z.string(), worldAtlasPictureSchema),
   /** The frame lists of the figures by their ids. */
   figures: z.record(z.string(), worldAtlasFigureSchema),
-  /** The bird, when the world has one. */
-  bird: worldAtlasBirdSchema.optional(),
+  /** The flyers by their names (the folder in `ambient/flyers/`); none when the world has no flyers. */
+  flyers: z.record(z.string(), worldAtlasFlyerSchema).default({}),
 });
 
 export type WorldAtlasPicture = z.infer<typeof worldAtlasPictureSchema>;
 export type WorldAtlasFigure = z.infer<typeof worldAtlasFigureSchema>;
-export type WorldAtlasBird = z.infer<typeof worldAtlasBirdSchema>;
+export type WorldAtlasFlyer = z.infer<typeof worldAtlasFlyerSchema>;
 export type WorldAtlasIndex = z.infer<typeof worldAtlasIndexSchema>;

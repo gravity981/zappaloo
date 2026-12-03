@@ -22,7 +22,7 @@ declare global {
                 y: number;
                 moving: boolean;
                 bubble: boolean;
-                pinned: boolean;
+                talking: boolean;
               }[];
               npcs: {
                 name: string;
@@ -34,7 +34,7 @@ declare global {
                 tappable: boolean;
                 bubble: boolean;
               }[];
-              atmosphere: { fog: boolean; clouds: number; birds: number };
+              atmosphere: { fog: boolean; clouds: number; flyers: number };
               tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
               walls: number[];
               special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
@@ -49,7 +49,14 @@ declare global {
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;
-        renderStack: () => { type: string; depth: number }[];
+        renderStack: () => { type: string; depth: number; width?: number }[];
+        tallTiles: () => {
+          x: number;
+          y: number;
+          top: number;
+          bottom: number;
+          cellBottom: number;
+        }[];
         clickables: () => {
           name: string;
           x: number;
@@ -66,9 +73,12 @@ declare global {
           ax: number;
           ay: number;
           collected: boolean;
+          /** Whether a quest hides it from the guest for now (QST-06). */
+          hidden: boolean;
         }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;
+        setPaused: (paused: boolean) => void;
         setGuides: (guides: {
           collisions: boolean;
           borders: boolean;

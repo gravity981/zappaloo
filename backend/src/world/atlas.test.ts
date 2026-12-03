@@ -79,7 +79,12 @@ describe("world atlases", () => {
     const mapIds = [...files.keys()]
       .filter((path) => path.startsWith("maps/"))
       .map((path) => path.slice(5, -5));
-    const atlases = await buildAtlases({ figures, mapIds, read: (path) => files.get(path) });
+    const atlases = await buildAtlases({
+      figures,
+      mapIds,
+      read: (path) => files.get(path),
+      flyers: ["airplane", "bird"],
+    });
     const index = indexOf(atlases);
 
     // The figures share their pages, with every frame the engine draws: standing, walk and wave.
@@ -103,10 +108,19 @@ describe("world atlases", () => {
       "avatar/wedding-guest/Idle/rotations/south.png",
     );
 
-    // The bird: on the figures' pages, with its flight.
-    expect(index.bird?.flying.east.length).toBeGreaterThan(0);
-    for (const path of [...(index.bird?.flying.east ?? []), ...(index.bird?.flying.west ?? [])]) {
-      expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);
+    // The flyers (GAME-32): on the figures' pages. The bird has its flight, the still airplane one picture per direction
+    // and the size of its pictures.
+    expect(Object.keys(index.flyers)).toEqual(["airplane", "bird"]);
+    expect(index.flyers.bird?.east.length).toBeGreaterThan(1);
+    expect(index.flyers.airplane).toEqual({
+      size: { width: 48, height: 16 },
+      east: ["ambient/flyers/airplane/east.png"],
+      west: ["ambient/flyers/airplane/west.png"],
+    });
+    for (const flyer of Object.values(index.flyers)) {
+      for (const path of [...flyer.east, ...flyer.west]) {
+        expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);
+      }
     }
 
     // The image-collection tiles share the tile pages; sheets, the loading animation and the icons are not packed.
@@ -281,8 +295,8 @@ describe("world atlases", () => {
     const indexPath = join(folder, WORLD_ATLAS_INDEX);
     const index = worldAtlasIndexSchema.parse(JSON.parse(readFileSync(indexPath, "utf8")));
     // The figures (the NPC's too), the bird and the collection tiles.
-    expect(Object.keys(index.figures)).toHaveLength(6);
-    expect(index.bird).toBeDefined();
+    expect(Object.keys(index.figures)).toHaveLength(7);
+    expect(Object.keys(index.flyers)).toEqual(["airplane", "bird"]);
     expect(index.pictures["tilesets/portal.png"]).toBeDefined();
     for (const atlas of index.atlases) expect(existsSync(join(folder, atlas.file))).toBe(true);
 

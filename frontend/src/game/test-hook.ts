@@ -5,7 +5,9 @@ import {
   getGameClickables,
   getGameCollectibles,
   getGameRenderStack,
+  getGameTallTiles,
   setGameGuides,
+  setGamePaused,
   fixGameRandom,
   seedGameRandom,
   setGameSelection,
@@ -19,6 +21,8 @@ export interface GameTestHook {
   activeScenes: () => string[];
   state: () => GameState | undefined;
   renderStack: () => { type: string; depth: number }[];
+  /** The tall tiles drawn now: where their pictures and their grid cells end (MAP-32). */
+  tallTiles: () => ReturnType<typeof getGameTallTiles>;
   /** The clickable objects of the current map: centre and approach point in map pixels. */
   clickables: () => ReturnType<typeof getGameClickables>;
   /** The collectibles of the current map: centre, approach point and whether picked up (GAME-47). */
@@ -29,6 +33,8 @@ export interface GameTestHook {
    */
   advance: (ms: number) => void;
   selectSpawn: (mapId: string, spawn: string) => void;
+  /** Stops or runs the game as a page over it does (GAME-11). */
+  setPaused: (paused: boolean) => void;
   setGuides: (guides: GameGuides) => void;
   renderArtwork: (
     mapId: string,
@@ -74,6 +80,7 @@ function publish(): void {
           activeScenes: () => instance.scene.getScenes(true).map((scene) => scene.scene.key),
           state: () => read?.(),
           renderStack: () => getGameRenderStack(instance),
+          tallTiles: () => getGameTallTiles(instance),
           clickables: () => getGameClickables(instance),
           collectibles: () => getGameCollectibles(instance),
           advance: (ms) => {
@@ -81,6 +88,9 @@ function publish(): void {
           },
           selectSpawn: (mapId, spawn) => {
             setGameSelection(instance, { mapId, spawn });
+          },
+          setPaused: (paused) => {
+            setGamePaused(instance, paused);
           },
           setGuides: (guides) => {
             setGameGuides(instance, guides);

@@ -6,7 +6,7 @@ import {
   THEME_FINDING_CODES,
   WORLD_FINDING_CODES,
   themeV2,
-  worldV3,
+  worldV4,
 } from "./index.ts";
 import type { PackageDefinition } from "./definition.ts";
 import { renderPackageDocument } from "./markdown.ts";
@@ -17,7 +17,7 @@ const ruleCodes = (definition: PackageDefinition<string>): string[] =>
 
 describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
   it("[MAP-17][THM-07] every world finding code belongs to exactly one rule of the world definition", () => {
-    const codes = ruleCodes(worldV3);
+    const codes = ruleCodes(worldV4);
     expect([...new Set(codes)].length).toBe(codes.length);
     expect([...codes].sort()).toEqual([...WORLD_FINDING_CODES].sort());
   });
@@ -31,16 +31,16 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
   it("[THM-02][MAP-16] each definition names the kind and the format version the platform reads", () => {
     expect(themeV2.kind).toBe(THEME_KIND);
     // The platform reads world format version 3 only (MAP-20, MAP-31).
-    expect(WORLD_FORMAT_VERSIONS).toEqual([3]);
-    expect(worldV3.kind).toBe(WORLD_KIND);
-    expect(worldV3.formatVersion).toBe(3);
+    expect(WORLD_FORMAT_VERSIONS).toEqual([4]);
+    expect(worldV4.kind).toBe(WORLD_KIND);
+    expect(worldV4.formatVersion).toBe(4);
     expect(THEME_FORMAT_VERSIONS).toContain(themeV2.formatVersion);
-    expect(Object.keys(PACKAGE_DEFINITIONS.world)).toEqual(["3"]);
+    expect(Object.keys(PACKAGE_DEFINITIONS.world)).toEqual(["4"]);
     expect(Object.keys(PACKAGE_DEFINITIONS.theme)).toEqual([String(themeV2.formatVersion)]);
   });
 
   it("[MAP-17][THM-07] rule ids are unique, and every rule names at least one requirement that has the spec's form", () => {
-    for (const definition of [worldV3, themeV2]) {
+    for (const definition of [worldV4, themeV2]) {
       const ids = definition.rules.map((rule) => rule.id);
       expect(new Set(ids).size).toBe(ids.length);
       for (const rule of definition.rules) {
@@ -75,19 +75,22 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
     ] as const;
     for (const [path, expected] of worldPaths) {
       const folder = ["maps", "tilesets", "avatar", "door"].includes(path);
-      const matched = worldV3.layout.some(
+      const matched = worldV4.layout.some(
         (entry) => (entry.kind === "folder") === folder && entry.match.test(path),
       );
       expect(matched, path).toBe(expected);
     }
-    // The bird sits in `ambient/bird/`.
-    const birdPaths = [
-      ["ambient/bird/metadata.json", true],
-      ["ambient/bird/Idle/rotations/east.png", true],
-      ["ambient/bird/Idle/animations/flying/east/frame_000.png", true],
-      ["ambient/bird/bird.gif", false],
+    // The bird sits in `ambient/flyers/`.
+    const flyerPaths = [
+      ["ambient/flyers/bird/metadata.json", true],
+      ["ambient/flyers/bird/Idle/rotations/east.png", true],
+      ["ambient/flyers/bird/Idle/animations/flying/east/frame_000.png", true],
+      ["ambient/flyers/airplane/east.png", true],
+      ["ambient/flyers/airplane/west.png", true],
+      ["ambient/flyers/bird/bird.gif", false],
+      ["ambient/flyers/airplane/east.gif", false],
       ["ambient/metadata.json", false],
-      ["ambient/bird/Idle/notes.txt", false],
+      ["ambient/flyers/Idle/notes.txt", false],
     ] as const;
     // The loading animation (MAP-29): the animation, its frames and the still image in `loading/`.
     const loadingPaths = [
@@ -100,11 +103,11 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       ["loading/notes.txt", false],
     ] as const;
     for (const [path, expected] of loadingPaths) {
-      const v3 = worldV3.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
+      const v3 = worldV4.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
       expect(v3, path).toBe(expected);
     }
-    for (const [path, expected] of birdPaths) {
-      const v3 = worldV3.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
+    for (const [path, expected] of flyerPaths) {
+      const v3 = worldV4.layout.some((entry) => entry.kind !== "folder" && entry.match.test(path));
       expect(v3, path).toBe(expected);
     }
     const themePaths = [
@@ -122,7 +125,7 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
   });
 
   it("[MAP-16] every rendered document names every rule and every layout entry", () => {
-    for (const definition of [worldV3, themeV2]) {
+    for (const definition of [worldV4, themeV2]) {
       const text = renderPackageDocument(definition);
       for (const rule of definition.rules) expect(text, rule.id).toContain(`\`${rule.id}\``);
       for (const entry of definition.layout) expect(text, entry.path).toContain(entry.path);

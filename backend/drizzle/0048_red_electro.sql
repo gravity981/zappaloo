@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `app_name` text;

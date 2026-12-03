@@ -27,6 +27,8 @@ import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 export const events = sqliteTable("events", {
   id: text("id").primaryKey(),
   name: text("name"),
+  /** The name under the home screen icon (PWA-08); null: the event's name, cut. */
+  appName: text("app_name"),
   timezone: text("timezone"),
   defaultLanguage: text("default_language"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -437,7 +439,7 @@ export const rsvpAnswers = sqliteTable(
     menuId: integer("menu_id").references(() => menuOptions.id, { onDelete: "set null" }),
     /** Health data: only admins read it (SEC-11). */
     allergies: text("allergies"),
-    /** "Sonstiges/Anmerkungen" of the main invitee; protected like the allergies (RSVP-20, SEC-11). */
+    /** "Anmerkungen" of the main invitee; protected like the allergies (RSVP-20, SEC-11). */
     remarks: text("remarks"),
     songWish: text("song_wish"),
     answeredAt: integer("answered_at", { mode: "timestamp_ms" }).notNull(),
@@ -646,12 +648,31 @@ export const dialogues = sqliteTable(
     welcome: integer("welcome", { mode: "boolean" }).notNull().default(false),
     /** The lines as a JSON array of Markdown texts. */
     lines: text("lines").notNull(),
-    /** The portrait as uploaded (at most 1 MB), kept unchanged so that pixel art stays crisp (CNT-08). */
-    portrait: blob("portrait", { mode: "buffer" }),
-    portraitMime: text("portrait_mime"),
+    /** The portrait the dialogue shows on the left of its box, picked from the portraits of the event (CNT-11); null: none. */
+    portraitId: integer("portrait_id").references((): AnySQLiteColumn => portraits.id),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.id] })],
+);
+
+/**
+ * A portrait of the dialogue library (CNT-11): a name for the admin's list and the picture as uploaded (at most 1 MB and
+ * 512 pixels per side, kept unchanged so that pixel art stays crisp, CNT-08). Dialogues pick one of them or none, as
+ * pages pick places (CNT-07); one in use cannot be deleted. `updatedAt` is the version in the picture's address.
+ */
+export const portraits = sqliteTable(
+  "portraits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    name: text("name").notNull(),
+    picture: blob("picture", { mode: "buffer" }).notNull(),
+    mime: text("mime").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("portraits_event").on(table.eventId)],
 );
 
 // --- Waiting page (sw-architecture.md 10.4; ACS-11, ACS-13) -------------------------------
@@ -922,6 +943,167 @@ export const worldCollectibleFinds = sqliteTable(
 );
 
 /**
+ * The NPCs a guest has talked to (sw-architecture.md 14.4, QST-03): a row per user account, map id and NPC name, with
+ * the time of the first and of the last talk. The game reports a talk when it opens the NPC's dialogue. Talks of NPCs
+ * that are no longer in the active world are kept and not served.
+ */
+export const worldNpcTalks = sqliteTable(
+  "world_npc_talks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mapId: text("map_id").notNull(),
+    npcName: text("npc_name").notNull(),
+    firstTalkAt: integer("first_talk_at", { mode: "timestamp_ms" }).notNull(),
+    lastTalkAt: integer("last_talk_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.mapId, table.npcName] }),
+    ofMembership(table),
+  ],
+);
+
+/**
+ * The quests of the event (sw-architecture.md 3.10, QST-01): defined in the admin area, not in the world package, and
+ * ordered by `position`. A quest with a start map and NPC begins with a talk to that NPC (QST-06). Tasks and stage
+ * dialogues name collectibles and NPCs by map id and object name, so they survive a new package (MAP-15).
+ */
+export const quests = sqliteTable(
+  "quests",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    id: text("id").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    startMapId: text("start_map_id"),
+    startNpcName: text("start_npc_name"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.id] }),
+    index("quests_order").on(table.eventId, table.position),
+  ],
+);
+
+/**
+ * The stages of a quest, in the admin's order (QST-01, QST-02): `position` is the stage's number, from 1. The name is
+ * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4).
+ */
+export const questStages = sqliteTable(
+  "quest_stages",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    position: integer("position").notNull(),
+    name: text("name"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.questId, table.position] }),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The tasks of a stage of a quest, in the admin's order: `collect` a collectible or `talk` to an NPC (QST-02). The tasks
+ * of a stage count in any order.
+ */
+export const questTasks = sqliteTable(
+  "quest_tasks",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    /** The stage's number (`quest_stages.position`). */
+    stage: integer("stage").notNull(),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: ["collect", "talk"] }).notNull(),
+    mapId: text("map_id").notNull(),
+    objectName: text("object_name").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.questId, table.stage, table.position] }),
+    foreignKey({
+      columns: [table.eventId, table.questId, table.stage],
+      foreignColumns: [questStages.eventId, questStages.questId, questStages.position],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The entry an NPC has at a state of a quest (QST-04, decision 12 of epic 6.4): the state is 0 for "nicht begonnen"
+ * (only in a quest with a start), 1 … n for the stages and n + 1 for "abgeschlossen". The entry is a dialogue, named by
+ * its id, or null for "normal action" (the NPC's action of the Objekte tab). A state without a row keeps the entry of
+ * the state before. A dialogue named here cannot be deleted (decided 2026-12-02, mock question 73).
+ */
+export const questStageDialogues = sqliteTable(
+  "quest_stage_dialogues",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    questId: text("quest_id").notNull(),
+    stage: integer("stage").notNull(),
+    mapId: text("map_id").notNull(),
+    npcName: text("npc_name").notNull(),
+    dialogueId: text("dialogue_id"),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.eventId, table.questId, table.stage, table.mapId, table.npcName],
+    }),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A guest's stored state of a quest (sw-architecture.md 3.10, QST-02, QST-07): the time the quest was completed, which
+ * stays when the finds of its collectibles are reset in Sammelobjekte, and the time of the admin's last reset of the
+ * quest for this guest, before which talks no longer count for this quest. The stage the guest has reached is stored
+ * with the moment it became current (decision 16): progress never goes back, and a talk counts for a stage only when
+ * it is later than that moment. A row exists once any of them is set.
+ */
+export const questProgress = sqliteTable(
+  "quest_progress",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questId: text("quest_id").notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    resetAt: integer("reset_at", { mode: "timestamp_ms" }),
+    /** The stage the guest has reached (1 … n) and the moment it became current (decision 16); null: none stored. */
+    stage: integer("stage"),
+    stageAt: integer("stage_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.questId] }),
+    ofMembership(table),
+    foreignKey({
+      columns: [table.eventId, table.questId],
+      foreignColumns: [quests.eventId, quests.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
  * The achievements a user has unlocked (sw-architecture.md 3.9, ACH-02): a row per user account and achievement id
  * (`collectibles:<set>` for a collectible set, ACH-03), with the time it was unlocked. An unlock stays when a new
  * package adds items to the set; a reset of the guest's finds of the set (MAP-26) deletes it.
@@ -945,8 +1127,51 @@ export const achievementUnlocks = sqliteTable(
 );
 
 /**
- * The admin's texts of an achievement (ACH-05), by its id, so that they survive a new world package while the set's id
- * stays. A null column means the default: the set's label as the title, no text, no hint.
+ * The achievements of the event (sw-architecture.md 3.9, ACH-06) in the admin's order, each with exactly one trigger:
+ * the kind (`collectibles`: a complete collectible set; story 6.4d.3 adds `quest`) and its target (the set id). The id
+ * of one made from a set before story 6.4d.1 is `collectibles:<set>`, so the stored unlocks stay valid. The icon is
+ * kept as uploaded or copied (like a dialogue portrait, CNT-08); the trigger is unique, so a set is the trigger of at
+ * most one achievement.
+ */
+export const achievements = sqliteTable(
+  "achievements",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    id: text("id").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    text: text("text"),
+    hint: text("hint"),
+    icon: blob("icon", { mode: "buffer" }),
+    iconMime: text("icon_mime"),
+    triggerKind: text("trigger_kind").notNull(),
+    triggerTarget: text("trigger_target").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.id] }),
+    uniqueIndex("achievements_trigger").on(table.eventId, table.triggerKind, table.triggerTarget),
+  ],
+);
+
+/** Data steps that migrations cannot do in SQL (they need files): a row per event and step once it has run. */
+export const dataSteps = sqliteTable(
+  "data_steps",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    name: text("name").notNull(),
+    doneAt: integer("done_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.name] })],
+);
+
+/**
+ * LEGACY, read once by the step `migrateSetAchievements` (story 6.4d.1) and dropped by story 6.4d.2: the admin's texts
+ * of a set's achievement (ACH-05), by its id. A null column means the default: the set's label as the title.
  */
 export const achievementTexts = sqliteTable(
   "achievement_texts",

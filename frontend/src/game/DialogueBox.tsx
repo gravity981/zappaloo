@@ -128,7 +128,7 @@ export default function DialogueBox({ id, onClose }: { id: string; onClose: () =
         {dialogue.portrait !== null && (
           <img
             className={pixelated ? "dialogue-portrait pixelated" : "dialogue-portrait"}
-            src={`/api/dialogues/${dialogue.id}/portrait?v=${String(dialogue.portrait)}`}
+            src={`/api/portraits/${String(dialogue.portrait.id)}/picture?v=${String(dialogue.portrait.version)}`}
             alt=""
             onLoad={(event) => {
               setPixelated(

@@ -110,7 +110,7 @@ const answered = (programItemIds: number[], extra: Record<string, unknown> = {})
 });
 
 describe("the RSVP wizard", () => {
-  it("[RSVP-20] the main invitee adds Sonstiges/Anmerkungen below the allergies; it is sent and only named in the summary", async () => {
+  it("[RSVP-20] the main invitee adds Anmerkungen in step 3; it is sent and only named in the summary", async () => {
     const calls = fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({ status: 200, body: state() }),
@@ -125,11 +125,13 @@ describe("the RSVP wizard", () => {
     user.click(screen.getByRole("button", { name: "Dinner: Nicht dabei" }));
     user.click(screen.getByRole("button", { name: "Weiter" }));
     await screen.findByRole("heading", { name: "Essen & Allergien" });
-    const field = screen.getByLabelText("Sonstiges/Anmerkungen (optional)");
+    expect(screen.queryByLabelText("Anmerkungen (optional)")).not.toBeInTheDocument();
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    await screen.findByRole("heading", { name: "Sonstiges" });
+    const field = screen.getByLabelText("Anmerkungen (optional)");
     expect(field).toHaveAttribute("maxlength", "500");
     expect(screen.getByText("Höchstens 500 Zeichen.")).toBeInTheDocument();
     user.type(field, "Wir kommen mit dem Zug.");
-    user.click(screen.getByRole("button", { name: "Weiter" }));
     user.click(await screen.findByRole("button", { name: "Antwort senden" }));
     await screen.findByRole("heading", { name: /Danke, Erika/ });
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
@@ -368,7 +370,7 @@ describe("the RSVP wizard", () => {
     renderAt("/rsvp");
     expect(
       await screen.findByText(
-        "Für dich sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
+        "Es sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
       ),
     ).toBeInTheDocument();
   });
@@ -381,6 +383,7 @@ describe("the RSVP wizard", () => {
         body: {
           id: "event1",
           name: "Event Muster",
+          appName: null,
           timezone: "Europe/Zurich",
           defaultLanguage: "de",
           setupComplete: true,
@@ -1422,7 +1425,7 @@ describe("the song wish switch", () => {
     user.click(screen.getByRole("button", { name: "Ändern" }));
     user.click(await screen.findByRole("button", { name: "Weiter" }));
     user.click(await screen.findByRole("button", { name: "Weiter" }));
-    await screen.findByRole("heading", { name: "Begleitpersonen & Musik" });
+    await screen.findByRole("heading", { name: "Sonstiges" });
     expect(screen.queryByLabelText("Songwunsch (optional)")).not.toBeInTheDocument();
     user.click(screen.getByRole("button", { name: "Antwort senden" }));
     await waitFor(() => {

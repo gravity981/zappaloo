@@ -221,6 +221,7 @@ select.m-input { appearance: auto; }
 .m-li.link { cursor: pointer; }
 .m-li.link:hover { background: var(--w-line); margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 8px; }
 .m-av { width: 40px; height: 40px; border-radius: 50%; background: var(--w-fill); border: 1.5px solid var(--w-line); display: grid; place-items: center; font-weight: 600; font-size: 13px; color: var(--w-muted); flex: none; }
+.m-av.sm { width: 24px; height: 24px; font-size: 10px; }
 .m-av.lg { width: 72px; height: 72px; font-size: 20px; }
 .m-ph {
   position: relative; width: 100%; max-width: 100%; border-radius: 10px; background-color: var(--w-fill);
@@ -380,7 +381,12 @@ select.m-input { appearance: auto; }
 
 /* game */
 .m-game { position: relative; height: 100%; overflow: hidden; background: #9cbf73; user-select: none; }
-.m-game canvas.m-map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
+.m-game canvas.m-map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* The joystick (GAME-53, story 6.4m): in the family of the game's boxes (GAME-14): a translucent dark ring with a white border, a lighter knob; centred where the finger went down; 120 px ring, 48 px knob; it fades in and out in 120 ms (not with reduced motion). */
+.m-joy { position: absolute; z-index: 7; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; box-sizing: border-box; border: 2px solid #fff; background: rgba(18,18,18,0.45); backdrop-filter: blur(4px); pointer-events: none; opacity: 1; transition: opacity 120ms; }
+.m-joy[hidden] { display: block; opacity: 0; }
+.m-joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255,255,255,0.8); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+@media (prefers-reduced-motion: reduce) { .m-joy { transition: none; } }
 /* The game bar floats over the world (GAME-14, story 6.1p): two translucent dark rounded boxes, name with date at the left, Webseite at the right; the bar itself takes no taps. */
 .m-gbar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; z-index: 8; pointer-events: none; margin-inline: auto; max-width: 620px; }
 .m-gtitle { min-width: 0; box-sizing: border-box; min-height: 40px; padding: 4px 12px; border-radius: 12px; background: rgba(18,18,18,0.45); color: #fff; display: flex; flex-direction: column; justify-content: center; backdrop-filter: blur(4px); }
@@ -403,7 +409,16 @@ select.m-input { appearance: auto; }
 .m-bubble::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 14px; height: 14px; background: #fff; border-right: 2px solid #222; border-bottom: 2px solid #222; transform: translateX(-50%) rotate(45deg); }
 .m-bubble .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 .m-bubble b { font-size: 13px; }
-.m-bubble .x { position: absolute; top: -10px; right: -10px; width: 24px; height: 24px; border-radius: 50%; background: #222; color: #fff; border: 0; display: grid; place-items: center; cursor: pointer; font-size: 13px; }
+.m-gdlg-layer { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; padding: 12px; cursor: pointer; }
+.m-gdlg-layer[hidden] { display: none; }
+.m-gdlg { position: relative; box-sizing: border-box; width: min(100%, 640px); display: flex; gap: 16px; align-items: center; padding: 16px; background: #fff; color: #000; border: 2px solid #222; border-radius: 12px; box-shadow: 3px 3px 0 rgba(0,0,0,0.25); font: 14px/1.4 system-ui, sans-serif; }
+.m-gdlg .pic { flex: none; width: 160px; height: 160px; border-radius: 12px; background: #e8e8e2; border: 1.5px solid #d5d5ce; display: grid; place-items: center; font-weight: 600; font-size: 44px; color: #6a6a64; }
+.m-gdlg .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.m-gdlg .txt b { font-size: 17px; font-weight: 700; }
+.m-gdlg .txt .greet { font-size: 15px; }
+.m-gdlg .txt .how { color: #6a6a64; }
+.m-gdlg .close-hint { font-size: 12px; color: #6a6a64; }
+@media (max-width: 520px) { .m-gdlg { flex-direction: column; align-items: stretch; } .m-gdlg .pic { align-self: center; } }
 .m-otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .m-otp input { min-width: 0; height: 56px; text-align: center; font: 600 24px/1 ui-monospace, Menlo, monospace; text-transform: uppercase; padding: 0; }
 .m-gnow { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.95); border: 2px solid #222; border-radius: 999px; padding: 5px 14px 5px 5px; box-shadow: 2px 2px 0 rgba(0,0,0,0.25); font-size: 12.5px; color: #222; cursor: pointer; white-space: nowrap; max-width: calc(100% - 20px); }
@@ -764,7 +779,7 @@ function flow(title, step, total, body, foot, closeTo = "waiting") {
     ${foot ? `<div class="m-flowfoot"><div class="m-flowfoot-in">${foot}</div></div>` : ""}
   </div>`;
 }
-const ANAV = [["admin-home", "Übersicht"], ["admin-invitations", "Einladungen"], ["admin-users", "Konten & Rollen"], ["admin-rsvp", "Anmeldungen", 3], ["admin-seating", "Sitzplan"], ["admin-content", "Inhalte"], ["admin-world", "Erlebniswelt"], ["moderation", "Moderation", 12], ["admin-settings", "Einstellungen"]];
+const ANAV = [["admin-home", "Übersicht"], ["admin-invitations", "Einladungen"], ["admin-users", "Konten & Rollen"], ["admin-rsvp", "Anmeldungen", 3], ["admin-seating", "Sitzplan"], ["admin-content", "Inhalte"], ["admin-world", "Erlebniswelt"], ["admin-achievements", "Erfolge"], ["moderation", "Moderation", 12], ["admin-settings", "Einstellungen"]];
 function admin(active, body) {
   return `<div class="m-admin">
     <header class="m-ahead"><b>Verwaltung</b><span class="m-tag">Plattform geschlossen</span><a data-go="home">Zur Webseite</a></header>
@@ -774,8 +789,9 @@ function admin(active, body) {
 }
 function gameShell(v, overlay = "") {
   const rsvpOpen = v === "rsvp";
-  return `<div class="m-game" data-game data-rsvp="${rsvpOpen ? 1 : 0}" data-edges="${v === "edges" ? 1 : 0}">
+  return `<div class="m-game" data-game data-rsvp="${rsvpOpen ? 1 : 0}" data-edges="${v === "edges" ? 1 : 0}" data-guest-dialogue="${v === "guest" ? 1 : 0}" data-steer="${v === "steer-mouse" ? "mouse" : v === "joystick" ? "joy" : ""}">
     <canvas class="m-map"></canvas>
+    <div class="m-joy" data-joy hidden aria-hidden="true"><i></i></div>
     <div class="m-gbar">
       <div class="m-gtitle"><b>Event Muster</b><small>18. Juni 2027</small></div>
       <div class="m-gright"><button class="m-gbtn m-gsound" data-sound aria-pressed="false" aria-label="Ton einschalten" title="Ton einschalten">${ic("soundOff")}</button><button class="m-gbtn m-gweb" data-go="home">${ic("web")}Webseite</button></div>
@@ -784,6 +800,7 @@ function gameShell(v, overlay = "") {
     <div class="m-gflash"></div>
     <div class="m-gprompt" hidden></div>
     <div class="m-bubble" hidden></div>
+    <div class="m-gdlg-layer" data-gdlg hidden></div>
     ${overlay ? "" : '<div class="m-gtoast" data-hint></div>'}
     ${overlay}
   </div>`;
@@ -874,9 +891,9 @@ add({
   render: () => bare(`
     <h1 class="m-h1">Einladung einlösen</h1>
     <p class="m-muted">Den Code findest du auf deiner Einladungskarte.</p>
-    <div class="m-field"><span>Einladungscode</span><div class="m-otp" data-otp>${["K", "7", "Q", "M", "", ""].map((c, i) => `<input class="m-input" value="${c}" maxlength="1" inputmode="text" autocomplete="${i ? "off" : "one-time-code"}" autocapitalize="characters" aria-label="Zeichen ${i + 1} von 6">`).join("")}</div><small class="m-hint">6 Zeichen. Einfügen füllt alle Felder auf einmal.</small></div>
+    <div class="m-field"><span>Einladungscode</span><div class="m-otp" data-otp>${["K", "7", "Q", "M", "", ""].map((c, i) => `<input class="m-input" value="${c}" maxlength="1" inputmode="text" autocomplete="${i ? "off" : "one-time-code"}" autocapitalize="characters" aria-label="Zeichen ${i + 1} von 6">`).join("")}</div><small class="m-hint">6 Zeichen. Einfügen füllt alle Felder.</small></div>
     <button class="m-btn block" data-go="invite-register">Weiter</button>
-    <p class="m-hint">Tipp: Scanne den QR-Code auf der Karte – dann ist der Code schon ausgefüllt.</p>
+    <p class="m-hint">Tipp: Scanne den QR-Code auf der Karte, dann ist der Code schon ausgefüllt.</p>
     <hr class="m-hr"><p class="sm">Schon ein Konto? <a data-go="login">Einloggen</a></p>`),
 });
 add({
@@ -890,8 +907,8 @@ add({
   render: (v) => {
     if (v === "redeemed" || v === "expired") {
       const t = v === "redeemed"
-        ? ["Diese Einladung wurde schon eingelöst.", "Wenn du das warst: melde dich einfach an. Sonst melde dich bei Lea & Jonas – sie schicken dir eine neue Karte."]
-        : ["Diese Einladung ist nicht mehr gültig.", "Der Code ist abgelaufen oder wurde ersetzt. Melde dich bei Lea & Jonas, dann bekommst du einen neuen."];
+        ? ["Diese Einladung wurde schon eingelöst.", "Wenn du das warst, dann logge dich einfach ein. Sonst melde dich bei Lea & Jonas, sie schicken dir eine neue Karte."]
+        : ["Diese Einladung ist nicht mehr gültig.", "Der Code ist abgelaufen oder wurde ersetzt. Lea & Jonas geben dir einen neuen."];
       return bare(`<div class="m-card flat" style="align-items:center;text-align:center;gap:12px;padding:28px 18px"><div class="m-av lg">${ic("mail")}</div><h1 class="m-h1" style="font-size:20px">${t[0]}</h1><p class="m-muted">${t[1]}</p></div>
         <button class="m-btn block" data-go="login">Einloggen</button><button class="m-btn ghost block" data-go="invite-code">Anderen Code eingeben</button>`);
     }
@@ -906,7 +923,7 @@ add({
     return bare(`
       <div class="m-card flat" style="flex-direction:row;align-items:center;gap:12px"><div class="m-av">${ic("mail")}</div><div class="m-stack" style="gap:0"><span class="m-eyebrow">Persönliche Einladung</span><b>Erika Huber</b></div><span class="m-tag line" style="margin-left:auto;font-family:ui-monospace,monospace">K7QMX4</span></div>
       <h1 class="m-h1">Schön, dass du da bist, Erika!</h1>
-      <p class="m-muted">Lege dein Konto an. Damit kommst du auch später wieder hinein.</p>
+      <p class="m-muted">Lege dein Konto an. Damit kannst du dich später wieder einloggen.</p>
       ${field("Anzeigename", inp("reg-display", "Erika Huber", 'type="text" name="display-name" autocomplete="name"'), "So sehen dich die anderen Gäste.")}
       ${field("Benutzername", inp("reg-user", "erika.huber", 'type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"'), "Zum Einloggen. Lässt sich später nicht ändern.")}
       ${field("Passwort", inp("reg-pw", "", 'type="password" name="new-password" autocomplete="new-password" placeholder="Mindestens 10 Zeichen"'), "Mindestens 10 Zeichen.")}
@@ -945,10 +962,10 @@ add({
     <div class="m-card flat sm"><b>Keine E-Mail bekommen?</b>Dann ist keine bestätigte Adresse hinterlegt. Frag Lea & Jonas – sie können dir einen Link zum Zurücksetzen geben.</div>
     <button class="m-btn ghost block" data-go="login">Zurück zum Einloggen</button>` : `
     <h1 class="m-h1">Passwort vergessen</h1>
-    <p class="m-muted">Wir schicken dir einen Link, mit dem du ein neues Passwort setzt.</p>
+    <p class="m-muted">Wir schicken dir einen Link für ein neues Passwort.</p>
     ${field("Benutzername oder E-Mail", inp("fp-id", "erika.huber"))}
     <button class="m-btn block" data-go="forgot" data-variant="sent">Link anfordern</button>
-    <p class="m-hint">Klappt nur mit einer bestätigten E-Mail-Adresse.</p>
+    <p class="m-hint">Klappt nur mit bestätigter E-Mail-Adresse.</p>
     <a class="sm" data-go="login">Zurück zum Einloggen</a>`),
 });
 add({
@@ -968,8 +985,8 @@ add({
     const reset = v === "reset";
     return bare(`
       <h1 class="m-h1">${reset ? "Neues Passwort festlegen" : "Willkommen! Lege dein Passwort fest"}</h1>
-      <p class="m-muted">${reset ? "Mit dem neuen Passwort loggst du dich ab jetzt ein." : "Damit loggst du dich ab jetzt ein. Dein Benutzername: erika.huber"}</p>
-      ${field("Passwort", `<div class="m-row2"><input class="m-input" id="sp-pw" type="password" autocomplete="new-password" placeholder="Mindestens 10 Zeichen" style="flex:1"><button class="m-btn ghost sm">Anzeigen</button></div>`, "Mindestens 10 Zeichen. Nicht gleich wie dein Benutzername.")}
+      <p class="m-muted">${reset ? "Mit dem neuen Passwort loggst du dich anschliessend ein." : "Damit loggst du dich ab jetzt ein. Dein Benutzername: erika.huber"}</p>
+      ${field("Passwort", `<div class="m-row2"><input class="m-input" id="sp-pw" type="password" autocomplete="new-password" placeholder="Mindestens 10 Zeichen" style="flex:1"><button class="m-btn ghost sm">Anzeigen</button></div>`, "Mindestens 10 Zeichen, nicht gleich wie der Benutzername.")}
       <button class="m-btn block" data-go="set-password" data-variant="done">Passwort speichern</button>`);
   },
 });
@@ -982,10 +999,10 @@ add({
     if (v === "done") return bare(`
       <div class="m-check" style="align-self:center">${ic("check")}</div>
       <h1 class="m-h1" style="text-align:center">Adresse bestätigt</h1>
-      <p class="m-muted" style="text-align:center">Danke! Mit dieser Adresse kannst du dich einloggen und dein Passwort per E-Mail zurücksetzen.</p>
+      <p class="m-muted" style="text-align:center">Danke! Mit dieser Adresse kannst du dich einloggen und dein Passwort zurücksetzen.</p>
       <button class="m-btn block" data-go="profile">Zum Profil</button>`);
     if (v === "invalid" || v === "taken") return bare(`
-      <div class="m-card flat" style="align-items:center;text-align:center;gap:12px;padding:28px 18px"><div class="m-av lg">${ic("mail")}</div><h1 class="m-h1" style="font-size:20px">${v === "taken" ? "Diese Adresse ist schon vergeben." : "Dieser Link ist nicht mehr gültig."}</h1><p class="m-muted">${v === "taken" ? "Sie ist bei einem anderen Konto bestätigt. Trage im Profil eine andere Adresse ein." : "Er ist abgelaufen, wurde schon benutzt oder die Adresse hat sich geändert. Fordere im Profil einen neuen Link an."}</p></div>
+      <div class="m-card flat" style="align-items:center;text-align:center;gap:12px;padding:28px 18px"><div class="m-av lg">${ic("mail")}</div><h1 class="m-h1" style="font-size:20px">${v === "taken" ? "Diese Adresse ist schon vergeben." : "Dieser Link ist nicht mehr gültig."}</h1><p class="m-muted">${v === "taken" ? "Sie ist bei einem anderen Konto bestätigt. Trage im Profil eine andere ein." : "Er ist abgelaufen, wurde schon benutzt oder die Adresse hat sich geändert. Fordere im Profil einen neuen Link an."}</p></div>
       <button class="m-btn block" data-go="profile">Zum Profil</button>`);
     return bare(`
       <div class="m-check" style="align-self:center">${ic("mail")}</div>
@@ -1038,7 +1055,7 @@ add({
     ${dev ? '<div class="m-card flat sm"><b>Entwicklung</b>Nur auf dem Dev-Server sind die Details gleich aufgeklappt. Hilft ein Neuladen nicht, den Dev-Server neu starten (veraltete Module).</div>' : ""}
     <div class="m-card flat" style="align-items:center;text-align:center;gap:12px;padding:28px 18px"><div class="m-av lg">!</div>
       <h1 class="m-h1" style="font-size:20px">${update ? "Ein Teil der App konnte nicht geladen werden" : "Hier ist etwas schiefgelaufen"}</h1>
-      <p class="m-muted">${update ? "Das passiert zum Beispiel nach einem Update. Lade die Seite neu, dann geht es weiter." : "Die Seite konnte nicht angezeigt werden. Das liegt nicht an dir. Lade sie neu oder gehe zurück zur Startseite."}</p></div>
+      <p class="m-muted">${update ? "Das passiert z. B. nach einem Update. Lade die Seite neu, dann geht es weiter." : "Die Seite konnte nicht angezeigt werden. Das liegt nicht an dir. Lade sie neu oder gehe zurück zur Startseite."}</p></div>
     <button class="m-btn block" data-go="home">Neu laden</button>
     <button class="m-btn soft block" data-go="home">Zur Startseite</button>
     ${details}`);
@@ -1134,7 +1151,7 @@ add({
 });
 add({
   id: "rsvp-people", group: "access", title: "RSVP 2 · Food & allergies", path: "/rsvp", reqs: ["RSVP-03", "RSVP-14", "RSVP-19", "RSVP-20", "SEC-11"],
-  shows: ["One card per attending person: the guest plus companions (pending and approved).", "Menu choice from the list of the person's type (RSVP-19, decided 2026-11-18, epic 5.4): adults choose from “Menüs”, children from “Kindermenüs” only. Asked only for persons who attend the meal program item (here Dinner), and required while the person's list has entries; a person whose list is empty is not asked. The child's menu is no longer optional (RSVP-14 changed).", "“Sonstiges/Anmerkungen” (RSVP-20): one optional field of at most 500 characters on the main invitee's card, below the allergies, not on the companions' cards. Protected like the allergies: the lock line, the guest's own wizard and admins only.", "Allergies marked as visible only to the organisers (health data)."],
+  shows: ["One card per attending person: the guest plus companions (pending and approved).", "Menu choice from the list of the person's type (RSVP-19, decided 2026-11-18, epic 5.4): adults choose from “Menüs”, children from “Kindermenüs” only. Asked only for persons who attend the meal program item (here Dinner), and required while the person's list has entries; a person whose list is empty is not asked. The child's menu is no longer optional (RSVP-14 changed).", "“Anmerkungen” (RSVP-20) is no longer on this screen: since 2026-12-02 (story 6.4i) it is in step 3 (RSVP 3). Protected like the allergies: the lock line, the guest's own wizard and admins only.", "Allergies marked as visible only to the organisers (health data)."],
   qs: [
     { q: "How should the privacy note on allergies be worded? “Organisationsteam” or “nur Lea & Jonas”?", p: "Mock: “Sieht nur das Organisationsteam” (admins see it, a technical admin may not be the couple)." },
     { n: 51, q: "Is the menu tied to one program item, and is there one menu list for everyone?", p: "Decided 2026-11-18 (epic 5.4): the admin marks the meal program item; the menu is asked only for persons attending it. Two lists: adults and children." },
@@ -1144,7 +1161,6 @@ add({
     <div class="m-card"><div class="m-row2"><b>Erika Huber</b><span class="m-tag">Du</span></div>
       ${field("Menü (Dinner)", chips(MENUS, [1]))}
       ${field("Allergien oder Unverträglichkeiten", area("rp-all-1", "Nüsse", 'placeholder="z. B. Nüsse, laktosefrei" style="min-height:60px"'))}
-      ${field("Sonstiges/Anmerkungen (optional)", area("rp-rem-1", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
       <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>
     <div class="m-card"><div class="m-row2"><b>Mia Huber</b><span class="m-tag warn">Begleitperson</span></div>
       ${field("Menü (Dinner)", chips(KID_MENUS, [0]))}
@@ -1153,7 +1169,7 @@ add({
     `<button class="m-btn ghost" data-go="rsvp-parts">Zurück</button><button class="m-btn" data-go="rsvp-companion">Weiter</button>`),
 });
 add({
-  id: "rsvp-companion", group: "access", title: "RSVP 3 · Companions & song", path: "/rsvp", reqs: ["RSVP-08", "RSVP-09", "RSVP-10", "RSVP-12", "RSVP-06", "RSVP-13", "RSVP-21"],
+  id: "rsvp-companion", group: "access", title: "RSVP 3 · Sonstiges (companions, song, remarks)", path: "/rsvp", reqs: ["RSVP-08", "RSVP-09", "RSVP-10", "RSVP-12", "RSVP-06", "RSVP-13", "RSVP-21", "RSVP-20"],
   variants: [["list", "Added (no approval)"], ["pending", "With approval"], ["form", "+Kind form"], ["form-adult", "+Begleitung form"]],
   shows: ["Two buttons, “+Begleitung” and “+Kind” (RSVP-21, decided 2026-11-18, epic 5.4), replace the one button. Both open the same form; they only preselect the person type, which stays changeable with the chips right under the name field (before the optional note, no title). The menu field follows the chosen type (adults' or children's list, RSVP-19). Only the admin changes the type after the person is added (RSVP-13). Companion approval is a setting (RSVP-12, decided 2026-11-12). Off (the default): “Begleitperson hinzufügen” adds the person at once, they count right away, there is no status tag, and the guest removes them with “Entfernen” until the deadline. On (variant): as before with “Wartet auf Bestätigung”, “Bearbeiten” and “Zurückziehen”. The texts say “hinzufügen”, not “beantragen”.", "Existing companions with their request status (pending / approved / rejected).", "Pending: “Bearbeiten” and “Zurückziehen”. Rejected (decided 2026-11-11): stays visible with “Entfernen”. In admin mode (RSVP-04) an approved person can be renamed. Requests, edits and withdrawals are for the guest only. At most 10 persons per guest. Approved: attendance, menu and allergies are changed in steps 1 and 2 until the deadline, without a new approval. The name only by the admin (decided 2026-11-11).", "Request form: name, attendance for the guest's own program items, menu (meal program item only) and allergies. Avatar comes later.", "Optional song wish."],
   qs: [
@@ -1162,7 +1178,7 @@ add({
     { q: "Should the guest give a reason, e.g. “Kind, 6 Jahre”?", p: "Mock: optional note field for the admin." },
   ],
   render: (v) => v === "form" || v === "form-adult" ? flow("Begleitperson hinzufügen", 0, 0, `
-    <p class="m-muted">Für Personen ohne eigenes Konto, z. B. Kinder. Du verwaltest ihre Angaben. Ihre Figur wählst du, sobald die Erlebniswelt offen ist.</p>
+    <p class="m-muted">Für Personen ohne eigenes Konto, z. B. Kinder. Du verwaltest ihre Angaben.</p>
     ${field("Name", inp("cp-name", "Mia Huber"))}
     ${chips(["Erwachsen", "Kind"], [v === "form" ? 1 : 0])}
     ${field("Notiz fürs Brautpaar (optional)", inp("cp-note", "Meine Tochter, 6 Jahre"))}
@@ -1173,23 +1189,27 @@ add({
     <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div>`,
     `<button class="m-btn ghost" data-go="rsvp-companion" data-variant="list">Abbrechen</button><button class="m-btn" data-go="rsvp-companion" data-variant="list">Hinzufügen</button>`, "rsvp-companion")
   : v === "list" ? flow("Anmeldung", 3, 3, `
-    <h1 class="m-h1">Begleitpersonen & Musik</h1>
+    <h1 class="m-h1">Sonstiges</h1>
     <div class="m-card"><b>Begleitpersonen</b>
       <div class="m-list"><div class="m-li"><div class="m-av">MH</div><div class="grow"><b>Mia Huber</b><span class="m-muted sm">Trauung, Apéro, Dinner · Kindermenü</span></div><button class="m-btn ghost sm">Entfernen</button></div>
       <div class="m-li"><div class="m-av">NH</div><div class="grow"><b>Noah Huber</b><span class="m-muted sm">Apéro, Dinner · Kindermenü</span></div><button class="m-btn ghost sm">Entfernen</button></div></div>
       <div class="m-row2"><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form-adult">${ic("plus")} Begleitung</button><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form">${ic("plus")} Kind</button></div>
 </div>
-    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song0", "ABBA – Dancing Queen"))}</div>`,
+    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song0", "ABBA – Dancing Queen"))}</div>
+    <div class="m-card">${field("Anmerkungen (optional)", area("rp-rem0", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
+      <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>`,
     `<button class="m-btn ghost" data-go="rsvp-people">Zurück</button><button class="m-btn" data-go="rsvp-done">Antwort senden</button>`)
   : flow("Anmeldung", 3, 3, `
-    <h1 class="m-h1">Begleitpersonen & Musik</h1>
+    <h1 class="m-h1">Sonstiges</h1>
     <div class="m-card"><b>Begleitpersonen</b>
       <div class="m-list"><div class="m-li"><div class="m-av">MH</div><div class="grow"><b>Mia Huber</b><span class="m-muted sm">Trauung, Apéro, Dinner · Kindermenü</span></div><span class="m-tag warn">Wartet auf Bestätigung</span></div></div>
       <div class="m-row2"><button class="m-btn soft sm" data-go="rsvp-companion" data-variant="form">Bearbeiten</button><button class="m-btn ghost sm">Zurückziehen</button></div>
       <div class="m-list"><div class="m-li"><div class="m-av">NH</div><div class="grow"><b>Noah Huber</b><span class="m-muted sm">Apéro, Dinner · Kindermenü</span></div><span class="m-tag ok">Bestätigt</span></div></div>
       <div class="m-row2"><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form-adult">${ic("plus")} Begleitung</button><button class="m-btn ghost sm" data-go="rsvp-companion" data-variant="form">${ic("plus")} Kind</button></div>
 </div>
-    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song", "ABBA – Dancing Queen"))}</div>`,
+    <div class="m-card">${field("Songwunsch (optional)", inp("rp-song", "ABBA – Dancing Queen"))}</div>
+    <div class="m-card">${field("Anmerkungen (optional)", area("rp-rem", "Wir kommen mit dem Zug und bleiben über Nacht.", 'maxlength="500" style="min-height:60px"'), "Höchstens 500 Zeichen.")}
+      <div class="m-lock">${ic("lock")} Sieht nur das Organisationsteam.</div></div>`,
     `<button class="m-btn ghost" data-go="rsvp-people">Zurück</button><button class="m-btn" data-go="rsvp-done">Antwort senden</button>`),
 });
 add({
@@ -1221,7 +1241,7 @@ add({
   render: (v) => {
     const tile = `<div class="m-install-tile"><i>Z</i><div class="m-stack" style="gap:2px"><b>${EVENT.couple}</b><span class="m-hint">Startbildschirm-Symbol des Events</span></div></div>`;
     const intro = "<p>Öffne die Seite wie eine App: mit eigenem Symbol auf dem Startbildschirm und ohne Browserleiste.</p>";
-    const note = `<div class="m-card"><b>Hinweis</b><span class="m-hint">Beim ersten Öffnen der App loggst du dich einmal neu ein: ${v === "ios" ? "iOS speichert das Einloggen der App getrennt vom Browser" : "dein Gerät kann das Einloggen der App getrennt vom Browser speichern"}.</span></div>`;
+    const note = `<div class="m-card"><b>Hinweis</b><span class="m-hint">${v === "ios" ? "Beim ersten Öffnen der App musst du dich einmal neu einloggen. iOS speichert den Login getrennt vom Browser." : "Beim ersten Öffnen der App musst du dich vermutlich einmal neu einloggen. Dein Gerät speichert den Login der App eventuell getrennt vom Browser."}</span></div>`;
     if (v === "ios") {
       return flow("Als App installieren", 0, 0, `${tile}${intro}
         <div class="m-card"><b>So geht's in Safari</b><ol class="m-steps">
@@ -1235,7 +1255,7 @@ add({
       <div class="m-card"><b>So geht's</b><ol class="m-steps">
         <li>Tippe unten auf <b>Installieren</b>.</li>
         <li>Bestätige im Dialog deines Browsers.</li>
-      </ol><span class="m-hint">Kein Dialog? Öffne das Menü ⋮ des Browsers und wähle «App installieren» oder «Zum Startbildschirm hinzufügen».</span></div>${note}`,
+      </ol><span class="m-hint">Kein Dialog? Öffne das Browser-Menü ⋮ und wähle «App installieren» oder «Zum Startbildschirm hinzufügen».</span></div>${note}`,
       `<button class="m-btn ghost" data-go="waiting">Später</button><button class="m-btn" data-go="waiting">Installieren</button>`);
   },
 });
@@ -1268,7 +1288,7 @@ add({
           <span class="m-hint">Andere Gäste sehen deine Figur in der Erlebniswelt herumspazieren.</span></div>
         ${v === "no-achievements" || v === "world-off" ? "" : achievementsSection()}
         <div class="m-card"><b>Fundstücke</b><div class="m-grid3">${["Ring", "Torte", "Schlüssel"].map((n) => ph(n, "1/1")).join("")}</div><a class="sm" data-go="highscores">3 von 8 gefunden · Rangliste</a></div>
-        <div class="m-card"><b>App</b><span class="m-hint">Zappaloo wie eine App öffnen: mit eigenem Symbol, ohne Browserleiste. Nur im Browser sichtbar, nicht in der installierten App.</span><button class="m-btn soft sm" data-go="install">Auf den Startbildschirm</button></div>
+        <div class="m-card"><b>App</b><span class="m-hint">Zappaloo wie eine App öffnen. Mit eigenem Symbol, ohne Browserleiste.</span><button class="m-btn soft sm" data-go="install">Auf den Startbildschirm</button></div>
         <div class="m-card"><b>Konto</b><div class="m-list">
           <div class="m-li"><div class="grow"><span class="m-hint">Benutzername</span><b>erika.huber</b></div></div>
           <div class="m-li"><div class="grow"><span class="m-hint">E-Mail</span><b>erika@beispiel.ch</b></div><span class="m-tag warn">nicht bestätigt</span><button class="m-btn soft sm">Bestätigen</button></div>
@@ -1276,7 +1296,7 @@ add({
           <div class="m-li link"><div class="grow"><b>Meine Beiträge</b><span class="m-hint">4 Schnappschüsse, 1 Andenken</span></div>${ic("next")}</div>
         </div>
         <div class="m-row2"><button class="m-btn ghost sm" data-go="login">Ausloggen</button><button class="m-btn danger sm">Konto löschen</button></div>
-        <span class="m-hint">Beim Löschen verschwindet dein Login (Benutzername, Passwort, E-Mail, Sitzungen). Deine Anmeldung mit Begleitpersonen und Allergien bleibt für die Organisation bei den Gastgebern. Wenn du sie auch gelöscht haben willst, schreib ihnen. Nach dem Fest löschen wir alle persönlichen Daten.</span></div>
+        <span class="m-hint">Beim Löschen verschwindet dein Login (Benutzername, Passwort, E-Mail, Sitzungen). Deine Anmeldung mit Begleitpersonen und Allergien bleibt für die Organisation bei den Gastgebern. Willst du sie auch gelöscht haben, schreib ihnen. Nach dem Fest löschen wir alle persönlichen Daten.</span></div>
       </div>
     </div>`, { hideWorld: v === "world-off" }),
 });
@@ -1301,7 +1321,7 @@ add({
   qs: [],
   render: () => flow("Willkommen in der Erlebniswelt", 2, 3, `
     <h1 class="m-h1">Sag hallo</h1>
-    <p class="m-muted">Wenn andere Gäste deiner Figur begegnen, sehen sie diese Sprechblase. Alles ist freiwillig.</p>
+    <p class="m-muted">Andere Gäste sehen diese Sprechblase, wenn sie deiner Figur in der Erlebniswelt begegnen.</p>
     <div class="m-person-tabs" data-single>${["Du", "Mia"].map((n, i) => `<button class="m-chip ${i === 0 ? "on" : ""}">${n}</button>`).join("")}</div>
     <div class="m-row2"><div class="m-av lg">${ic("cam")}</div><button class="m-btn soft sm">Foto hinzufügen</button></div>
     ${field("Gruss", inp("ob-greet", "Hi, schön dich kennenzulernen!", 'maxlength="80"'))}
@@ -1311,9 +1331,9 @@ add({
     `<button class="m-btn ghost" data-go="game">Überspringen</button><button class="m-btn" data-go="game">Los geht's</button>`, "game"),
 });
 add({
-  id: "game", group: "game", title: "Game world", path: "/game", reqs: ["GAME-02", "GAME-05", "GAME-06", "GAME-09", "GAME-10", "GAME-12", "GAME-14", "GAME-15", "GAME-16", "GAME-17", "GAME-22", "GAME-23", "GAME-24", "GAME-25", "GAME-26", "GAME-36", "GAME-37", "GAME-38", "GAME-39", "GAME-40", "GAME-41", "GAME-48", "PRES-01", "PRES-02", "PRES-10", "ACH-04"],
-  variants: [["rsvp", "RSVP open (badge)"], ["done", "RSVP answered"], ["edges", "Objects out of view (indicators)"], ["achievement", "Erfolg freigeschaltet"]],
-  shows: ["Live demo: tap/click to walk (arrow keys on desktop). Walk near a guest and their speech bubble opens. Click it to pin.", "Greeting bubbles (GAME-37, epic 6.1): an object or NPC whose dialogue has a greeting shows it in a small bubble that holds the greeting only, no portrait and no name, above its label; it opens from 4 tiles. Only one bubble is visible at a time, the nearest figure’s (or the pinned one). Long names in labels and edge indicators wrap onto up to three lines and are not cut off.", "Bar over the top (GAME-14, story 6.1p): the event's name with its date in a translucent dark rounded box at the top left, and Webseite (leaves the game) in one at the top right with a white border; they float over the world, above the loading screens, and edge indicators, labels and bubbles stay below them. Left of Webseite a square speaker button of the same look (GAME-48, story 6.2g): sound is off until the guest taps it (crossed-out speaker, «Ton einschalten»); on, it shows the speaker with waves («Ton ausschalten»); the choice is remembered on the device. Programm, Anmeldung and Hochladen are objects of the world: the church, the mailbox (with its «!» while the RSVP is open) and the photo booth (changed 2026-11-17). No buttons at the bottom, no event-day banner.", "Clickable objects sparkle now and then at random. Tap one: the avatar walks there, stops in front of it, and its action runs. Each map's objects come from its Tiled file. The admin assigns their actions (see Admin › Erlebniswelt).", "Example assignments: Kirche → Programm · Linde → Wo sitze ich? · Post → Anmeldung · Fotobox → Hochladen · Torte → Minispiel Tortenturm · own figure → Profil.", "Portal: the floating arrow “Dinner” leads to another scene: the screen first fades out to white (about a third of a second), and only then is the map loaded; the white screen stays while it is built and shows «Wird geladen …» in a dark pill (and the world's loading animation, GAME-50, at its own size), and every map is entered with a white flash that fades out (GAME-30, changed 2026-11-20, story 6.1p; here the game restarts).", "Desktop: walk up to an object and press Enter (or Space).", "Welcome dialogue (GAME-17, epic 6.1): at the first entry, after the guided start, the dialogue the admin picked as «Begrüssungsdialog» opens once in the dialogue box; without one nothing is shown (no hint any more).", "Wander area outlined for the review only, not in the real game.", "Collectibles (GAME-47, story 6.2e; not in the live demo): an item of a set has no indicator, label, sparkle or shine; its art makes it stand out. Walking onto it, or a tap and the walk to it, picks it up. The item is gone from its place at once, its picture flies to the middle of the screen in 0.6 s and grows to four times its size, stays there for one second after it has arrived (always above everything else in the game), and then bursts into a ring of sparkles. With sound on, an item that has a pickup sound in its map plays it once as the picture starts to fly (GAME-48, story 6.2g). A collectible has no action. No counter; a complete set unlocks an achievement (ACH-03, story 6.2j). With reduced motion the picture only fades out in place within 0.2 s.", "State «Erfolg freigeschaltet» (ACH-04, story 6.2j): when the find of the last item of a set unlocks its achievement, a card appears in the middle of the screen over a dimmed game once the pickup animation is over, 1 s after the burst starts, when its last sparkle has faded (decided 2026-12-01: nothing cuts into the animation): «Erfolg freigeschaltet», the set's icon large (pixel art, unsmoothed) with a soft golden glow, the title, the link «Zu deinen Erfolgen» and the hint «Tippen zum Schliessen». It pops in (0.35 s, slightly growing); with reduced motion it simply appears when the fade of the item has ended. A tap anywhere closes it (a tap on the link opens the profile over the game at its section «Erfolge»); Escape, Enter and Space close it too. It does not pause the game or silence the sound: the music plays on and the other figures keep walking; only the player's figure waits, and taps do not reach the world, until it is closed. Only the achievement's title and picture are shown, not its text. An item found again after a reset (MAP-26) shows the card again.", "Target marker (GAME-24): every walk started by a tap shows a thick pulsing ring in the glow's light colour with a dark outline, flat on the ground, until the avatar arrives, is blocked, or the arrow keys take over. A tap on a blocked spot (a house, the edge) moves the marker to the nearest reachable spot within 3 tiles (GAME-23); farther away, nothing happens. The ring is drawn above the ground and below objects and figures.", "Glow (GAME-29): every clickable object glows softly along its edges all the time, in the colour of its sparkles, like the portal's arrow in its warm colour. Object glow (GAME-25): while the avatar walks to a clickable object or a portal, it pulses with a soft light glow along its edges until its action runs or the avatar arrives.", "State «Objects out of view» (GAME-26): the Fotobox, the Torte and the Dinner portal lie outside the view. Each shows an indicator on the edge of the view, 12 px inside it and below the bar's boxes, on the line from the avatar to the object: a sparkle for an object, an arrow for a portal, with a small pointer towards it. Beside the icon sits a label, black text on a white pill, on the side with more room (so it stays inside the view): the name of the connected page for an object, the name of the map it leads to for a portal (several portals on a map are told apart that way); a long name is cut off with an ellipsis. Touch area at least 44 × 44 px, label included (a tap on the label counts); at most 6 indicators, the nearest first; of two whose icon or label would overlap only the nearer is shown; hidden while an overlay is open. Easter eggs and objects without an action get none. Tapping an indicator does the same as tapping the object (here the avatar walks towards the edge, the real game scrolls with it). The mock's world is one screen, so the out-of-view objects are simply left out of the picture in this state.", "Labels in sight (GAME-40, GAME-41; not in the live demo): once an object, portal or NPC with an edge indicator is in view, its indicator is gone and its label stands on top of it: the same white pill with black text, 4 px above the picture, held inside the view; the text is the title of the page the object opens (Programm, Anmeldung, Profil, Wo sitze ich?, or a content page's title), a portal's the name of its map, an NPC's its name (not while its bubble is open). Of two labels that would overlap only the nearer shows; taps go through a label to the object. Whether an object or NPC has an indicator and a label depends only on its setting showIndicator, on by default: the pastor, an easter egg and an NPC without an action have them too unless the admin turned it off. The admin can turn the indicator and the label of an object or NPC off (Admin › Erlebniswelt › Objekte & Portale, column «Hinweis im Spiel»), for side notes or surprises.", "NPCs (GAME-36 – GAME-39, MAP-21; not in the live demo): an NPC is a figure like the guests' that walks its path or stands and waves now and then. An NPC with a short dialog shows a speech bubble of the guests' kind from 3 tiles away: its name (the admin's, else the Tiled label) and the short dialog, one line, in the circle the portrait of its dialogue or the initials; the NPC stops and turns to the player. A tap on that bubble does what a tap on the NPC does (walk there, run its action); an NPC without an action pins the bubble like a guest. NPCs and guests can have bubbles open at once; of two that would overlap only the nearer shows. An NPC with an action outside the view has an edge indicator labelled with its name, which follows it. An NPC does not sparkle; it glows only while the player walks to it. The admin edits name, short dialog and action in Admin › Erlebniswelt › Objekte & Portale (card «NPCs»)."],
+  id: "game", group: "game", title: "Game world", path: "/game", reqs: ["GAME-02", "GAME-05", "GAME-06", "GAME-09", "GAME-10", "GAME-12", "GAME-14", "GAME-15", "GAME-16", "GAME-17", "GAME-22", "GAME-23", "GAME-24", "GAME-25", "GAME-26", "GAME-36", "GAME-37", "GAME-38", "GAME-39", "GAME-40", "GAME-41", "GAME-48", "GAME-52", "GAME-53", "PRES-01", "PRES-02", "PRES-10", "ACH-04"],
+  variants: [["rsvp", "RSVP open (badge)"], ["done", "RSVP answered"], ["edges", "Objects out of view (indicators)"], ["achievement", "Erfolg freigeschaltet"], ["guest", "Gäste-Dialog"], ["steer-mouse", "Steuern mit der Maus"], ["joystick", "Joystick"]],
+  shows: ["Hold to steer (GAME-52, GAME-53, story 6.4m): in every state of this screen it is live. With a mouse, press and hold away from the figure (longer than 250 ms, or move more than 10 px): the figure walks toward the pointer at its normal speed, in any direction, no target marker, and stands within a dead zone of 12 px around it; a quick click still walks to the point or runs the object’s action. On a touch screen, a long tap (300 ms) or a drag (10 px) shows the joystick where the finger went down (ring 120 px, knob 48 px, translucent dark with a white border like the boxes of GAME-14; it fades in and out in 120 ms, not with reduced motion); the figure walks in the knob’s direction while the knob is more than 12 px from the middle; beyond the ring the knob stays on it. A short tap stays tap-to-move. States «Steuern mit der Maus» and «Joystick» play it by themselves in a loop, with the pointer drawn as a small arrow (the real pointer is the system’s), because a screenshot cannot hold a button down.", "Live demo: tap/click to walk (arrow keys on desktop). Walk near a guest and their speech bubble opens. Click it to open the guest dialogue.", "State «Gäste-Dialog» (PRES-10, story 6.4h, changed 2026-12-02: until then a tap pinned the bubble, with a cross): a click or tap on a guest’s speech bubble (or on the figure while its bubble is open) opens the guest dialogue in the box and place of an NPC dialogue, but taller: the profile photo large (160 px, square with rounded corners; the guest’s initials without a photo), the name, the badge «Wie ich das Paar kenne» (the chosen relation) and the greeting («Hallo 🙂» without one) and the line below it in grey, and «Tippen zum Schliessen». The guest’s speech bubble disappears while the dialogue is open and comes back when it closes. It has no cross and no pages. A tap anywhere, Enter, Space or Escape closes it; then the bubble behaves as usual. While it is open the figure keeps standing and the player waits; the game is not paused and the sound goes on, as with an NPC dialogue. On a phone the photo stands above the text. A screen reader hears a dialog named after the guest.", "Greeting bubbles (GAME-37, epic 6.1): an object or NPC whose dialogue has a greeting shows it in a small bubble that holds the greeting only, no portrait and no name, above its label; it opens from 4 tiles. Only one bubble is visible at a time, the nearest figure’s. Long names in labels and edge indicators wrap onto up to three lines and are not cut off.", "Bar over the top (GAME-14, story 6.1p): the event's name with its date in a translucent dark rounded box at the top left, and Webseite (leaves the game) in one at the top right with a white border; they float over the world, above the loading screens, and edge indicators, labels and bubbles stay below them. Left of Webseite a square speaker button of the same look (GAME-48, story 6.2g): sound is off until the guest taps it (crossed-out speaker, «Ton einschalten»); on, it shows the speaker with waves («Ton ausschalten»); the choice is remembered on the device. Programm, Anmeldung and Hochladen are objects of the world: the church, the mailbox (with its «!» while the RSVP is open) and the photo booth (changed 2026-11-17). No buttons at the bottom, no event-day banner.", "Clickable objects sparkle now and then at random. Tap one: the avatar walks there, stops in front of it, and its action runs. Each map's objects come from its Tiled file. The admin assigns their actions (see Admin › Erlebniswelt).", "Example assignments: Kirche → Programm · Linde → Wo sitze ich? · Post → Anmeldung · Fotobox → Hochladen · Torte → Minispiel Tortenturm · own figure → Profil.", "Portal: the floating arrow “Dinner” leads to another scene: the screen first fades out to white (about a third of a second), and only then is the map loaded; the white screen stays while it is built and shows «Wird geladen …» in a dark pill (and the world's loading animation, GAME-50, at its own size), and every map is entered with a white flash that fades out (GAME-30, changed 2026-11-20, story 6.1p; here the game restarts).", "Desktop: walk up to an object and press Enter (or Space).", "Welcome dialogue (GAME-17, epic 6.1): at the first entry, after the guided start, the dialogue the admin picked as «Begrüssungsdialog» opens once in the dialogue box; without one nothing is shown (no hint any more).", "Wander area outlined for the review only, not in the real game.", "Collectibles (GAME-47, story 6.2e; not in the live demo): an item of a set has no indicator, label, sparkle or shine; its art makes it stand out. Walking onto it, or a tap and the walk to it, picks it up. The item is gone from its place at once, its picture flies to the middle of the screen in 0.6 s and grows to four times its size, stays there for one second after it has arrived (always above everything else in the game), and then bursts into a ring of sparkles. With sound on, an item that has a pickup sound in its map plays it once as the picture starts to fly (GAME-48, story 6.2g). A collectible has no action. No counter; a complete set unlocks an achievement (ACH-03, story 6.2j). With reduced motion the picture only fades out in place within 0.2 s.", "State «Erfolg freigeschaltet» (ACH-04, story 6.2j): when the find of the last item of a set unlocks its achievement, a card appears in the middle of the screen over a dimmed game once the pickup animation is over, 1 s after the burst starts, when its last sparkle has faded (decided 2026-12-01: nothing cuts into the animation): «Erfolg freigeschaltet», the set's icon large (pixel art, unsmoothed) with a soft golden glow, the title, the link «Zu deinen Erfolgen» and the hint «Tippen zum Schliessen». It pops in (0.35 s, slightly growing); with reduced motion it simply appears when the fade of the item has ended. A tap anywhere closes it (a tap on the link opens the profile over the game at its section «Erfolge»); Escape, Enter and Space close it too. It does not pause the game or silence the sound: the music plays on and the other figures keep walking; only the player's figure waits, and taps do not reach the world, until it is closed. Only the achievement's title and picture are shown, not its text. An item found again after a reset (MAP-26) shows the card again.", "Target marker (GAME-24): every walk started by a tap shows a thick pulsing ring in the glow's light colour with a dark outline, flat on the ground, until the avatar arrives, is blocked, or the arrow keys take over. A tap on a blocked spot (a house, the edge) moves the marker to the nearest reachable spot within 3 tiles (GAME-23); farther away, nothing happens. The ring is drawn above the ground and below objects and figures.", "Glow (GAME-29): every clickable object glows softly along its edges all the time, in the colour of its sparkles, like the portal's arrow in its warm colour. Object glow (GAME-25): while the avatar walks to a clickable object or a portal, it pulses with a soft light glow along its edges until its action runs or the avatar arrives.", "State «Objects out of view» (GAME-26): the Fotobox, the Torte and the Dinner portal lie outside the view. Each shows an indicator on the edge of the view, 12 px inside it and below the bar's boxes, on the line from the avatar to the object: a sparkle for an object, an arrow for a portal, with a small pointer towards it. Beside the icon sits a label, black text on a white pill, on the side with more room (so it stays inside the view): the name of the connected page for an object, the name of the map it leads to for a portal (several portals on a map are told apart that way); a long name is cut off with an ellipsis. Touch area at least 44 × 44 px, label included (a tap on the label counts); at most 6 indicators, the nearest first; of two whose icon or label would overlap only the nearer is shown; hidden while an overlay is open. Easter eggs and objects without an action get none. Tapping an indicator does the same as tapping the object (here the avatar walks towards the edge, the real game scrolls with it). The mock's world is one screen, so the out-of-view objects are simply left out of the picture in this state.", "Labels in sight (GAME-40, GAME-41; not in the live demo): once an object, portal or NPC with an edge indicator is in view, its indicator is gone and its label stands on top of it: the same white pill with black text, 4 px above the picture, held inside the view; the text is the title of the page the object opens (Programm, Anmeldung, Profil, Wo sitze ich?, or a content page's title), a portal's the name of its map, an NPC's its name (not while its bubble is open). Of two labels that would overlap only the nearer shows; taps go through a label to the object. Whether an object or NPC has an indicator and a label depends only on its setting showIndicator, on by default: the pastor, an easter egg and an NPC without an action have them too unless the admin turned it off. The admin can turn the indicator and the label of an object or NPC off (Admin › Erlebniswelt › Objekte & Portale, column «Hinweis im Spiel»), for side notes or surprises.", "NPCs (GAME-36 – GAME-39, MAP-21; not in the live demo): an NPC is a figure like the guests' that walks its path or stands and waves now and then. An NPC with a short dialog shows a speech bubble of the guests' kind from 3 tiles away: its name (the admin's, else the Tiled label) and the short dialog, one line, in the circle the portrait of its dialogue or the initials; the NPC stops and turns to the player. A tap on that bubble does what a tap on the NPC does (walk there, run its action); an NPC without an action does nothing on a tap (the bubble no longer pins, story 6.4h). NPCs and guests can have bubbles open at once; of two that would overlap only the nearer shows. An NPC with an action outside the view has an edge indicator labelled with its name, which follows it. An NPC does not sparkle; it glows only while the player walks to it. The admin edits name, short dialog and action in Admin › Erlebniswelt › Objekte & Portale (card «NPCs»)."],
   qs: [
     { q: "Does “Webseite” leave the game (full website), or open the website as an overlay too?", p: "Mock: leaves the game. The website header has “Erlebniswelt” to come back. Programm, Anmeldung and Hochladen open as overlays." },
     { q: "Where do profile and table finder live in the game, since the bar has only four buttons?", p: "Mock: two small round buttons bottom-left (Profil, Wo sitze ich?)." },
@@ -1574,9 +1594,9 @@ add({
     const dangerZone = (extra = "") => `${extra}<div class="m-row2"><button class="m-btn danger sm">Konto löschen</button></div><span class="m-hint">Löschen braucht einen zweiten Klick («Endgültig löschen») und entfernt das Konto mit Anmeldung, Begleitpersonen und allen Einladungen.</span>`;
     if (v === "inactive") over = panel("Lukas Meier", `<span class="m-tag">inaktiv</span><span class="m-hint">Noch nicht angemeldet. Die Einladung wurde nicht eingelöst.</span><a data-go="admin-invitations">Zur Einladung</a>
       <b>Typ</b>${chipsOn(["Erwachsen", "Kind"], [1, 0])}
-      <b>Rollen</b>${chipsOn(["vip", "staff", "admin"], [1, 0, 0], true)}<span class="m-hint">Die Rollen sind gesperrt, bis sich die Person angemeldet hat.</span>
+      <b>Rollen</b>${chipsOn(["vip", "staff", "admin"], [1, 0, 0], true)}<span class="m-hint">Rollen sind gesperrt, bis sich die Person eingeloggt hat.</span>
       <b>Gästegruppen</b>${chipsOn(["Trauzeugen", "Familie", "Kinder"], [0, 1, 0])}
-      <b>Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [1, 1, 1, 0])}<span class="m-hint">Dieselbe Liste wie unter Einladungen.</span>
+      <b>Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [1, 1, 1, 0])}<span class="m-hint">Dieselbe Liste wie unter «Einladungen».</span>
       ${dangerZone()}`);
     if (v === "blocked") over = panel("Peter Graf", `<span class="m-tag bad">gesperrt</span><span class="m-hint">peter.graf · Einloggen geht nicht, Sitzungen und offene Links sind beendet. Anmeldung und Gruppen bleiben.</span>
       <b>Typ</b>${chipsOn(["Erwachsen", "Kind"], [1, 0])}
@@ -1587,17 +1607,17 @@ add({
     if (v === "account") over = panel("Erika Huber", `<span class="m-tag ok">aktiv</span> <span class="m-hint">erika.huber · erika@example.ch (bestätigt)</span>
       <b>Typ</b>${chipsOn(["Erwachsen", "Kind"], [1, 0])}
       <b>Rollen</b>${chipsOn(["vip", "staff", "admin"], [1, 0, 0])}<span class="m-hint">vip per Einladungscode</span><span class="m-hint">vip entziehen braucht einen zweiten Klick («vip entziehen»): die Anmeldung mit Allergien und die Begleitpersonen werden gelöscht.</span>
-      <b>Fähigkeiten</b>${chipsOn(["Inhalte", "Moderation"], [0, 0], true)}<span class="m-hint">Fähigkeiten gibt es nur mit der Rolle staff.</span>
+      <b>Fähigkeiten</b>${chipsOn(["Inhalte", "Moderation"], [0, 0], true)}<span class="m-hint">Fähigkeiten gibt es nur mit der Rolle «staff».</span>
       <b>Gästegruppen</b>${chipsOn(["Trauzeugen", "Familie", "Kinder"], [0, 1, 0])}
-      <b>Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [1, 1, 1, 0])}<span class="m-hint">Dieselbe Liste wie unter Einladungen.</span>
-      <b>Passwort</b><span class="m-hint">Für Gäste ohne bestätigte E-Mail-Adresse: Erstelle einen Link und gib ihn weiter. Damit setzt die Person ein neues Passwort.</span>
+      <b>Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [1, 1, 1, 0])}<span class="m-hint">Dieselbe Liste wie unter «Einladungen».</span>
+      <b>Passwort</b><span class="m-hint">Erstelle einen Link und gib ihn weiter, damit die Person ein neues Passwort setzt.</span>
       ${link("Link zum Zurücksetzen", "https://zappaloo.ch/set-password/q8Zr…")}
       <b>Profil</b><div class="m-card" style="gap:6px"><b>Erika Huber</b><span>Hi, schön dich kennenzulernen!</span><span class="m-hint">WG-Gspänli aus Bern</span><div class="m-row2"><button class="m-btn ghost sm">Foto entfernen</button><button class="m-btn ghost sm">Gruss entfernen</button><button class="m-btn ghost sm">Zeile entfernen</button></div></div><span class="m-hint">Epic 6b (PRES-14): Foto, Gruss und Zeile jeder Person (auch der Begleitung) lassen sich entfernen, mit einem zweiten Klick («Ja, entfernen»).</span>
       <button class="m-btn soft sm" style="align-self:flex-start">Konto sperren</button><span class="m-hint">Sperren braucht einen zweiten Klick («Endgültig sperren»). Die Person kann sich dann nicht mehr einloggen. Anmeldung und Gruppen bleiben.</span>
       ${dangerZone()}`);
-    if (v === "create") over = panel("Konto anlegen", `${field("Benutzername", inp("au-user", "oma.erika"))}<span class="m-hint">3–32 Zeichen: a–z, 0–9, Punkt, Unterstrich, Bindestrich. Lässt sich nicht mehr ändern.</span>
+    if (v === "create") over = panel("Konto anlegen", `${field("Benutzername", inp("au-user", "oma.erika"))}<span class="m-hint">3–32 Zeichen: a–z, 0–9, Punkt, Unterstrich, Bindestrich. Nicht mehr änderbar.</span>
       ${field("Anzeigename (optional)", inp("au-name", "Oma Erika"))}<b class="sm">Rollen</b>${chipsOn(["vip", "staff", "admin"], [1, 0, 0])}
-      <b class="sm">Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [0, 0, 0, 0])}<span class="m-hint">Mit vip nötig: wähle mindestens einen Programmpunkt.</span>
+      <b class="sm">Eingeladen zu</b>${chipsOn(PROGRAM_ITEMS.map((p) => p[0]), [0, 0, 0, 0])}<span class="m-hint">Ein vip benötigt mindestens einen Programmpunkt.</span>
       <button class="m-btn" style="align-self:flex-start">Konto anlegen</button>
       <span class="m-eyebrow">Danach</span>${link("Link zum Festlegen des Passworts", "https://zappaloo.ch/set-password/Hk3p…")}`);
     if (v === "group") over = panel("Trauzeugen", `<div class="m-row2" style="align-items:flex-end"><div style="flex:1">${field("Name der Gruppe", inp("ag-name", "Trauzeugen"))}</div><button class="m-btn soft sm">Umbenennen</button></div>
@@ -1624,7 +1644,7 @@ add({
     <div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:8px 6px 0"><b class="grow" style="flex:1">Gäste</b>${chips(["Alle 120", "Zugesagt 78", "Abgesagt 6", "Ohne Antwort 36"], [0])}</div>
       <div class="m-scroll"><table class="m-table"><thead><tr><th>Name</th><th>Typ</th><th>Status</th><th>E-Mail</th><th>Programmpunkte</th><th>Menü</th><th>Songwunsch</th><th><span class="m-lock">${ic("lock")} Allergien</span></th><th><span class="m-lock">${ic("lock")} Anmerkungen</span></th><th></th></tr></thead><tbody>
       ${[["Erika Huber", "ok", "zugesagt", "ok", ["Trauung", "Apéro", "Dinner"], ["Vegetarisch"], "ABBA – Dancing Queen", "Nüsse", "Kommen mit dem Zug", "Erwachsen"], ["↳ Noah Huber", "ok", "bestätigt", "", ["Apéro", "Dinner"], ["Kindermenü"], "–", "–", "–", "Kind"], ["↳ Mia Huber", "ok", "bestätigt", "", ["Apéro", "Dinner"], ["Vegan", "Erwachsenenmenü"], "–", "–", "–", "Kind"], ["Tom Brunner", "ok", "zugesagt", "warn", ["Apéro", "Dinner", "Party"], ["Fleisch"], "–", "Laktose", "–", "Erwachsen"], ["Nina Roth", "ok", "zugesagt", "", ["Trauung", "Apéro"], [], "Queen – Don't Stop Me Now", "Zöliakie (glutenfrei)", "–", "Erwachsen"], ["Peter Graf", "bad", "abgesagt", "", [], [], "–", "–", "–", "Erwachsen"], ["Lukas Meier", "", "ohne Antwort", "ok", [], [], "–", "–", "–", "Erwachsen"]].map(([n, c, s, em, p, m, song, a, rem, ty]) => `<tr><td><b>${n}</b></td><td class="sm">${sf(ty)}</td><td><span class="m-tag ${c}">${s}</span></td><td>${n.startsWith("↳") ? "–" : em === "ok" ? '<span class="m-tag ok">bestätigt</span>' : em === "warn" ? '<span class="m-tag warn">offen</span>' : "–"}</td><td class="m-muted">${sfs(p)}</td><td>${m.length ? `${sf(m[0])}${m[1] ? ' <abbr title="Erwachsenenmenü: von einem Kind aus der Liste der Erwachsenen gewählt" style="text-decoration:none;cursor:help">*</abbr>' : ""}` : "–"}</td><td class="sm">${song}</td><td class="sm">${a}</td><td class="sm">${rem}</td><td style="text-align:right">${n.startsWith("↳") ? `<button class="m-btn danger sm">Entfernen</button>` : `<button class="m-btn soft sm" data-go="rsvp-parts">Bearbeiten</button>`}</td></tr>`).join("")}
-      </tbody></table></div><span class="m-hint" style="padding:0 6px 8px">Typ, Programmpunkte und Menü stehen als Kürzel (Einstellungen › Anmeldung); der volle Name steht im Tooltip. * Erwachsenenmenü: ein Kind hat noch ein Menü der Erwachsenen-Liste. Bearbeiten öffnet die Anmeldung im Admin-Modus, auch nach der Frist. Jede Änderung steht im Audit-Log.</span><div class="m-row2" style="padding:0 6px 8px"><button class="m-btn soft sm">${ic("dl")} CSV</button></div></div>`),
+      </tbody></table></div><span class="m-hint" style="padding:0 6px 8px">Typ, Programmpunkte und Menü stehen als Kürzel (Einstellungen › Anmeldung); der volle Name steht im Tooltip. * Erwachsenenmenü: ein Kind hat noch ein Menü der Erwachsenen-Liste. Bearbeiten öffnet die Anmeldung im Admin-Modus. Jede Änderung wird protokolliert.</span><div class="m-row2" style="padding:0 6px 8px"><button class="m-btn soft sm">${ic("dl")} CSV</button></div></div>`),
 });
 add({
   id: "admin-seating", group: "admin", title: "Seating plan", path: "/admin/seating", reqs: ["PRES-05", "PRES-06", "PRES-07"],
@@ -1636,8 +1656,8 @@ add({
     const chip = (n, on = false) => `<button class="m-chip ${on ? "on" : ""}" draggable="true">${n}</button>`;
     const tables = [["Edelweiss", 8, ["Erika Huber", "Mia Huber ↳", "Lukas Meier", "Sara Keller", "Tom Brunner"]], ["Enzian", 8, []], ["Brauttisch", 6, ["Lea", "Jonas"]]];
     return admin("admin-seating", `<div class="m-sethead"><h1 class="m-h1 grow">Sitzplan</h1></div>
-    <div class="m-card flat" style="gap:8px"><label class="m-field"><span>Für Gäste sichtbar ab</span>${inp("as-vis", "12.06.2027 00:00", 'placeholder="TT.MM.JJJJ HH:MM" inputmode="numeric" style="width:11em"')}<small class="m-hint">Ohne Datum bleibt der Sitzplan verborgen. Bis dahin sehen die Gäste einen Hinweis mit dem Datum.</small></label><button class="m-btn sm" style="align-self:flex-start">Datum speichern</button></div>
-    <div class="m-card"><b>Noch ohne Platz (5)</b><div class="m-chips">${["Peter Graf", "Hans Graf ↳", "Nina Roth", "Tom Brunner", "Noah Brunner ↳"].map((n) => chip(n, tap && n === "Peter Graf")).join("")}</div><span class="m-hint">↳ Begleitperson, folgt standardmässig der einladenden Person. Ziehe eine Person auf einen Tisch, oder tippe sie an und dann «Hierher». Wo am Tisch jemand sitzt, regelst du ausserhalb von Zappaloo.</span></div>
+    <div class="m-card flat" style="gap:8px"><label class="m-field"><span>Für Gäste sichtbar ab</span>${inp("as-vis", "12.06.2027 00:00", 'placeholder="TT.MM.JJJJ HH:MM" inputmode="numeric" style="width:11em"')}<small class="m-hint">Ohne Datum bleibt der Sitzplan verborgen. Mit Datum sehen Gäste bis dahin einen Hinweis.</small></label><button class="m-btn sm" style="align-self:flex-start">Datum speichern</button></div>
+    <div class="m-card"><b>Noch ohne Platz (5)</b><div class="m-chips">${["Peter Graf", "Hans Graf ↳", "Nina Roth", "Tom Brunner", "Noah Brunner ↳"].map((n) => chip(n, tap && n === "Peter Graf")).join("")}</div><span class="m-hint">↳ Begleitperson, sitzt standardmässig bei der einladenden Person. Ziehe eine Person auf einen Tisch, oder tippe sie an und dann «Hierher». Die Plätze am Tisch regelst du ausserhalb von Zappaloo.</span></div>
     <div class="m-grid-d3">${tables.map(([t, c, g]) => `<div class="m-card"><div class="m-row2"><b class="grow" style="flex:1">${t}</b><span class="${g.length >= c ? "m-tag warn" : "m-hint"}">${g.length} / ${c}</span></div><div class="m-chips">${g.map((n) => chip(n)).join("")}</div>${tap ? '<button class="m-btn soft sm" style="align-self:flex-start">Hierher</button>' : ""}<div class="m-row2"><button class="m-btn ghost sm">Bearbeiten</button>${holdBtn("Löschen", "m-btn ghost sm")}</div><span class="m-hint">Zum Löschen gedrückt halten.</span></div>`).join("")}</div>
     <div class="m-card flat" style="flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:12px"><b class="sm" style="width:100%">Tisch hinzufügen</b>${field("Name", inp("as-name", "", 'style="width:12em"'))}${field("Plätze", inp("as-places", "8", 'inputmode="numeric" style="width:5em"'))}<button class="m-btn">Tisch hinzufügen</button></div>`);
   },
@@ -1650,7 +1670,7 @@ add({
   render: (v) => {
     const back = `<a class="sm" data-go="admin-content" data-variant="list">‹ Inhalte</a>`;
     if (v === "page") return admin("admin-content", `${back}<div class="m-sethead"><h1 class="m-h1 grow">Anreise & Parkieren</h1></div>
-      <div class="m-card">${field("Titel", inp("ac-title", "Anreise & Parkieren"))}${field("Adresse", inp("ac-slug", "anreise-parkieren"), "Die Seite ist unter /p/anreise-parkieren zu finden.")}</div>
+      <div class="m-card">${field("Titel", inp("ac-title", "Anreise & Parkieren"))}${field("Adresse", inp("ac-slug", "anreise-parkieren"), "Die Seite ist unter /p/anreise-parkieren erreichbar.")}</div>
       <div class="m-mdsplit"><div class="m-stack">${area("ac-md", "# Anreise & Parkieren\n\n## Mit dem ÖV\nAb Bern HB mit der S-Bahn bis Muri bei Bern (12 Min.), dann 5 Minuten zu Fuss zur Kirche.\n\n![Bahnhof Muri](/api/content/images/7)\n\n## Mit dem Auto\nParkplätze hat es beim **Landgasthof Linde**.")}</div>
         <div class="m-card"><span class="m-eyebrow">Vorschau</span><div class="m-md"><h1>Anreise & Parkieren</h1><h2>Mit dem ÖV</h2><p>Ab Bern HB mit der S-Bahn bis Muri bei Bern (12 Min.), dann 5 Minuten zu Fuss zur Kirche.</p>${ph("Bahnhof Muri", "16/9")}<h2>Mit dem Auto</h2><p>Parkplätze hat es beim <b>Landgasthof Linde</b>.</p></div></div></div>
       <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Bilder dieser Seite</span><button class="m-btn soft sm">${ic("cam")} Bild hochladen</button></div>
@@ -1662,7 +1682,7 @@ add({
       <div class="m-card"><span class="m-eyebrow">Titelbild (optional)</span>${ph("titelbild.png", "16/9", "max-width:360px")}
         <div class="m-row2"><button class="m-btn soft sm">${ic("cam")} Bild wählen</button><button class="m-btn ghost sm">Entfernen</button></div>
         ${field("Beschreibung (Alt-Text)", inp("ac-hero-alt", "Das Paar vor der Kirche"))}
-        <span class="m-hint">Ein Bild der Startseite oder ein neues. Es erscheint in voller Breite und wird nicht zugeschnitten.</span></div>
+        <span class="m-hint">Ein Bild für die Startseite, in voller Breite und ungeschnitten.</span></div>
       <div class="m-mdsplit"><div class="m-stack">${area("ac-start-md", "# Wir heiraten!\n\nWir freuen uns riesig, diesen Tag mit euch zu feiern. Hier findet ihr alles, was ihr wissen müsst.")}</div>
         <div class="m-card"><span class="m-eyebrow">Vorschau</span>${ph("titelbild.png", "16/9")}<div class="m-md"><h1>Wir heiraten!</h1><p>Wir freuen uns riesig, diesen Tag mit euch zu feiern. Hier findet ihr alles, was ihr wissen müsst.</p></div></div></div>
       <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Bilder der Startseite</span><button class="m-btn soft sm">${ic("cam")} Bild hochladen</button></div>
@@ -1672,9 +1692,9 @@ add({
       <div class="m-row2"><button class="m-btn">Veröffentlichen</button></div>`);
     if (v === "place") return admin("admin-content", `${back}<div class="m-sethead"><h1 class="m-h1 grow">Kirche Muri</h1></div>
       <div class="m-card"><div class="m-grid-d2">${field("Name", inp("pl-name", "Kirche Muri"))}${field("Adresse (optional)", inp("pl-addr", "Kirchstrasse 1"))}</div>
-        ${field("Google-Maps-Link (optional)", inp("pl-maps", "https://maps.app.goo.gl/Kirche-Muri"), "Nur https-Links zu Google Maps. Der Link öffnet sich in einem neuen Tab. Nichts wird von Google eingebettet.")}</div>
+        ${field("Google-Maps-Link (optional)", inp("pl-maps", "https://maps.app.goo.gl/Kirche-Muri"), "Nur https-Links zu Google Maps. Er öffnet in einem neuen Tab.")}</div>
       <div class="m-card"><span class="m-eyebrow">Kartenbild (optional)</span>${ph("karte-muri.png", "16/9", "max-width:360px")}
-        <div class="m-row2"><button class="m-btn soft sm">${ic("cam")} Ersetzen</button><button class="m-btn ghost sm">Entfernen</button></div><span class="m-hint">JPEG, PNG oder WebP, höchstens 10 MB. Ohne Kartenbild heisst der Knopf «Kartenbild hochladen».</span></div>
+        <div class="m-row2"><button class="m-btn soft sm">${ic("cam")} Ersetzen</button><button class="m-btn ghost sm">Entfernen</button></div><span class="m-hint">JPEG, PNG oder WebP, höchstens 10 MB.</span></div>
       <div class="m-row2"><button class="m-btn">Speichern</button><span class="grow"></span><button class="m-btn ghost sm">Ort löschen</button></div>
       <span class="m-hint">Ein Ort, den ein Programmpunkt oder eine Seite nutzt, lässt sich nicht löschen.</span>`);
     return admin("admin-content", `<div class="m-sethead"><h1 class="m-h1 grow">Inhalte</h1></div>
@@ -1686,15 +1706,15 @@ add({
   },
 });
 add({
-  id: "admin-world", group: "admin", title: "Game world: import & objects", path: "/admin/world", reqs: ["MAP-05", "MAP-06", "MAP-08", "MAP-09", "MAP-15", "MAP-16", "MAP-19", "MAP-21", "GAME-05", "GAME-06", "CNT-02", "CNT-03", "MAP-26", "ACH-03", "ACH-05"],
-  variants: [["objects", "Objekte & Portale"], ["dialogs", "Dialoge"], ["collectibles", "Sammelobjekte"], ["collectibles-empty", "Sammelobjekte: noch nichts gefunden"], ["dialog", "Dialog bearbeiten"], ["import", "Welt & Import"], ["refused", "Paket abgelehnt"], ["confirm", "Zurückrollen (Knopf halten)"], ["access-off", "Gästezugang aus"], ["empty", "Noch keine Welt"]],
-  shows: ["Tab «Sammelobjekte» (MAP-26, story 6.2f, decided 2026-11-30): the guests with at least one find, the one with most finds first, with the items found of each set of the active world (e.g. 5 / 5, «komplett» for a full set). Per guest and set a hold-button «<Satz> zurücksetzen» gives the guest the items back; audited. Without a find the card says so.", "Card «Erfolge der Sätze» on the tab «Sammelobjekte» (ACH-05, story 6.2j, decided 2026-12-01): one form per set of the active world, in the order of collectibles.json, with the set's icon, its label and id, and how many guests have unlocked it. Fields: «Titel» (empty shows the set's label, given as the placeholder), «Text» and «Hinweis» (both empty by default; there is no standard hint). «Speichern» per set; saved texts are audited and survive a new package while the set's id stays. Shown above the finds.", "Tab «Welt & Import»: the active world with its name, format, import time and start map. «Welt importieren» takes a whole world package (.tar.gz, 14.4); a new package replaces the whole world. A refused package lists every finding (in English, as the server gives them) and the active world stays as it was. Warnings do not refuse the package; they stay listed with the active world.", "Maps of the active world, one row each, with their id and the numbers of clickable objects and portals; the start map is marked ★. Maps are not linked to program items (decided 2026-11-14, Q65).", "«Zurückrollen» goes back to the previous world after a second click; it shows which world and when it was imported. Without a previous world the button is missing.", "The guest-access switch is on after the first successful world import. Turning it off hides guest entry points and blocks direct guest navigation and world-serving routes. The active package and admin management remain available. No template world is shipped.", "Tab «Objekte & Portale»: one tab per map. Clickable objects by their Tiled name and label; per object the admin picks the action: page as overlay (including every content page), dialogue, minigame (from stage 7) or none. A preset from the Tiled file is shown and used until changed. A preset that points to something missing is marked. Changes are live at once, without a new import.", "Portals of the map with their target map and spawn point, read-only (set in Tiled). A portal with a missing target cannot be imported (MAP-08), so none is shown here.", "Tab «Dialoge» (decided 2026-11-14, Q63): dialogues belong to the game world and are edited here, not in Inhalte. A dialogue has an id (its contentId in Tiled and in the object actions), the NPC's name and one or more lines in Markdown that the guest taps through. The preview shows the dialogue box as in the game. «Verwendet von» lists the objects whose action shows it. A dialogue in use cannot be deleted; the message names the objects. The id can be changed (Q64).", "Only admins see «Erlebniswelt» for management."],
-  qs: [{ n: 63, q: "Where are dialogues edited, and can one be deleted while a game object shows it?", p: "Proposal: in Inhalte; no, like a place in use: the message names the objects (assignments in Erlebniswelt). A preset in a Tiled file that points to a missing dialogue is only a warning (MAP-08)." }, { n: 64, q: "Can the id of a dialogue be changed?", p: "Proposal: yes, with the hint that presets in Tiled files that name the old id then point to nothing; the assignments in Erlebniswelt follow the dialogue." }, { n: 65, q: "Do the program-item links sit with the maps in «Welt & Import» or in the tab of each map?", p: "Mock: in «Welt & Import», one row per map, so all links are seen at once." }],
+  id: "admin-world", group: "admin", title: "Game world: import & objects", path: "/admin/world", reqs: ["MAP-05", "MAP-06", "MAP-08", "MAP-09", "MAP-15", "MAP-16", "MAP-19", "MAP-21", "GAME-05", "GAME-06", "CNT-02", "CNT-03", "MAP-26", "ACH-03", "QST-01", "QST-07", "CNT-08", "CNT-11"],
+  variants: [["objects", "Objekte & Portale"], ["dialogs", "Dialoge"], ["portraits", "Porträts"], ["portraits-empty", "Porträts: noch keine"], ["portrait-new", "Neues Porträt"], ["portrait", "Porträt bearbeiten"], ["portrait-inuse", "Porträt löschen: in Verwendung"], ["quests", "Quests"], ["quests-empty", "Quests: noch keine"], ["quest-new", "Neue Quest"], ["quest", "Quest bearbeiten: Beginn mit Gespräch"], ["quest-nostart", "Quest bearbeiten: sofort aktiv"], ["quest-unknown", "Quest bearbeiten: Objekt fehlt im Paket"], ["collectibles", "Sammelobjekte"], ["collectibles-empty", "Sammelobjekte: noch nichts gefunden"], ["dialog", "Dialog bearbeiten"], ["import", "Welt & Import"], ["refused", "Paket abgelehnt"], ["confirm", "Zurückrollen (Knopf halten)"], ["access-off", "Gästezugang aus"], ["empty", "Noch keine Welt"]],
+  shows: ["Tab «Porträts» (CNT-11, story 6.4g; decided 2026-12-02: the dialogue editor only picks, it does not upload): the list of portraits (picture, name, the dialogues that use it), «+ Porträt» opens the editor with a name (1–60 characters) and the picture (JPEG, PNG or WebP, at most 1 MB and 512 pixels per side, kept as uploaded); an existing portrait can be renamed and its picture replaced (a replaced picture shows at the next load of the game). Delete by holding the button; a portrait that a dialogue uses cannot be deleted and the message names the dialogues (state «Porträt löschen: in Verwendung», as for places, CNT-07). In the dialogue editor the card «Porträt» picks one portrait or none.", "Tab «Quests» (QST-01, story 6.4b, drawn and confirmed 2026-12-02): the list of quests in an order the admin changes (↑ ↓; the order decides which quest an NPC follows first, QST-04), each with title, start, number of tasks and how many guests completed it. A task whose collectible or NPC the active world no longer has is marked «fehlt im Paket» in the list and in the editor; the quest stays and works again when a package brings the object back.", "Quest editor (QST-01, states «Neue Quest», «Beginn mit Gespräch», «sofort aktiv»; changed 2026-12-02, the project owner: built like the program items of Einstellungen): «Titel»; the card «Beginn» with two choices, «Sofort aktiv» (the quest applies to every guest from the beginning; what a guest did before the quest existed counts) or «Mit einem Gespräch» with an NPC of a map (the quest begins with a talk to it, QST-06; the talk is not a task and has its own row «nicht begonnen» in the dialogues). Below, the card «Stufen»: a card per stage with an optional name (only for the admin; empty shows «Stufe n»), ↑ ↓ and «Löschen», the stage's tasks as a list (kind, object picked from the active world, «Entfernen»; the object list follows the kind; a collectible already in another quest or stage is not offered) and «Aufgabe hinzufügen»; below all of them «Stufe hinzufügen». The tasks of a stage count in any order, the next stage begins when all are done, and a stage's collectibles stay hidden until it is current (decision 11). A quest without a stage is a draft. «Dialoge je Stufe»: one row per state of the guest («nicht begonnen» with a start, each stage by name, «abgeschlossen»), one column per NPC that the admin adds, each cell a dialogue, «↺ normale Aktion» (what «Objekte & Portale» says, e.g. the priest is himself again at «abgeschlossen») or «– keiner –» (keeps the entry of the row before, decision 12). Card «Gäste» (QST-07, decided 2026-12-02): the guests with progress in this quest (a find of its items, a talk, or a completion), with «x von n Aufgaben» or «abgeschlossen», and per guest a hold-button «Quest zurücksetzen»: it deletes the guest's finds of the quest's items and the stored completion, locks the linked achievement again and makes earlier talks stop counting for this quest only; audited with ids only. A reset of a set in «Sammelobjekte» is a separate action and does not undo a completed quest. Quests have no achievement fields: the reward is made in the achievements editor and linked to the quest (ACH-06).", "Tab «Sammelobjekte» (MAP-26, story 6.2f, decided 2026-11-30): the guests with at least one find, the one with most finds first, with the items found of each set of the active world (e.g. 5 / 5, «komplett» for a full set). Per guest and set a hold-button «<Satz> zurücksetzen» gives the guest the items back; audited. Without a find the card says so.", "Changed 2026-12-02 (story 6.4d.2): the card «Erfolge der Sätze» (ACH-05) is gone from «Sammelobjekte»; the texts, icon and link of an achievement are edited on the admin page «Erfolge» (ACH-06). The tab keeps the finds and the reset.", "Tab «Welt & Import»: the active world with its name, format, import time and start map. «Welt importieren» takes a whole world package (.tar.gz, 14.4); a new package replaces the whole world. A refused package lists every finding (in English, as the server gives them) and the active world stays as it was. Warnings do not refuse the package; they stay listed with the active world.", "Maps of the active world, one row each, with their id and the numbers of clickable objects and portals; the start map is marked ★. Maps are not linked to program items (decided 2026-11-14, Q65).", "«Zurückrollen» goes back to the previous world after a second click; it shows which world and when it was imported. Without a previous world the button is missing.", "The guest-access switch is on after the first successful world import. Turning it off hides guest entry points and blocks direct guest navigation and world-serving routes. The active package and admin management remain available. No template world is shipped.", "Tab «Objekte & Portale»: one tab per map. Clickable objects by their Tiled name and label; per object the admin picks the action: page as overlay (including every content page), dialogue, minigame (from stage 7) or none. A preset from the Tiled file is shown and used until changed. A preset that points to something missing is marked. Changes are live at once, without a new import.", "Portals of the map with their target map and spawn point, read-only (set in Tiled). A portal with a missing target cannot be imported (MAP-08), so none is shown here.", "Tab «Dialoge» (decided 2026-11-14, Q63): dialogues belong to the game world and are edited here, not in Inhalte. A dialogue has an id (its contentId in Tiled and in the object actions), the NPC's name and one or more lines in Markdown that the guest taps through. The preview shows the dialogue box as in the game. «Verwendet von» lists the objects whose action shows it. A dialogue in use cannot be deleted; the message names the objects. The id can be changed (Q64).", "Only admins see «Erlebniswelt» for management."],
+  qs: [{ n: 63, q: "Where are dialogues edited, and can one be deleted while a game object shows it?", p: "Proposal: in Inhalte; no, like a place in use: the message names the objects (assignments in Erlebniswelt). A preset in a Tiled file that points to a missing dialogue is only a warning (MAP-08)." }, { n: 64, q: "Can the id of a dialogue be changed?", p: "Proposal: yes, with the hint that presets in Tiled files that name the old id then point to nothing; the assignments in Erlebniswelt follow the dialogue." }, { n: 65, q: "Do the program-item links sit with the maps in «Welt & Import» or in the tab of each map?", p: "Mock: in «Welt & Import», one row per map, so all links are seen at once." }, { n: 72, q: "How many quests, stages per quest and tasks per stage does the editor allow?", p: "Mock: 20 quests, 10 stages per quest and 10 tasks per stage; the editor says so when the limit is reached. A wedding needs a handful." }, { n: 73, q: "Can a dialogue that a quest's stage uses be deleted?", p: "Mock: no, like a dialogue an object shows (14.4): the message names the quest and the stage, and «Verwendet von» in the dialogue lists quests too." }, { n: 74, q: "Does the admin also see how many guests completed a quest? (The per-guest reset is decided: QST-07.)", p: "Mock: yes, in the list («von 12 Gästen abgeschlossen») and in the editor." }],
   render: (v) => {
     const scenes = ["Kirche & Garten ★", "Landgasthof Linde", "Party-Saal"];
     const acts = ["Seite: Programm", "Seite: Anmeldung", "Seite: Profil", "Seite: Hochladen", "Seite: Wo sitze ich?", "Seite: Anreise & Parkieren", "Seite: Geschichte der Kirche", "Dialog: Pfarrer", "Minispiel: Tortenturm", "– keine –"];
     const sel = (on, id) => `<select class="m-input" id="${id}" style="min-height:36px;width:auto;max-width:100%">${acts.map((a) => `<option ${a === on ? "selected" : ""}>${a}</option>`).join("")}</select>`;
-    const tabs = (on) => `<div class="m-subtabs">${[["objects", "Objekte & Portale"], ["dialogs", "Dialoge"], ["collectibles", "Sammelobjekte"], ["import", "Welt & Import"]].map(([k, l]) => `<button ${on === k ? 'class="on"' : `data-go="admin-world" data-variant="${k}"`}>${l}</button>`).join("")}</div>`;
+    const tabs = (on) => `<div class="m-subtabs">${[["objects", "Objekte & Portale"], ["dialogs", "Dialoge"], ["portraits", "Porträts"], ["quests", "Quests"], ["collectibles", "Sammelobjekte"], ["import", "Welt & Import"]].map(([k, l]) => `<button ${on === k ? 'class="on"' : `data-go="admin-world" data-variant="${k}"`}>${l}</button>`).join("")}</div>`;
     const head = (on) => `<div class="m-sethead"><h1 class="m-h1 grow">Erlebniswelt</h1></div>${tabs(on)}`;
     if (v === "collectibles" || v === "collectibles-empty") {
       const guests = v === "collectibles" ? [["Anna Meier", 5, 2], ["Ben Keller", 3, 0], ["Cora Frei", 1, 1]] : [];
@@ -1703,36 +1723,98 @@ add({
       const rowOf = ([n, a, b]) => `<tr><td><b>${n}</b></td><td>${cell(a, 5)}</td><td>${cell(b, 3)}</td><td>${holdBtn("Ringe zurücksetzen", "m-btn ghost sm")} ${holdBtn("Muscheln zurücksetzen", "m-btn ghost sm")}</td></tr>`;
       const table = `<div class="m-scroll"><table class="m-table"><thead><tr><th>Gast</th><th>Ringe</th><th>Muscheln</th><th></th></tr></thead><tbody>${guests.map(rowOf).join("")}</tbody></table></div>`;
       const body = guests.length === 0 ? '<p class="m-muted" style="padding:8px">Noch hat niemand ein Sammelobjekt gefunden.</p>' : table;
-      const achSets = [["ring", "wedding-rings", "Ringe", "", "Du hast alle Eheringe im Schlossgarten gefunden.", "", 1], ["shell", "shells", "Muscheln", "", "", "Am Seeufer liegt mehr als Sand.", 0], ["star", "stars", "Sterne", "", "", "", 0]];
-      const achForm = ([icon, id, label, title, text, hint, unlocked]) => `<div class="m-card flat"><div class="m-row2"><div class="m-ach-pic">${pixIcon(icon)}</div><div class="grow" style="flex:1"><b>${label}</b><span class="m-hint" style="display:block">Satz ${id} · freigeschaltet von ${unlocked} ${unlocked === 1 ? "Gast" : "Gästen"}</span></div></div>
-          ${field("Titel", inp(`ach-title-${id}`, title, `maxlength="40" placeholder="${label}"`), "Leer: der Name des Satzes aus dem Paket.")}
-          ${field("Text", area(`ach-text-${id}`, text, 'maxlength="200" rows="2"'), "Steht im Profil unter dem Titel, sobald der Erfolg freigeschaltet ist. Leer: kein Text.")}
-          ${field("Hinweis", inp(`ach-hint-${id}`, hint, 'maxlength="120"'), "Steht beim gesperrten Erfolg im Profil. Leer: kein Hinweis, nur ausgegraut.")}
-          <div class="m-row2"><span class="grow" style="flex:1"></span><button class="m-btn sm">Speichern</button></div></div>`;
       return admin("admin-world", `${head("collectibles")}
-        <div class="m-card"><div class="m-row2"><b class="grow" style="flex:1">Erfolge der Sätze (${achSets.length})</b><span class="m-hint">ein Erfolg pro Satz</span></div>
-          <span class="m-hint">Wer alle Objekte eines Satzes gefunden hat, schaltet seinen Erfolg frei (ACH-03). Bild ist das Symbol des Satzes aus dem Paket. Die Texte bleiben bei einem neuen Paket erhalten, solange der Satz seine Kennung behält; Änderungen werden protokolliert.</span>
-          <div class="m-grid-d2">${achSets.map(achForm).join("")}</div></div>
-        <div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:10px 8px 0"><b class="grow" style="flex:1">Gefundene Sammelobjekte (${guests.length})</b><span class="m-hint">nur Gäste mit mindestens einem Fund</span></div>${body}</div>
-        <span class="m-hint">Zurücksetzen gibt dem Gast die Objekte des Satzes wieder in die Welt (Knopf gedrückt halten); der Erfolg des Satzes ist dann wieder gesperrt (ACH-03). Pro Gast und Satz gibt es einen Knopf; die Zurücksetzung wird protokolliert.</span>`);
+        <div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:10px 8px 0"><b class="grow" style="flex:1">Gefundene Sammelobjekte (${guests.length})</b><span class="m-hint">Es werden nur Gäste mit mindestens einem Fund angezeigt.</span></div>${body}</div>
+        <span class="m-hint">Zurücksetzen (Knopf gedrückt halten) legt die Objekte des Sets für den Gast wieder in die Welt. Der Erfolg des Sets ist dann wieder gesperrt. Wird protokolliert.</span>`);
+    }
+    if (v === "quests" || v === "quests-empty") {
+      const qs = v === "quests-empty" ? [] : [["Die verlorenen Ringe", "Beginn: Kirche & Garten › braeutigam", 2, 12, ""], ["Alle Figuren begrüssen", "sofort aktiv", 1, 31, ""], ["Muschelsuche", "sofort aktiv", 2, 0, "fehlt"]];
+      const li = ([t, st, n, done, miss], i) => `<div class="m-li link" data-go="admin-world" data-variant="quest"><div class="grow" style="flex:1"><b>${i + 1}. ${t}</b>${miss ? ' <span class="m-tag warn">Aufgabe fehlt im Paket</span>' : ""}<span class="m-hint">${st} · ${n} ${n === 1 ? "Stufe" : "Stufen"} · von ${done} ${done === 1 ? "Gast" : "Gästen"} abgeschlossen</span></div><button class="m-btn ghost sm" data-move aria-label="nach oben">↑</button><button class="m-btn ghost sm" data-move aria-label="nach unten">↓</button>${ic("next")}</div>`;
+      return admin("admin-world", `${head("quests")}
+        <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Quests (${qs.length})</span><button class="m-btn soft sm" data-go="admin-world" data-variant="quest-new">${ic("plus")} Quest</button></div>
+          ${qs.length ? `<div class="m-list">${qs.map(li).join("")}</div>` : '<p class="m-muted" style="padding:8px">Noch keine Quest. Eine Quest ist eine Reihe von Aufgaben in der Erlebniswelt: Sammelobjekte finden und mit Figuren sprechen.</p>'}
+          <span class="m-hint">Die Reihenfolge bestimmt, welcher Dialog zuerst gilt, wenn eine Figur in mehreren Quests vorkommt. Offene Quests haben Priorität vor abgeschlossenen. Gäste sehen kein Quest-Protokoll, nur die Figuren sagen etwas anderes. Den Erfolg einer Quest legst du unter «Erfolge» an. Höchstens 20 Quests.</span></div>`);
+    }
+    if (v === "quest" || v === "quest-unknown" || v === "quest-nostart" || v === "quest-new") {
+      const npcs = ["Kirche & Garten › braeutigam", "Kirche & Garten › pfarrer", "Landgasthof Linde › koch"];
+      const items = ["Kirche & Garten › ring-a (Ringe)", "Kirche & Garten › ring-b (Ringe)", "Landgasthof Linde › muschel-1 (Muscheln)"];
+      const choices = (kind) => (kind === "c" ? items : npcs);
+      const opt = (list, on) => list.map((o) => `<option ${o === on ? "selected" : ""}>${o}</option>`).join("");
+      const NORM = "↺ normale Aktion (aus «Objekte & Portale»)";
+      const groom = ["– keiner –", NORM, "Bräutigam: Ich habe die Ringe verloren!", "Bräutigam: Danke, such weiter!", "Bräutigam: Hast du die Ringe?", "Bräutigam: Ihr habt sie gefunden!"];
+      const priest = ["– keiner –", NORM, "Pfarrer: Der Bräutigam sucht dich.", "Pfarrer: Die Ringe? Ich habe sie nicht gesehen."];
+      const cfgs = {
+        quest: { title: "Die verlorenen Ringe", start: npcs[0], done: 12, stages: [["Ringe suchen", [["c", items[0]], ["c", items[1]]]], ["Ringe zurückbringen", [["t", npcs[0]]]]], cols: [[npcs[0], groom, [2, 3, 4, 5], ""], [npcs[1], priest, [2, 0, 3, 1], "heute: Dialog Pfarrer Keller"]], guests: [["Anna Meier", "abgeschlossen"], ["Ben Keller", "Ringe suchen"], ["Cora Frei", "nicht begonnen"]] },
+        "quest-nostart": { title: "Alle Figuren begrüssen", start: null, done: 31, stages: [["", [["t", npcs[1]], ["t", npcs[2]], ["t", npcs[0]]]]], cols: [], guests: [["Anna Meier", "abgeschlossen"], ["Ben Keller", "Stufe 1"]] },
+        "quest-new": { title: "", start: null, done: 0, stages: [], cols: [], guests: [], isNew: true },
+      };
+      cfgs["quest-unknown"] = { ...cfgs.quest, miss: 1 };
+      const c = cfgs[v];
+      const nS = c.stages.length;
+      const sName = (st, k) => st[0] || `Stufe ${k + 1}`;
+      const rows = nS === 0 ? [] : [...(c.start ? ["nicht begonnen"] : []), ...c.stages.map(sName), "abgeschlossen"];
+      const task = ([kind, obj], k, si) => { const miss = c.miss && si === 0 && k === 1 ? obj : ""; return `<div class="m-li" style="flex-wrap:wrap;gap:8px"><select class="m-input" style="min-height:36px;flex:1 1 180px" aria-label="Art"><option ${kind === "c" ? "selected" : ""}>Sammelobjekt einsammeln</option><option ${kind === "t" ? "selected" : ""}>Mit Figur sprechen</option></select><select class="m-input" style="min-height:36px;flex:2 1 220px" aria-label="Objekt">${miss ? `<option selected>${miss} – fehlt im Paket</option>` : opt(choices(kind), obj)}</select><button class="m-btn ghost sm">Entfernen</button>${miss ? '<span class="m-tag warn">fehlt im Paket</span><span class="m-hint" style="flex-basis:100%">Das aktive Weltpaket beinhaltet dieses Objekt nicht mehr. Die Aufgabe wird übersprungen, bis ein Paket es wieder enthält.</span>' : ""}</div>`; };
+      const stageCard = (st, si) => `<div class="m-card flat"><span class="m-eyebrow">Stufe ${si + 1}</span><input class="m-input" style="min-height:36px" value="${st[0]}" placeholder="Name (nur für dich), z. B. Ringe suchen" maxlength="40" aria-label="Name der Stufe ${si + 1}"><div class="m-row2"><button class="m-btn ghost sm" data-move aria-label="nach oben">↑</button><button class="m-btn ghost sm" data-move aria-label="nach unten">↓</button><button class="m-btn ghost sm">Löschen</button></div>
+          <div class="m-list">${st[1].map((t, k) => task(t, k, si)).join("")}</div>
+          <button class="m-btn ghost sm" style="align-self:flex-start">${ic("plus")} Aufgabe hinzufügen</button><span class="m-hint">${st[1].length} von höchstens 10 Aufgaben. Reihenfolge frei. Die nächste Stufe beginnt, wenn alle erledigt sind.</span></div>`;
+      const colCell = ([, opts, picks], i) => { const p = picks[i]; const prev = picks.slice(0, i).filter((x) => x).pop(); const hint = p === 0 && prev !== undefined ? `gilt weiter: ${opts[prev].split(": ").pop()}` : ""; return `<td><select class="m-input" style="min-height:36px">${opts.map((o, j) => `<option ${j === p ? "selected" : ""}>${o}</option>`).join("")}</select>${hint ? `<span class="m-hint">${hint}</span>` : ""}${p === 1 ? `<span class="m-hint">${colNow(picks)}</span>` : ""}</td>`; };
+      const colNow = (picks) => (c.cols.find((x) => x[2] === picks) || [])[3];
+      const begin = `<div class="m-card"><span class="m-eyebrow">Beginn</span>
+          ${chips(["Sofort aktiv", "Mit einem Gespräch"], [c.start ? 1 : 0])}
+          ${c.start
+            ? `<span class="m-hint">Die Quest beginnt, wenn der Gast mit dieser Figur spricht. Bis dahin sind die Sammelobjekte der ersten Stufe unsichtbar und nicht aufnehmbar. Das Gespräch ist keine Aufgabe. Es hat bei den Dialogen die Zeile «nicht begonnen».</span>${field("Figur", `<select class="m-input" id="q-start">${opt(npcs, c.start)}</select>`)}`
+            : '<span class="m-hint">Die Quest gilt für alle Gäste von Anfang an. Die erste Stufe ist sofort dran, und schon Erledigtes zählt mit. «Mit einem Gespräch»: Die Quest beginnt erst, wenn der Gast mit einer Figur gesprochen hat.</span>'}</div>`;
+      const stagesCard = `<div class="m-card"><span class="m-eyebrow">Stufen (${nS} von höchstens 10)</span>
+          <span class="m-hint">Die Stufen folgen nacheinander, jede mit einer oder mehreren Aufgaben. Die Sammelobjekte einer Stufe bleiben unsichtbar, bis sie dran ist. Ein Sammelobjekt gehört nur zu einer Stufe einer Quest.</span>
+          ${nS ? `<div class="m-stack">${c.stages.map(stageCard).join("")}</div>` : '<p class="m-muted" style="padding:4px 0">Noch keine Stufe. Eine Quest ohne Stufe ist ein Entwurf und für niemanden abgeschlossen. Lege die erste Stufe mit einer oder mehreren Aufgaben an.</p>'}
+          <button class="m-btn ghost sm" style="align-self:flex-start">${ic("plus")} Stufe hinzufügen</button></div>`;
+      const stageHint = "Pro Zeile ein Zustand des Gastes in dieser Quest, pro Spalte eine Figur. Eine Figur zeigt den Eintrag der letzten Zeile bis zum Zustand des Gastes, auch nach dem Abschluss. «– keiner –»: es gilt der Eintrag der Zeile davor. «↺ normale Aktion»: zurück zur Einstellung unter «Objekte &amp; Portale» (Dialog, Seite oder Minispiel; spätere Änderungen dort gelten sofort). Ohne Eintrag macht die Figur ihre normale Aktion.";
+      const dialogCard = nS === 0 ? `<div class="m-card"><span class="m-eyebrow">Dialoge je Stufe</span><span class="m-hint">Sobald die Quest Stufen hat, erscheinen hier ihre Zeilen («${c.start ? "nicht begonnen», " : ""}die Stufen, «abgeschlossen»), und du kannst Figuren einen anderen Dialog je Zeile geben.</span></div>` : `<div class="m-card"><span class="m-eyebrow">Dialoge je Stufe</span>
+          <span class="m-hint">${stageHint}</span>
+          ${c.cols.length ? `<div class="m-scroll"><table class="m-table"><thead><tr><th>Stufe</th>${c.cols.map((col) => `<th>${col[0]} <button class="m-btn ghost sm" aria-label="Spalte entfernen">×</button></th>`).join("")}</tr></thead><tbody>${rows.map((n, i) => `<tr><td><b>${n}</b></td>${c.cols.map((col) => colCell(col, i)).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="m-scroll"><table class="m-table"><thead><tr><th>Stufe</th></tr></thead><tbody>${rows.map((n) => `<tr><td><b>${n}</b></td></tr>`).join("")}</tbody></table></div><span class="m-hint">Keine Figur hat hier einen eigenen Dialog: die Quest zählt nur mit. Füge eine Figur hinzu, wenn sie je Stufe etwas anderes sagen soll.</span>`}
+          <div class="m-row2"><select class="m-input auto" aria-label="Figur hinzufügen"><option>Figur hinzufügen …</option>${opt(npcs.filter((x) => !c.cols.some((col) => col[0] === x)), "")}</select></div></div>`;
+      const guests = c.guests.length ? `<div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:10px 8px 0"><b class="grow" style="flex:1">Gäste (${c.guests.length})</b><span class="m-hint">Es werden nur Gäste angezeigt mit Fortschritt in dieser Quest.</span></div><div class="m-scroll"><table class="m-table"><thead><tr><th>Gast</th><th>Stand</th><th></th></tr></thead><tbody>${c.guests.map(([n, st]) => `<tr><td><b>${n}</b></td><td>${st === "abgeschlossen" ? '<span class="m-tag ok">abgeschlossen</span>' : st}</td><td>${holdBtn("Quest zurücksetzen", "m-btn ghost sm")}</td></tr>`).join("")}</tbody></table></div></div>
+        <span class="m-hint">Zurücksetzen (Knopf gedrückt halten) löscht die Funde des Gastes an den Objekten dieser Quest und den Abschluss; frühere Gespräche zählen für diese Quest nicht mehr. Andere Quests bleiben. Mit Beginn durch ein Gespräch ist die Quest danach «nicht begonnen», sonst in der ersten Stufe; Sammelobjekte späterer Stufen sind wieder versteckt. Eine abgeschlossene Quest bleibt abgeschlossen, auch wenn ihr Satz unter «Sammelobjekte» zurückgesetzt wird. Wird protokolliert.</span>` : "";
+      return admin("admin-world", `<a class="sm" data-go="admin-world" data-variant="quests">‹ Quests</a><div class="m-sethead"><h1 class="m-h1 grow">${c.isNew ? "Neue Quest" : c.title}</h1>${c.isNew ? "" : `<span class="m-hint">von ${c.done} Gästen abgeschlossen</span>`}</div>
+        <div class="m-card">${field("Titel", inp("q-title", c.title, 'maxlength="60" placeholder="z. B. Die verlorenen Ringe"'), "Nur für dich, Gäste sehen den Titel nicht.")}</div>
+        ${begin}${stagesCard}${dialogCard}${guests}
+        <div class="m-row2"><button class="m-btn">${c.isNew ? "Quest anlegen" : "Speichern"}</button><span class="grow"></span>${c.isNew ? "" : holdBtn("Quest löschen", "m-btn ghost sm")}</div>
+        <span class="m-hint">${c.isNew ? "Der Beginn lässt sich später ändern. " : "Zum Löschen gedrückt halten. Funde und Gespräche der Gäste bleiben. "}Änderungen werden protokolliert (ohne Inhalte). Quests bleiben bei einem neuen Weltpaket erhalten, solange Karten-Kennung und Objektname gleich bleiben.</span>`);
+    }
+    if (v === "portraits" || v === "portraits-empty") {
+      const ps = v === "portraits" ? [["PK", "Pfarrer", "Pfarrer Keller, Hochzeitspfarrer"], ["BG", "Bräutigam", "Rede des Bräutigams"], ["KO", "Koch", ""]] : [];
+      return admin("admin-world", `${head("portraits")}
+      <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Porträts</span><button class="m-btn soft sm" data-go="admin-world" data-variant="portrait-new">${ic("plus")} Porträt</button></div>
+        ${ps.length ? `<div class="m-list">${ps.map(([i, n, d]) => `<div class="m-li link" data-go="admin-world" data-variant="portrait"><div class="m-av">${i}</div><div class="grow" style="flex:1"><b>${n}</b><span class="m-hint">${d ? "Verwendet von: " + d : "nicht verwendet"}</span></div>${ic("next")}</div>`).join("")}</div>` : `<span class="m-muted sm">Noch keine Porträts. Sie erscheinen links im Dialog, sobald ein Dialog eines wählt.</span>`}
+        <span class="m-hint">Ein Porträt wird einmal hochgeladen und kann in beliebig vielen Dialogen genutzt werden, z. B. für alle Auftritte des Bräutigams.</span></div>`);
+    }
+    if (v === "portrait" || v === "portrait-new" || v === "portrait-inuse") {
+      const isNew = v === "portrait-new";
+      return admin("admin-world", `<a class="sm" data-go="admin-world" data-variant="portraits">‹ Porträts</a><div class="m-sethead"><h1 class="m-h1 grow">${isNew ? "Neues Porträt" : "Pfarrer"}</h1></div>
+      <div class="m-card">${field("Name", inp("pt-name", isNew ? "" : "Pfarrer"), "Nur für Liste und Auswahl. 1–60 Zeichen.")}
+        <span class="m-eyebrow">Bild</span><div class="m-row2"><div class="m-av lg">${isNew ? "?" : "PK"}</div><button class="m-btn soft sm">${isNew ? "Bild hochladen" : "Bild ersetzen"}</button></div>
+        <span class="m-hint">JPEG, PNG oder WebP, höchstens 1 MB und 512 x 512 Pixel. Wird nicht verändert (Pixel-Art bleibt scharf). Ein neues Bild gilt in allen Dialogen, sobald das Spiel neu lädt.</span></div>
+      ${isNew ? "" : `<div class="m-card"><span class="m-eyebrow">Verwendet von</span><div class="m-list sm"><div class="m-li"><div class="grow"><b class="sm">Dialog «Pfarrer Keller»</b></div></div><div class="m-li"><div class="grow"><b class="sm">Dialog «Hochzeitspfarrer»</b></div></div></div></div>`}
+      <div class="m-row2"><button class="m-btn">${isNew ? "Porträt anlegen" : "Speichern"}</button><span class="grow"></span>${isNew ? "" : holdBtn("Porträt löschen", "m-btn ghost sm")}</div>
+      ${v === "portrait-inuse" ? `<div class="m-card flat"><b class="sm">Das Porträt wird verwendet und lässt sich nicht löschen</b><span class="m-hint">Gewählt in den Dialogen «Pfarrer Keller» und «Hochzeitspfarrer». Wähle dort ein anderes Porträt oder keines.</span></div>` : `<span class="m-hint">${isNew ? "" : "Zum Löschen gedrückt halten. "}Änderungen werden protokolliert (ohne Inhalte).</span>`}`);
     }
     if (v === "dialogs") return admin("admin-world", `${head("dialogs")}
       <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Dialoge</span><button class="m-btn soft sm" data-go="admin-world" data-variant="dialog">${ic("plus")} Dialog</button></div>
         <div class="m-list">${[["Pfarrer Keller", "pfarrer · 3 Zeilen · Kirche & Garten › pfarrer"], ["Koch", "koch · 2 Zeilen · nicht verwendet"]].map(([n, d]) => `<div class="m-li link" data-go="admin-world" data-variant="dialog"><div class="grow" style="flex:1"><b>${n}</b><span class="m-hint">${d}</span></div>${ic("next")}</div>`).join("")}</div>
         <span class="m-hint">Ein Objekt zeigt einen Dialog, wenn seine Aktion «Dialog» ist (in «Objekte & Portale» oder als Vorgabe in Tiled mit contentId). Das gilt auch für Figuren (NPCs).</span></div>`);
     if (v === "dialog") return admin("admin-world", `<a class="sm" data-go="admin-world" data-variant="dialogs">‹ Dialoge</a><div class="m-sethead"><h1 class="m-h1 grow">Pfarrer</h1></div>
-      <div class="m-card"><div class="m-grid-d2">${field("Name der Figur", inp("dl-name", "Pfarrer Keller"))}${field("Kennung", inp("dl-id", "pfarrer", "readonly"), "Wird beim Anlegen aus dem Namen gebildet und ändert sich nicht. In Tiled als contentId = pfarrer.")}${field("Begrüssung", inp("dl-greeting", "Grüss Gott!"), "Steht in der Sprechblase des Objekts oder der Figur, die diesen Dialog zeigt. Leer: keine Sprechblase. · 11 / 120")}</div></div>
+      <div class="m-card"><div class="m-grid-d2">${field("Name der Figur", inp("dl-name", "Pfarrer Keller"))}${field("Kennung", inp("dl-id", "pfarrer", "readonly"), "Wird beim Anlegen aus dem Namen gebildet und bleibt gleich. In Tiled: contentId = pfarrer.")}${field("Begrüssung", inp("dl-greeting", "Grüss Gott!"), "Steht in der Sprechblase der Figur oder des Objekts. Leer: keine Sprechblase. · 11 / 120")}</div></div>
       <div class="m-mdsplit"><div class="m-stack">${[["Grüss Gott! Schön, dass du da bist.", 1], ["Die Trauung beginnt um **14:00**. Setz dich ruhig schon mal hin.", 2], ["Nach der Trauung geht's in den Schlossgarten zum Apéro.", 3]].map(([t, n]) => `<div class="m-card flat"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Zeile ${n}</span><button class="m-btn ghost sm" data-move aria-label="nach oben">↑</button><button class="m-btn ghost sm" data-move aria-label="nach unten">↓</button><button class="m-btn ghost sm">Entfernen</button></div>${area("dl-l" + n, t, 'rows="2" style="min-height:64px"')}</div>`).join("")}<button class="m-btn soft sm" style="align-self:flex-start">${ic("plus")} Zeile</button></div>
         <div class="m-card"><span class="m-eyebrow">Vorschau</span><div class="m-card flat"><b class="sm">Pfarrer Keller</b><p>Grüss Gott! Schön, dass du da bist.</p><span class="m-hint" style="align-self:flex-end">1 / 3 · Tippen für weiter</span></div><span class="m-hint">Im Spiel steht das Dialogfeld unten über dem angehaltenen Spiel: Bild links, Name, Zeile. Ein Tippen irgendwo, Enter oder Leertaste geht weiter, das letzte schliesst; × und Escape schliessen sofort.</span></div></div>
-      <div class="m-card"><span class="m-eyebrow">Bild der Figur</span><div class="m-row2"><div class="m-av lg">PK</div><button class="m-btn soft sm">Bild hochladen</button><button class="m-btn ghost sm">Bild entfernen</button></div><span class="m-hint">JPEG, PNG oder WebP, höchstens 1 MB und 512 Pixel pro Seite. Das Bild wird nicht verändert (Pixel-Art bleibt scharf). Es erscheint links im Dialogfeld. Bei einem neuen Dialog nach dem ersten Speichern.</span></div>
-      <div class="m-card"><span class="m-eyebrow">Verwendet von</span><div class="m-list sm"><div class="m-li"><div class="grow"><b class="sm">Kirche & Garten › pfarrer</b><span class="m-hint">Pfarrer (NPC)</span></div></div></div></div>
+      <div class="m-card"><span class="m-eyebrow">Porträt</span><div class="m-chips" data-single>${[["Pfarrer", "PK", true], ["Bräutigam", "BG", false], ["Koch", "KO", false], ["kein Porträt", "", false]].map(([n, i, on]) => `<button type="button" class="m-chip ${on ? "on" : ""}">${i ? `<span class="m-av sm">${i}</span> ` : ""}${n}</button>`).join("")}</div><span class="m-hint">Erscheint links im Dialog. Mehrere Dialoge können dasselbe Porträt nutzen. Porträts pflegst du im Tab «Porträts».</span></div>
+      <div class="m-card"><span class="m-eyebrow">Verwendet von</span><div class="m-list sm"><div class="m-li"><div class="grow"><b class="sm">Kirche & Garten › pfarrer</b><span class="m-hint">Pfarrer (NPC)</span></div></div><div class="m-li"><div class="grow"><b class="sm">Quest «Die verlorenen Ringe»</b><span class="m-hint">Stufe «Ringe zurückbringen», Kirche & Garten › pfarrer</span></div></div></div></div>
       <div class="m-row2"><button class="m-btn">Speichern</button><span class="grow"></span>${holdBtn("Dialog löschen", "m-btn ghost sm")}</div>
-      <span class="m-hint">Zum Löschen gedrückt halten. Ein Dialog, den ein Objekt zeigt, lässt sich nicht löschen (die Meldung nennt die Objekte).</span>`);
+      <span class="m-hint">Zum Löschen gedrückt halten. Ein Dialog, den ein Objekt oder eine Quest-Stufe nutzt, lässt sich nicht löschen.</span>`);
     if (v && v !== "objects") {
       const head = `<div class="m-sethead"><h1 class="m-h1 grow">Erlebniswelt</h1></div>${tabs("import")}`;
       if (v === "empty") return admin("admin-world", `${head}
         <div class="m-card"><div class="m-row2"><b class="m-h2" style="flex:1">Welt</b><span class="m-tag line">Keine Welt</span></div>
-          <span class="m-muted sm">Es ist noch keine Erlebniswelt importiert. Bis dahin landen Gäste nach dem Einloggen auf der Webseite, und die Warteseite zeigt die eingebaute Tür.</span>
+          <span class="m-muted sm">Noch keine Erlebniswelt importiert. Bis dahin landen Gäste nach dem Login auf der Webseite, und die Warteseite zeigt die eingebaute Tür.</span>
           <div class="m-row2"><button class="m-btn soft sm">Welt importieren</button></div>
           <span class="m-hint">Ein Weltpaket (.tar.gz, Format 2) mit isometrischen Karten, Tilesets, Figuren und optional der Tür der Warteseite. Es wird nur als Ganzes importiert.</span></div>`);
       const rows = [["kirche", "Kirche & Garten", true, 6, 2], ["linde", "Landgasthof Linde", false, 4, 1], ["party", "Party-Saal", false, 3, 1]];
@@ -1745,7 +1827,7 @@ add({
         <div class="m-card"><div class="m-row2"><b class="m-h2" style="flex:1">Welt</b><span class="m-tag ok">Aktiv: Sommerfest</span></div>
           <span class="m-muted sm">Format 2 · Kachel 64 × 32 Pixel · 4 Figuren · importiert am 14.11.2026 um 18:04 · Startkarte: Kirche & Garten. Vorherige Welt: «Sommerfest» vom 10.11.2026, 21:40.</span>
           <div class="m-setrow"><div class="grow"><b class="sm">Gästezugang zur Erlebniswelt</b><span class="m-hint">${accessOn ? "Gäste können die Erlebniswelt betreten." : "Gäste können die Erlebniswelt nicht öffnen; die aktive Welt bleibt erhalten."}</span></div>${sw(accessOn)}</div>
-          <div class="m-setrow"><div class="grow"><b class="sm">Begrüssungsdialog</b><span class="m-hint">Öffnet sich einmal beim ersten Betreten der Erlebniswelt, nach dem Einstieg.</span></div><select class="m-input auto"><option>– keiner –</option><option selected>Brautpaar</option><option>Pfarrer Keller</option></select></div>
+          <div class="m-setrow"><div class="grow"><b class="sm">Begrüssungsdialog</b><span class="m-hint">Öffnet sich einmal, wenn ein Gast die Erlebniswelt zum ersten Mal betritt.</span></div><select class="m-input auto"><option>– keiner –</option><option selected>Brautpaar</option><option>Pfarrer Keller</option></select></div>
           ${buttons}</div>
         ${refused}
         <div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:10px 8px 0"><b style="flex:1">Karten (${rows.length})</b><span class="m-hint">★ Startkarte</span></div><div class="m-scroll"><table class="m-table"><thead><tr><th>Karte</th><th>Objekte</th><th>Portale</th></tr></thead><tbody>
@@ -1759,7 +1841,35 @@ add({
       <div class="m-card" style="padding:4px 8px"><div class="m-row2" style="padding:10px 8px 0"><b class="grow" style="flex:1">Anklickbare Objekte und NPCs (${rows.length})</b><span class="m-hint">aus der Tiled-Datei · Änderungen sind sofort live</span></div><div class="m-scroll"><table class="m-table"><thead><tr><th>Objekt</th><th>Aktion</th><th>Vorgabe aus Tiled</th><th>Hinweis im Spiel</th></tr></thead><tbody>
       ${rows.map(([id, l, a, preset]) => `<tr><td><b>${l}</b>${id === "pfarrer" || id === "koch" ? ' <span class="m-tag">NPC</span>' : ""}<br><span class="m-hint">${id}</span></td><td>${sel(a, "aw-" + id)}</td><td class="m-muted sm">${preset === "Seite: p/geschichte" ? `${preset} <span class="m-tag warn">fehlt</span>` : preset || "–"}</td><td><input type="checkbox" ${id === "glocke" ? "" : "checked"} aria-label="Randhinweis und Label von ${l} zeigen"></td></tr>`).join("")}
       </tbody></table></div></div>
-      <div class="m-card"><b>Portale (2)</b><div class="m-list">${[["zum-dinner", "→ Landgasthof Linde · Spawn «eingang»"], ["zur-party", "→ Party-Saal · Spawn «treppe»"]].map(([n, t]) => `<div class="m-li"><div class="grow"><b>${n}</b><span class="m-hint">${t}</span></div><span class="m-tag">in Tiled</span></div>`).join("")}</div><span class="m-hint">Portale verbinden Karten. Ziel und Spawnpunkt kommen aus der Tiled-Datei. Im Spiel erscheinen sie als schwebende Pfeile.</span></div>`);
+      <div class="m-card"><b>Portale (2)</b><div class="m-list">${[["zum-dinner", "→ Landgasthof Linde · Spawn «eingang»"], ["zur-party", "→ Party-Saal · Spawn «treppe»"]].map(([n, t]) => `<div class="m-li"><div class="grow"><b>${n}</b><span class="m-hint">${t}</span></div><span class="m-tag">in Tiled</span></div>`).join("")}</div><span class="m-hint">Portale verbinden Karten. Ziel und Spawnpunkt stehen in der Tiled-Datei.</span></div>`);
+  },
+});
+add({
+  id: "admin-achievements", group: "admin", title: "Achievements editor", path: "/admin/achievements", reqs: ["ACH-01", "ACH-02", "ACH-03", "ACH-06"],
+  variants: [["list", "Liste"], ["list-empty", "Liste: noch keine"], ["new", "Neuer Erfolg"], ["edit", "Erfolg bearbeiten"], ["edit-unknown", "Erfolg bearbeiten: Auslöser fehlt"]],
+  shows: ["New admin page «Erfolge» (ACH-06, story 6.4d.2, drawn and confirmed 2026-12-02), in the admin navigation after «Erlebniswelt». It is not a tab of Erlebniswelt because later triggers come from other features (decision 15). Nothing is an achievement automatically any more; the achievements made from the sets by the migration of story 6.4d.1 are the first entries.", "List: the achievements in an order the admin changes (↑ ↓; the guests' profile lists them in this order), each with its icon (pixel art, unsmoothed), title, trigger («Sammelobjekte vollständig: Ringe») and how many guests unlocked it. An achievement whose trigger points to nothing (a set the active package no longer has, later a deleted quest) is marked «Auslöser fehlt» and is not shown to guests; it works again when the package brings the set back. «Erfolg hinzufügen» opens the editor.", "Editor: «Titel» (required, at most 40 characters), «Text» (at most 200; shown in the profile once unlocked; may be empty), «Hinweis» (at most 120; shown while locked; may be empty), «Icon» (required, decided 2026-12-02: a PNG up to 128 × 128 px, kept as uploaded; shown as a preview, «Bild ersetzen» replaces it), and exactly one «Auslöser», picked from a list of the triggers the platform offers: for now «Sammelobjekte vollständig: <Satz>» for each set of the active package; «Quest abgeschlossen: <Quest>» for each quest (story 6.4d.3). A set that is already the trigger of another achievement is not offered (greyed out, with the name of that achievement). Changing the trigger of an unlocked achievement keeps the unlocks of the guests who have it (they hold the achievement, not the trigger).", "Deleting (hold the button) removes the achievement and the unlocks of the guests; the set stays and can be linked again. Changes are audited, with ids only.", "Not drawn: the guests' profile and the card «Erfolg freigeschaltet» do not change (ACH-01, ACH-04; see Profile and Game)."],
+  qs: [{ q: "Does deleting an achievement delete the guests' unlocks?", p: "Proposal: yes, the unlocks belong to the achievement, so a deleted one leaves none behind; a new achievement for the same set starts without unlocks. The editor says so beside the hold-button. Veto if the unlocks should survive." }],
+  render: (v) => {
+    const items = v === "list-empty" ? [] : [["ring", "Eheringe", "Sammelobjekte vollständig: Ringe", 12, ""], ["shell", "Muschelsammler", "Sammelobjekte vollständig: Muscheln", 4, ""], ["star", "Sternengucker", "Sammelobjekte vollständig: Sterne (Satz fehlt im Paket)", 0, "fehlt"]];
+    const li = ([icon, t, trig, n, miss]) => `<div class="m-li link" data-go="admin-achievements" data-variant="${miss ? "edit-unknown" : "edit"}"><div class="m-ach-pic">${pixIcon(icon)}</div><div class="grow" style="flex:1"><b>${t}</b>${miss ? ' <span class="m-tag warn">Auslöser fehlt</span>' : ""}<span class="m-hint">${trig} · von ${n} ${n === 1 ? "Gast" : "Gästen"} freigeschaltet</span></div><button class="m-btn ghost sm" data-move aria-label="nach oben">↑</button><button class="m-btn ghost sm" data-move aria-label="nach unten">↓</button>${ic("next")}</div>`;
+    if (v === "list" || v === "list-empty" || !v) return admin("admin-achievements", `<div class="m-sethead"><h1 class="m-h1 grow">Erfolge</h1></div>
+      <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Erfolge (${items.length})</span><button class="m-btn soft sm" data-go="admin-achievements" data-variant="new">${ic("plus")} Erfolg hinzufügen</button></div>
+        ${items.length ? `<div class="m-list">${items.map(li).join("")}</div>` : '<p class="m-muted" style="padding:8px">Noch kein Erfolg. Erfolge schalten sich im Spiel frei, z. B. wenn ein Satz Sammelobjekte komplett ist.</p>'}
+        <span class="m-hint">Reihenfolge wie im Profil der Gäste. Ohne gültigen Auslöser ist ein Erfolg für Gäste unsichtbar.</span></div>`);
+    const isNew = v === "new", unknown = v === "edit-unknown";
+    const c = isNew ? { icon: null, title: "", text: "", hint: "", trig: "" } : unknown ? { icon: "star", title: "Sternengucker", text: "", hint: "", trig: "stars" } : { icon: "ring", title: "Eheringe", text: "Du hast alle Eheringe im Schlossgarten gefunden.", hint: "", trig: "wedding-rings" };
+    const opts = [["", "– bitte wählen –", ""], ["wedding-rings", "Sammelobjekte vollständig: Ringe", ""], ["shells", "Sammelobjekte vollständig: Muscheln", " disabled"], ["stars", "Sammelobjekte vollständig: Sterne", " disabled"]];
+    const sel = `<select class="m-input" id="ach-trigger">${unknown ? '<option selected>Sammelobjekte vollständig: Sterne (fehlt im Paket)</option>' : ""}${opts.map(([k, l, d]) => `<option value="${k}"${d}${k === c.trig && !unknown ? " selected" : ""}>${l}${d && k === "shells" ? " (schon bei «Muschelsammler»)" : d ? " (schon bei «Sternengucker»)" : ""}</option>`).join("")}</select>`;
+    return admin("admin-achievements", `<a class="sm" data-go="admin-achievements" data-variant="list">‹ Erfolge</a><div class="m-sethead"><h1 class="m-h1 grow">${isNew ? "Neuer Erfolg" : c.title}</h1>${isNew ? "" : '<span class="m-hint">von 12 Gästen freigeschaltet</span>'}</div>
+      ${unknown ? '<div class="m-card flat"><b class="sm">Der Auslöser fehlt.</b><span class="m-hint">Das aktive Weltpaket hat den Satz «stars» nicht mehr. Gäste sehen diesen Erfolg nicht, bis ein Paket den Satz wieder hat oder du einen anderen Auslöser wählst. Die Freischaltungen bleiben erhalten.</span></div>' : ""}
+      <div class="m-card">
+        <div class="m-row2"><div class="m-ach-pic">${c.icon ? pixIcon(c.icon) : '<span class="m-hint">kein Bild</span>'}</div><div class="grow" style="flex:1"><b class="sm">Icon</b><span class="m-hint" style="display:block">Pflicht. PNG, höchstens 128 × 128 Pixel. Wird scharf, ohne Glättung gezeigt.</span></div><button class="m-btn soft sm">${c.icon ? "Bild ersetzen" : "Bild hochladen"}</button></div>
+        ${field("Titel", inp("ach-title", c.title, 'maxlength="40" placeholder="z. B. Eheringe"'), "Pflicht, höchstens 40 Zeichen.")}
+        ${field("Text", area("ach-text", c.text, 'maxlength="200" rows="2"'), "Erscheint im Profil unter dem Titel, sobald der Erfolg freigeschaltet ist. Leer: kein Text.")}
+        ${field("Hinweis", inp("ach-hint", c.hint, 'maxlength="120"'), "Erscheint im Profil, solange der Erfolg gesperrt ist. Leer: nur ausgegraut.")}
+        ${field("Auslöser", sel, "Genau einer. Ein Set oder eine Quest löst nur einen Erfolg aus.")}</div>
+      <div class="m-row2"><button class="m-btn">${isNew ? "Erfolg anlegen" : "Speichern"}</button><span class="grow"></span>${isNew ? "" : holdBtn("Erfolg löschen", "m-btn ghost sm")}</div>
+      <span class="m-hint">${isNew ? "" : "Zum Löschen gedrückt halten. Die Freischaltungen der Gäste werden mit gelöscht, das Set bleibt. "}Änderungen werden protokolliert (ohne Inhalte). Erfolge bleiben bei einem neuen Weltpaket erhalten, solange die Kennung des Sets gleich bleibt.</span>`);
   },
 });
 add({
@@ -1774,12 +1884,12 @@ add({
   render: (v) => {
     const dv = v || "active";
     const designTag = dv === "default" ? '<span class="m-tag line">Standard-Design</span>' : '<span class="m-tag ok">Aktiv: Sommerfest</span>';
-    const designInfo = dv === "default" ? "Es gilt das Standard-Design der Plattform." : "Format 2 · importiert am 12.11.2026 um 18:04. Das Design gilt für die Webseite und die Gästeseiten sowie für die Icons der App. Die Verwaltung bleibt neutral.";
+    const designInfo = dv === "default" ? "Es gilt das Standard-Design." : "Format 2 · importiert am 12.11.2026 um 18:04. Das Design gilt für die Webseite, die Gästeseiten und die App-Icons. Die Verwaltung bleibt neutral.";
     const designButtons = dv === "confirm" ? holdBtn("Ja, Standard-Design verwenden") + '<button class="m-btn ghost sm">Abbrechen</button>' : '<button class="m-btn soft sm">Design importieren</button>' + (dv === "default" ? "" : '<button class="m-btn ghost sm">Standard-Design verwenden</button>');
     const designFindings = dv !== "refused" ? "" : '<div class="m-card flat"><b class="sm">Das Paket wurde abgelehnt</b><span class="m-hint">Das aktive Design bleibt unverändert. Alle Befunde:</span><ul class="m-list sm"><li>icons/icon-192.png: falsche Grösse (200 × 200 instead of 192 × 192)</li><li>theme.json: Feld unbekannt oder ungültig (unknown field «shadow»)</li><li>theme.json: Kontrast zu gering («text» on «surface»: 3.1 : 1 (at least 4.5 : 1))</li></ul></div>';
     return admin("admin-settings", `<h1 class="m-h1">Einstellungen</h1>
-    <div class="m-card"><b>Veranstaltung</b><span class="m-hint">Name, Zeitzone und Sprache lassen sich jederzeit ändern. Die Zeitzone bestimmt, wie Zeiten angezeigt werden, nicht die gespeicherten Zeiten.</span>
-      <div class="m-grid-d2">${field("Name", inp("as-name", "Anna & Ben"))}${field("Zeitzone", inp("as-tz", "Europe/Zurich", 'list="tz-list"'))}</div>
+    <div class="m-card"><b>Veranstaltung</b><span class="m-hint">Name, Zeitzone und Sprache kannst du jederzeit ändern. Die Zeitzone ändert nur die Anzeige der Zeiten, nicht die gespeicherten.</span>
+      <div class="m-grid-d2">${field("Name", inp("as-name", "Anna & Ben"))}${field("App-Name", inp("as-appname", "", 'placeholder="Leer: Name der Veranstaltung" maxlength="12"'), "Höchstens 12 Zeichen. Diesen Namen schlägt das Handy vor, wenn die Seite zum Startbildschirm hinzugefügt wird. Eine schon hinzugefügte App behält ihren alten Namen.")}${field("Zeitzone", inp("as-tz", "Europe/Zurich", 'list="tz-list"'))}</div>
       ${field("Standardsprache", `<select class="m-input" id="as-lang" style="width:auto"><option selected>Deutsch</option></select>`)}
       <button class="m-btn" style="align-self:flex-start">Speichern</button></div>
     <div class="m-card strong"><div class="m-row2"><b class="m-h2" style="flex:1">Plattform öffnen</b><span class="m-tag warn">Geschlossen</span></div>
@@ -1792,14 +1902,14 @@ add({
     <div class="m-grid-d2">
       <div class="m-card"><b>Anmeldung</b>${field("Frist", inp("as-dl", "01.05.2027", 'placeholder="TT.MM.JJJJ" inputmode="numeric" style="width:9em"'))}
         <div class="m-setrow"><div class="grow"><b class="sm">Songwunsch fragen</b><span class="m-hint">Die Anmeldung fragt nach einem Lieblingslied (decided 2026-11-11).</span></div>${sw(true)}</div>
-        <div class="m-setrow"><div class="grow"><b class="sm">Pro Programmpunkt zusagen</b><span class="m-hint">Aus: Gäste antworten einmal für alle ihre Programmpunkte. Ein: Ja oder Nein pro Programmpunkt.</span></div>${sw(false)}</div>
+        <div class="m-setrow"><div class="grow"><b class="sm">Pro Programmpunkt zusagen</b><span class="m-hint">Aus: Gäste antworten einmal für alle Programmpunkte. Ein: Ja oder Nein pro Programmpunkt.</span></div>${sw(false)}</div>
         <div class="m-setrow"><div class="grow"><b class="sm">Begleitpersonen bestätigen</b><span class="m-hint">Aus: Eine hinzugefügte Begleitperson zählt sofort. Ein: Du bestätigst jede Anfrage.</span></div>${sw(false)}</div>
         <span class="m-eyebrow">Programmpunkte</span>
         <div class="m-stack">${PROGRAM_ITEMS.map((p) => `<div class="m-card flat"><div class="m-row2"><b class="grow" style="flex:1">${p[0]}${p[0] === "Dinner" ? ' <span class="m-tag ok">Essen</span>' : ""} <span class="m-tag line" title="Kürzel">${CODES[p[0]]}</span></b><button class="m-btn soft sm">Bearbeiten</button><button class="m-btn ghost sm">Löschen</button></div>
           <div class="m-list">${p[1].map((a) => `<div class="m-li"><div class="grow"><b class="sm">${a[1]}</b><span class="m-hint">12.06.2027 ${a[0]}${a[3] ? "–" + a[3] : ""} · ${a[2]}</span></div><button class="m-btn soft sm">Bearbeiten</button><button class="m-btn ghost sm"${p[1].length === 1 ? " disabled" : ""}>Löschen</button></div>`).join("")}</div>
           <button class="m-btn ghost sm" style="align-self:flex-start">${ic("plus")} Aktivität hinzufügen</button>${p[1].length === 1 ? '<span class="m-hint">Die letzte Aktivität lässt sich nicht löschen. Lösche stattdessen den Programmpunkt.</span>' : ""}</div>`).join("")}</div>
         <button class="m-btn ghost sm" style="align-self:flex-start">${ic("plus")} Programmpunkt hinzufügen</button>
-        <span class="m-hint">Ein Programmpunkt ist das, wozu Gäste eingeladen sind und was sie beantworten: Name und Essen, keine Uhrzeit. Seine Aktivitäten zeigt das Programm: Name, Beginn, optionales Ende und ein Ort aus der Liste der Orte in Inhalte (kein Freitext). Ein neuer Programmpunkt fragt gleich nach seiner ersten Aktivität. Ein Programmpunkt kann das Essen haben: Nur dafür wird das Menü gefragt.</span>
+        <span class="m-hint">Ein Programmpunkt ist das, wozu Gäste eingeladen sind und was sie beantworten: Name und Essen, keine Uhrzeit. Seine Aktivitäten (Name, Beginn, optionales Ende, Ort aus «Inhalte») zeigt das Programm. Ein neuer Programmpunkt fragt gleich nach der ersten Aktivität. Das Menü wird nur beim Programmpunkt mit dem Essen gefragt.</span>
         <span class="m-eyebrow">Menüs</span>
         <div class="m-list">${MENUS.map((p) => `<div class="m-li"><div class="grow"><b class="sm">${p}</b></div><span class="m-hint">Kürzel</span>${inp("mk-" + p, CODES[p], 'maxlength="2" style="width:56px" aria-label="Kürzel"')}<button class="m-btn ghost sm">Löschen</button></div>`).join("")}</div>
         <button class="m-btn ghost sm" style="align-self:flex-start">${ic("plus")} Menü hinzufügen</button>
@@ -1814,11 +1924,11 @@ add({
       <div class="m-card"><b>Eventscreen-Links</b><div class="m-list"><div class="m-li"><div class="grow"><b>Beamer Saal</b><span class="m-hint">Fotowand, Paar-Quiz · Wechsel alle 20 s</span></div><button class="m-btn ghost sm">Widerrufen</button></div></div><button class="m-btn soft sm" style="align-self:flex-start">${ic("plus")} Screen-Link</button>
         <div class="m-setrow"><div class="grow"><b class="sm">Upload-QR einblenden</b><span class="m-hint">Link «Allgemein» · 15 s alle 2 Min, unten rechts</span></div>${sw(true)}</div></div>
     </div>
-    <div class="m-card"><b>Gästeprofile</b><span class="m-hint">Auswahl für «Wie kennst du das Paar?» in Profil und Sprechblase.</span><div class="m-chips">${HOW.map((h) => `<span class="m-chip">${h}</span>`).join("")}<button class="m-chip">${ic("plus")}</button></div></div>
+    <div class="m-card"><b>Gästeprofile</b><span class="m-hint">Auswahl für «Wie kennst du das Paar?» im Profil und in der Sprechblase. Entfernst du eine Option, verlieren Gäste, die sie gewählt hatten, ihre Auswahl.</span><div class="m-chips">${HOW.map((h) => `<span class="m-chip">${h}</span>`).join("")}<button class="m-chip">${ic("plus")}</button></div></div>
     <div class="m-card"><div class="m-row2"><b class="m-h2" style="flex:1">Design</b>${designTag}</div>
       <span class="m-muted sm">${designInfo}</span>
       <div class="m-row2">${designButtons}</div>
-      <span class="m-hint">Ein Paket als .tar.gz, höchstens 10 MB. Es wird ganz geprüft; ein fehlerhaftes Paket ändert nichts. «Standard-Design verwenden» braucht einen zweiten Klick.</span>${designFindings}</div>
+      <span class="m-hint">Ein Paket als .tar.gz, höchstens 10 MB. Es wird vollständig geprüft. Ein fehlerhaftes Paket ändert nichts. «Standard-Design verwenden» braucht einen zweiten Klick.</span>${designFindings}</div>
     <div class="m-card"><b>Warteseite-Texte</b><span class="m-hint">Platzhalter: {name}, {waitingCount}, {openingDate}</span>
       ${field("Noch nicht geantwortet", area("as-w1", "Psst, {name} … hinter dieser Tür entsteht gerade etwas. Bevor sie aufgeht, verrate uns: Bist du dabei?", 'style="min-height:60px"'))}
       ${field("Zugesagt", area("as-w2", "Danke, {name}, deine Zusage ist angekommen! … für dich und {waitingCount} weitere Gäste.", 'style="min-height:60px"'))}
@@ -1826,8 +1936,8 @@ add({
     <div class="m-card"><div class="m-row2"><b class="grow" style="flex:1">Datenschutz</b><a class="sm" data-go="privacy">Ansehen</a></div><span class="m-hint">Markdown. Öffentlich unter /datenschutz und auf jeder Seite verlinkt. Der Standardtext nennt die Allergien als Gesundheitsdaten.</span>
       ${area("as-priv", "# Datenschutz\n\nDiese Seite gehört zum Fest von Lea & Jonas. Wir speichern nur, was wir dafür brauchen. …", 'style="min-height:80px"')}
       <button class="m-btn soft sm" style="align-self:flex-start">Speichern</button></div>
-    <div class="m-card"><b>Fusszeile</b><span class="m-hint">Die erste Zeile unter «Datenschutz · Version» auf jeder Seite, zum Beispiel Copyright und Namen. Der Lizenzhinweis und die Links «Quellcode» und «Lizenz» darunter sind fest.</span>
-      ${field("Copyright-Zeile", inp("as-copy", "© 2027 Lea & Jonas", 'maxlength="120"'), "Einfacher Text, höchstens 120 Zeichen. Leer lassen blendet die Zeile aus.")}
+    <div class="m-card"><b>Fusszeile</b><span class="m-hint">Die erste Zeile unter «Datenschutz · Version» auf jeder Seite, z. B. Copyright und Namen. Lizenzhinweis und die Links «Quellcode» und «Lizenz» darunter sind fest.</span>
+      ${field("Copyright-Zeile", inp("as-copy", "© 2027 Lea & Jonas", 'maxlength="120"'), "Einfacher Text, höchstens 120 Zeichen. Leer blendet die Zeile aus.")}
       <span class="m-eyebrow">Vorschau</span>${legal()}
       <div class="m-row2"><button class="m-btn soft sm">Speichern</button><button class="m-btn ghost sm">Zurücksetzen</button></div></div>`);
   },
@@ -1842,7 +1952,7 @@ add({
     : `<div class="m-admin">
     <header class="m-ahead"><b>Verwaltung</b><span class="m-tag warn">Noch nicht eingerichtet</span><a data-go="login">Ausloggen</a></header>
     <div class="m-amain"><h1 class="m-h1">Veranstaltung einrichten</h1>
-      <div class="m-card strong"><p class="m-muted sm">Zuerst bekommt die Veranstaltung einen Namen. Danach geht die Verwaltung auf. Inhalte und Erlebniswelt kommen später in ihren eigenen Bereichen.</p>
+      <div class="m-card strong"><p class="m-muted sm">Gib der Veranstaltung zuerst einen Namen. Inhalte und Erlebniswelt richtest du danach in ihren Bereichen ein.</p>
         ${field("Name", inp("su-name", "", 'placeholder="z. B. Anna & Ben"'))}
         ${field("Zeitzone", inp("su-tz", "Europe/Zurich", 'list="tz-list"'), "Aus der Liste wählen oder eintippen, z. B. Europe/Zurich.")}
         ${field("Standardsprache", `<select class="m-input" id="su-lang" style="width:auto"><option selected>Deutsch</option></select>`)}
@@ -2051,6 +2161,9 @@ const DECIDED = {
   69: "As drawn, with the glow also on a portal's arrow and a thick ring in the glow's light colour with its dark outline (decided 2026-11-17, confirmed before story 5.1e).",
   70: "As proposed (decided 2026-11-20): a friendly message for everyone, the technical details behind a disclosure (closed in production, open on the development server) with a button that copies them, no personal data in them. WEB-13, WEB-14.",
   71: "As proposed (decided 2026-11-20): no automatic report to the operator (no error reporting service, privacy, a small event); the guest copies the details and sends them. Can be added later if the hosts want it.",
+  72: "As proposed (decided 2026-12-02): at most 20 quests, 10 stages per quest, 10 tasks per stage and 20 NPCs with stage dialogues per quest; the editor says so when a limit is reached (QST-01).",
+  73: "As proposed (decided 2026-12-02): no, like a dialogue an object shows; the message names the objects and the quests with their stage, and «Verwendet von» lists the quests too (14.4).",
+  74: "As proposed (decided 2026-12-02): yes, in the list of quests («von 12 Gästen abgeschlossen») and in the editor’s header. The per-guest reset is QST-07.",
 };
 const GLOBAL_QS = [
   { q: "Visual theme: when do we decide the look (colours, fonts, pixel style of the UI)?", p: "These mocks are deliberately neutral. theme.json fields are specified in stage 4." },
@@ -2190,7 +2303,23 @@ function mountGame(root, isDesktop) {
   const bubble = host.querySelector(".m-bubble");
   const prompt = host.querySelector(".m-gprompt");
   const hint = host.querySelector("[data-hint]");
-  let pinned = null, shown = null, hintT = edges ? 0 : 5, pending = null;
+  let shown = null, dlgOpen = false, hintT = edges ? 0 : 5, pending = null;
+  // steering by a held press: null, {kind: "mouse", px, py} or {kind: "joy", cx, cy, kx, ky} (the knob's offset from the ring's middle)
+  let steer = null;
+  const joy = host.querySelector("[data-joy]"), knob = joy.querySelector("i");
+  const showJoy = () => { joy.style.left = steer.cx + "px"; joy.style.top = steer.cy + "px"; knob.style.transform = "translate(0,0)"; joy.hidden = false; };
+  const hideJoy = () => { joy.hidden = true; };
+  const moveJoy = () => { knob.style.transform = `translate(${steer.kx}px, ${steer.ky}px)`; };
+  const DEAD = 12;
+  // the two preset states play the steering by themselves, in a loop (a screenshot cannot hold a button down)
+  const demo = host.dataset.steer;
+  const start = { x: me.x, y: me.y };
+  let demoT = 0;
+  if (demo === "mouse") steer = { kind: "mouse", px: me.x + 190, py: me.y - 80, demo: true };
+  if (demo === "joy") {
+    steer = { kind: "joy", cx: W * 0.7, cy: H * 0.66, kx: 0, ky: 0, demo: true };
+    const a = -0.4; steer.kx = Math.cos(a) * 42; steer.ky = Math.sin(a) * 42; showJoy(); moveJoy();
+  }
   if (hint) hint.textContent = isDesktop ? "Klicke auf Dinge, die funkeln – oder geh hin und drück Enter" : "Tippe auf Dinge, die funkeln";
   const inRect = (x, y, [rx, ry, rw, rh]) => x > rx && x < rx + rw && y > ry && y < ry + rh;
   const nearObj = () => OBJ.filter(visible).find((o) => Math.hypot(o.front[0] - me.x, o.front[1] - me.y) < 34);
@@ -2207,9 +2336,7 @@ function mountGame(root, isDesktop) {
     || x < 10 || x > W - 10 || y < 84 || y > H - 6;
 
   if (!paused) {
-    cv.addEventListener("pointerdown", (e) => {
-      const r = cv.getBoundingClientRect();
-      const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
+    const tapAt = (px, py) => {
       hintT = 0;
       if (Math.abs(px - me.x) < 14 && py > me.y - 40 && py < me.y + 4) { go("profile"); return; }
       const hitInd = indicators().find((ind) => Math.abs(px - ind.x) <= 22 && Math.abs(py - ind.y) <= 22);
@@ -2224,22 +2351,68 @@ function mountGame(root, isDesktop) {
         if (tx === null) return;
       }
       pending = null; me.tx = tx; me.ty = ty;
+    };
+    // Hold to steer (GAME-52, GAME-53, story 6.4m): a press released within 250 ms (mouse) / 300 ms (finger) and moved less than 10 px is a tap; longer or further, it steers.
+    const toLocal = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)]; };
+    let press = null, holdTm = 0;
+    const beginSteer = () => {
+      if (!press || press.steering) return;
+      press.steering = true; me.tx = null; pending = null; keys.clear(); hintT = 0;
+      if (press.touch) { steer = { kind: "joy", cx: press.x, cy: press.y, kx: 0, ky: 0 }; showJoy(); }
+      else steer = { kind: "mouse", px: press.px, py: press.py };
+    };
+    const endPress = () => { clearTimeout(holdTm); press = null; if (steer && !steer.demo) { steer = null; hideJoy(); } };
+    cv.addEventListener("pointerdown", (e) => {
+      if (press || e.button > 0) return; // only the first finger or the main button steers
+      const [px, py] = toLocal(e);
+      if (steer && steer.demo) { steer = null; hideJoy(); }
+      press = { id: e.pointerId, touch: e.pointerType !== "mouse", x: px, y: py, px, py, steering: false };
+      holdTm = setTimeout(beginSteer, press.touch ? 300 : 250);
+      if (press.touch) cv.setPointerCapture(e.pointerId);
     });
+    cv.addEventListener("pointermove", (e) => {
+      if (!press || e.pointerId !== press.id) return;
+      const [px, py] = toLocal(e);
+      press.px = px; press.py = py;
+      if (!press.steering && Math.hypot(px - press.x, py - press.y) > 10) beginSteer();
+      if (!steer || steer.demo) return;
+      if (steer.kind === "mouse") { steer.px = px; steer.py = py; }
+      else { const dx = px - steer.cx, dy = py - steer.cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, 60 / d); steer.kx = dx * k; steer.ky = dy * k; moveJoy(); }
+    });
+    cv.addEventListener("pointerup", (e) => {
+      if (!press || e.pointerId !== press.id) return;
+      const wasSteering = press.steering, [px, py] = toLocal(e);
+      endPress();
+      if (!wasSteering) tapAt(px, py);
+    });
+    cv.addEventListener("pointercancel", endPress);
+    cv.addEventListener("pointerleave", (e) => { if (press && !press.touch) endPress(); });
+    cv.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("blur", endPress); cleanups.push(() => window.removeEventListener("blur", endPress));
     const kd = (e) => {
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) { keys.add(e.key); e.preventDefault(); me.tx = null; pending = null; hintT = 0; }
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) { keys.add(e.key); e.preventDefault(); me.tx = null; pending = null; hintT = 0; if (steer) { steer = null; hideJoy(); } }
       if (e.key === "Enter" || e.key === " ") { const o = nearObj(); if (o) { e.preventDefault(); open(o); } }
     };
     const ku = (e) => keys.delete(e.key);
     window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
     cleanups.push(() => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); });
-    bubble.addEventListener("click", (e) => {
-      if (e.target.closest(".x")) { pinned = null; shown = null; bubble.hidden = true; return; }
-      if (shown) { pinned = shown; renderBubble(shown, true); }
-    });
+    // Guest dialogue (PRES-10, story 6.4h): a tap on the bubble opens it; a tap anywhere, Enter, Space or Escape closes it.
+    const dlg = host.querySelector("[data-gdlg]");
+    const openDlg = (f) => {
+      const [n, b, g, h] = f.d;
+      dlg.innerHTML = `<div class="m-gdlg" role="dialog" aria-label="${n}"><div class="pic">${n.split(" ").map((x) => x[0]).join("")}</div><div class="txt"><b>${n}</b><span class="m-tag">${b}</span><span class="greet">${g || "Hallo 🙂"}</span>${h ? `<span class="how">${h}</span>` : ""}<span class="close-hint">Tippen zum Schliessen</span></div></div>`;
+      dlg.hidden = false; bubble.hidden = true; dlgOpen = true; me.tx = null; pending = null; keys.clear();
+    };
+    const closeDlg = () => { dlg.hidden = true; dlgOpen = false; if (shown) renderBubble(shown); };
+    bubble.addEventListener("click", () => { if (shown) openDlg(shown); });
+    dlg.addEventListener("click", closeDlg);
+    const dk = (e) => { if (dlgOpen && ["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); closeDlg(); } };
+    window.addEventListener("keydown", dk, true); cleanups.push(() => window.removeEventListener("keydown", dk, true));
+    if (host.dataset.guestDialogue === "1") setTimeout(() => { shown = figs[0]; openDlg(figs[0]); }, 0);
   }
-  function renderBubble(f, pin) {
+  function renderBubble(f) {
     const [n, b, g, h] = f.d;
-    bubble.innerHTML = `<div class="m-av">${n.split(" ").map((s) => s[0]).join("")}</div><div class="grow"><b>${n}</b><span><span class="m-tag">${b}</span></span>${g ? `<span>${g}</span>` : ""}${h ? `<span class="m-muted">${h}</span>` : ""}${pin ? "" : '<span class="m-hint">Tippen zum Anheften</span>'}</div>${pin ? '<button class="x" aria-label="Schliessen">×</button>' : ""}`;
+    bubble.innerHTML = `<div class="m-av">${n.split(" ").map((s) => s[0]).join("")}</div><div class="grow"><b>${n}</b><span><span class="m-tag">${b}</span></span>${g ? `<span>${g}</span>` : ""}${h ? `<span class="m-muted">${h}</span>` : ""}</div>`;
     bubble.hidden = false;
   }
 
@@ -2434,13 +2607,23 @@ function mountGame(root, isDesktop) {
       else tag(o.x, fy - 3, o.d[0].split(" ")[0].toUpperCase());
     }
     if (!paused) indicators().forEach((ind) => drawIndicator(ind, t));
+    // the mouse state: the held pointer, drawn as an arrow (the real pointer is the system's; no target marker is shown, GAME-52)
+    if (steer && steer.demo && steer.kind === "mouse") {
+      ctx.save(); ctx.translate(steer.px, steer.py); ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.5, 13); ctx.lineTo(8, 20); ctx.lineTo(11, 18.5); ctx.lineTo(7.5, 12); ctx.lineTo(13, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
   }
   let last = performance.now();
   function step(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     if (!paused && !paused2) {
       let dx = 0, dy = 0;
-      if (keys.size) { if (keys.has("ArrowLeft")) dx -= 1; if (keys.has("ArrowRight")) dx += 1; if (keys.has("ArrowUp")) dy -= 1; if (keys.has("ArrowDown")) dy += 1; }
+      if (steer) {
+        // the figure walks toward the pointer (from its feet), or in the knob's direction, at the normal speed; a dead zone around the middle
+        const sdx = steer.kind === "mouse" ? steer.px - me.x : steer.kx, sdy = steer.kind === "mouse" ? steer.py - me.y : steer.ky;
+        if (Math.hypot(sdx, sdy) > DEAD) { dx = sdx; dy = sdy; }
+        if (steer.demo) { demoT += dt; if ((Math.hypot(dx, dy) === 0 && demoT > 1) || demoT > 3.2 || Math.hypot(me.x - start.x, me.y - start.y) > 230) { me.x = start.x; me.y = start.y; demoT = 0; } }
+      } else if (keys.size) { if (keys.has("ArrowLeft")) dx -= 1; if (keys.has("ArrowRight")) dx += 1; if (keys.has("ArrowUp")) dy -= 1; if (keys.has("ArrowDown")) dy += 1; }
       else if (me.tx != null) {
         dx = me.tx - me.x; dy = me.ty - me.y;
         if (Math.hypot(dx, dy) < 3) { me.tx = null; dx = dy = 0; if (pending) { const o = pending; pending = null; open(o); return; } }
@@ -2455,14 +2638,14 @@ function mountGame(root, isDesktop) {
       let near = null, nd = 52;
       for (const f of figs) { const d = Math.hypot(f.x - me.x, f.y - me.y); if (d < nd) { nd = d; near = f; } }
       for (const f of figs) {
-        if (f === near || f === pinned) { f.f = 0; continue; }
+        if (f === near || (dlgOpen && f === shown)) { f.f = 0; continue; }
         if (f.wait > 0) { f.wait -= dt; f.f = 0; continue; }
         const ddx = f.tx - f.x, ddy = f.ty - f.y, dd = Math.hypot(ddx, ddy);
         if (dd < 2) { f.wait = 1 + Math.random() * 3; f.tx = garden.x + 24 + Math.random() * (garden.w - 48); f.ty = garden.y + 40 + Math.random() * (garden.h - 56); continue; }
         const v = 22 * dt; f.x += (ddx / dd) * v; f.y += (ddy / dd) * v; f.f = Math.floor(t / 220) % 2;
       }
-      const target = pinned || near;
-      if (target !== shown) { shown = target; if (target) renderBubble(target, target === pinned); else bubble.hidden = true; }
+      const target = dlgOpen ? shown : near;
+      if (target !== shown) { shown = target; if (target) renderBubble(target); else bubble.hidden = true; }
       if (shown) {
         const bx = Math.max(isDesktop ? 124 : 110, Math.min(W - (isDesktop ? 124 : 110), shown.x));
         bubble.style.left = bx + "px"; bubble.style.top = (shown.y - 12 * SP - 14) + "px";
@@ -2610,7 +2793,7 @@ function mountAvatars(root) {
     random.disabled = !picked || pool(st.type).length < 2;
     ed.innerHTML = `<div class="m-field"><span>Art der Figur</span><div class="m-chips" data-single>${kinds.map(([k, n]) => `<button type="button" class="m-chip ${st.type === k ? "on" : ""}" data-kind="${k}">${n}</button>`).join("")}</div></div>
       ${picked ? `<div class="m-field"><span>Figur</span><div class="m-templates">${pool(st.type).map((i) => `<button type="button" class="m-figure ${st.fig === i ? "on" : ""}" data-fig="${i}" aria-label="${FIGURES[i].label || "ohne Name"}"${FIGURES[i].label ? ` title="${FIGURES[i].label}"` : ""}><canvas data-fcv="${i}" width="50" height="70"></canvas></button>`).join("")}</div></div>` : ""}
-      <span class="m-hint">${picked ? "Figuren sind fertige Pixelfiguren aus der aktiven Welt. «Zufällig» wählt nur unter den Figuren dieser Art." : "Danach wird gleich eine Figur dieser Art für dich ausgewählt."}</span>`;
+      <span class="m-hint">${picked ? "Wähle deine Figur für die Erlebniswelt." : "Danach wählen wir gleich eine passende Figur für dich aus."}</span>`;
     ed.querySelectorAll("canvas[data-fcv]").forEach((c) => paintAvatar(c, FIGURES[+c.dataset.fcv].cfg, 5));
     for (const k of ["me", "mia"]) root.querySelector(`[data-done="${k}"]`).hidden = state[k].fig === null;
     // «Weiter» waits until every person has a figure.

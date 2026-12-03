@@ -109,7 +109,7 @@ async function toStepThree() {
   user.click(await screen.findByRole("button", { name: "Weiter" }));
   const next = await screen.findAllByRole("button", { name: "Weiter" });
   user.click(must(next[0]));
-  await screen.findByRole("heading", { name: "Begleitpersonen & Musik" });
+  await screen.findByRole("heading", { name: "Sonstiges" });
 }
 
 describe("accompanying persons in the wizard", () => {
@@ -330,7 +330,7 @@ describe("accompanying persons in the wizard", () => {
     user.click(await screen.findByRole("button", { name: "+ Begleitung" }));
     user.click(await screen.findByRole("button", { name: "Abbrechen" }));
     // Back at step 3 with the song field of an attending guest; going back keeps the menu.
-    await screen.findByRole("heading", { name: "Begleitpersonen & Musik" });
+    await screen.findByRole("heading", { name: "Sonstiges" });
     user.click(screen.getByRole("button", { name: "Zurück" }));
     expect(await screen.findByRole("button", { name: "Fleisch" })).toHaveAttribute(
       "aria-pressed",
@@ -404,9 +404,10 @@ describe("accompanying persons in the wizard", () => {
     // Step 2: a card for each person who attends, here only Noah (Trauung) and Erika.
     expect(await screen.findByRole("heading", { name: "Essen & Allergien" })).toBeInTheDocument();
     user.type(screen.getByLabelText("Allergien oder Unverträglichkeiten (Noah Huber)"), "Laktose");
-    // "Sonstiges/Anmerkungen" is the main invitee's alone, not the companions' (RSVP-20).
-    expect(screen.getAllByLabelText(/Sonstiges\/Anmerkungen/)).toHaveLength(1);
+    // "Anmerkungen" is in step 3 and the main invitee's alone, not the companions' (RSVP-20).
+    expect(screen.queryByLabelText(/Anmerkungen/)).not.toBeInTheDocument();
     user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await screen.findAllByLabelText(/Anmerkungen/)).toHaveLength(1);
     user.click(await screen.findByRole("button", { name: "Antwort senden" }));
 
     await waitFor(() => {
@@ -526,7 +527,7 @@ describe("accompanying persons in the wizard", () => {
     user.click(await screen.findByRole("button", { name: "Weiter" }));
     const next = await screen.findAllByRole("button", { name: "Weiter" });
     user.click(must(next[0]));
-    await screen.findByRole("heading", { name: "Begleitpersonen & Musik" });
+    await screen.findByRole("heading", { name: "Sonstiges" });
     expect(
       screen.queryByRole("button", { name: /^\+ (Begleitung|Kind)$/ }),
     ).not.toBeInTheDocument();

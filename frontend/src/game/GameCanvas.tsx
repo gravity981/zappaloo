@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  applyQuestChanges,
   createGame,
   entryPoint,
   setGameFigure,
   setGamePaused,
   setGamePlayerHeld,
+  setGameGuestDialogue,
   setGameSound,
   type GameActivation,
   type GameInstance,
@@ -18,13 +20,15 @@ import {
   collectResponseSchema,
   contentResponseSchema,
   guestFiguresResponseSchema,
+  talkResponseSchema,
 } from "@zappaloo/shared";
 import type { GuestFigure, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
+import { guestPhotoUrl } from "./guest-photo.ts";
 import { AchievementCards } from "./achievement-cards.ts";
-import { CollectQueue } from "./collect-queue.ts";
+import { CollectQueue, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { objectTitle } from "./titles.ts";
@@ -92,11 +96,17 @@ export default function GameCanvas({
   onActivate,
   onEntered,
   onOpenAchievements,
+  talkingGuest,
+  onGuestTalk,
 }: {
   paused: boolean;
   /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
   sound: { on: boolean; hushed: boolean };
   onActivate: (activation: GameActivation) => void;
+  /** The guest whose dialogue is open, if one is: the figure keeps standing and its speech bubble is gone (PRES-10). */
+  talkingGuest?: string | undefined;
+  /** A guest's speech bubble was tapped: the page shows the guest dialogue (PRES-10, story 6.4h). */
+  onGuestTalk?: (guest: GuestFigure) => void;
   /** The game is entered: the loading screens are gone and the flash has played (GAME-17). */
   onEntered?: () => void;
   /** Opens the profile's section "Erfolge" over the game, from the card of an unlocked achievement (ACH-04). */
@@ -112,6 +122,7 @@ export default function GameCanvas({
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
   const entered = useRef(onEntered);
+  const guestTalk = useRef(onGuestTalk);
   const translate = useRef(t);
   const csrf = useRef(csrfToken);
   const userId = useRef(user?.id);
@@ -119,6 +130,7 @@ export default function GameCanvas({
     userId.current = user?.id;
     activate.current = onActivate;
     entered.current = onEntered;
+    guestTalk.current = onGuestTalk;
     translate.current = t;
     csrf.current = csrfToken;
   });
@@ -173,6 +185,8 @@ export default function GameCanvas({
         const parsed = collectResponseSchema.safeParse(result.body);
         if (result.ok && parsed.success) {
           unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
+          // A find can complete a stage: items appear and NPCs say something else without a reload (QST-04, QST-06).
+          if (game.current) applyQuestChanges(game.current, parsed.data);
         }
         return result;
       },
@@ -182,6 +196,32 @@ export default function GameCanvas({
     );
     for (const key of finds.waitingKeys) status.world.collected.add(key);
     void finds.flush();
+    // The talks to NPCs go the same way: an NPC's dialogue opened (QST-03). A talk is stored again each time, the
+    // server keeps the first time and the last. Its answer says what the talk changed: the collectibles a start talk
+    // shows and the NPCs whose dialogue is another one now (QST-04, QST-06).
+    const talks = new CollectQueue(
+      async (talk) => {
+        const result = await apiRequest(
+          "POST",
+          `/api/world/npcs/${encodeURIComponent(talk.mapId)}/${encodeURIComponent(talk.object)}/talk`,
+          { csrfToken: csrf.current },
+        );
+        const parsed = talkResponseSchema.safeParse(result.body);
+        if (result.ok && parsed.success) {
+          // A talk can complete a quest: the card waits until the dialogue is closed, since the game is paused while
+          // it is open and the card shows only over a running game (QST-05, ACH-04).
+          if (parsed.data.unlocked.length > 0) {
+            setCards((waiting) => [...waiting, ...parsed.data.unlocked]);
+          }
+          if (game.current) applyQuestChanges(game.current, parsed.data);
+        }
+        return result;
+      },
+      tab === undefined || userId.current === undefined
+        ? undefined
+        : { storage: tab, userId: userId.current, key: talksKey(userId.current) },
+    );
+    void talks.flush();
     const instance = createGame({
       parent: parent.current,
       world: status.world,
@@ -210,11 +250,21 @@ export default function GameCanvas({
         onCollectEnd: (collection) => {
           unlocks.animationEnded(`${collection.mapId}/${collection.object}`);
         },
+        onGuestTalk: (guest) => {
+          guestTalk.current?.(guest);
+        },
         onActivate: (activation) => {
           // Every activation opens a page or a dialogue, over a game that stands still. The game stops now, before
           // React starts on the page, and not in the effect after its first commit: the page then opens without a
           // game drawing behind it (GAME-44).
           if (game.current) setGamePaused(game.current, true);
+          // The dialogue of an NPC opens: the guest talks to it (QST-03). A clickable object is no NPC.
+          if (
+            activation.action.kind === "dialog" &&
+            status.world.npcs.has(`${activation.mapId}/${activation.object}`)
+          ) {
+            talks.add({ mapId: activation.mapId, object: activation.object });
+          }
           activate.current(activation);
         },
       },
@@ -223,7 +273,6 @@ export default function GameCanvas({
         loading: translate.current("game.mapLoading"),
         mapLoadingSteps: translate.current("game.mapLoadingSteps", { returnObjects: true }),
         loadingSteps: translate.current("game.loadingSteps", { returnObjects: true }),
-        closeBubble: translate.current("game.bubbleClose"),
         defaultGreeting: translate.current("game.defaultGreeting"),
       },
       // The name of what an object or NPC shows names its edge indicator and its label (GAME-40): the figure name of a
@@ -231,10 +280,7 @@ export default function GameCanvas({
       titleOf: (action) =>
         objectTitle(action, translate.current, status.titles, status.world.dialogues),
       // The photo of a guest for the speech bubble (PRES-10); the version lets the browser keep it.
-      guestPhoto: (guest) =>
-        guest.photo === null
-          ? undefined
-          : `/api/world/guests/${guest.id}/photo?v=${String(guest.photo)}`,
+      guestPhoto: guestPhotoUrl,
       // The silhouettes of figures behind objects are in the event's accent colour (GAME-42).
       ...silhouetteOption(parent.current),
       transparent: import.meta.env.VITE_TEST_HOOKS === "true",
@@ -248,6 +294,7 @@ export default function GameCanvas({
     exposeGame(instance);
     return () => {
       finds.stop();
+      talks.stop();
       exposeGame(null);
       game.current = null;
       instance.destroy(true);
@@ -260,11 +307,16 @@ export default function GameCanvas({
     if (game.current) setGameSound(game.current, { on: soundOn, hushed });
   }, [soundOn, hushed, status]);
 
-  // The player's figure waits while a card is open; the world goes on (ACH-04, decided 2026-12-01).
+  // The player's figure waits while a card or a guest dialogue is open; the world goes on (ACH-04, PRES-10).
   const cardOpen = cards.length > 0;
+  const holdPlayer = cardOpen || talkingGuest !== undefined;
   useEffect(() => {
-    if (game.current) setGamePlayerHeld(game.current, cardOpen);
-  }, [cardOpen, status]);
+    if (game.current) setGamePlayerHeld(game.current, holdPlayer);
+  }, [holdPlayer, status]);
+  // The guest dialogue replaces the guest's speech bubble, and the figure keeps standing (PRES-10, story 6.4h).
+  useEffect(() => {
+    if (game.current) setGameGuestDialogue(game.current, talkingGuest);
+  }, [talkingGuest, status]);
 
   // The game stands still while a page is open, and goes on at the same spot when it is closed.
   useEffect(() => {

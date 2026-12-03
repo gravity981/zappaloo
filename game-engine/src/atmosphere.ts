@@ -1,10 +1,10 @@
 // The atmosphere of a map as the scene draws it (GAME-31 – GAME-34): the fog along the border, the cloud shadows that
-// drift over the map and the birds that fly through the view. The rules and the movement are in fog.ts, clouds.ts,
-// birds.ts and atmosphere-plan.ts; this makes the pictures and puts them in place. The depth order from below: the
-// ground, the objects and figures, the cloud shadows over them, the fog over everything, the birds above it all.
+// drift over the map and the flyers that cross the view. The rules and the movement are in fog.ts, clouds.ts,
+// flyers.ts and atmosphere-plan.ts; this makes the pictures and puts them in place. The depth order from below: the
+// ground, the objects and figures, the cloud shadows over them, the fog over everything, the flyers above it all.
 import Phaser from "phaser";
 import { type AtmospherePlan } from "./atmosphere-plan.ts";
-import { BIRD_FRAMES_PER_SECOND, FlockSchedule } from "./birds.ts";
+import { FLYER_FRAMES_PER_SECOND, FlightSchedule } from "./flyers.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
 import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
@@ -15,7 +15,7 @@ import type { LoadedWorld } from "./world-data.ts";
 /** Above the objects, the figures and their name tags, below the editor guides (2 000 000). */
 export const CLOUD_DEPTH = 1_700_000;
 export const FOG_DEPTH = 1_800_000;
-export const BIRD_DEPTH = 1_900_000;
+export const FLYER_DEPTH = 1_900_000;
 
 /** The pictures of the shadows: a few, so that the shadows are not all alike. */
 const CLOUD_SHAPES = 3;
@@ -26,9 +26,9 @@ const MAX_DELTA_MS = 100;
 /** What the test hook shows of the atmosphere of the map. */
 export interface AtmosphereState {
   fog: boolean;
-  /** How many cloud shadows are over the map, and how many birds are in the view now. */
+  /** How many cloud shadows are over the map, and how many flyers are in the view now. */
   clouds: number;
-  birds: number;
+  flyers: number;
 }
 
 /** A pseudo-random number from a seed, so that the pictures of the shadows are the same on every device. */
@@ -70,8 +70,8 @@ export class Atmosphere {
   readonly #fog: Phaser.GameObjects.Image | undefined;
   readonly #field: CloudField | undefined;
   readonly #cloudSprites: Phaser.GameObjects.Image[] = [];
-  readonly #schedule: FlockSchedule | undefined;
-  #birdSprite: Phaser.GameObjects.Sprite | undefined;
+  readonly #schedule: FlightSchedule | undefined;
+  #flyerSprite: Phaser.GameObjects.Sprite | undefined;
   #clock = 0;
 
   constructor(scene: Phaser.Scene, map: ParsedMap, world: LoadedWorld, plan: AtmospherePlan) {
@@ -84,7 +84,16 @@ export class Atmosphere {
       for (const cloud of this.#field.clouds) this.#cloudSprites.push(this.#makeCloud(cloud.shape));
       this.#placeClouds();
     }
-    if (plan.birds && world.bird !== undefined) this.#schedule = new FlockSchedule();
+    if (plan.flyers) {
+      // Half the sprite and a little more, so that it is wholly outside the view when it comes in and when it is gone.
+      const shapes = world.flyers.map((flyer) => ({
+        directions: (["east", "west"] as const).filter(
+          (direction) => flyer.flying[direction].length > 0,
+        ),
+        margin: flyer.size.width / 2 + 8,
+      }));
+      this.#schedule = new FlightSchedule(shapes);
+    }
   }
 
   /** The fog: the raster of the opacity as a smoothed picture over the map and the fade around it. */
@@ -142,12 +151,12 @@ export class Atmosphere {
     });
   }
 
-  /** What the test hook shows: whether there is fog, how many shadows and how many birds are there now. */
+  /** What the test hook shows: whether there is fog, how many shadows and how many flyers are there now. */
   get state(): AtmosphereState {
     return {
       fog: this.#fog !== undefined,
       clouds: this.#cloudSprites.length,
-      birds: this.#birdSprite?.visible === true ? 1 : 0,
+      flyers: this.#flyerSprite?.visible === true ? 1 : 0,
     };
   }
 
@@ -158,38 +167,38 @@ export class Atmosphere {
       this.#field.update(dt);
       this.#placeClouds();
     }
-    if (this.#schedule !== undefined) this.#flyBirds(dt);
+    if (this.#schedule !== undefined) this.#fly(dt);
   }
 
-  /** The birds: one sprite of a flock that flies through the world, at its own place in it. */
-  #flyBirds(delta: number): void {
-    const bird = this.#world.bird;
+  /** The flyers: one sprite of a flight that goes through the world, at its own place in it. */
+  #fly(delta: number): void {
     const schedule = this.#schedule;
-    if (bird === undefined || schedule === undefined) return;
-    const camera = this.#scene.cameras.main;
-    const view = camera.worldView;
-    // Half the sprite and a little more, so that it is wholly outside the view when it comes in and when it is gone.
-    const margin = bird.size.width / 2 + 8;
-    schedule.update(delta, view, margin);
-    const flock = schedule.flock;
-    const frames = flock === undefined ? [] : bird.flying[flock.direction];
-    const first = bird.flying.east[0] ?? bird.flying.west[0];
-    if (flock === undefined || frames.length === 0 || first === undefined) {
-      this.#birdSprite?.setVisible(false);
+    if (schedule === undefined) return;
+    const view = this.#scene.cameras.main.worldView;
+    schedule.update(delta, view);
+    const flight = schedule.flight;
+    const frames =
+      flight === undefined
+        ? []
+        : (this.#world.flyers[flight.flyer]?.flying[flight.direction] ?? []);
+    const first = frames[0];
+    if (flight === undefined || first === undefined) {
+      this.#flyerSprite?.setVisible(false);
       return;
     }
-    this.#birdSprite ??= pictureSprite(this.#scene, 0, 0, first).setDepth(BIRD_DEPTH);
+    // A still flyer has one frame; the flight of an animated one is played at a fixed rate.
+    this.#flyerSprite ??= pictureSprite(this.#scene, 0, 0, first).setDepth(FLYER_DEPTH);
     const texture =
-      frames[Math.floor((this.#clock / 1000) * BIRD_FRAMES_PER_SECOND) % frames.length];
-    if (texture !== undefined) showPicture(this.#birdSprite, texture);
-    this.#birdSprite.setPosition(flock.x, flock.y).setVisible(true);
+      frames[Math.floor((this.#clock / 1000) * FLYER_FRAMES_PER_SECOND) % frames.length] ?? first;
+    showPicture(this.#flyerSprite, texture);
+    this.#flyerSprite.setPosition(flight.x, flight.y).setVisible(true);
   }
 
   destroy(): void {
     this.#fog?.destroy();
     for (const sprite of this.#cloudSprites) sprite.destroy();
-    this.#birdSprite?.destroy();
-    this.#birdSprite = undefined;
+    this.#flyerSprite?.destroy();
+    this.#flyerSprite = undefined;
     this.#cloudSprites.length = 0;
   }
 }
