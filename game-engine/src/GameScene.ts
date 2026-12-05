@@ -9,7 +9,12 @@ import { MARKER_RED, proximityAlpha, wallMarker } from "./wall-marker.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { SpecialAnimations, type SpecialObject } from "./special-animation.ts";
-import { atmospherePlan, prefersReducedMotion, type AtmospherePlan } from "./atmosphere-plan.ts";
+import {
+  MIST_CSS,
+  atmospherePlan,
+  prefersReducedMotion,
+  type AtmospherePlan,
+} from "./atmosphere-plan.ts";
 import { sheetAnimationSource, TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
 import { BubbleBoard, type BubbleParticipant } from "./bubble-board.ts";
 import { GREETING_BUBBLE_CLOSE_TILES, GREETING_BUBBLE_OPEN_TILES } from "./bubble.ts";
@@ -370,7 +375,7 @@ export class WorldScene extends Phaser.Scene {
   #debug: DebugSwitches = NO_DEBUG_SWITCHES;
   #debugObjectsHidden = false;
   readonly #glowBounds = new Phaser.Geom.Rectangle();
-  /** The fog, the cloud shadows and the flyers of the map (GAME-31 – GAME-34). */
+  /** The cloud banks, the cloud shadows and the flyers of the map (GAME-31, GAME-32, GAME-34, GAME-54). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
   /** The cloud objects and the rings of the map (GAME-46) and the timer of the glints of the rings. */
@@ -652,7 +657,7 @@ export class WorldScene extends Phaser.Scene {
     if (map === undefined) return;
     this.#starts++;
     if (this.#world !== undefined) registerPictures(this, this.#world.atlases);
-    this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : "#2d6a4f");
+    this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : MIST_CSS);
     this.#applyZoom();
     // The canvas has device pixels (GAME-27), so its size changes the zoom's share of the view, and a new pixel
     // ratio (the window moves to another screen) changes the zoom itself.
@@ -754,7 +759,7 @@ export class WorldScene extends Phaser.Scene {
             shadow?.setVisible(false);
           }
         }
-        // The fog, the cloud shadows and the flyers, unless the map or the device switches them off (GAME-34).
+        // The cloud shadows and the flyers, unless the map or the device switches them off (GAME-34).
         this.#atmosphere = new Atmosphere(
           this,
           map,
@@ -798,7 +803,7 @@ export class WorldScene extends Phaser.Scene {
         glows: this.#glows.size,
         guests: this.#crowd?.states ?? [],
         npcs: this.#npcs?.states ?? [],
-        atmosphere: this.#atmosphere?.state ?? { fog: false, banks: 0, clouds: 0, flyers: 0 },
+        atmosphere: this.#atmosphere?.state ?? { banks: 0, clouds: 0, flyers: 0 },
         silhouettes: this.#silhouettes?.state(this.#player) ?? {
           player: false,
           figures: 0,
@@ -809,6 +814,7 @@ export class WorldScene extends Phaser.Scene {
           frames: [...(this.#tileAnimations?.shown ?? [])],
           sheetTiles: this.#sheetTiles,
         },
+        background: camera.backgroundColor.color,
         walls: this.#walls.map((wall) => Math.round(wall.alpha * 100) / 100),
         special: {
           ...(this.#special?.state ?? { rings: 0, clouds: 0, offsets: [] }),
@@ -1664,7 +1670,6 @@ export class WorldScene extends Phaser.Scene {
   #withoutSwitchedOff(plan: AtmospherePlan): AtmospherePlan {
     const { off } = this.#debug;
     return {
-      fog: plan.fog && !off.has("fog"),
       clouds: plan.clouds && !off.has("clouds"),
       flyers: plan.flyers && !off.has("flyers"),
     };

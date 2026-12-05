@@ -376,8 +376,8 @@ const json = (value: unknown): Buffer => Buffer.from(`${JSON.stringify(value, nu
 
 /**
  * The corners, in map pixels (what `polygon` takes), of a border along the edge of a map of this many tiles: the
- * diamond the ground tiles are drawn in, as the map's bounds have it. Inside it the guests walk, outside it the fog
- * lies (GAME-33).
+ * diamond the ground tiles are drawn in, as the map's bounds have it. Inside it the guests walk, outside it the mist
+ * lies (GAME-55).
  */
 const mapEdge = (columns: number, rows: number): [number, number][] => [
   [32, 0],
@@ -429,9 +429,16 @@ function maps(): Record<string, unknown> {
           "Gameplay",
           [
             point(1, "start", "spawn", 160, 200),
-            // The edge of the world: the border along the map, inside which the guests walk and outside which the
-            // fog lies (GAME-33).
-            object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(12, 10))),
+            // The edge of the world: the border along the map, inside which the guests walk and which they cannot
+            // leave. This one is marked: a red line and a stripe outside it when the player is near (MAP-36).
+            object(
+              90,
+              "",
+              "border",
+              { x: 0, y: 0 },
+              [property("visible", true)],
+              polygon(mapEdge(12, 10)),
+            ),
             // A low wall to the right of the start that shows a red line and a stripe when the player is near (MAP-28).
             object(40, "", "collision", { x: 260, y: 184, width: 32, height: 32 }, [
               property("visible", true),
@@ -661,7 +668,7 @@ function maps(): Record<string, unknown> {
     [property("name", "Garten"), property("music", "musik.mp3"), property("musicVolume", 0.5)],
   );
 
-  // Saal: the banquet hall (an indoor map: no clouds, birds or fog), a wander area and a dialogue sign.
+  // Saal: the banquet hall (an indoor map: no clouds or flyers), a wander area and a dialogue sign.
   const saal = tiledMap(
     12,
     10,
@@ -692,10 +699,9 @@ function maps(): Record<string, unknown> {
     ],
     [
       property("name", "Saal"),
-      // An indoor map: no cloud shadows, no birds, no fog (GAME-34).
+      // An indoor map: no cloud shadows and no flyers (GAME-34).
       property("clouds", false),
       property("flyers", false),
-      property("fog", false),
     ],
   );
 

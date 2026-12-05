@@ -297,8 +297,8 @@ export const pixelLabFlyerSchema = z.looseObject({
 });
 export type PixelLabFlyer = z.infer<typeof pixelLabFlyerSchema>;
 
-/** The map properties that switch an effect off (format version 3, GAME-34); each is on unless set to `false`. */
-export const WORLD_MAP_SWITCHES = ["clouds", "flyers", "fog"] as const;
+/** The map properties that switch an effect off (format version 3, GAME-34); each is on unless set to `false`. The switch `fog` went in story 6.4q (GAME-33 withdrawn). */
+export const WORLD_MAP_SWITCHES = ["clouds", "flyers"] as const;
 export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
 /**

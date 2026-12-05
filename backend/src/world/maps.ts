@@ -1243,8 +1243,8 @@ function checkObject(
   for (const key of properties.keys()) {
     // `specialAnimation` is read from the object; its own check reports the rest (MAP-24).
     if (key === "specialAnimation") continue;
-    // The property `visible` of a collision polygon makes it show a marker when hit (MAP-28).
-    if (key === "visible" && type === "collision") continue;
+    // The property `visible` of a collision polygon or a border makes it show a marker when the player is near (MAP-28, MAP-36).
+    if (key === "visible" && (type === "collision" || type === "border")) continue;
     // A portal is clicked like a clickable object and may name an approach point (6.2c.2).
     if (key === "approach" && type === "portal") continue;
     if (!(PROPERTIES[type] ?? []).includes(key)) {
@@ -1254,7 +1254,7 @@ function checkObject(
     }
   }
 
-  if (type === "collision" && properties.has("visible")) {
+  if ((type === "collision" || type === "border") && properties.has("visible")) {
     checkVisible(properties.get("visible"), file, findings, label);
   }
   if (properties.has("specialAnimation")) {
@@ -1332,7 +1332,7 @@ function checkObject(
   }
 }
 
-/** The property `visible` of a collision polygon: true or false (MAP-28). */
+/** The property `visible` of a collision polygon or a border: true or false (MAP-28, MAP-36). */
 function checkVisible(value: unknown, file: string, findings: WorldFinding[], label: string): void {
   if (typeof value !== "boolean") {
     findings.push(errorFinding(file, "map_property", "visible is not true or false", label));

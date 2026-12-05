@@ -1064,25 +1064,25 @@ test("[CNT-02][CNT-03][CNT-10][GAME-06] the admin writes the dialogue of an NPC 
   await expect(box).toHaveCount(0);
 });
 
-test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, the indoor hall has none (map properties), and with reduced motion the fog stays and the shadows go", async ({
+test("[GAME-31][GAME-34][GAME-55][MAP-20] the church has cloud shadows and the indoor hall has none (map properties), the background is mist everywhere, and with reduced motion the shadows go", async ({
   page,
   context,
 }, testInfo) => {
   await signInAsAdmin(page, context);
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-  // The start map has a border, so it has fog, and the shadows drift over it.
+  // The shadows drift over the start map, and the background beyond its edge is the mist colour (GAME-55).
   const church = await gameState(page);
   expect(church.mapId).toBe("kirche");
-  expect(church.atmosphere.fog).toBe(true);
+  expect(church.background).toBe(0xdfe6e9);
   expect(church.atmosphere.clouds).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(500);
   await page.screenshot({ path: testInfo.outputPath("game-atmosphere.png") });
-  // The hall switches clouds, flyers and fog off (it is indoors).
+  // The hall switches clouds and flyers off (it is indoors); its background is mist too.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("saal", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "saal");
+  expect((await gameState(page)).background).toBe(0xdfe6e9);
   expect((await gameState(page)).atmosphere).toEqual({
-    fog: false,
     banks: 0,
     clouds: 0,
     flyers: 0,
@@ -1092,7 +1092,7 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   expect((await gameState(page)).atmosphere.clouds).toBeGreaterThanOrEqual(2);
 
-  // A device that asks for reduced motion: no shadows and no flyers, but the fog stays (it does not move).
+  // A device that asks for reduced motion: no shadows and no flyers.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/game");
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
@@ -1100,7 +1100,7 @@ test("[GAME-31][GAME-33][GAME-34][MAP-20] the church has fog and cloud shadows, 
   const reduced = await gameState(page);
   expect(reduced.atmosphere.clouds).toBe(0);
   expect(reduced.atmosphere.flyers).toBe(0);
-  expect(reduced.atmosphere.fog).toBe(["kirche", "garten"].includes(reduced.mapId));
+  expect(reduced.background).toBe(0xdfe6e9);
 });
 
 test("[GAME-54][MAP-35] the garden's cliffs have cloud banks, the other maps have none, and reduced motion changes nothing", async ({
@@ -1387,12 +1387,38 @@ test("[GAME-49][MAP-28] the wall with visible: true shows its marker when the pl
   await advance(page, 2000);
   expect(await strongest()).toBeGreaterThan(0.9);
   await page.screenshot({ path: testInfo.outputPath("game-wall-marker.png") });
+  // Which of the church's marked polygons this is (the order is that of the map): the one that is strongest now.
+  const walls = (await gameState(page)).walls;
+  const wall = walls.indexOf(Math.max(...walls));
   await page.keyboard.up("ArrowRight");
-  // Walking away: the marker fades out.
+  // Walking away: the marker fades out (the church's border, further left, has a marker of its own).
   await page.keyboard.down("ArrowLeft");
-  await advance(page, 3000);
+  await advance(page, 1500);
   await page.keyboard.up("ArrowLeft");
-  expect(await strongest()).toBeLessThan(0.2);
+  expect((await gameState(page)).walls[wall]).toBeLessThan(0.2);
+});
+
+test("[MAP-36][GAME-49] the church's border has visible: true and shows its marker when the player walks to the edge, the garden's border does not", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  const before = await gameState(page);
+  expect(before.mapId).toBe("kirche");
+  // Walking left, away from the low wall, the player comes to the edge of the church's map and stops at its border.
+  await page.keyboard.down("ArrowLeft");
+  await advanceUntil(page, async () => Math.max(0, ...(await gameState(page)).walls) > 0.9, 10_000);
+  await page.screenshot({ path: testInfo.outputPath("game-border-marker.png") });
+  await page.keyboard.up("ArrowLeft");
+  // The player is still inside the polygon: the border blocks them.
+  expect((await gameState(page)).x).toBeLessThan(before.x);
+
+  // The garden's border has no marker: the walls of the map (there are none besides it) stay at 0 at its edge.
+  await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
+  await advanceUntil(page, async () => (await gameState(page)).mapId === "garten", 10_000);
+  expect((await gameState(page)).walls).toEqual([]);
 });
 
 test("[GAME-36][MAP-20] the gardener walks his path to the end, waits there and walks back; the sexton stands and waves now and then", async ({

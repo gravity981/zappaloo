@@ -35,7 +35,6 @@ declare global {
                 bubble: boolean;
               }[];
               atmosphere: {
-                fog: boolean;
                 banks: number;
                 clouds: number;
                 flyers: number;
@@ -43,6 +42,7 @@ declare global {
               };
               tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
               walls: number[];
+              background: number;
               special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
               sound: {
                 on: boolean;

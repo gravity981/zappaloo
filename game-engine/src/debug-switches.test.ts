@@ -3,8 +3,8 @@ import { parseDebugSwitches } from "./debug-switches.ts";
 
 describe("the development switches (GAME-27, 6.2f.1f)", () => {
   it("[GAME-27] the parts to leave out and the pixel ratio come from the address", () => {
-    const switches = parseDebugSwitches("?debug=frames&off=fog, clouds,glow&ratio=2");
-    expect([...switches.off]).toEqual(["fog", "clouds", "glow"]);
+    const switches = parseDebugSwitches("?debug=frames&off=clouds, flyers,glow&ratio=2");
+    expect([...switches.off]).toEqual(["clouds", "flyers", "glow"]);
     expect(switches.ratio).toBe(2);
   });
 

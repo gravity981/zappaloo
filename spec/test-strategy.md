@@ -82,12 +82,10 @@ The full report is one self-contained HTML page, `reports/requirements.html` (de
 
 ## 5. Not yet implemented
 
-All active requirements are listed here until their stage is delivered. Shrink this list as stages are completed. The requirement report treats every ID listed here as "not yet implemented" and does not require a passing test for it. Withdrawn requirements (ACC-02, ACS-01 – ACS-03, ACS-08, GB-01 – GB-04, INV-13, INV-15 – INV-19, MAP-07, MAP-11, MP-01 – MP-06, OPS-07, OPS-09, PERF-02, PHO-04, PRES-03, PRES-11, ROLE-02, ROLE-10, SCR-03, SCR-06, WEB-08) are not listed, and the report ignores them.
+All active requirements are listed here until their stage is delivered. Shrink this list as stages are completed. The requirement report treats every ID listed here as "not yet implemented" and does not require a passing test for it. Withdrawn requirements (ACC-02, GAME-33 (withdrawn 2026-12-03, story 6.4q: no fog), ACS-01 – ACS-03, ACS-08, GB-01 – GB-04, INV-13, INV-15 – INV-19, MAP-07, MAP-11, MP-01 – MP-06, OPS-07, OPS-09, PERF-02, PHO-04, PRES-03, PRES-11, ROLE-02, ROLE-10, SCR-03, SCR-06, WEB-08) are not listed, and the report ignores them.
 
 | Prefix | IDs | Count |
 |---|---|---|
-| GAME | GAME-55 | 1 |
-| MAP | MAP-36 | 1 |
 | HUNT | HUNT-01 – HUNT-07 | 7 |
 | MG | MG-01 – MG-13 | 13 |
 | WEB | WEB-05, WEB-06 | 2 |

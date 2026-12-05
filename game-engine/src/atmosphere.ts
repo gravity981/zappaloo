@@ -1,13 +1,14 @@
-// The atmosphere of a map as the scene draws it (GAME-31 – GAME-34): the fog along the border, the cloud shadows that
-// drift over the map and the flyers that cross the view. The rules and the movement are in fog.ts, clouds.ts,
-// flyers.ts and atmosphere-plan.ts; this makes the pictures and puts them in place. The depth order from below: the
-// ground, the objects and figures, the cloud shadows over them, the fog over everything, the flyers above it all.
+// The atmosphere of a map as the scene draws it (GAME-31, GAME-32, GAME-34, GAME-54): the cloud banks at the ends of
+// cliffs, the cloud shadows that drift over the map and the flyers that cross the view. The rules and the movement are
+// in cloud-bank.ts, clouds.ts, flyers.ts and atmosphere-plan.ts; this makes the pictures and puts them in place. The
+// depth order from below: the ground, the objects and figures, the cloud shadows over them, the cloud banks, the
+// flyers above it all. There is no fog since story 6.4q: beyond a map's edge the camera background, the mist
+// colour, shows.
 import Phaser from "phaser";
-import { type AtmospherePlan } from "./atmosphere-plan.ts";
+import { MIST_COLOUR, type AtmospherePlan } from "./atmosphere-plan.ts";
 import { FlightSchedule, flyerFrame } from "./flyers.ts";
 import { bankPuffs } from "./cloud-bank.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
-import { FOG_CELL, FOG_COLOUR, fogRaster } from "./fog.ts";
 import { mapBounds } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
 import { pictureSprite, showPicture } from "./pictures.ts";
@@ -15,8 +16,7 @@ import type { LoadedWorld } from "./world-data.ts";
 
 /** Above the objects, the figures and their name tags, below the editor guides (2 000 000). */
 export const CLOUD_DEPTH = 1_700_000;
-export const FOG_DEPTH = 1_800_000;
-/** The cloud banks at the ends of cliffs (GAME-54): over the cloud shadows and the fog, under the flyers. */
+/** The cloud banks at the ends of cliffs (GAME-54): over the cloud shadows, under the flyers. */
 export const BANK_DEPTH = 1_850_000;
 /** The raster of the baked banks, in map pixels per cell: the banks are soft, so a coarse raster is enough. */
 export const BANK_CELL = 8;
@@ -30,7 +30,6 @@ const MAX_DELTA_MS = 100;
 
 /** What the test hook shows of the atmosphere of the map. */
 export interface AtmosphereState {
-  fog: boolean;
   /** How many puffs the cloud banks of the map's cliffs have (GAME-54); 0 without a marked layer. */
   banks: number;
   /** How many cloud shadows are over the map, and how many flyers are in the view now. */
@@ -76,7 +75,6 @@ function cloudCanvas(shape: number): HTMLCanvasElement {
 export class Atmosphere {
   readonly #scene: Phaser.Scene;
   readonly #world: LoadedWorld;
-  readonly #fog: Phaser.GameObjects.Image | undefined;
   readonly #banks: Phaser.GameObjects.Image | undefined;
   readonly #bankPuffs: number = 0;
   readonly #field: CloudField | undefined;
@@ -89,7 +87,6 @@ export class Atmosphere {
     this.#scene = scene;
     this.#world = world;
     const bounds = mapBounds(map.columns, map.rows, map.size);
-    if (plan.fog) this.#fog = this.#makeFog(map, bounds);
     // The banks are part of the cliffs' look: the map switch `clouds` and reduced motion do not apply (GAME-54).
     const puffs = bankPuffs(map.id, map.cloudBanks, map.size);
     if (puffs.length > 0) {
@@ -116,36 +113,6 @@ export class Atmosphere {
     }
   }
 
-  /** The fog: the raster of the opacity as a smoothed picture over the map and the fade around it. */
-  #makeFog(map: ParsedMap, bounds: ReturnType<typeof mapBounds>): Phaser.GameObjects.Image {
-    const raster = fogRaster(bounds, map.obstacles.borders, map.size.width);
-    const key = `atmosphere:fog:${this.#world.version}:${map.id}`;
-    if (!this.#scene.textures.exists(key)) {
-      const canvas = document.createElement("canvas");
-      canvas.width = raster.columns;
-      canvas.height = raster.rows;
-      const context = canvas.getContext("2d");
-      if (context !== null) {
-        const data = context.createImageData(raster.columns, raster.rows);
-        for (let index = 0; index < raster.alpha.length; index++) {
-          data.data[index * 4] = FOG_COLOUR.r;
-          data.data[index * 4 + 1] = FOG_COLOUR.g;
-          data.data[index * 4 + 2] = FOG_COLOUR.b;
-          data.data[index * 4 + 3] = raster.alpha[index] ?? 0;
-        }
-        context.putImageData(data, 0, 0);
-      }
-      this.#scene.textures.addCanvas(key, canvas);
-      // The game draws pixel art without smoothing; the fog is a soft picture of a coarse raster.
-      this.#scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
-    }
-    return this.#scene.add
-      .image(raster.area.x, raster.area.y, key)
-      .setOrigin(0, 0)
-      .setDisplaySize(raster.columns * FOG_CELL, raster.rows * FOG_CELL)
-      .setDepth(FOG_DEPTH);
-  }
-
   /**
    * The cloud banks, baked once: the puffs drawn into one coarse canvas over the map, shown smoothed as one picture
    * (one draw call a frame, nothing to update).
@@ -164,7 +131,7 @@ export class Atmosphere {
       canvas.height = rows;
       const context = canvas.getContext("2d");
       if (context !== null) {
-        const { r, g, b } = FOG_COLOUR;
+        const { r, g, b } = MIST_COLOUR;
         for (const puff of puffs) {
           const x = (puff.x - bounds.x) / BANK_CELL;
           const y = (puff.y - bounds.y) / BANK_CELL;
@@ -218,12 +185,11 @@ export class Atmosphere {
     });
   }
 
-  /** What the test hook shows: whether there is fog, how many shadows and how many flyers are there now. */
+  /** What the test hook shows: how many cloud-bank puffs, how many shadows and how many flyers are there now. */
   get state(): AtmosphereState {
     const sprite = this.#flyerSprite;
     const flight = this.#schedule?.flight;
     return {
-      fog: this.#fog !== undefined,
       banks: this.#bankPuffs,
       clouds: this.#cloudSprites.length,
       flyers: sprite?.visible === true ? 1 : 0,
@@ -273,7 +239,6 @@ export class Atmosphere {
   }
 
   destroy(): void {
-    this.#fog?.destroy();
     this.#banks?.destroy();
     for (const sprite of this.#cloudSprites) sprite.destroy();
     this.#flyerSprite?.destroy();

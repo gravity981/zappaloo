@@ -22,6 +22,50 @@ const SQUARE = [
 const onTop = (point: { x: number; y: number }): boolean => Math.abs(point.y) < 1e-6;
 const onRight = (point: { x: number; y: number }): boolean => Math.abs(point.x - 100) < 1e-6;
 
+describe("the marker of a border near the player (MAP-36, GAME-49)", () => {
+  it("[GAME-49] from inside the polygon the red line is on the outline and the stripe lies outside it", () => {
+    const marker = wallMarker(SQUARE, { x: 50, y: 10 }, 20);
+    expect(marker?.distance).toBeCloseTo(10);
+    expect(marker?.lines.every((line) => onTop(line.a) && onTop(line.b))).toBe(true);
+    // The stripe lies behind the line, away from the player: above the top edge (y < 0), never inside the square.
+    const ys = marker?.quads.flatMap((quad) => quad.points.map((point) => point.y)) ?? [];
+    expect(ys.length).toBeGreaterThan(0);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(1e-6);
+    expect(Math.min(...ys)).toBeCloseTo(-STRIPE_WIDTH);
+  });
+
+  it("[GAME-49] the same holds at every side of the polygon", () => {
+    for (const [from, outward] of [
+      [
+        { x: 50, y: 90 },
+        { x: 0, y: 1 },
+      ],
+      [
+        { x: 10, y: 50 },
+        { x: -1, y: 0 },
+      ],
+      [
+        { x: 90, y: 50 },
+        { x: 1, y: 0 },
+      ],
+    ] as const) {
+      const marker = wallMarker(SQUARE, from, 20);
+      const inside = (point: { x: number; y: number }): boolean =>
+        point.x > 1e-6 && point.x < 100 - 1e-6 && point.y > 1e-6 && point.y < 100 - 1e-6;
+      const points = marker?.quads.flatMap((quad) => quad.points) ?? [];
+      expect(points.some(inside)).toBe(false);
+      expect(
+        points.some((point) => (point.x - 50) * outward.x + (point.y - 50) * outward.y > 50),
+      ).toBe(true);
+    }
+  });
+
+  it("[GAME-49] when the player is far from the polygon the marker is not shown", () => {
+    const marker = wallMarker(SQUARE, { x: 50, y: 50 }, 20);
+    expect(proximityAlpha(marker?.distance ?? 0, 20)).toBe(0);
+  });
+});
+
 describe("the marker of a wall near the player", () => {
   it("[GAME-49] marks the outline around the nearest point, as far as the reach each side", () => {
     const marker = wallMarker(SQUARE, { x: 50, y: -10 }, 20);

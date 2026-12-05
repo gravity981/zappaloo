@@ -52,9 +52,8 @@ export interface GameState {
   guests: GuestState[];
   /** The NPCs of this map (test hook, GAME-36). */
   npcs: NpcState[];
-  /** The effects of the map: whether it has fog, how many cloud shadows and how many flyers are there (test hook, GAME-31 – GAME-34). */
+  /** The effects of the map: how many cloud-bank puffs, how many cloud shadows and how many flyers are there (test hook, GAME-31 – GAME-34). */
   atmosphere: {
-    fog: boolean;
     clouds: number;
     flyers: number;
     flight?: { x: number; y: number; path: "level" | "grid" };
@@ -66,6 +65,8 @@ export interface GameState {
   /** The cloud objects and rings of this map, how far each is from its place and how many ring sparkles appeared (test hook, GAME-46). */
   /** How much of the marker of each marked wall shows now, from 0 to 1 (test hook, GAME-49). */
   walls: number[];
+  /** The camera background as 0xRRGGBB: the mist colour on every map, GAME-55 (test hook). */
+  background: number;
   special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
   /** The sound: the guest's choice, whether it is heard, the music and each sound's gain (test hook, GAME-48). */
   sound: SoundState;

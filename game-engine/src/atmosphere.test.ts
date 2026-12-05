@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atmospherePlan } from "./atmosphere-plan.ts";
+import { MIST_COLOUR, MIST_CSS, atmospherePlan } from "./atmosphere-plan.ts";
 import {
   CLOUD_MIN_COUNT,
   CLOUD_OPACITY,
@@ -20,89 +20,12 @@ import {
   makeFlight,
   nextFlightIn,
 } from "./flyers.ts";
-import {
-  FOG_CELL,
-  FOG_FADE_TILES,
-  distanceOutsideBorders,
-  FOG_INSET_TILES,
-  fogOpacity,
-  signedBorderDistance,
-  fogRaster,
-  insideBorders,
-} from "./fog.ts";
-
-const TILE = 64;
-/** A border: a square from (0, 0) to (400, 400). */
-const square = [
-  { x: 0, y: 0 },
-  { x: 400, y: 0 },
-  { x: 400, y: 400 },
-  { x: 0, y: 400 },
-];
 
 /** A random number generator that gives these numbers in turn, and 0.5 afterwards. */
 const sequence = (...values: number[]) => {
   let index = 0;
   return () => values[index++] ?? 0.5;
 };
-
-describe("the fog (GAME-33)", () => {
-  it("[GAME-33] inside the border the view is clear; outside it the fog thickens over about one tile width and then covers everything", () => {
-    expect(FOG_FADE_TILES).toBe(1);
-    const fade = FOG_FADE_TILES * TILE;
-    expect(fogOpacity(0, TILE)).toBe(0);
-    expect(fogOpacity(-5, TILE)).toBe(0);
-    expect(fogOpacity(fade / 2, TILE)).toBeCloseTo(0.5, 5);
-    expect(fogOpacity(fade, TILE)).toBe(1);
-    expect(fogOpacity(fade * 3, TILE)).toBe(1);
-    // It thickens steadily: more fog, further out.
-    const steps = [0.1, 0.3, 0.5, 0.7, 0.9].map((part) => fogOpacity(part * fade, TILE));
-    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
-  });
-
-  it("[GAME-33] the signed distance to the border is negative inside and positive outside", () => {
-    expect(signedBorderDistance({ x: 100, y: 200 }, [square])).toBe(-100);
-    expect(signedBorderDistance({ x: 500, y: 200 }, [square])).toBe(100);
-    expect(signedBorderDistance({ x: 100, y: 200 }, [])).toBe(Number.POSITIVE_INFINITY);
-  });
-
-  it("[GAME-33] a point inside a border is at distance 0, one outside has its distance from the border, the nearest of several borders counts", () => {
-    expect(insideBorders({ x: 200, y: 200 }, [square])).toBe(true);
-    expect(distanceOutsideBorders({ x: 200, y: 200 }, [square])).toBe(0);
-    expect(distanceOutsideBorders({ x: 500, y: 200 }, [square])).toBe(100);
-    const other = square.map((point) => ({ x: point.x + 1000, y: point.y }));
-    expect(distanceOutsideBorders({ x: 900, y: 200 }, [square, other])).toBe(100);
-    expect(distanceOutsideBorders({ x: 200, y: 200 }, [])).toBe(Number.POSITIVE_INFINITY);
-  });
-
-  it("[GAME-33] the raster is clear inside, fully covering far out, and in between it thickens outwards", () => {
-    const bounds = { x: 0, y: 0, width: 400, height: 400 };
-    const raster = fogRaster(bounds, [square], TILE);
-    // The area is the map's bounds with the fade around it, so the fog is complete wherever the camera can look.
-    expect(raster.area.x).toBe(-FOG_FADE_TILES * TILE);
-    expect(raster.area.width).toBe(400 + 2 * FOG_FADE_TILES * TILE);
-    const at = (x: number, y: number) => {
-      const column = Math.floor((x - raster.area.x) / FOG_CELL);
-      const row = Math.floor((y - raster.area.y) / FOG_CELL);
-      return raster.alpha[row * raster.columns + column] ?? -1;
-    };
-    expect(at(200, 200)).toBe(0);
-    // The fog starts inside the border, half a tile width before the line: clear before that, thick at the line.
-    const inset = FOG_INSET_TILES * TILE;
-    expect(at(inset + 12, 200)).toBe(0);
-    expect(at(inset - 12, 200)).toBeGreaterThan(0);
-    expect(at(4, 200)).toBeGreaterThan(at(inset - 12, 200));
-    expect(at(4, 200)).toBeGreaterThan(80);
-    const near = at(-4, 200);
-    const further = at(-20, 200);
-    const far = at(-FOG_FADE_TILES * TILE + 4, 200);
-    expect(near).toBeGreaterThan(0);
-    expect(further).toBeGreaterThan(near);
-    expect(far).toBeGreaterThan(further);
-    // At the edge of the area the fog is nearly complete.
-    expect(far).toBeGreaterThan(240);
-  });
-});
 
 describe("the cloud shadows (GAME-31)", () => {
   const bounds = { x: -300, y: 0, width: 2800, height: 1400 };
@@ -361,67 +284,45 @@ describe("the flyers (GAME-32)", () => {
   });
 });
 
-describe("which effects a map gets (GAME-31 – GAME-34)", () => {
-  const map = (
-    atmosphere: Partial<{ clouds: boolean; flyers: boolean; fog: boolean }> = {},
-    borders = [square],
-  ) => ({
-    atmosphere: { clouds: true, flyers: true, fog: true, ...atmosphere },
-    obstacles: { borders },
+describe("which effects a map gets (GAME-31, GAME-32, GAME-34)", () => {
+  const map = (atmosphere: Partial<{ clouds: boolean; flyers: boolean }> = {}) => ({
+    atmosphere: { clouds: true, flyers: true, ...atmosphere },
   });
   const flyer = { size: { width: 8, height: 8 }, flying: { east: [], west: [] } };
   const flyers = [flyer];
 
   it("[GAME-34] every effect is on by default", () => {
-    expect(atmospherePlan(map(), { flyers }, false)).toEqual({
-      fog: true,
-      clouds: true,
-      flyers: true,
-    });
+    expect(atmospherePlan(map(), { flyers }, false)).toEqual({ clouds: true, flyers: true });
   });
 
   it("[GAME-34] a map property switches one effect off, and the others stay", () => {
     expect(atmospherePlan(map({ clouds: false }), { flyers }, false)).toEqual({
-      fog: true,
       clouds: false,
       flyers: true,
     });
     expect(atmospherePlan(map({ flyers: false }), { flyers }, false)).toEqual({
-      fog: true,
       clouds: true,
-      flyers: false,
-    });
-    expect(atmospherePlan(map({ fog: false }), { flyers }, false)).toEqual({
-      fog: false,
-      clouds: true,
-      flyers: true,
-    });
-    expect(
-      atmospherePlan(map({ clouds: false, flyers: false, fog: false }), { flyers }, false),
-    ).toEqual({
-      fog: false,
-      clouds: false,
       flyers: false,
     });
   });
 
-  it("[GAME-33] a map without a border has no fog", () => {
-    expect(atmospherePlan(map({}, []), { flyers }, false).fog).toBe(false);
+  it("[GAME-34] there is no fog in the plan, whatever the map has (GAME-33 is withdrawn)", () => {
+    expect(Object.keys(atmospherePlan(map(), { flyers }, false)).sort()).toEqual([
+      "clouds",
+      "flyers",
+    ]);
   });
 
   it("[GAME-32] without a flyer in the world there are no flyers", () => {
-    expect(atmospherePlan(map(), { flyers: [] }, false)).toEqual({
-      fog: true,
-      clouds: true,
-      flyers: false,
-    });
+    expect(atmospherePlan(map(), { flyers: [] }, false)).toEqual({ clouds: true, flyers: false });
   });
 
-  it("[GAME-34] with reduced motion there are no clouds and no flyers, and the fog stays", () => {
-    expect(atmospherePlan(map(), { flyers }, true)).toEqual({
-      fog: true,
-      clouds: false,
-      flyers: false,
-    });
+  it("[GAME-34] with reduced motion there are no clouds and no flyers", () => {
+    expect(atmospherePlan(map(), { flyers }, true)).toEqual({ clouds: false, flyers: false });
+  });
+
+  it("[GAME-55] the mist colour is (223, 230, 233) in both spellings", () => {
+    expect(MIST_COLOUR).toEqual({ r: 223, g: 230, b: 233 });
+    expect(MIST_CSS).toBe("#dfe6e9");
   });
 });

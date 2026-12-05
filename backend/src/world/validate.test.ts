@@ -1719,17 +1719,31 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     expectRefused(files, "flyer_frame");
   });
 
-  it("[GAME-34] the map properties clouds, flyers and fog are switches: booleans, no warning, and anything else is refused", () => {
+  it("[GAME-34] the map properties clouds and flyers are switches: booleans, no warning, and anything else is refused", () => {
     expectAccepted(world());
     const saal = read(world(), "maps/saal.json");
     const names = (saal.properties as Json[]).map((property) => property.name);
-    expect(names).toEqual(expect.arrayContaining(["clouds", "flyers", "fog"]));
+    expect(names).toEqual(expect.arrayContaining(["clouds", "flyers"]));
+    expect(names).not.toContain("fog");
     const result = checkWorldPackage(archive(world()));
     expect(result.findings.some((finding) => finding.code === "property_unknown")).toBe(false);
     const text = edit(world(), "maps/garten.json", (m) => {
-      (m.properties as Json[]).push({ name: "fog", type: "string", value: "aus" });
+      (m.properties as Json[]).push({ name: "flyers", type: "string", value: "aus" });
     });
     expectRefused(text, "map_property");
+  });
+
+  it("[MAP-20][GAME-34] the old switch fog is an unknown map property: a warning, and it switches nothing (GAME-33 is withdrawn)", () => {
+    const old = edit(world(), "maps/garten.json", (m) => {
+      (m.properties as Json[]).push({ name: "fog", type: "bool", value: false });
+    });
+    const result = checkWorldPackage(archive(old));
+    expect(result.ok).toBe(true);
+    expect(
+      result.findings.some(
+        (finding) => finding.code === "property_unknown" && finding.file === "maps/garten.json",
+      ),
+    ).toBe(true);
   });
 
   it("[GAME-34] the old switch birds is an unknown map property: a warning, and it switches nothing", () => {
@@ -2284,6 +2298,53 @@ describe("format version 3: walls that mark a hit (MAP-28, GAME-49)", () => {
     expect(
       checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
     ).toEqual([]);
+  });
+});
+
+describe("format version 4: a marked border (MAP-36, GAME-49)", () => {
+  /** The world with the border of a map given the property `visible`. */
+  const borderVisible = (file: string, value: unknown): Files =>
+    edit(world(), file, (m) => {
+      const border = allObjects(m.layers as Json[]).find((item) => item.type === "border");
+      if (border === undefined) throw new Error("no border");
+      setProperty(border, "visible", value, typeof value === "boolean" ? "bool" : "string");
+    });
+
+  it("[MAP-36] the test world's church has a marked border and its garden an unmarked one, both without a warning", () => {
+    const has = (file: string): unknown =>
+      allObjects(read(world(), file).layers as Json[]).find((item) => item.type === "border")
+        ?.properties;
+    expect(has("maps/kirche.json")).toEqual([{ name: "visible", type: "bool", value: true }]);
+    expect(has("maps/garten.json")).toEqual([]);
+    expectAccepted(world());
+    expect(
+      checkWorldPackage(archive(world())).findings.filter((f) => f.code === "property_unknown"),
+    ).toEqual([]);
+  });
+
+  it("[MAP-36] accepts visible true and false on a border without a warning", () => {
+    for (const value of [true, false]) {
+      const files = borderVisible("maps/garten.json", value);
+      expectAccepted(files);
+      expect(
+        checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
+      ).toEqual([]);
+    }
+  });
+
+  it("[MAP-36] refuses a visible on a border that is not true or false", () => {
+    expectRefused(borderVisible("maps/garten.json", "yes"), "map_property");
+  });
+
+  it("[MAP-36] on other object types visible stays unknown: a warning", () => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
+      const spawn = allObjects(m.layers as Json[]).find((item) => item.type === "spawn");
+      if (spawn === undefined) throw new Error("no spawn");
+      setProperty(spawn, "visible", true, "bool");
+    });
+    expect(
+      checkWorldPackage(archive(files)).findings.some((f) => f.code === "property_unknown"),
+    ).toBe(true);
   });
 });
 

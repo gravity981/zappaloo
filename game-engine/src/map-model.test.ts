@@ -615,6 +615,38 @@ describe("walls that mark a hit (MAP-28, GAME-49)", () => {
     expect(map.obstacles.solids).toContain(map.wallMarks[0]);
   });
 
+  it("[MAP-36] a border with visible: true is marked; one without it, or with another value, is not; all of them still bound", () => {
+    const border = (id: number, properties: unknown[]) => ({
+      id,
+      name: "",
+      type: "border",
+      x: 0,
+      y: 0,
+      polygon: [
+        { x: 0, y: 0 },
+        { x: 80, y: 0 },
+        { x: 80, y: 80 },
+        { x: 0, y: 80 },
+      ],
+      properties,
+    });
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          border(21, visible(true)),
+          border(22, []),
+          border(23, visible(false)),
+          border(24, visible("yes")),
+        ],
+      }),
+    );
+    expect(map.obstacles.borders).toHaveLength(4);
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.obstacles.borders).toContain(map.wallMarks[0]);
+    expect(map.obstacles.solids).toHaveLength(0);
+  });
+
   it("[MAP-28] without the property nothing is marked", () => {
     expect(parseMap("kirche", tiledMap()).wallMarks).toHaveLength(0);
   });

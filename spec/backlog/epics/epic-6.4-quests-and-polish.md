@@ -361,7 +361,7 @@ World format 4 (decision 21). Extends 6.4f.1 before v4.0.0 is released; independ
 Requirements: GAME-54 and MAP-35 (implemented in this story; removed from the "not yet implemented" list).
 Re-verified: GAME-34, GAME-42, MAP-32.
 
-### Story 6.4q – The border is marked, the fog goes, the background is mist
+### Story 6.4q – The border is marked, the fog goes, the background is mist — Done (2026-12-03)
 
 World format 4 (decision 22). Extends 6.4f.1 and 6.4p before v4.0.0 is released; best built before or with 6.4p, which relies on the mist background. The world project's maps `brig` and `haselmattenstrasse` have a border and now have fog; after this story they end in a marked edge against mist.
 - **The border is the inverse of a wall:** its behaviour stays (the outline blocks in both directions, the inside is walkable, collision unchanged, GAME-02). New: the optional boolean property `visible` on a `border` object, as on a `collision` object (MAP-28); `true` shows the marker of GAME-49 while the player is near the outline: the red line along a stretch of one tile width to each side of the nearest point and, behind it on the side away from the player, the striped band. For a border, the player is inside, so the band lies **outside** the polygon. To check in the preview with the first test (the marker code takes the side from the player's position, not from the polygon being solid): the band on the wrong side of a border is a bug of this story.
@@ -372,8 +372,10 @@ World format 4 (decision 22). Extends 6.4f.1 and 6.4p before v4.0.0 is released;
 - **Tests:** validator tests (`visible` on a border true, false, not a boolean; `fog` now unknown); engine unit tests of the marker for a border (red line near it from the inside, the band outside, no marker without `visible`, none when the player is far); atmosphere tests without a fog (`fog` removed from the plan and the state); an e2e test that a map's edge shows the marker when the player walks to it and that the background is mist; a manual check on the iPhone.
 - **Spec:** GAME-33 withdrawn when the story is built; GAME-55 (new: the mist background of every map) and MAP-36 (new: `visible` on a border) are in the requirement tables and on the "not yet implemented" list until then; MAP-28 and GAME-49 (changed: also for a border), MAP-20 and GAME-34 (changed: no `fog`), the fog paragraph of "Atmosphere" removed, the object type table, 14.2 ("Border: …").
 
-Requirements: GAME-55 and MAP-36 (new, added to the spec on 2026-12-03 and listed as not yet implemented until the story is built); GAME-33 (withdrawn when the story is built); MAP-28, GAME-49, MAP-20 and GAME-34 (changed).
+Requirements: GAME-55 and MAP-36 (new, built and off the "not yet implemented" list); GAME-33 (withdrawn); MAP-28, GAME-49, MAP-20 and GAME-34 (changed).
 Re-verified: GAME-02, GAME-42.
+
+**Built as decided.** The marker code needed no change: it takes the stripe side from the player's position, so a border (the player inside) gets its band outside. Test world: the church's border is marked, the garden's is not. The test hook gained `background` (the camera colour). Open for the project owner: the check on the iPhone, and marking the borders of `brig` and `haselmattenstrasse` in the world project.
 
 ## Report
 
