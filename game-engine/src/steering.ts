@@ -65,8 +65,12 @@ export class SteeringGesture {
     return press.steering ? { kind: "steered" } : { kind: "tap", point };
   }
 
-  /** Ends the press without a tap: `pointercancel`, the pointer leaving the game, a lost focus, a held player. */
-  cancel(): void {
+  /**
+   * Ends the press without a tap: `pointercancel`, the pointer leaving the game, a lost focus, a held player. With the
+   * `id` of a pointer, only that pointer's cancel ends the press: another finger's cancel leaves it (GAME-53).
+   */
+  cancel(id?: number): void {
+    if (id !== undefined && this.#press?.id !== id) return;
     this.#press = undefined;
   }
 

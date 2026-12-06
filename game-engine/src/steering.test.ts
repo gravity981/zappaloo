@@ -134,6 +134,15 @@ describe("hold to steer", () => {
     expect(gesture.direction(feet)).toBeUndefined();
   });
 
+  it("[GAME-53] a cancel of another pointer leaves the steering press; only the steering pointer's cancel ends it", () => {
+    const gesture = new SteeringGesture();
+    gesture.down(1, "touch", { x: 0, y: 0 }, 0);
+    gesture.cancel(2);
+    expect(gesture.pressed).toBe(true);
+    gesture.cancel(1);
+    expect(gesture.pressed).toBe(false);
+  });
+
   it("[GAME-53] only the first finger steers: a second one is ignored, and cannot end the first", () => {
     const gesture = new SteeringGesture();
     expect(gesture.down(1, "touch", { x: 0, y: 0 }, 0)).toBe(true);

@@ -502,9 +502,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.#suppressClick) event.stopPropagation();
   };
 
-  /** The press ends without a tap: `pointercancel`, the pointer leaving the game, a lost window focus, a held player. */
+  /** The press ends without a tap: the pointer leaving the game, a lost window focus, a held player. */
   readonly #cancelSteering = (): void => {
     this.#steering.cancel();
+    this.#showJoystick();
+  };
+  /** A `pointercancel` ends the press only for the pointer that steers: another finger's cancel leaves it (GAME-53). */
+  readonly #onPointerCancel = (event: PointerEvent): void => {
+    this.#steering.cancel(event.pointerId);
     this.#showJoystick();
   };
 
@@ -898,7 +903,7 @@ export class WorldScene extends Phaser.Scene {
       window.removeEventListener("pointerdown", this.#onPointerDown, true);
       window.removeEventListener("pointermove", this.#onPointerMove, true);
       window.removeEventListener("pointerup", this.#onPointerUp, true);
-      window.removeEventListener("pointercancel", this.#cancelSteering, true);
+      window.removeEventListener("pointercancel", this.#onPointerCancel, true);
       window.removeEventListener("click", this.#onClickCapture, true);
       window.removeEventListener("blur", this.#cancelSteering);
       this.#joystick?.destroy();
@@ -2616,7 +2621,7 @@ export class WorldScene extends Phaser.Scene {
     window.addEventListener("pointerdown", this.#onPointerDown, true);
     window.addEventListener("pointermove", this.#onPointerMove, true);
     window.addEventListener("pointerup", this.#onPointerUp, true);
-    window.addEventListener("pointercancel", this.#cancelSteering, true);
+    window.addEventListener("pointercancel", this.#onPointerCancel, true);
     window.addEventListener("click", this.#onClickCapture, true);
     window.addEventListener("blur", this.#cancelSteering);
     window.addEventListener("keydown", this.#onKeyDown);
