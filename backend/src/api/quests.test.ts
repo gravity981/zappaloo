@@ -147,6 +147,25 @@ describe("the quest editor (QST-01)", () => {
     ]);
   });
 
+  it("[QST-01] a quest created after deletions goes last: its position follows the last one, not the number of quests (Q3)", async () => {
+    const { ctx, admin } = await setup();
+    // Talk tasks only: a collectible belongs to one quest, and the quests here need none.
+    const talk = (title: string) =>
+      rings({
+        title,
+        start: null,
+        stages: [{ name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] }],
+      });
+    const ids: string[] = [];
+    for (const title of ["A", "B", "C", "D"]) ids.push(await idOf(ctx, admin, talk(title)));
+    // A and B go: C and D keep their positions 2 and 3, so the number of quests (2) is no place for E.
+    for (const id of ids.slice(0, 2)) {
+      await ctx.app.inject({ method: "DELETE", url: `${PATH}/${id}`, headers: admin });
+    }
+    await idOf(ctx, admin, talk("E"));
+    expect((await list(ctx, admin)).quests.map((quest) => quest.title)).toEqual(["C", "D", "E"]);
+  });
+
   it("[QST-01] the stage dialogues are stored per state and NPC, a dialogue or 'normal action'", async () => {
     const { ctx, admin } = await setup();
     const dialogue = bodyOf<{ id: string }>(

@@ -399,7 +399,7 @@ export class QuestService {
     const id = randomUUID();
     this.#database.db.transaction((tx) => {
       const count = tx
-        .select({ id: quests.id })
+        .select({ id: quests.id, position: quests.position })
         .from(quests)
         .where(eq(quests.eventId, eventId))
         .all();
@@ -414,7 +414,8 @@ export class QuestService {
         .values({
           eventId,
           id,
-          position: count.length,
+          // After the last one: deleting a quest leaves gaps, so the count would not be a free place (Q3).
+          position: count.reduce((next, row) => Math.max(next, row.position + 1), 0),
           title: input.title,
           startMapId: input.start?.map ?? null,
           startNpcName: input.start?.object ?? null,
