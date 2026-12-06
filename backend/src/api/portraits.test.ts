@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Portrait, PortraitsResponse } from "@zappaloo/shared";
 import { auditLog } from "../database/schema.ts";
+import { buildTestWorld } from "../world/build.ts";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 
@@ -195,6 +196,30 @@ describe("the portrait library (CNT-11)", () => {
     expect((await replace(ctx, admin, id, Buffer.from("hallo"))).statusCode).toBe(415);
     expect((await replace(ctx, admin, id, await picture(600, 8))).statusCode).toBe(413);
     expect((await replace(ctx, admin, 999, await picture(8, 8))).statusCode).toBe(404);
+  });
+
+  it("[CNT-11] a guest gets no portrait while guest access to the world is off (403); an admin still gets it", async () => {
+    const { ctx, admin, guest } = await setup();
+    await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world",
+      headers: { ...admin, "content-type": "application/vnd.zappaloo.world" },
+      payload: buildTestWorld(),
+    });
+    const setAccess = (enabled: boolean) =>
+      ctx.app.inject({
+        method: "PUT",
+        url: "/api/admin/world/guest-access",
+        headers: admin,
+        payload: { enabled },
+      });
+    expect((await setAccess(true)).statusCode).toBe(200);
+    const made = (await add(ctx, admin, "Pfarrer", await picture(8, 8))).json<Portrait>();
+    const url = `/api/portraits/${String(made.id)}/picture`;
+    expect((await ctx.app.inject({ url, headers: guest })).statusCode).toBe(200);
+    expect((await setAccess(false)).statusCode).toBe(200);
+    expect((await ctx.app.inject({ url, headers: guest })).statusCode).toBe(403);
+    expect((await ctx.app.inject({ url, headers: admin })).statusCode).toBe(200);
   });
 
   it("[CNT-11] only admins keep the portraits, a guest needs world access to read a picture, and every change is audited with ids only", async () => {
