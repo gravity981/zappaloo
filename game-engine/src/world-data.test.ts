@@ -421,6 +421,9 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           size: { width: 8, height: 8 },
           east: ["ambient/flyers/bird/fly-east.png"],
           west: ["ambient/flyers/bird/fly-west.png"],
+          sound: true,
+          soundRadius: 6,
+          soundVolume: 0.5,
         },
         airplane: {
           size: { width: 48, height: 16 },
@@ -457,8 +460,20 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       size: { width: 48, height: 16 },
       flying: { east: [], west: ["frame:$flyer/airplane:west.png"] },
       path: "grid",
+      soundRadius: 10,
+      soundVolume: 1,
     });
     expect(bird?.path).toBe("level");
+    // The bird has a sound (6.4s): a key of its own among the audio files, resolved like them; the airplane is silent.
+    expect(bird?.sound).toBe("ambient/flyers/bird/sound.mp3");
+    expect(airplane?.sound).toBeUndefined();
+    expect(bird?.soundRadius).toBe(6);
+    expect(airplane?.soundRadius).toBe(10);
+    expect(bird?.soundVolume).toBe(0.5);
+    expect(airplane?.soundVolume).toBe(1);
+    expect(world.audio.get("ambient/flyers/bird/sound.mp3")).toBe(
+      "/w/ambient/flyers/bird/sound.mp3",
+    );
     // Packed pictures are frames of their pages; the pages they use are loaded, an unused one is not.
     expect(world.atlases.frames.get("frame:guest:walk-south.png")).toEqual({
       texture: "atlas:atlas/figure-guest-1.png",

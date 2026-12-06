@@ -1624,6 +1624,31 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     expectAccepted(more);
   });
 
+  it("[GAME-32][MAP-27] a flyer may have a sound.mp3: an MP3 of at most 3 MB, in an animated or a still flyer's folder", () => {
+    const files = world();
+    expect(files[`${PLANE}sound.mp3`]).toBeDefined();
+    expectAccepted(files);
+    // The bird, an animated flyer, may have one too.
+    const bird = world();
+    bird["ambient/flyers/bird/sound.mp3"] = silentMp3(1);
+    expectAccepted(bird);
+    const notMp3 = world();
+    notMp3[`${PLANE}sound.mp3`] = encodePng(4, 4, [0, 0, 0]);
+    expect(expectRefused(notMp3, "flyer_sound").map((finding) => finding.file)).toContain(
+      `${PLANE}sound.mp3`,
+    );
+    const large = world();
+    large[`${PLANE}sound.mp3`] = silentMp3(200);
+    expectRefused(large, "flyer_sound");
+    const fits = world();
+    fits[`${PLANE}sound.mp3`] = silentMp3(180);
+    expectAccepted(fits);
+    // A sound in a folder that is no flyer's is not part of the layout.
+    const beside = world();
+    beside["ambient/sound.mp3"] = silentMp3(1);
+    expectRefused(beside, "file_not_in_layout");
+  });
+
   it("[GAME-32] a still flyer flies one direction or two: a picture for east, for west or for both", () => {
     const without = (...removed: string[]): Files =>
       Object.fromEntries(Object.entries(world()).filter(([path]) => !removed.includes(path)));
@@ -1713,7 +1738,18 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
     expectAccepted(without);
     expectRefused(flight({ path: "diagonal" }), "flyer_path");
     expectRefused(flight({ path: "grid", angle: 45 }), "flyer_path");
-    expectRefused(flight({}), "flyer_path");
+    // Both fields are optional (6.4s): an empty file or one with a radius only is fine, a wrong radius is not.
+    expectAccepted(flight({}));
+    expectAccepted(flight({ radius: 12 }));
+    expectAccepted(flight({ path: "grid", radius: 0.5 + 0.5 }));
+    expectAccepted(flight({ radius: 64 }));
+    expectAccepted(flight({ volume: 0 }));
+    expectAccepted(flight({ path: "grid", radius: 12, volume: 0.8 }));
+    expectRefused(flight({ volume: 1.5 }), "flyer_path");
+    expectRefused(flight({ volume: -0.1 }), "flyer_path");
+    expectRefused(flight({ radius: 0.5 }), "flyer_path");
+    expectRefused(flight({ radius: 65 }), "flyer_path");
+    expectRefused(flight({ radius: "far" }), "flyer_path");
     const broken = world();
     broken[`${PLANE}flyer.json`] = Buffer.from("{ not json");
     expectRefused(broken, "flyer_path");

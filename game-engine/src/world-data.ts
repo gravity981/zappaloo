@@ -5,6 +5,7 @@ import {
   worldAtlasIndexSchema,
   WORLD_DIRECTIONS,
   WORLD_AUDIO_DIR,
+  WORLD_FLYER_SOUND,
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
@@ -40,6 +41,12 @@ export interface FlyerData {
   flying: { east: string[]; west: string[] };
   /** How it flies (story 6.4o): straight across the view, or along the map's grid axis. */
   path: "level" | "grid";
+  /** The key of its sound in `LoadedWorld.audio` (story 6.4s): its `sound.mp3`; none for a silent flyer. */
+  sound?: string;
+  /** How far its sound carries, in tiles (story 6.4s). */
+  soundRadius: number;
+  /** How loud its sound is at the flyer, 0 to 1. */
+  soundVolume: number;
 }
 
 /** A picture packed into an atlas (MAP-30): the texture of its page and its rectangle there. */
@@ -109,6 +116,8 @@ export interface WorldSource {
 
 /** The texture key prefix of a flyer's frames, `$flyer/<name>`: a figure id is a valid id, so it cannot clash with one. */
 const flyerId = (name: string): string => `$flyer/${name}`;
+/** The key of a flyer's sound among the audio files: its path in the package (a name in `audio/` has no slash, so no clash). */
+const flyerSoundId = (name: string): string => `${FLYER_FOLDER}/${name}/${WORLD_FLYER_SOUND}`;
 /** The folder of the flyers in the package. */
 const FLYER_FOLDER = "ambient/flyers";
 
@@ -187,6 +196,9 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
         size: frames.size,
         flying: { east: frames.east.map(key), west: frames.west.map(key) },
         path: frames.path,
+        soundRadius: frames.soundRadius,
+        soundVolume: frames.soundVolume,
+        ...(frames.sound ? { sound: flyerSoundId(name) } : {}),
       });
     }
   }
@@ -253,7 +265,12 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
             item.collectible?.sound === undefined ? [] : [item.collectible.sound.file],
           ),
         ])
-        .map((name) => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)]),
+        .map((name): [string, string] => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)])
+        .concat(
+          flyers.flatMap((flyer): [string, string][] =>
+            flyer.sound === undefined ? [] : [[flyer.sound, source.resolveAsset(flyer.sound)]],
+          ),
+        ),
     ),
     collected: new Set(summary.collected.map((item) => `${item.map}/${item.object}`)),
     hidden: new Set(summary.hiddenCollectibles.map((item) => `${item.map}/${item.object}`)),

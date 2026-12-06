@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { filesOf, groundDistance, musicPlaysOn, soundGain, startsOnce } from "./sound-mix.ts";
+import {
+  filesOf,
+  flyerSoundGain,
+  groundDistance,
+  musicPlaysOn,
+  soundGain,
+  startsOnce,
+} from "./sound-mix.ts";
 
 const TILE = { width: 64, height: 32 };
 
@@ -24,6 +31,24 @@ describe("the rules of the game's sound", () => {
     expect(soundGain(50, 100, 0.8)).toBeCloseTo(0.4);
     expect(soundGain(100, 100, 1)).toBe(0);
     expect(soundGain(150, 100, 1)).toBe(0);
+  });
+
+  it("[GAME-32][GAME-48] a flyer's sound is at full volume above the player and fades linearly to silence at its radius, measured on the ground", () => {
+    const player = { x: 500, y: 300 };
+    expect(flyerSoundGain(player, player, TILE, 10, 1)).toBe(1);
+    // Five tiles along a tile axis is half the radius of ten.
+    expect(flyerSoundGain({ x: 500 + 5 * 32, y: 300 + 5 * 16 }, player, TILE, 10, 1)).toBeCloseTo(
+      0.5,
+    );
+    expect(flyerSoundGain({ x: 500 + 10 * 32, y: 300 + 10 * 16 }, player, TILE, 10, 1)).toBe(0);
+    expect(flyerSoundGain({ x: 5000, y: 300 }, player, TILE, 10, 1)).toBe(0);
+    // The same place is louder with a larger radius: each flyer has its own.
+    const place = { x: 500 + 5 * 32, y: 300 + 5 * 16 };
+    expect(flyerSoundGain(place, player, TILE, 20, 1)).toBeCloseTo(0.75);
+    expect(flyerSoundGain(place, player, TILE, 4, 1)).toBe(0);
+    // The volume is its loudness at the flyer: half of it halves the gain everywhere.
+    expect(flyerSoundGain(place, player, TILE, 20, 0.5)).toBeCloseTo(0.375);
+    expect(flyerSoundGain(player, player, TILE, 10, 0)).toBe(0);
   });
 
   it("[GAME-48] a sound that does not loop starts on each entry into its range, not while it still plays", () => {

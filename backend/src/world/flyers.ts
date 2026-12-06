@@ -12,11 +12,14 @@ import {
   WORLD_FLYER_FOLDER,
   WORLD_FLYER_FRAME_PATTERN,
   WORLD_FLYER_METADATA,
+  WORLD_FLYER_SOUND,
   WORLD_FLYER_STILL_FOLDERS,
   WORLD_FLYER_STILLS,
   WORLD_LIMITS,
 } from "@zappaloo/shared";
+import { megabytes } from "../packages/archive.ts";
 import type { PngSize } from "../packages/png.ts";
+import { isMp3 } from "./audio.ts";
 import { errorFinding, zodDetail } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
 
@@ -60,6 +63,12 @@ export function checkFlyers(
       : checkStill(images, folder, paths, label);
     findings.push(...flyer.findings);
     for (const path of flyer.named) named.add(path);
+    const sound = `${folder}${WORLD_FLYER_SOUND}`;
+    const soundBytes = files.get(sound);
+    if (soundBytes !== undefined) {
+      named.add(sound);
+      findings.push(...checkSound(soundBytes, sound, label));
+    }
     const flight = `${folder}${WORLD_FLYER_FILE}`;
     if (files.has(flight)) {
       named.add(flight);
@@ -79,6 +88,22 @@ export function checkFlyers(
 interface FlyerResult {
   findings: WorldFinding[];
   named: Set<string>;
+}
+
+/** The `sound.mp3` of a flyer (story 6.4s): an MP3 of at most the size of a file in `audio/`. */
+function checkSound(bytes: Buffer, path: string, label: string): WorldFinding[] {
+  if (!isMp3(bytes)) return [errorFinding(path, "flyer_sound", "not an MP3 file", label)];
+  if (bytes.length > WORLD_LIMITS.audio.fileBytes) {
+    return [
+      errorFinding(
+        path,
+        "flyer_sound",
+        `larger than ${megabytes(WORLD_LIMITS.audio.fileBytes)} MB`,
+        label,
+      ),
+    ];
+  }
+  return [];
 }
 
 /** The `flyer.json` of a flyer (story 6.4o): exactly the field `path`, `level` or `grid`. */

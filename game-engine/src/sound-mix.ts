@@ -40,6 +40,17 @@ export function soundGain(distance: number, radius: number, volume: number): num
   return volume * (1 - distance / radius);
 }
 
+/** The gain of a flyer's sound with the flyer at `flyer` and the player at `player` (map pixels), as a `sound` object's, with the flyer's `radius` in tiles and `volume` (story 6.4s). */
+export function flyerSoundGain(
+  flyer: Point,
+  player: Point,
+  size: TileSize,
+  radius: number,
+  volume: number,
+): number {
+  return soundGain(groundDistance(flyer, player, size), radius, volume);
+}
+
 /**
  * Whether a sound that does not loop starts now (GAME-48): when the player comes into its range from outside, and not
  * again while it still plays. A player who enters the map inside the range was outside before (`wasInRange` false).

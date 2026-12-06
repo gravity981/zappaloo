@@ -320,6 +320,8 @@ export const WORLD_FLYER_STILLS = { east: "east.png", west: "west.png" } as cons
 export const WORLD_FLYER_STILL_FOLDERS = { east: "east/", west: "west/" } as const;
 /** The name of a frame of a still flyer in its direction's folder: a number from 0 up and `.png`. */
 export const WORLD_FLYER_FRAME_PATTERN = /^(0|[1-9][0-9]{0,2})\.png$/;
+/** The optional sound of a flyer, in its folder (story 6.4s): an MP3 that plays, fading with the distance, while the flyer is in flight. */
+export const WORLD_FLYER_SOUND = "sound.mp3";
 /** The optional file of a flyer, in its folder: how it flies (story 6.4o). */
 export const WORLD_FLYER_FILE = "flyer.json";
 
@@ -327,10 +329,27 @@ export const WORLD_FLYER_FILE = "flyer.json";
 export const WORLD_FLYER_PATHS = ["level", "grid"] as const;
 export type WorldFlyerPath = (typeof WORLD_FLYER_PATHS)[number];
 
-/** `ambient/flyers/<name>/flyer.json` (story 6.4o): the flight path of an animated or a still flyer. */
+/** How far a flyer's sound carries when `flyer.json` gives no `radius`, in tiles on the ground (story 6.4s). */
+export const WORLD_FLYER_SOUND_RADIUS = 10;
+
+/**
+ * `ambient/flyers/<name>/flyer.json` (stories 6.4o and 6.4s): how an animated or a still flyer flies (`path`, default
+ * `level`) and how its sound plays: how far it carries (`radius` in tiles, default 10) and how loud it is at the flyer
+ * (`volume` from 0 to 1, default 1), both as a `sound` object's.
+ */
 export const worldFlyerSchema = z.strictObject({
   $schema: z.string().optional(),
-  path: z.enum(WORLD_FLYER_PATHS),
+  path: z.enum(WORLD_FLYER_PATHS).optional(),
+  radius: z
+    .number()
+    .min(WORLD_LIMITS.audio.radius.min)
+    .max(WORLD_LIMITS.audio.radius.max)
+    .optional(),
+  volume: z
+    .number()
+    .min(WORLD_LIMITS.audio.volume.min)
+    .max(WORLD_LIMITS.audio.volume.max)
+    .optional(),
 });
 export type WorldFlyer = z.infer<typeof worldFlyerSchema>;
 

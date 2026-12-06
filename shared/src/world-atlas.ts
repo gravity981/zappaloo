@@ -5,7 +5,7 @@
 // index names every page, the rectangle of every packed picture by its package path, and the frame lists of the
 // figures and of the flyers, so that neither the game nor the figure picker reads the metadata files.
 import { z } from "zod";
-import { WORLD_DIRECTIONS } from "./world.ts";
+import { WORLD_DIRECTIONS, WORLD_FLYER_SOUND_RADIUS } from "./world.ts";
 
 /** The folder of all atlases in an import. */
 export const WORLD_ATLAS_ROOT = "atlas/";
@@ -67,6 +67,12 @@ export const worldAtlasFlyerSchema = z.strictObject({
   west: z.array(z.string()),
   /** The flight path (story 6.4o): `level` unless the flyer has a `flyer.json` that says `grid`. */
   path: z.enum(["level", "grid"]).default("level"),
+  /** Whether the flyer has a `sound.mp3` in its folder (story 6.4s). */
+  sound: z.boolean().default(false),
+  /** How far its sound carries, in tiles (`radius` of its `flyer.json`, story 6.4s). */
+  soundRadius: z.number().default(WORLD_FLYER_SOUND_RADIUS),
+  /** How loud its sound is at the flyer, 0 to 1 (`volume` of its `flyer.json`, story 6.4s). */
+  soundVolume: z.number().default(1),
 });
 
 /** `atlas/index.json`. A picture that is not listed (larger than a page, or of a sheet tileset) is a single file. */

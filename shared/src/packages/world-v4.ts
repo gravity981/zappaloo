@@ -2,7 +2,7 @@
 // the rules of the format. The validator checks packages against it, and the document `world-v4.md` is
 // generated from it by `npm run schemas`. The platform reads this version only (epic 6.3, MAP-31): format version 2
 // was dropped in v4.0.0, and the change history below keeps what led to the version.
-import { WORLD_LIMITS, WORLD_PNG_NAME_PATTERN } from "../world.ts";
+import { WORLD_FLYER_SOUND_RADIUS, WORLD_LIMITS, WORLD_PNG_NAME_PATTERN } from "../world.ts";
 import type { WorldFindingCode } from "./codes.ts";
 import type { LayoutEntry, PackageDefinition, RuleDefinition } from "./definition.ts";
 
@@ -24,7 +24,7 @@ const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
     scope: "validator",
     severity: "error",
     requirements: ["MAP-20", "GAME-32"],
-    text: "An animated or a still flyer may have a `flyer.json` with exactly the field `path`, `level` or `grid`. A flyer without it flies `level`, as before: straight across the view. `grid` makes the flight follow the grid axis of the map that runs downward in the flight's direction, at the slope `tileHeight / tileWidth` of the map's grid (`east`: to the right and down, `west`: to the left and down), which is the direction a flyer drawn from above at 45° points in. The horizontal speed is the same for both.",
+    text: "An animated or a still flyer may have a `flyer.json` with the optional fields `path`, `level` or `grid`, `radius` (a number of tiles) and `volume` (a number from 0 to 1), the last two as in `flyer.sound`; no other field. A flyer without it, or without `path`, flies `level`, as before: straight across the view. `grid` makes the flight follow the grid axis of the map that runs downward in the flight's direction, at the slope `tileHeight / tileWidth` of the map's grid (`east`: to the right and down, `west`: to the left and down), which is the direction a flyer drawn from above at 45° points in. The horizontal speed is the same for both.",
     codes: ["flyer_path"],
   },
   {
@@ -44,6 +44,15 @@ const FLYER_RULES: RuleDefinition<WorldFindingCode>[] = [
     codes: ["flyer_still"],
   },
 ];
+
+const FLYER_SOUND_RULE: RuleDefinition<WorldFindingCode> = {
+  id: "flyer.sound",
+  scope: "validator",
+  severity: "error",
+  requirements: ["MAP-20", "GAME-32"],
+  text: `A flyer may have a \`sound.mp3\` in its folder: an MP3 as in \`audio/\` (an MPEG audio frame of layer III at its start or right after an ID3v2 tag) of at most ${String(WORLD_LIMITS.audio.fileBytes / 1024 / 1024)} MB. It plays in a loop while the flyer is in flight and fades with the distance on the ground between the flyer and the player, as a \`sound\` object does: full volume at the flyer, falling to silence at the \`radius\` of its \`flyer.json\` (${range(WORLD_LIMITS.audio.radius.min, WORLD_LIMITS.audio.radius.max)} tiles, decimals allowed, default ${String(WORLD_FLYER_SOUND_RADIUS)}), and its loudness at the flyer is the \`volume\` of its \`flyer.json\` (${range(WORLD_LIMITS.audio.volume.min, WORLD_LIMITS.audio.volume.max)}, default 1) times the file's own; nothing plays without sound or with reduced motion. A flyer without \`sound.mp3\` is silent.`,
+  codes: ["flyer_sound"],
+};
 
 const NPC_RULES: RuleDefinition<WorldFindingCode>[] = [
   {
@@ -110,8 +119,17 @@ const AMBIENT_LAYOUT: LayoutEntry[] = [
     required: false,
     many: true,
     purpose:
-      'How the flyer flies: `{ "path": "level" }` (the default, straight across the view) or `{ "path": "grid" }` (along the map\'s grid axis that runs downward in its direction). Animated and still flyers alike.',
+      'How the flyer flies: `{ "path": "level" }` (the default, straight across the view) or `{ "path": "grid" }` (along the map\'s grid axis that runs downward in its direction), and `{ "radius": 12, "volume": 0.8 }`, how far the flyer\'s `sound.mp3` carries, in tiles (default 10), and how loud it is at the flyer, 0 to 1 (default 1). All fields are optional. Animated and still flyers alike.',
     schemaFile: "world-flyer.v4.schema.json",
+  },
+  {
+    path: "ambient/flyers/<name>/sound.mp3",
+    match: /^ambient\/flyers\/[^/]+\/sound\.mp3$/,
+    kind: "mp3",
+    required: false,
+    many: true,
+    purpose:
+      "The sound of the flyer, played while it is in flight: an MP3 like those of `audio/`. Animated and still flyers alike; a flyer without it is silent.",
   },
   {
     path: "ambient/flyers/<name>/{frame}.png",
@@ -744,7 +762,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       scope: "validator",
       severity: "error",
       requirements: ["MAP-16"],
-      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `flyer.json`, `east.png` or `west.png` or a numbered frame in `east/` or `west/` of a still flyer.",
+      text: "Every PNG and metadata file in `avatar/` is named by a figure, through `figures.json` or its metadata; every file in `ambient/` belongs to a flyer: it is named by the flyer's metadata, or it is `flyer.json`, `sound.mp3`, `east.png` or `west.png` or a numbered frame in `east/` or `west/` of a still flyer.",
       codes: ["file_unreferenced"],
     },
     {
@@ -788,6 +806,7 @@ export const worldV4: PackageDefinition<WorldFindingCode> = {
       codes: ["atlas_missing"],
     },
     ...FLYER_RULES,
+    FLYER_SOUND_RULE,
     ...ANIMATION_RULES,
     ...NPC_RULES,
     ...LOADING_RULES,

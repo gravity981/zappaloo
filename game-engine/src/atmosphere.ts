@@ -6,6 +6,7 @@
 // colour, shows.
 import Phaser from "phaser";
 import { MIST_COLOUR, type AtmospherePlan } from "./atmosphere-plan.ts";
+import { gameAudioOf } from "./game-audio.ts";
 import { FlightSchedule, flyerFrame } from "./flyers.ts";
 import { bankPuffs, bankSteps, clearDiamond, type TilePicture } from "./cloud-bank.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
@@ -118,6 +119,10 @@ export class Atmosphere {
       }));
       // A grid flight follows the grid axis of the map: its slope is the tile's height over its width.
       this.#schedule = new FlightSchedule(shapes, undefined, map.size.height / map.size.width);
+      // The flyers' sounds load with the map's (story 6.4s).
+      gameAudioOf(scene.game)?.setFlyerSounds(
+        world.flyers.flatMap((flyer) => (flyer.sound === undefined ? [] : [flyer.sound])),
+      );
     }
   }
 
@@ -301,6 +306,18 @@ export class Atmosphere {
         ? []
         : (this.#world.flyers[flight.flyer]?.flying[flight.direction] ?? []);
     const first = frames[0];
+    const flyer = flight === undefined ? undefined : this.#world.flyers[flight.flyer];
+    // The flyer's sound plays while the flight lasts and follows its place in the world (story 6.4s).
+    gameAudioOf(this.#scene.game)?.updateFlyer(
+      flight === undefined || flyer?.sound === undefined || first === undefined
+        ? undefined
+        : {
+            file: flyer.sound,
+            position: { x: flight.x, y: flight.y },
+            radius: flyer.soundRadius,
+            volume: flyer.soundVolume,
+          },
+    );
     if (flight === undefined || first === undefined) {
       this.#flyerSprite?.setVisible(false);
       return;
@@ -313,6 +330,11 @@ export class Atmosphere {
   }
 
   destroy(): void {
+    if (this.#schedule !== undefined) {
+      const audio = gameAudioOf(this.#scene.game);
+      audio?.updateFlyer(undefined);
+      audio?.setFlyerSounds([]);
+    }
     this.#banks?.destroy();
     for (const sprite of this.#cloudSprites) sprite.destroy();
     this.#flyerSprite?.destroy();

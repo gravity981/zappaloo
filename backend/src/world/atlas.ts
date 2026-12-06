@@ -17,6 +17,8 @@ import {
   WORLD_FLYER_FILE,
   WORLD_FLYER_FOLDER,
   WORLD_FLYER_METADATA,
+  WORLD_FLYER_SOUND,
+  WORLD_FLYER_SOUND_RADIUS,
   WORLD_FLYER_STILL_FOLDERS,
   WORLD_FLYER_STILLS,
   WORLD_LIMITS,
@@ -131,14 +133,28 @@ function figureFrames(figure: WorldFigure, read: AtlasSource["read"]): WorldAtla
   };
 }
 
-/** The flight path of a flyer from its `flyer.json` (story 6.4o); `level` without one (the validator has refused a wrong one). */
-function flightPath(bytes: Buffer | undefined): "level" | "grid" {
-  if (bytes === undefined) return "level";
+/** The flight path and the sound radius and volume of a flyer from its `flyer.json` (stories 6.4o, 6.4s); the defaults without one (the validator has refused a wrong one). */
+function flightOf(bytes: Buffer | undefined): {
+  path: "level" | "grid";
+  soundRadius: number;
+  soundVolume: number;
+} {
+  const fallback = {
+    path: "level" as const,
+    soundRadius: WORLD_FLYER_SOUND_RADIUS,
+    soundVolume: 1,
+  };
+  if (bytes === undefined) return fallback;
   try {
     const parsed = worldFlyerSchema.safeParse(JSON.parse(bytes.toString("utf8")));
-    return parsed.success ? parsed.data.path : "level";
+    if (!parsed.success) return fallback;
+    return {
+      path: parsed.data.path ?? fallback.path,
+      soundRadius: parsed.data.radius ?? fallback.soundRadius,
+      soundVolume: parsed.data.volume ?? fallback.soundVolume,
+    };
   } catch {
-    return "level";
+    return fallback;
   }
 }
 
@@ -155,7 +171,8 @@ function flyerFrames(
   for (const name of names) {
     const folder = `${WORLD_FLYER_FOLDER}${name}/`;
     const metadata = `${folder}${WORLD_FLYER_METADATA}`;
-    const path = flightPath(read(`${folder}${WORLD_FLYER_FILE}`));
+    const { path, soundRadius, soundVolume } = flightOf(read(`${folder}${WORLD_FLYER_FILE}`));
+    const sound = read(`${folder}${WORLD_FLYER_SOUND}`) !== undefined;
     const bytes = read(metadata);
     if (bytes !== undefined) {
       const state = pixelLabFlyerSchema.parse(JSON.parse(bytes.toString("utf8"))).states[0];
@@ -164,6 +181,9 @@ function flyerFrames(
       const flying = state.frames.animations.flying;
       flyers[name] = {
         path,
+        sound,
+        soundRadius,
+        soundVolume,
         size: { width: state.character.size.width, height: state.character.size.height },
         east: flying.east.map(framePath),
         west: flying.west.map(framePath),
@@ -194,7 +214,7 @@ function flyerFrames(
     if (bytesOfPicture === undefined) continue;
     const size = pngSize(bytesOfPicture);
     if (size === undefined) continue;
-    flyers[name] = { size, east, west, path };
+    flyers[name] = { size, east, west, path, sound, soundRadius, soundVolume };
     units.push([...east, ...west]);
   }
   return { flyers, units };

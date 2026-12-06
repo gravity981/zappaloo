@@ -829,6 +829,7 @@ export class WorldScene extends Phaser.Scene {
           sounds: [],
           loaded: [],
           pickups: 0,
+          flyer: { gain: 0, playing: false },
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {

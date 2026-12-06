@@ -118,8 +118,15 @@ describe("world atlases", () => {
       east: ["ambient/flyers/airplane/east/0.png", "ambient/flyers/airplane/east/1.png"],
       west: ["ambient/flyers/airplane/west.png"],
       path: "grid",
+      sound: true,
+      soundRadius: 12,
+      soundVolume: 0.8,
     });
     expect(index.flyers.bird?.path).toBe("level");
+    // Only the airplane has a sound (6.4s).
+    expect(index.flyers.bird?.sound).toBe(false);
+    expect(index.flyers.bird?.soundRadius).toBe(10);
+    expect(index.flyers.bird?.soundVolume).toBe(1);
     for (const flyer of Object.values(index.flyers)) {
       for (const path of [...flyer.east, ...flyer.west]) {
         expect(index.pictures[path]?.atlas).toBe(`${WORLD_ATLAS_DIR}figures-1.png`);

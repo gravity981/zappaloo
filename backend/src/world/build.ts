@@ -858,7 +858,7 @@ export const AIRPLANE_SIZE = { width: 256, height: 160 };
 
 /**
  * The airplane with a banner, a still flyer (6.4f.2): a picture to the west and, to the east, two frames in a folder
- * (6.4o, the propeller turns); `flyer.json` makes it fly along the grid.
+ * (6.4o, the propeller turns); `flyer.json` makes it fly along the grid; `sound.mp3` is its engine (6.4s).
  */
 function airplane(): Record<string, Buffer> {
   const picture = (flip: boolean, propeller: boolean) =>
@@ -876,7 +876,9 @@ function airplane(): Record<string, Buffer> {
       ];
     });
   return {
-    "ambient/flyers/airplane/flyer.json": json({ path: "grid" }),
+    "ambient/flyers/airplane/flyer.json": json({ path: "grid", radius: 12, volume: 0.8 }),
+    // A silent MP3 (6.4s): the airplane has a sound, the bird does not.
+    "ambient/flyers/airplane/sound.mp3": silentMp3(1),
     "ambient/flyers/airplane/east/0.png": picture(false, false),
     "ambient/flyers/airplane/east/1.png": picture(false, true),
     "ambient/flyers/airplane/west.png": picture(true, false),

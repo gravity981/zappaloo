@@ -135,7 +135,7 @@ export function checkWorldPackage(archive: Buffer): WorldCheck {
       }
       continue;
     }
-    if (path.startsWith(WORLD_AUDIO_DIR)) continue;
+    if (path.startsWith(WORLD_AUDIO_DIR) || path.endsWith(".mp3")) continue;
     if (data.length > WORLD_LIMITS.imageBytes) {
       findings.push(
         errorFinding(
