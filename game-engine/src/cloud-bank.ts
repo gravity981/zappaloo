@@ -28,6 +28,8 @@ export const MAX_PUFFS = 600;
 export const PUFF_RADIUS_TILES = 0.6;
 /** The opacity of a puff at its centre; overlapping puffs make the hidden end opaque. */
 export const PUFF_ALPHA = 0.9;
+/** How far a puff may lie off its edge towards the open side (below a foot, above a top), in tile widths. */
+export const OUTWARD_TILES = { foot: 0.3, top: 0.3 } as const;
 /** The puffs of one edge of a tile: along the edge, at these shares of its length. */
 const EDGE_SHARES = [0.2, 0.55, 0.9] as const;
 
@@ -45,9 +47,9 @@ export function hashUnit(text: string, counter: number): number {
 }
 
 /**
- * The edges of the cells that lie on the outline of the layer, as ends of line segments in the map's pixels. A foot
- * tile has an edge on its south side wherever the cell next to that edge holds no tile of the layer, a top tile one on
- * its north side. The south edges run along the bottom of the tile's cell, the north edges along the top face of its
+ * The edges of the cells that lie on the outline of the layer, as ends of line segments in the map's pixels. Both kinds
+ * have an edge on the north side of the tile wherever the cell next to it holds no tile of the layer. A foot's edges
+ * run along the north edges of its cell's diamond (where the cliff's face ends), a top's along the top face of its
  * picture (a tall tile is as high as its picture).
  */
 export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Point; to: Point }[] {
@@ -60,25 +62,17 @@ export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Poi
     const corner = tileToPixel({ x: column, y: row }, size);
     const centre = corner.x + size.width / 2;
     const half = { x: size.width / 2, y: size.height / 2 };
-    if (layer.kind === "foot") {
-      const bottom = { x: centre, y: corner.y + size.height };
-      // South-east neighbour (column + 1) and south-west neighbour (row + 1) in the isometric grid.
-      if (!has(column + 1, row)) {
-        edges.push({ from: { x: centre + half.x, y: corner.y + half.y }, to: bottom });
-      }
-      if (!has(column, row + 1)) {
-        edges.push({ from: { x: centre - half.x, y: corner.y + half.y }, to: bottom });
-      }
-    } else {
-      const top = corner.y + size.height - height;
-      const apex = { x: centre, y: top };
-      // North-east neighbour (row - 1) and north-west neighbour (column - 1).
-      if (!has(column, row - 1)) {
-        edges.push({ from: apex, to: { x: centre + half.x, y: top + half.y } });
-      }
-      if (!has(column - 1, row)) {
-        edges.push({ from: { x: centre - half.x, y: top + half.y }, to: apex });
-      }
+    // A foot's picture stands on the north edges of its cell (the cliff sheet's faces end there, so the cliff rises
+    // from the diamond's top corner, not from its bottom: measured on the world project's cliffs, 2026-12-05); a top's
+    // picture ends on its top face. The edge is on the layer's outline where the neighbour across it holds no tile.
+    const top = layer.kind === "foot" ? corner.y : corner.y + size.height - height;
+    const apex = { x: centre, y: top };
+    // North-east neighbour (row - 1) and north-west neighbour (column - 1).
+    if (!has(column, row - 1)) {
+      edges.push({ from: apex, to: { x: centre + half.x, y: top + half.y } });
+    }
+    if (!has(column - 1, row)) {
+      edges.push({ from: { x: centre - half.x, y: top + half.y }, to: apex });
     }
   }
   return edges;
@@ -86,8 +80,8 @@ export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Poi
 
 /**
  * The puffs of a map's banks. The puffs of an edge sit along it with a small shift that depends on the map id and
- * the edge, and lie a little towards the open side (below a foot, above a top), so the bank is opaque at the hidden
- * end and fades towards the open side. More than `limit` are thinned evenly.
+ * the edge, and lie a little towards the open side (below a foot, above a top), so the bank is opaque at the hidden end
+ * and fades towards the open side. More than `limit` are thinned evenly.
  */
 export function bankPuffs(
   mapId: string,
@@ -104,7 +98,8 @@ export function bankPuffs(
       const seed = `${mapId}:${String(layerIndex)}:${String(edgeIndex)}:${String(edge.from.x)}:${String(edge.from.y)}`;
       EDGE_SHARES.forEach((share, shareIndex) => {
         const along = share + (hashUnit(seed, shareIndex * 3) - 0.5) * 0.2;
-        const outward = hashUnit(seed, shareIndex * 3 + 1) * 0.3 * size.width * open;
+        const outward =
+          hashUnit(seed, shareIndex * 3 + 1) * OUTWARD_TILES[layer.kind] * size.width * open;
         puffs.push({
           x: edge.from.x + (edge.to.x - edge.from.x) * along,
           y: edge.from.y + (edge.to.y - edge.from.y) * along + outward,

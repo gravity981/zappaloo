@@ -8,6 +8,7 @@ import type { PublicNpc, WorldObjectAction } from "@zappaloo/shared";
 import type { BubbleBoard, BubbleParticipant } from "./bubble-board.ts";
 import { GREETING_BUBBLE_CLOSE_TILES, GREETING_BUBBLE_OPEN_TILES } from "./bubble.ts";
 import { figureDepth } from "./draw-order.ts";
+import { figureFeetOffset } from "./figure-feet.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { GUEST_SPEED_FACTOR } from "./guest-crowd.ts";
@@ -288,7 +289,11 @@ export class NpcCrowd {
       map.size.width,
       this.#zoom,
       ratio,
-      figureShadowSpec(figure, walker.direction),
+      figureShadowSpec(
+        figure,
+        walker.direction,
+        figureFeetOffset(sprite.scene, figure, walker.direction),
+      ),
     );
     shadow
       .setPosition(ground.x, ground.y)

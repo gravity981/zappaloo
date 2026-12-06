@@ -8,6 +8,7 @@ import Phaser from "phaser";
 import type { GuestFigure } from "@zappaloo/shared";
 import { playerCollisionEllipse, walkable } from "./collision.ts";
 import { figureDepth } from "./draw-order.ts";
+import { figureFeetOffset } from "./figure-feet.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { walkFrameIndex } from "./figures.ts";
 import type { Point } from "./geometry.ts";
@@ -235,7 +236,11 @@ export class GuestCrowd {
       map.size.width,
       this.#zoom,
       ratio,
-      figureShadowSpec(figure, wanderer.direction),
+      figureShadowSpec(
+        figure,
+        wanderer.direction,
+        figureFeetOffset(sprite.scene, figure, wanderer.direction),
+      ),
     );
     shadow
       .setPosition(ground.x, ground.y)

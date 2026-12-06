@@ -25,23 +25,25 @@ function block(kind: CloudBankKind, columns: number, rows: number, height = 32):
 }
 
 describe("the outline of a cloud bank", () => {
-  it("[GAME-54] gives a single tile both its south edges at the foot and both its north edges at the top", () => {
+  it("[GAME-54] gives a single tile both its north edges, at the foot (on the cell) and at the top (on the picture)", () => {
     expect(outlineEdges(layer("foot", [[3, 2]]), SIZE)).toHaveLength(2);
     expect(outlineEdges(layer("top", [[3, 2]]), SIZE)).toHaveLength(2);
   });
 
-  it("[GAME-54] puts the foot edges of a tile along the bottom of its cell", () => {
+  it("[GAME-54] puts the foot edges of a tile along the north edges of its cell, whatever its picture's height", () => {
     const corner = tileToPixel({ x: 3, y: 2 }, SIZE);
     const centre = corner.x + 32;
-    const edges = outlineEdges(layer("foot", [[3, 2]]), SIZE);
-    expect(edges).toContainEqual({
-      from: { x: centre + 32, y: corner.y + 16 },
-      to: { x: centre, y: corner.y + 32 },
-    });
-    expect(edges).toContainEqual({
-      from: { x: centre - 32, y: corner.y + 16 },
-      to: { x: centre, y: corner.y + 32 },
-    });
+    for (const height of [32, 128]) {
+      const edges = outlineEdges(layer("foot", [[3, 2]], height), SIZE);
+      expect(edges).toContainEqual({
+        from: { x: centre, y: corner.y },
+        to: { x: centre + 32, y: corner.y + 16 },
+      });
+      expect(edges).toContainEqual({
+        from: { x: centre - 32, y: corner.y + 16 },
+        to: { x: centre, y: corner.y },
+      });
+    }
   });
 
   it("[GAME-54] puts the top edges of a tall tile along the top face of its picture", () => {
@@ -60,13 +62,13 @@ describe("the outline of a cloud bank", () => {
   });
 
   it("[GAME-54] follows the outline of a block and not its inside", () => {
-    // 3 × 3 cells: the south-east edge has 3 edges, the south-west edge 3 more; the inside has none.
+    // 3 × 3 cells: the north-east side has 3 edges, the north-west side 3 more; the inside has none.
     expect(outlineEdges(block("foot", 3, 3), SIZE)).toHaveLength(6);
     expect(outlineEdges(block("top", 3, 3), SIZE)).toHaveLength(6);
   });
 
   it("[GAME-54] leaves an edge open next to a gap and closes it next to a neighbour in the same layer", () => {
-    // Two cells in a row of the grid (column 0 and 1, same row): the first has a south-east neighbour.
+    // Two cells in a row of the grid (column 0 and 1, same row): the first has a neighbour to the south-east.
     const pair = outlineEdges(
       layer("foot", [
         [0, 0],
@@ -74,9 +76,9 @@ describe("the outline of a cloud bank", () => {
       ]),
       SIZE,
     );
-    // The first cell loses its south-east edge; the second keeps both; both keep the south-west edge.
+    // The second cell loses its north-west edge (the first lies there); the first keeps both.
     expect(pair).toHaveLength(3);
-    // A gap between two cells (column 0 and 2) leaves both south-east edges.
+    // A gap between two cells (column 0 and 2) leaves both north-west edges.
     expect(
       outlineEdges(
         layer("foot", [
@@ -112,8 +114,8 @@ describe("the puffs of a cloud bank", () => {
     const top = layer("top", [[3, 2]]);
     const corner = tileToPixel({ x: 3, y: 2 }, SIZE);
     for (const puff of bankPuffs("garten", [foot], SIZE)) {
-      // The puff sits on the bottom half of the cell or below it, never above the cell's side corners.
-      expect(puff.y).toBeGreaterThanOrEqual(corner.y + 16 - 4);
+      // The puff sits on the north half of the cell's diamond or below it, never above the cell's top corner.
+      expect(puff.y).toBeGreaterThanOrEqual(corner.y - 1e-6);
     }
     for (const puff of bankPuffs("garten", [top], SIZE)) {
       expect(puff.y).toBeLessThanOrEqual(corner.y + 32 - 32 + 16 + 4);

@@ -78,6 +78,7 @@ import {
 import type { Cover } from "./silhouette.ts";
 import { isTypingTarget } from "./keys.ts";
 import { startsPaused } from "./pause.ts";
+import { figureFeetOffset } from "./figure-feet.ts";
 import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
@@ -1202,6 +1203,16 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** The shape, offset and measured feet of the player's shadow for the direction they face (GAME-28, MAP-34). */
+  #shadowSpec(): ReturnType<typeof figureShadowSpec> {
+    const figure = this.#figure;
+    return figureShadowSpec(
+      figure,
+      this.#direction,
+      figure === undefined ? undefined : figureFeetOffset(this, figure, this.#direction),
+    );
+  }
+
   /** The shadow of the player's figure: an ellipse on the ground under its feet (GAME-28). */
   #createShadow(map: ParsedMap, sprite: Phaser.GameObjects.Sprite): void {
     const shadow = figureShadow(
@@ -1209,7 +1220,7 @@ export class WorldScene extends Phaser.Scene {
       map.size.width,
       CAMERA_ZOOM,
       this.#pixelRatio(),
-      figureShadowSpec(this.#figure, this.#direction),
+      this.#shadowSpec(),
     );
     this.#shadow = this.add
       .ellipse(shadow.x, shadow.y, shadow.width, shadow.height, 0x000000, shadow.opacity)
@@ -1223,7 +1234,7 @@ export class WorldScene extends Phaser.Scene {
       map.size.width,
       CAMERA_ZOOM,
       this.#pixelRatio(),
-      figureShadowSpec(this.#figure, this.#direction),
+      this.#shadowSpec(),
     );
     this.#shadow?.setPosition(shadow.x, shadow.y).setDepth(player.depth - SHADOW_DEPTH_BELOW);
   }
