@@ -629,17 +629,28 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
   describe("the layer property cloudbank", () => {
     const setBank = (files: Files, layer: string, value: unknown): Files =>
       edit(files, "maps/garten.json", (m) => {
-        layerNamed(m, layer).properties = [{ name: "cloudbank", type: "string", value }];
+        const target = layerNamed(m, layer);
+        // The other properties stay (the roles of MAP-37).
+        target.properties = [
+          ...((target.properties as Json[] | undefined) ?? []).filter(
+            (item) => item.name !== "cloudbank",
+          ),
+          { name: "cloudbank", type: "string", value },
+        ];
       });
 
     it("[MAP-35] accepts foot and top on tile layers (the test world has both)", () => {
       const garten = read(world(), "maps/garten.json");
-      expect(layerNamed(garten, "fels").properties).toEqual([
-        { name: "cloudbank", type: "string", value: "foot" },
-      ]);
-      expect(layerNamed(garten, "fels-hinten").properties).toEqual([
-        { name: "cloudbank", type: "string", value: "top" },
-      ]);
+      expect(layerNamed(garten, "fels").properties).toContainEqual({
+        name: "cloudbank",
+        type: "string",
+        value: "foot",
+      });
+      expect(layerNamed(garten, "fels-hinten").properties).toContainEqual({
+        name: "cloudbank",
+        type: "string",
+        value: "top",
+      });
       expectAccepted(world());
       expectAccepted(setBank(world(), "boden", "top"));
     });
@@ -654,7 +665,7 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
 
     it("[MAP-35] accepts a layer without the property", () => {
       const files = edit(world(), "maps/garten.json", (m) => {
-        delete layerNamed(m, "fels").properties;
+        layerNamed(m, "fels").properties = [{ name: "role", type: "string", value: "face" }];
       });
       expectAccepted(files);
     });
@@ -668,6 +679,85 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
       "[MAP-35] warns that the property is unused on the layer %s",
       (layer) => {
         const result = checkWorldPackage(archive(setBank(world(), layer, "foot")));
+        expect(result.ok).toBe(true);
+        expect(
+          result.findings.filter((finding) => finding.code === "property_unknown"),
+        ).toMatchObject([{ severity: "warning", object: layer }]);
+      },
+    );
+  });
+
+  describe("the layer property role (MAP-37)", () => {
+    const setRole = (files: Files, layer: string, value: unknown): Files =>
+      edit(files, "maps/garten.json", (m) => {
+        const target = layerNamed(m, layer);
+        target.properties = [
+          ...((target.properties as Json[] | undefined) ?? []).filter(
+            (item) => item.name !== "role",
+          ),
+          { name: "role", type: "string", value },
+        ];
+      });
+
+    it("[MAP-37] accepts the walking layer and the face layers of the test world, and a map without roles", () => {
+      const garten = read(world(), "maps/garten.json");
+      expect(layerNamed(garten, "boden").properties).toContainEqual({
+        name: "role",
+        type: "string",
+        value: "ground",
+      });
+      expect(layerNamed(garten, "fels").properties).toContainEqual({
+        name: "role",
+        type: "string",
+        value: "face",
+      });
+      expectAccepted(world());
+    });
+
+    it("[MAP-37] refuses a role that is neither ground nor face", () => {
+      const findings = expectRefused(setRole(world(), "fels", "rim"), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels");
+    });
+
+    it("[MAP-37] refuses a face layer before the walking layer", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        const layers = m.layers as { name: string }[];
+        const from = layers.findIndex((layer) => layer.name === "fels");
+        const [layer] = layers.splice(from, 1);
+        // Before the walking layer (and its object layer).
+        layers.unshift(layer as { name: string });
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.detail).toContain(
+        "before the walking layer",
+      );
+    });
+
+    it("[MAP-37] refuses a face layer on a map without a walking layer", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        layerNamed(m, "boden").properties = [];
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.map((finding) => finding.object).sort()).toEqual(["fels", "fels-hinten"]);
+    });
+
+    it("[MAP-37] refuses a face layer with no object layer after it", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        m.layers = (m.layers as { type: string; name: string }[]).filter(
+          (layer, index, all) =>
+            layer.type !== "objectgroup" || index < all.findIndex((l) => l.name === "fels"),
+        );
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.some((finding) => finding.detail.includes("no object layer follows"))).toBe(
+        true,
+      );
+    });
+
+    it.each([["Gameplay"], ["collision"]])(
+      "[MAP-37] warns that the property is unused on the layer %s",
+      (layer) => {
+        const result = checkWorldPackage(archive(setRole(world(), layer, "face")));
         expect(result.ok).toBe(true);
         expect(
           result.findings.filter((finding) => finding.code === "property_unknown"),

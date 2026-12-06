@@ -136,7 +136,14 @@ import {
   type FeedbackEvent,
   type WalkFeedback,
 } from "./walk-feedback.ts";
-import { tilesetImageKey, type ClickableArea, type ParsedMap, type TileDraw } from "./map-model.ts";
+import {
+  applyFaceGuides,
+  tilesetImageKey,
+  type ClickableArea,
+  type ParsedMap,
+  type TileDraw,
+} from "./map-model.ts";
+import { lowerOutline } from "./face-guide.ts";
 import type { FigureData, LoadedWorld } from "./world-data.ts";
 import {
   ENGINE_CONFIG_REGISTRY_KEY,
@@ -695,7 +702,7 @@ export class WorldScene extends Phaser.Scene {
         this.#figure.standing.south,
       );
       sprite.setOrigin(0.5, 1);
-      sprite.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
+      sprite.setDepth(figureDepth(this.#position, map.occluders, map.size.width, map.figureBase));
       this.#player = sprite;
       this.#createShadow(map, sprite);
       if (this.#world !== undefined) {
@@ -809,6 +816,17 @@ export class WorldScene extends Phaser.Scene {
         guests: this.#crowd?.states ?? [],
         npcs: this.#npcs?.states ?? [],
         atmosphere: this.#atmosphere?.state ?? { banks: 0, clouds: 0, flyers: 0 },
+        // The depths of the sort passes (MAP-37), for the tests: the figure, the faces and the tile objects by id.
+        drawOrder: {
+          player: this.#player?.depth ?? 0,
+          figureBase: map.figureBase,
+          faces: map.faces.map(({ draw }) => draw.depth),
+          objects: [...this.#objectSprites.entries()].map(([id, picture]) => ({
+            id,
+            depth: picture.depth,
+          })),
+          layers: [...map.layerDepths.values()],
+        },
         silhouettes: this.#silhouettes?.state(this.#player) ?? {
           player: false,
           figures: 0,
@@ -1757,21 +1775,31 @@ export class WorldScene extends Phaser.Scene {
    */
   tallTiles(): { x: number; y: number; top: number; bottom: number; cellBottom: number }[] {
     const baseHeight = this.#map?.source.tileheight ?? 0;
-    return this.#tileLayers.flatMap((layer) =>
-      layer.getTilesWithin().flatMap((tile) => {
-        const tileset = tile.index < 0 ? undefined : layer.gidMap[tile.index];
-        if (tileset === undefined || tileset.tileHeight <= baseHeight) return [];
-        const top = layer.y + tile.pixelY - tileset.tileOffset.y;
-        return [
-          {
-            x: tile.x,
-            y: tile.y,
-            top,
-            bottom: top + tileset.tileHeight,
-            cellBottom: layer.y + tile.pixelY + baseHeight,
-          },
-        ];
-      }),
+    // The tall tiles of the face layers are pictures, bottom-aligned on their cell by construction (MAP-37).
+    const faces = (this.#map?.faces ?? []).map(({ draw, column, row, cellBottom }) => ({
+      x: column,
+      y: row,
+      top: draw.y,
+      bottom: draw.y + draw.height,
+      cellBottom,
+    }));
+    return faces.concat(
+      this.#tileLayers.flatMap((layer) =>
+        layer.getTilesWithin().flatMap((tile) => {
+          const tileset = tile.index < 0 ? undefined : layer.gidMap[tile.index];
+          if (tileset === undefined || tileset.tileHeight <= baseHeight) return [];
+          const top = layer.y + tile.pixelY - tileset.tileOffset.y;
+          return [
+            {
+              x: tile.x,
+              y: tile.y,
+              top,
+              bottom: top + tileset.tileHeight,
+              cellBottom: layer.y + tile.pixelY + baseHeight,
+            },
+          ];
+        }),
+      ),
     );
   }
 
@@ -1924,7 +1952,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.#debug.off.has("tiles")) this.#tileAnimations?.update(delta);
     this.#special?.update(delta);
     this.#updateWalls(map);
-    player.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
+    player.setDepth(figureDepth(this.#position, map.occluders, map.size.width, map.figureBase));
     this.#placeShadow(map, player);
     this.#updateSilhouettes(player);
     this.#drawOcclusionActor();
@@ -2014,6 +2042,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Draws the ground, then the objects in depth order. The player is drawn among them. */
   #drawMap(map: ParsedMap): void {
+    this.#measureFaces(map);
     const native = this.#drawNativeLayers(map, this.#nativeObjects);
     const cull = (picture: ObjectPicture): void => {
       this.#pictureCuller.add(picture, picture.getBounds());
@@ -2031,6 +2060,31 @@ export class WorldScene extends Phaser.Scene {
         else this.#raisedPictures.push(picture);
       }
     }
+  }
+
+  /**
+   * Gives the tall tiles of the face layers the depth of the foot of their paint and, among the figures, their guide
+   * (MAP-37): the lower outline of the opaque pixels, measured once per picture.
+   */
+  #measureFaces(map: ParsedMap): void {
+    if (map.faces.length === 0) return;
+    const masks = new AlphaMasks(this);
+    const outlines = new Map<string, Point[] | undefined>();
+    applyFaceGuides(map, (image) => {
+      const id = `${image.key}|${JSON.stringify(image.crop)}`;
+      if (!outlines.has(id)) {
+        const { texture, frame } = pictureRegion(this, image.key, image.crop);
+        outlines.set(
+          id,
+          lowerOutline(
+            (x, y) => masks.alpha(texture, frame, x, y),
+            image.crop.width,
+            image.crop.height,
+          ),
+        );
+      }
+      return outlines.get(id);
+    });
   }
 
   /**
@@ -2225,19 +2279,23 @@ export class WorldScene extends Phaser.Scene {
         layer.objects.some((object) => object.visible && object.gid !== undefined),
       );
       const actorCandidates = tileObjectLayers.length > 0 ? tileObjectLayers : visibleObjectLayers;
-      const actorLayerOrder = Math.min(
-        ...actorCandidates.map((layer) => layerOrder.get(layer.id) ?? Number.POSITIVE_INFINITY),
-      );
+      const actorLayerOrder =
+        map.figureLayer ??
+        Math.min(
+          ...actorCandidates.map((layer) => layerOrder.get(layer.id) ?? Number.POSITIVE_INFINITY),
+        );
       for (const layer of tilemap.layers) {
         if (!layer.visible || layer.name.split("/").at(-1) === "collision") continue;
         const displayLayer = tilemap.createLayer(layer.name, tilesets, 0, 0);
         const order = layerOrder.get(layer.id) ?? 0;
+        // The layers are drawn in the file's order when the map has a walking layer (MAP-37).
         const depth =
-          order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000;
+          map.layerDepths.get(layer.id) ??
+          (order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000);
         displayLayer.setDepth(depth);
-        // The tall tiles above the walking layer are drawn as pictures among the figures (MAP-37).
+        // The tall tiles of a face layer are drawn as pictures among the objects of a pass (MAP-37).
         if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
-          for (const cell of map.raisedCells) {
+          for (const cell of map.faceCells) {
             if (cell.layerId === layer.id) displayLayer.removeTileAt(cell.column, cell.row);
           }
         }
@@ -2249,11 +2307,12 @@ export class WorldScene extends Phaser.Scene {
           displayLayer.cullCallback = isoCullWithTallTiles(tallExtra);
         }
         // The development switches `&off=ground` and `&off=foreground` leave out the tile layers (6.2f.1f).
-        if (this.#debug.off.has(depth > 0 ? "foreground" : "ground"))
+        const foreground = order > actorLayerOrder;
+        if (this.#debug.off.has(foreground ? "foreground" : "ground"))
           displayLayer.setVisible(false);
         if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer)
           this.#tileLayers.push(displayLayer);
-        if (depth > 0 && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
+        if (foreground && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
           this.#foregroundLayers.push(displayLayer);
         }
       }
@@ -2348,7 +2407,7 @@ export class WorldScene extends Phaser.Scene {
       this.#objectSprites.set(object.id, sprite);
       const feetY = sprite.y + (1 - sprite.originY) * sprite.displayHeight;
       // The tie-break stays below the actor's half-step slot, however many objects the map has.
-      sprite.setDepth(feetY + (index / (objects.length + 1)) * 0.25);
+      sprite.setDepth(map.figureBase + feetY + (index / (objects.length + 1)) * 0.25);
     }
 
     return true;

@@ -10,6 +10,8 @@ import {
   WORLD_CLOUDBANK_PROPERTY,
   WORLD_CLOUDBANK_VALUES,
   WORLD_ID_PATTERN,
+  WORLD_LAYER_ROLE_PROPERTY,
+  WORLD_LAYER_ROLES,
   WORLD_LIMITS,
   WORLD_MAP_SWITCHES,
   WORLD_SPECIAL_ANIMATION_TYPES,
@@ -369,6 +371,65 @@ function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFind
   }
 }
 
+/**
+ * The layer property `role` (MAP-37): `ground` or `face` on a tile layer; another value is an error, and the property on
+ * an object layer, a group layer or the `collision` layer is reported like other misplaced properties. A `face` layer
+ * needs the walking layer (`ground`) before it and an object layer after it, for the faces are sorted into the next
+ * object layer's pass.
+ */
+function checkLayerRoles(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
+  const flat = flattenLayers(layers);
+  const roleOf = (layer: TiledLayer): unknown =>
+    layer.properties?.find((item) => item.name === WORLD_LAYER_ROLE_PROPERTY)?.value;
+  const walk = flat.findLastIndex(
+    (layer) => layer.type === "tilelayer" && roleOf(layer) === "ground",
+  );
+  const walkLayers = flat.filter(
+    (layer) => layer.type === "tilelayer" && roleOf(layer) === "ground",
+  );
+  flat.forEach((layer, index) => {
+    const label = layer.name || "(unnamed)";
+    if (!layer.properties?.some((item) => item.name === WORLD_LAYER_ROLE_PROPERTY)) return;
+    if (layer.type !== "tilelayer" || layer.name === "collision") {
+      findings.push(
+        warningFinding(
+          file,
+          "property_unknown",
+          `the layer property ${WORLD_LAYER_ROLE_PROPERTY} is only used by a tile layer that is drawn`,
+          label,
+        ),
+      );
+      return;
+    }
+    const value = roleOf(layer);
+    if (!(WORLD_LAYER_ROLES as readonly unknown[]).includes(value)) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_layer",
+          `layer ${label} has ${WORLD_LAYER_ROLE_PROPERTY}=${JSON.stringify(value)}; only ground or face is allowed`,
+          label,
+        ),
+      );
+      return;
+    }
+    if (value !== "face") return;
+    const problem =
+      walkLayers.length === 0
+        ? "the map has no layer with role=ground (the layer figures walk on)"
+        : index < walk
+          ? "it lies before the walking layer (role=ground); only layers after it can hold the faces of a level"
+          : !flat.some((other, at) => at > index && other.type === "objectgroup")
+            ? "no object layer follows it, so its faces have no pass to be sorted into"
+            : undefined;
+    if (problem !== undefined) {
+      findings.push(
+        errorFinding(file, "map_layer", `layer ${label} has role=face, but ${problem}`, label),
+      );
+    }
+  });
+}
+
 /** Checks one Tiled map of the package. */
 export function checkMap(id: string, bytes: Buffer, context: MapContext): MapResult {
   const file = mapFile(id);
@@ -434,6 +495,7 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
   }
   checkRenderingSettings(map.layers, file, findings);
   checkCloudBanks(map.layers, file, findings);
+  checkLayerRoles(map.layers, file, findings);
   if (
     context.tileWidth !== undefined &&
     context.tileHeight !== undefined &&

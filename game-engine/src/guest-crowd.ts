@@ -229,7 +229,7 @@ export class GuestCrowd {
     const ratio = this.#ratio();
     const at = playerSpritePosition(wanderer.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);
-    const depth = figureDepth(wanderer.position, map.occluders, map.size.width);
+    const depth = figureDepth(wanderer.position, map.occluders, map.size.width, map.figureBase);
     sprite.setDepth(depth);
     const ground = figureShadow(
       wanderer.position,

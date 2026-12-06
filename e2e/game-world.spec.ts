@@ -2391,6 +2391,52 @@ test("[QST-05][ACH-04] the achievement of the rings' quest unlocks when the ring
   await expect(page.getByRole("dialog", { name: "Trauzeuge" })).toBeVisible({ timeout: 10_000 });
 });
 
+test("[MAP-37][GAME-42] in the garden the face of the front cliff covers a player who stands behind it and not one in front of it; the layers lie in the order of the file", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+
+  // Behind the cliff: the face is drawn over the player, whose silhouette shows.
+  await arriveAt(page, "garten", "hinter-fels");
+  await expect
+    .poll(async () => (await gameState(page)).silhouettes.player, {
+      timeout: 20_000,
+      intervals: [100],
+    })
+    .toBe(true);
+  const behind = (await gameState(page)).drawOrder;
+  expect(behind.faces).toHaveLength(5);
+  // At least one face is drawn over the player (a greater depth).
+  expect(behind.faces.some((depth) => depth > behind.player)).toBe(true);
+
+  // In front of it: no face covers the player.
+  // A spawn of the same map does not move the player: leave the map and come back at the other spawn.
+  await arriveAt(page, "kirche", "start");
+  await arriveAt(page, "garten", "vor-fels");
+  await expect
+    .poll(async () => (await gameState(page)).silhouettes.player, {
+      timeout: 20_000,
+      intervals: [100],
+    })
+    .toBe(false);
+  const front = (await gameState(page)).drawOrder;
+  // The faces of the front cliff are all under the player; only those of the rear cliff may lie over.
+  expect(front.faces.some((depth) => depth <= front.player)).toBe(true);
+
+  // The layers are drawn in the order of the file: the object in the gorge (an object layer before the walking layer)
+  // lies under the ground, the object on the high ground (an object layer after the high ground) over it.
+  const { objects, layers } = front;
+  const depthOf = (id: number) => objects.find((object) => object.id === id)?.depth ?? Number.NaN;
+  expect(depthOf(50)).toBeLessThan(Math.min(...layers));
+  expect(depthOf(51)).toBeGreaterThan(Math.max(...layers));
+  // The figures' pass lies over the ground and under the high ground.
+  expect(front.player).toBeGreaterThan(Math.min(...layers));
+  expect(front.player).toBeLessThan(Math.max(...layers));
+});
+
 test("[MAP-32] the cliff of tall tiles in the garden is drawn bottom-aligned on its grid cells", async ({
   page,
   context,

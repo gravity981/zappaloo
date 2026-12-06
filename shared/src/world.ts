@@ -310,6 +310,15 @@ export const WORLD_CLOUDBANK_PROPERTY = "cloudbank";
 export const WORLD_CLOUDBANK_VALUES = ["foot", "top", "clear"] as const;
 export type WorldCloudBank = (typeof WORLD_CLOUDBANK_VALUES)[number];
 
+/**
+ * The optional layer property `role` of a tile layer (MAP-37): `ground` marks the layer figures walk on; `face` marks
+ * a layer after it whose tall tiles are the faces of cliffs that stand on a level, sorted into the pass of the next
+ * object layer (decision 24 of epic 6.4).
+ */
+export const WORLD_LAYER_ROLE_PROPERTY = "role";
+export const WORLD_LAYER_ROLES = ["ground", "face"] as const;
+export type WorldLayerRole = (typeof WORLD_LAYER_ROLES)[number];
+
 /** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/flyers/<name>/`. */
 export const WORLD_FLYER_FOLDER = "ambient/flyers/";
 /** The metadata file of an animated flyer, in its folder. */

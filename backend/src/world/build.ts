@@ -542,14 +542,23 @@ function maps(): Record<string, unknown> {
       sheet(CLIFF, "fels", 2, 1, undefined, CLIFF_HEIGHT),
     ],
     [
+      // A gorge (MAP-37): an object in an object layer before the walking layer, which the ground in front covers.
+      objectLayer(30, "Schlucht", [
+        tileObject(50, "", "decoration", { x: 96, y: 224, width: 64, height: 32 }, 17),
+      ]),
+      // The layer figures walk on: the layers are drawn in the order of the file (MAP-37).
       tiledLayer(
         1,
         "boden",
         14,
         10,
         csv(14, 10, (x, y) => 1 + ((x * 2 + y) % 4)),
+        undefined,
+        true,
+        [property("role", "ground")],
       ),
-      // The cliff of tall tiles lies above the ground, under the figures; its footprint blocks (MAP-32).
+      // The cliff of tall tiles stands on the ground: its faces are sorted with the objects (MAP-37, MAP-32); its
+      // footprint blocks.
       tiledLayer(
         20,
         "fels",
@@ -559,7 +568,7 @@ function maps(): Record<string, unknown> {
         undefined,
         true,
         // Clouds lie along the foot of the front cliff (MAP-35, GAME-54).
-        [property("cloudbank", "foot")],
+        [property("role", "face"), property("cloudbank", "foot")],
       ),
       // The rear cliff: clouds lie along its top.
       tiledLayer(
@@ -570,7 +579,7 @@ function maps(): Record<string, unknown> {
         csv(14, 10, (x, y) => (isRearCliff(x, y) ? CLIFF + (x % 2) : 0)),
         undefined,
         true,
-        [property("cloudbank", "top")],
+        [property("role", "face"), property("cloudbank", "top")],
       ),
       tiledLayer(
         2,
@@ -581,6 +590,9 @@ function maps(): Record<string, unknown> {
       ),
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),
+        // Behind the front cliff, where its face covers a figure, and in front of it (MAP-37).
+        point(60, "hinter-fels", "spawn", 144, 144),
+        point(61, "vor-fels", "spawn", 240, 240),
         object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(14, 10))),
         // A fountain that is heard around the start, and a bell that rings once when the player comes near
         // (MAP-27, GAME-48).
@@ -663,6 +675,18 @@ function maps(): Record<string, unknown> {
           property("set", "ringe"),
           property("specialAnimation", "ring"),
         ]),
+      ]),
+      // A high ground after the figures' pass, which covers what is under it, and an object on it in an object layer
+      // after it, drawn over it (MAP-37).
+      tiledLayer(
+        22,
+        "hoehe",
+        14,
+        10,
+        csv(14, 10, (x, y) => (x >= 11 && x <= 12 && y >= 5 && y <= 6 ? 1 + (x % 4) : 0)),
+      ),
+      objectLayer(31, "Hoehe-Objekte", [
+        tileObject(51, "", "decoration", { x: 352, y: 192, width: 64, height: 32 }, 17),
       ]),
     ],
     [property("name", "Garten"), property("music", "musik.mp3"), property("musicVolume", 0.5)],

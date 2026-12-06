@@ -282,7 +282,7 @@ export class NpcCrowd {
     const ratio = this.#ratio();
     const at = playerSpritePosition(walker.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);
-    const depth = figureDepth(walker.position, map.occluders, map.size.width);
+    const depth = figureDepth(walker.position, map.occluders, map.size.width, map.figureBase);
     sprite.setDepth(depth);
     const ground = figureShadow(
       walker.position,

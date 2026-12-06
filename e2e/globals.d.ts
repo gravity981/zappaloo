@@ -53,6 +53,13 @@ declare global {
                 pickups: number;
                 flyer: { gain: number; playing: boolean };
               };
+              drawOrder: {
+                player: number;
+                figureBase: number;
+                faces: number[];
+                objects: { id: number; depth: number }[];
+                layers: number[];
+              };
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;

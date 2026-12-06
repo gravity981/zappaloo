@@ -22,7 +22,7 @@ import {
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
 import type { CloudBankKind, CloudBankLayer, ClearCell } from "./cloud-bank.ts";
-import { RAISED_TILE_BAND, type Occluder } from "./draw-order.ts";
+import { TOP_BANK_DEPTH, type Occluder } from "./draw-order.ts";
 import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
 /** A picture of a tile: the texture it comes from, the part of it to draw, and its guides in its own pixels. */
@@ -52,6 +52,20 @@ export interface TileImage {
 export interface TileAnimationFrame {
   key: string;
   duration: number;
+}
+
+/** A tall tile of a face layer (MAP-37): a picture sorted with the objects of the pass it joins. */
+export interface FaceTile {
+  /** The picture; its `depth` is set from its guide by `applyFaceGuides`. */
+  draw: TileDraw;
+  /** The cell of the tile and the y of its bottom corner. */
+  column: number;
+  row: number;
+  cellBottom: number;
+  /** The depth added to a y of the pass the tile joins. */
+  passBase: number;
+  /** Whether the pass is the one the figures are sorted into: only then does the face take part in their order. */
+  figures: boolean;
 }
 
 /** One drawn tile: its image and where it goes, the top-left corner in the map's pixel space. */
@@ -142,10 +156,23 @@ export interface ParsedMap {
   /** The ground tiles, in layer order. */
   ground: TileDraw[];
   /**
-   * The cells of the tall tiles of the tile layers after the layer with `role` = `ground` (MAP-37): they are in
-   * `objects`, sorted with the figures by the bottom of their cell, and left out of `ground`.
+   * The cells of the tall tiles of the layers with `role` = `face` (MAP-37): they are in `objects` and `faces`, sorted
+   * with the objects of the next object layer by the foot of their paint, and left out of `ground`.
    */
-  raisedCells: { layerId: number; column: number; row: number }[];
+  faceCells: { layerId: number; column: number; row: number }[];
+  /** The tall tiles of the face layers, which `applyFaceGuides` gives their depth and, among the figures, their guide. */
+  faces: FaceTile[];
+  /**
+   * What is added to a figure's depth (the y of its feet, sorted with the objects) so that it lies in the sort pass of
+   * the first object layer after the walking layer (MAP-37); 0 on a map without a walking layer.
+   */
+  figureBase: number;
+  /** The place (among all leaf layers) of the object layer the figures are sorted into; undefined without a walking layer. */
+  figureLayer?: number;
+  /** The depth of each tile layer by its id when the map has a walking layer (the layers are drawn in the file's order). */
+  layerDepths: Map<number, number>;
+  /** The depth of the mist at the top of rear cliffs: over the pass its face layer joins, under the layers after it. */
+  topBankDepth: number;
   /** The tile objects, drawn in depth order with the figures. */
   objects: TileDraw[];
   /** The occlusion lines of visible tile objects, translated to world pixel coordinates. */
@@ -375,22 +402,11 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const layers = flatten(map.layers);
 
   const ground: TileDraw[] = [];
-  const raised: TileDraw[] = [];
-  const tileOccluders: Occluder[] = [];
-  const raisedCells: { layerId: number; column: number; row: number }[] = [];
+  const faceDraws: TileDraw[] = [];
+  const faces: FaceTile[] = [];
+  const faceCells: { layerId: number; column: number; row: number }[] = [];
   const walk = walkLayerOrder(map.layers);
-  // The first object layer with tile objects (else the first object layer): tile layers after it are foreground.
-  const objectLayers = [...layers.entries()].filter(
-    ([, layer]) => layer.type === "objectgroup" && layer.visible !== false,
-  );
-  const withTiles = objectLayers.filter(
-    ([, layer]) =>
-      layer.type === "objectgroup" &&
-      layer.objects.some((object) => object.gid !== undefined && object.visible !== false),
-  );
-  const firstObjectLayer = Math.min(
-    ...(withTiles.length > 0 ? withTiles : objectLayers).map(([index]) => index),
-  );
+  const plan = levelPlan(map, layers, walk);
   const blockedCells = new Set<string>();
   let drawnLayers = 0;
   let order = 0;
@@ -449,39 +465,41 @@ export function parseMap(id: string, json: unknown): ParsedMap {
       // one in front of it is not; a flat tile by the top corner of its cell, so what stands on it is in front. Among
       // themselves the tiles keep Tiled's order, far to near, the layer order deciding a tie, so high ground still
       // covers the foot of a cliff in front of it.
+      // A tall tile of a face layer joins the sort pass of the next object layer (MAP-37), by the foot of its paint
+      // (`applyFaceGuides`; until then by the bottom corner of its cell). A flat tile is drawn at its layer's place.
+      const join =
+        plan === undefined || layer.id === undefined ? undefined : plan.faceJoins.get(layerIndex);
       if (
-        walk !== undefined &&
-        layerIndex > walk &&
-        layerIndex < firstObjectLayer &&
-        layer.id !== undefined
+        plan !== undefined &&
+        join !== undefined &&
+        layer.id !== undefined &&
+        image.height > size.height
       ) {
-        // The layer order decides (a layer above covers one below), and within a layer the cells go far to near.
-        const drawDepth = RAISED_TILE_BAND + 1 + layerIndex + row * 0.001 + column * 0.000001;
-        raised.push({ ...draw, depth: drawDepth });
-        // A figure behind the cell (above its bottom corner) whose picture the tile overlaps stands under the tile.
-        // Only a tall tile can cover a figure: a flat one (a path, a floor) is stood on, and a figure that joined the
-        // tile band for it would sink under every object, the buildings too.
-        if (image.height > size.height) {
-          tileOccluders.push({
-            tile: true,
-            drawDepth,
-            depth: top.y + size.height,
-            line: [],
-            bounds: { x: draw.x, y: draw.y, width: draw.width, height: draw.height },
-          });
-        }
-        raisedCells.push({ layerId: layer.id, column, row });
+        const face = { ...draw, depth: join.base + top.y + size.height };
+        faceDraws.push(face);
+        faces.push({
+          draw: face,
+          column,
+          row,
+          cellBottom: top.y + size.height,
+          passBase: join.base,
+          figures: join.figures,
+        });
+        faceCells.push({ layerId: layer.id, column, row });
         return;
       }
       ground.push({
         ...draw,
-        depth: -1_000_000 + order * 1000 + row * 0.001 + column * 0.000001,
+        depth:
+          plan === undefined
+            ? -1_000_000 + order * 1000 + row * 0.001 + column * 0.000001
+            : plan.layerBase(layerIndex) + row * 0.001 + column * 0.000001,
       });
     });
   }
 
-  const objects: TileDraw[] = [...raised];
-  const occluders: Occluder[] = [...tileOccluders];
+  const objects: TileDraw[] = [...faceDraws];
+  const occluders: Occluder[] = [];
   const solids: Point[][] = [];
   const wallMarks: Point[][] = [];
   const borders: Point[][] = [];
@@ -498,8 +516,10 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   // anchor of a tile object has that offset too (below). Points, polylines and polygons (spawns, NPCs, paths, the
   // border, wander areas) use it, so that they lie where Tiled shows them against the tile objects and the terrain.
   const toScreen = (x: number, y: number): Point => tiledTileObjectToWorld({ x, y }, size);
-  for (const layer of layers) {
+  for (const [layerIndex, layer] of layers.entries()) {
     if (layer.type !== "objectgroup") continue;
+    // The objects of an object layer are a sort pass at the layer's place (MAP-37).
+    const passBase = plan === undefined ? 0 : plan.passBase(layerIndex);
     for (const object of layer.objects) {
       const type = object.type ?? object.class ?? "";
       if (object.gid !== undefined) {
@@ -517,16 +537,18 @@ export function parseMap(id: string, json: unknown): ParsedMap {
             y,
             width: image.width,
             height: image.height,
-            depth: anchor.y,
+            depth: passBase + anchor.y,
             objectId: object.id,
             ...(special === undefined ? {} : { special }),
           });
           if (image.occlusion !== undefined) {
-            occluders.push({
-              depth: anchor.y,
-              line: image.occlusion.map(toPixel),
-              bounds: { x, y, width: image.width, height: image.height },
-            });
+            // Only the figures' pass takes part in their order; another pass lies over or under them as a whole.
+            if (layerIndex === plan?.figureLayer || plan === undefined)
+              occluders.push({
+                depth: anchor.y,
+                line: image.occlusion.map(toPixel),
+                bounds: { x, y, width: image.width, height: image.height },
+              });
           }
         }
         if (type === "portal") {
@@ -652,9 +674,114 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     ...musicOf(map),
     cloudBanks,
     cloudClear,
-    raisedCells,
+    faceCells,
+    faces,
+    figureBase: plan === undefined ? 0 : plan.passBase(plan.figureLayer),
+    ...(plan === undefined ? {} : { figureLayer: plan.figureLayer }),
+    layerDepths: new Map(
+      layers.flatMap((layer, index) =>
+        layer.type === "tilelayer" && layer.id !== undefined && plan !== undefined
+          ? [[layer.id, plan.layerBase(index)] as const]
+          : [],
+      ),
+    ),
+    topBankDepth: plan === undefined ? TOP_BANK_DEPTH : topBankDepthOf(plan, layers),
     drawnLayers,
   };
+}
+
+/** How far above and below the y of a figure or object the depth of a sort pass reaches. */
+const PASS_MARGIN = 2048;
+
+/** The depth plan of a map with a walking layer (MAP-37): the layers are drawn in the order of the file. */
+interface LevelPlan {
+  /** The place of the object layer the figures are sorted into. */
+  figureLayer: number;
+  /** The depth of a layer's place; objects and tiles of a sort pass add their y. */
+  layerBase: (index: number) => number;
+  /** What the y of an object or figure in the object layer at `index` is added to. */
+  passBase: (index: number) => number;
+  /** The face layers (by place): the base and whether the pass is the figures' one, of the next object layer. */
+  faceJoins: Map<number, { base: number; figures: boolean }>;
+}
+
+/**
+ * Plans the depths: the layers before the figures' pass lie below the foot clouds (-500 000) and the target marker,
+ * the others from 0 up, each a stride apart (more than the map is high), so every layer is wholly over the one before.
+ */
+function levelPlan(
+  map: { width: number; height: number; tilewidth: number; tileheight: number },
+  layers: ReturnType<typeof flatten>,
+  walk: number | undefined,
+): LevelPlan | undefined {
+  if (walk === undefined) return undefined;
+  const stride = Math.ceil(((map.width + map.height) * map.tileheight) / 2) + 2 * PASS_MARGIN;
+  const objectLayers = layers.flatMap((layer, index) =>
+    layer.type === "objectgroup" && index > walk ? [index] : [],
+  );
+  const figureLayer = objectLayers[0] ?? walk + 1;
+  const layerBase = (index: number): number =>
+    index < figureLayer ? -1_000_000 + index * stride : (index - figureLayer) * stride;
+  const faceJoins = new Map<number, { base: number; figures: boolean }>();
+  layers.forEach((layer, index) => {
+    if (layer.type !== "tilelayer" || index <= walk) return;
+    if (layer.properties?.find((property) => property.name === "role")?.value !== "face") return;
+    const next = objectLayers.find((candidate) => candidate > index);
+    if (next === undefined) return;
+    faceJoins.set(index, { base: layerBase(next) + PASS_MARGIN, figures: next === figureLayer });
+  });
+  return {
+    figureLayer,
+    layerBase,
+    passBase: (index) => layerBase(index) + PASS_MARGIN,
+    faceJoins,
+  };
+}
+
+/** The mist at the top of rear cliffs lies over the pass its layer joins and under the layer after that pass. */
+function topBankDepthOf(plan: LevelPlan, layers: ReturnType<typeof flatten>): number {
+  const depths = layers.flatMap((layer, index) => {
+    if (layer.type !== "tilelayer" || cloudBankOf(layer) !== "top") return [];
+    const next = layers.findIndex(
+      (candidate, at) => at > index && candidate.type === "objectgroup",
+    );
+    const afterPass = next < 0 ? layers.length : next + 1;
+    return [plan.layerBase(afterPass) - 0.5];
+  });
+  return depths.length === 0 ? TOP_BANK_DEPTH : Math.max(...depths);
+}
+
+/**
+ * Gives the tall tiles of the face layers their depth from the foot of their paint (MAP-37, decision 24): the lowest
+ * point of the guide, the lower outline of the tile's opaque pixels in the picture's own pixels (`outlineOf`). A face
+ * in the figures' pass also takes part in their order, with its guide as occlusion line. Without an outline (a picture
+ * that cannot be read) the bottom corner of the cell stays the foot. Safe to call again for the same map.
+ */
+export function applyFaceGuides(
+  map: ParsedMap,
+  outlineOf: (image: TileImage) => Point[] | undefined,
+): void {
+  map.occluders = map.occluders.filter((occluder) => occluder.face !== true);
+  for (const face of map.faces) {
+    const { draw } = face;
+    const outline = outlineOf(draw.image);
+    if (outline === undefined || outline.length === 0) continue;
+    const scaleX = draw.width / draw.image.crop.width;
+    const scaleY = draw.height / draw.image.crop.height;
+    const line = outline.map((point) => ({
+      x: draw.x + point.x * scaleX,
+      y: draw.y + point.y * scaleY,
+    }));
+    const foot = Math.max(...line.map((point) => point.y));
+    draw.depth = face.passBase + foot;
+    if (face.figures)
+      map.occluders.push({
+        face: true,
+        depth: foot,
+        line,
+        bounds: { x: draw.x, y: draw.y, width: draw.width, height: draw.height },
+      });
+  }
 }
 
 /** A volume set in Tiled (a sound's `volume`, the map's `musicVolume`): 0 to 1, default 1 (MAP-27). */

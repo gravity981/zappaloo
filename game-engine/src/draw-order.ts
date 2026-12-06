@@ -11,25 +11,15 @@ export interface Occluder {
   bounds?: { x: number; y: number; width: number; height: number };
   /** The occlusion polyline in world pixel coordinates. */
   line: readonly Point[];
-  /**
-   * A tile of a layer above the walking layer (MAP-37), not an object: it covers a figure that stands behind it
-   * (`depth` is the bottom of its cell) but no object, which is in front of every tile.
-   */
-  tile?: boolean;
-  /** For a tile: the depth it is drawn at (in the tile band), so a figure behind it can be put just under it. */
-  drawDepth?: number;
+  /** A tall tile of a face layer (MAP-37), whose guide is the lower outline of its paint. */
+  face?: boolean;
 }
 
 /**
- * The depth band of the tiles above the walking layer (MAP-37): over the ground layers (below -990 000) and the foot
- * banks (-500 000), under every object and every figure that no such tile covers (from 0 up). The tiles lie at
- * `RAISED_TILE_BAND + 1` and up, in the order of their layers (a layer above covers one below, as Tiled draws them). A
- * figure behind a tile moves into the band just under all of them (sorted among such figures by its feet), so every tile
- * that overlaps it on the screen covers it; every other figure is sorted with the objects, in front of all tiles.
+ * The depth of the mist at the top of rear cliffs on a map without a walking layer (GAME-54): over everything but the
+ * foreground layers (from 1 000 000 up). With a walking layer `ParsedMap.topBankDepth` says where it lies.
  */
-export const RAISED_TILE_BAND = -250_000;
-/** How far under its tile a figure behind it is drawn: less than a row of tiles (0.001), more than the feet's tie-break. */
-const TILE_GAP = 0.0005;
+export const TOP_BANK_DEPTH = 999_000;
 
 export interface FigureOcclusionSegment {
   start: Point;
@@ -209,31 +199,25 @@ const OVERLAP_COST = 1;
  * Places the figure in the depth slot that breaks the fewest occlusion guides, a guide that would hide the figure
  * counting double. This matters where the guides contradict each other: a small prop in front of a building stands
  * higher on the screen than the building's lowest edge, so its depth is lower, and no slot puts the figure in front
- * of the building and behind the prop. The figure is then drawn over the prop, not behind the building.
+ * of the building and behind the prop. The figure is then drawn over the prop, not behind the building. `base` is the
+ * depth of the sort pass the figures are in (`ParsedMap.figureBase`, MAP-37).
  */
 export function figureDepth(
   feet: Point,
   occluders: readonly Occluder[],
   tileWidth: number,
+  base = 0,
 ): number {
-  // Behind a tile above the walking layer (MAP-37): just under the lowest of the tiles it stands behind, so it is
-  // covered by those and not by a tile it stands in front of (a figure between two trees), and under all objects.
-  const behindTiles = occluders.filter(
-    (occluder) =>
-      occluder.tile === true &&
-      occluder.depth > feet.y &&
-      overlapsFigure(occluder, feet, tileWidth),
-  );
-  if (behindTiles.length > 0) {
-    const lowest = Math.min(...behindTiles.map((tile) => tile.drawDepth ?? RAISED_TILE_BAND + 1));
-    return lowest - TILE_GAP + feet.y * 1e-8;
-  }
+  return base + slotDepth(feet, occluders, tileWidth);
+}
+
+function slotDepth(feet: Point, occluders: readonly Occluder[], tileWidth: number): number {
   const segment = figureOcclusionSegment(feet, tileWidth);
   // An object whose picture the figure does not overlap on the screen cannot hide the figure or be hidden by it, so
   // it does not take part: otherwise a big bush that lies below the figure would push it behind a building.
   const constraints = occluders
     .map((occluder, order) => ({ occluder, order }))
-    .filter(({ occluder }) => occluder.tile !== true && overlapsFigure(occluder, feet, tileWidth))
+    .filter(({ occluder }) => overlapsFigure(occluder, feet, tileWidth))
     .map(({ occluder, order }) => ({
       depth: occluder.depth,
       order,

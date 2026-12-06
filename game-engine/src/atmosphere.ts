@@ -22,11 +22,6 @@ export const CLOUD_DEPTH = 1_700_000;
  * and foreground layer (from 0 up), so a tree or a guest in front of a cliff is not covered by its mist (6.4r).
  */
 export const BANK_DEPTH = -500_000;
-/**
- * The banks at the top of rear cliffs: the cliffs above the walking layer are pictures among the objects and the
- * figures (MAP-37), so their mist lies over all of those, and under the foreground layers (from 1 000 000 up).
- */
-export const TOP_BANK_DEPTH = 999_000;
 /** The raster of the baked banks, in map pixels per cell: the banks are soft, so a coarse raster is enough. */
 export const BANK_CELL = 8;
 /**
@@ -245,7 +240,7 @@ export class Atmosphere {
       .image(bounds.x, bounds.y, key)
       .setOrigin(0, 0)
       .setDisplaySize(columns * BANK_CELL, rows * BANK_CELL)
-      .setDepth(kind === "top" ? TOP_BANK_DEPTH : BANK_DEPTH);
+      .setDepth(kind === "top" ? map.topBankDepth : BANK_DEPTH);
   }
 
   #makeCloud(shape: number): Phaser.GameObjects.Image {
