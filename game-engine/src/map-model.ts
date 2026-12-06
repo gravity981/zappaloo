@@ -693,8 +693,22 @@ export function parseMap(id: string, json: unknown): ParsedMap {
 /** How far above and below the y of a figure or object the depth of a sort pass reaches. */
 const PASS_MARGIN = 2048;
 
+/**
+ * Whether an object layer is a sort pass (decision 24): visible and holding tile objects. A layer with only points or
+ * shapes (spawns, paths, the border) and a hidden layer are no pass, so they do not take the figures' place.
+ */
+function isSortPass(layer: TiledLayer): boolean {
+  return (
+    layer.type === "objectgroup" &&
+    layer.visible !== false &&
+    layer.objects.some((object) => object.gid !== undefined)
+  );
+}
+
 /** The depth plan of a map with a walking layer (MAP-37): the layers are drawn in the order of the file. */
 interface LevelPlan {
+  /** The places of the sort passes (decision 24), in the order of the file, after the walking layer. */
+  passes: number[];
   /** The place of the object layer the figures are sorted into. */
   figureLayer: number;
   /** The depth of a layer's place; objects and tiles of a sort pass add their y. */
@@ -716,21 +730,22 @@ function levelPlan(
 ): LevelPlan | undefined {
   if (walk === undefined) return undefined;
   const stride = Math.ceil(((map.width + map.height) * map.tileheight) / 2) + 2 * PASS_MARGIN;
-  const objectLayers = layers.flatMap((layer, index) =>
-    layer.type === "objectgroup" && index > walk ? [index] : [],
+  const passes = layers.flatMap((layer, index) =>
+    index > walk && isSortPass(layer) ? [index] : [],
   );
-  const figureLayer = objectLayers[0] ?? walk + 1;
+  const figureLayer = passes[0] ?? walk + 1;
   const layerBase = (index: number): number =>
     index < figureLayer ? -1_000_000 + index * stride : (index - figureLayer) * stride;
   const faceJoins = new Map<number, { base: number; figures: boolean }>();
   layers.forEach((layer, index) => {
     if (layer.type !== "tilelayer" || index <= walk) return;
     if (layer.properties?.find((property) => property.name === "role")?.value !== "face") return;
-    const next = objectLayers.find((candidate) => candidate > index);
+    const next = passes.find((candidate) => candidate > index);
     if (next === undefined) return;
     faceJoins.set(index, { base: layerBase(next) + PASS_MARGIN, figures: next === figureLayer });
   });
   return {
+    passes,
     figureLayer,
     layerBase,
     passBase: (index) => layerBase(index) + PASS_MARGIN,
@@ -742,10 +757,8 @@ function levelPlan(
 function topBankDepthOf(plan: LevelPlan, layers: ReturnType<typeof flatten>): number {
   const depths = layers.flatMap((layer, index) => {
     if (layer.type !== "tilelayer" || cloudBankOf(layer) !== "top") return [];
-    const next = layers.findIndex(
-      (candidate, at) => at > index && candidate.type === "objectgroup",
-    );
-    const afterPass = next < 0 ? layers.length : next + 1;
+    const next = plan.passes.find((pass) => pass > index);
+    const afterPass = next === undefined ? layers.length : next + 1;
     return [plan.layerBase(afterPass) - 0.5];
   });
   return depths.length === 0 ? TOP_BANK_DEPTH : Math.max(...depths);

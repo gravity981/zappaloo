@@ -822,7 +822,7 @@ describe("terrain levels in the order of the layers (MAP-37)", () => {
           layer(1, "vorher", [30, 0, 0, 0, 0, 0, 0, 0, 0]),
           layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
           layer(3, "fels", [0, 30, 1, 0, 0, 0, 0, 0, 0], "face"),
-          objectLayer(9, "Objekte"),
+          objectLayer(9, "Objekte", [house]),
         ],
       }),
     );
@@ -870,9 +870,9 @@ describe("terrain levels in the order of the layers (MAP-37)", () => {
       tiledMap({
         layers: [
           layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
-          objectLayer(7, "Figuren"),
+          objectLayer(7, "Figuren", [house]),
           layer(2, "hoehe", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face"),
-          objectLayer(8, "Oben"),
+          objectLayer(8, "Oben", [house]),
         ],
       }),
     );
@@ -893,7 +893,7 @@ describe("terrain levels in the order of the layers (MAP-37)", () => {
         layers: [
           layer(1, "tief", [1, 1, 1, 1, 1, 1, 1, 1, 1]),
           layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
-          objectLayer(9, "Objekte"),
+          objectLayer(9, "Objekte", [house]),
           layer(3, "ueber", [1, 0, 0, 0, 0, 0, 0, 0, 0]),
         ],
       }),
@@ -929,6 +929,61 @@ describe("terrain levels in the order of the layers (MAP-37)", () => {
     expect(levels.figureBase).toBeGreaterThan(0);
   });
 
+  it("[MAP-37] an object layer with only points and a hidden one before the props are no pass: the props keep the figures' pass", () => {
+    const spawn = {
+      id: 10,
+      name: "start",
+      type: "spawn",
+      x: 96,
+      y: 64,
+      point: true,
+      properties: [],
+    };
+    const reference = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    const withNoise = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(8, "Punkte", [spawn]),
+          { ...objectLayer(7, "Versteckt", [house]), visible: false },
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    expect(withNoise.figureLayer).toBe(3);
+    const depthOf = (map: ReturnType<typeof parseMap>) =>
+      map.objects.find((draw) => draw.objectId === 12)?.depth;
+    expect(depthOf(withNoise)).toBe(depthOf(reference));
+    expect(withNoise.figureBase).toBe(reference.figureBase);
+  });
+
+  it("[MAP-37] a face before a points-only layer joins the next pass with tile objects, not the points", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          layer(2, "fels", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face"),
+          objectLayer(8, "Punkte", [
+            { id: 10, name: "start", type: "spawn", x: 96, y: 64, point: true, properties: [] },
+          ]),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    expect(map.figureLayer).toBe(3);
+    expect(map.faces[0]?.figures).toBe(true);
+  });
+
   it("[MAP-37] a map without a role ground layer keeps the standard stack: nothing is a face, figures sort by their y", () => {
     const map = parseMap(
       "kirche",
@@ -950,7 +1005,7 @@ describe("terrain levels in the order of the layers (MAP-37)", () => {
           layer(2, "fels", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face", [
             { name: "cloudbank", type: "string", value: "top" },
           ]),
-          objectLayer(9, "Objekte"),
+          objectLayer(9, "Objekte", [house]),
         ],
       }),
     );
