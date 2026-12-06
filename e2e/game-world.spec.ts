@@ -2043,7 +2043,7 @@ test("[QST-01][QST-07] the admin makes a quest in Erlebniswelt › Quests, sees 
   page,
   context,
 }) => {
-  await signInAsAdmin(page, context);
+  const username = await signInAsAdmin(page, context);
   await page.goto("/admin/world");
   await page.getByRole("button", { name: de.admin.world.tabQuests }).click();
   await expect(page.getByText(de.admin.world.quests.none)).toBeVisible();
@@ -2067,11 +2067,14 @@ test("[QST-01][QST-07] the admin makes a quest in Erlebniswelt › Quests, sees 
   await expect(page.getByText(/von 1 Gast abgeschlossen/)).toBeVisible();
 
   await page.getByRole("button", { name: "Quest Den Küster grüssen bearbeiten" }).click();
-  await expect(page.getByText("Gäste (1)")).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: de.admin.world.quests.complete });
+  // Guests of other tests may have talked to the sexton too (one shared installation), so the list is read by this
+  // admin's row, not by its count.
+  await expect(page.getByText(/^Gäste \(\d+\)$/)).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: username });
+  await expect(row.getByText(de.admin.world.quests.complete)).toBeVisible();
   await holdButton(page, row.getByRole("button", { name: de.admin.world.quests.reset }));
   await expect(page.getByText(de.admin.world.quests.resetDone)).toBeVisible();
-  await expect(page.getByText(de.admin.world.quests.noGuests)).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: username })).toHaveCount(0);
   await expect(page.getByText("von 0 Gästen abgeschlossen")).toBeVisible();
 
   await holdButton(page, page.getByRole("button", { name: de.admin.world.quests.deleteQuest }));
@@ -2394,8 +2397,9 @@ test("[MAP-32] the cliff of tall tiles in the garden is drawn bottom-aligned on 
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
   await page.waitForFunction(() => window.__zappaloo?.game?.state()?.mapId === "garten");
   const tiles = await page.evaluate(() => window.__zappaloo?.game?.tallTiles() ?? []);
-  // Three cells of the cliff (build.ts): each picture is 96 px high on a 32 px cell and ends where its cell ends.
-  expect(tiles).toHaveLength(3);
+  // Three cells of the front cliff and two of the rear cliff (build.ts): each picture is 96 px high on a 32 px cell and
+  // ends where its cell ends.
+  expect(tiles).toHaveLength(5);
   for (const tile of tiles) {
     expect(tile.bottom - tile.top).toBe(96);
     expect(tile.bottom).toBe(tile.cellBottom);
