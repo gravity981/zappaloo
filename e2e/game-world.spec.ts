@@ -319,7 +319,7 @@ test("[GAME-24][GAME-28][GAME-29] a tap on the ground shows the marker while the
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(20);
 });
 
-test("[GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which leads to the next map, after a white-out, behind a loading veil and with a screen flash; the device remembers the map", async ({
+test("[GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which leads to the next map, after a white-out, behind a loading veil and with a screen flash; the device remembers the map @flaky", async ({
   page,
   context,
 }) => {
@@ -383,7 +383,9 @@ test("[GAME-30][GAME-11] a page that opens as the white-out is complete holds th
   const target = await pagePoint(page, { x: 32, y: 176 });
   await page.mouse.click(target.x, target.y);
   await advanceUntil(page, async () => (await page.getByTestId("map-whiteout").count()) > 0);
-  // The restart comes due while the scene is paused.
+  // The restart comes due while the scene is paused. The wait is a fixed time on purpose: the restart is due after a
+  // quarter of a second, and 600 ms covers it with margin. Nothing else can show that the map did not change, so no
+  // poll replaces it; the map is checked right after it.
   await page.waitForTimeout(600);
   await expect(page.getByTestId("map-whiteout")).toBeVisible();
   expect((await readState(page))?.mapId).toBe("kirche");
@@ -2424,8 +2426,9 @@ test("[MAP-37][GAME-42] in the garden a face covers a player who stands behind t
     })
     .toBe(false);
   const front = (await gameState(page)).drawOrder;
-  // The faces of the rear cliff: at least one of them lies under the player in front of the cliff.
-  expect(front.faces.some((depth) => depth <= front.player)).toBe(true);
+  // Every face of the garden (the rear cliff's, the front cliff has none, W2) lies under the player in front of the cliff.
+  expect(front.faces.length).toBeGreaterThan(0);
+  expect(front.faces.every((depth) => depth <= front.player)).toBe(true);
 
   // The layers are drawn in the order of the file: the object in the gorge (an object layer before the walking layer)
   // lies under the ground, the object on the high ground (an object layer after the high ground) over it.
