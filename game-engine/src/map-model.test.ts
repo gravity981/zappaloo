@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RAISED_TILE_BAND } from "./draw-order.ts";
 import { parseMap, walkLayerOrder } from "./map-model.ts";
 
 /** A 3 × 3 isometric map of 64 × 32 tiles, written the way Tiled exports it. */
@@ -786,18 +787,25 @@ describe("tall tiles above the walking layer (MAP-37)", () => {
     ...(role === undefined ? {} : { properties: [{ name: "role", type: "string", value: role }] }),
   });
 
-  it("[MAP-37] a tall tile after the role ground layer is an object at the bottom of its cell; one before it, and flat tiles, stay ground", () => {
+  it("[MAP-37] the tiles after the role ground layer are drawn in the tile band in layer order; the layers before it stay ground", () => {
     const layers = [
       layer(1, "vorher", [30, 0, 0, 0, 0, 0, 0, 0, 0]),
       layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
       layer(3, "fels", [0, 30, 1, 0, 0, 0, 0, 0, 0]),
     ];
     const map = parseMap("kirche", tiledMap({ layers }));
-    expect(map.raisedCells).toEqual([{ layerId: 3, column: 1, row: 0 }]);
-    expect(map.objects).toHaveLength(1);
+    expect(map.raisedCells).toEqual([
+      { layerId: 3, column: 1, row: 0 },
+      { layerId: 3, column: 2, row: 0 },
+    ]);
+    expect(map.objects).toHaveLength(2);
     // The top corner of cell (1, 0) is at y = 16 (half a tile height per column), its bottom corner a tile height lower.
-    expect(map.objects[0]?.depth).toBeCloseTo(48, 0);
-    expect(map.ground).toHaveLength(9 + 1 + 1);
+    // Layer 3 of the file (index 2): the layer order and the cell decide, not the position on the screen.
+    expect(map.objects[0]?.depth).toBeCloseTo(RAISED_TILE_BAND + 1 + 2, 1);
+    // Only the tall tile covers figures; the flat one is stood on and takes no part in the occlusion.
+    expect(map.occluders.filter((occluder) => occluder.tile === true)).toHaveLength(1);
+    expect(map.objects[1]?.depth).toBeGreaterThan(map.objects[0]?.depth ?? 0);
+    expect(map.ground).toHaveLength(9 + 1);
   });
 
   it("[MAP-37] a map without a role ground layer raises nothing", () => {

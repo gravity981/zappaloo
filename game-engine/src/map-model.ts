@@ -22,7 +22,7 @@ import {
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
 import type { CloudBankKind, CloudBankLayer, ClearCell } from "./cloud-bank.ts";
-import type { Occluder } from "./draw-order.ts";
+import { RAISED_TILE_BAND, type Occluder } from "./draw-order.ts";
 import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
 /** A picture of a tile: the texture it comes from, the part of it to draw, and its guides in its own pixels. */
@@ -376,8 +376,21 @@ export function parseMap(id: string, json: unknown): ParsedMap {
 
   const ground: TileDraw[] = [];
   const raised: TileDraw[] = [];
+  const tileOccluders: Occluder[] = [];
   const raisedCells: { layerId: number; column: number; row: number }[] = [];
   const walk = walkLayerOrder(map.layers);
+  // The first object layer with tile objects (else the first object layer): tile layers after it are foreground.
+  const objectLayers = [...layers.entries()].filter(
+    ([, layer]) => layer.type === "objectgroup" && layer.visible !== false,
+  );
+  const withTiles = objectLayers.filter(
+    ([, layer]) =>
+      layer.type === "objectgroup" &&
+      layer.objects.some((object) => object.gid !== undefined && object.visible !== false),
+  );
+  const firstObjectLayer = Math.min(
+    ...(withTiles.length > 0 ? withTiles : objectLayers).map(([index]) => index),
+  );
   const blockedCells = new Set<string>();
   let drawnLayers = 0;
   let order = 0;
@@ -431,18 +444,32 @@ export function parseMap(id: string, json: unknown): ParsedMap {
         width: image.width,
         height: image.height,
       };
-      // A tall tile of a layer above the walking layer stands in the depth order of the figures and the objects, by
-      // the bottom of its cell: a figure behind it is covered, one in front of it is not (MAP-37).
+      // The tiles of a layer above the walking layer (and before the object layers) stand in the depth order of the
+      // figures and the objects (MAP-37): a tall tile by the bottom of its cell, so a figure behind it is covered and
+      // one in front of it is not; a flat tile by the top corner of its cell, so what stands on it is in front. Among
+      // themselves the tiles keep Tiled's order, far to near, the layer order deciding a tie, so high ground still
+      // covers the foot of a cliff in front of it.
       if (
         walk !== undefined &&
         layerIndex > walk &&
-        layer.id !== undefined &&
-        image.height > size.height
+        layerIndex < firstObjectLayer &&
+        layer.id !== undefined
       ) {
-        raised.push({
-          ...draw,
-          depth: top.y + size.height + layerIndex * 0.0001 + column * 0.000001,
-        });
+        // The layer order decides (a layer above covers one below), and within a layer the cells go far to near.
+        const drawDepth = RAISED_TILE_BAND + 1 + layerIndex + row * 0.001 + column * 0.000001;
+        raised.push({ ...draw, depth: drawDepth });
+        // A figure behind the cell (above its bottom corner) whose picture the tile overlaps stands under the tile.
+        // Only a tall tile can cover a figure: a flat one (a path, a floor) is stood on, and a figure that joined the
+        // tile band for it would sink under every object, the buildings too.
+        if (image.height > size.height) {
+          tileOccluders.push({
+            tile: true,
+            drawDepth,
+            depth: top.y + size.height,
+            line: [],
+            bounds: { x: draw.x, y: draw.y, width: draw.width, height: draw.height },
+          });
+        }
         raisedCells.push({ layerId: layer.id, column, row });
         return;
       }
@@ -454,7 +481,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   }
 
   const objects: TileDraw[] = [...raised];
-  const occluders: Occluder[] = [];
+  const occluders: Occluder[] = [...tileOccluders];
   const solids: Point[][] = [];
   const wallMarks: Point[][] = [];
   const borders: Point[][] = [];

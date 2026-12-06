@@ -4,6 +4,7 @@ import {
   figureDepth,
   figureOcclusionSegment,
   lineY,
+  RAISED_TILE_BAND,
   occlusionSegmentRelation,
 } from "./draw-order.ts";
 
@@ -229,5 +230,48 @@ describe("the draw order (GAME-19)", () => {
 
   it("[GAME-19] the figure's part of the screen is as wide as a tile and reaches a tile above its feet", () => {
     expect(figureBounds({ x: 100, y: 200 }, 64)).toEqual({ x: 68, y: 136, width: 64, height: 68 });
+  });
+});
+
+describe("tall tiles above the walking layer (MAP-37)", () => {
+  // A cliff tile 128 high whose cell's bottom is at y = 200: its picture reaches from y = 72 to y = 200.
+  const cliff = {
+    tile: true,
+    drawDepth: RAISED_TILE_BAND + 11,
+    depth: 200,
+    line: [],
+    bounds: { x: 0, y: 72, width: 64, height: 128 },
+  };
+
+  it("[MAP-37] a figure behind the tile joins the tile band, sorted with the tiles by its feet", () => {
+    expect(figureDepth({ x: 32, y: 150 }, [cliff], TILE_WIDTH)).toBeCloseTo(
+      RAISED_TILE_BAND + 11 - 0.0005,
+      4,
+    );
+  });
+
+  it("[MAP-37] a figure between two trees is covered by the one it stands behind, not by the one it stands in front of", () => {
+    // The far tree (cell bottom 100) is drawn at band + 5, the near tree (cell bottom 200) at band + 5.002.
+    const far = {
+      ...cliff,
+      drawDepth: RAISED_TILE_BAND + 5,
+      depth: 100,
+      bounds: { x: 0, y: -28, width: 64, height: 128 },
+    };
+    const near = { ...cliff, drawDepth: RAISED_TILE_BAND + 5.002, depth: 200 };
+    const depth = figureDepth({ x: 32, y: 150 }, [far, near], TILE_WIDTH);
+    expect(depth).toBeGreaterThan(far.drawDepth);
+    expect(depth).toBeLessThan(near.drawDepth);
+  });
+
+  it("[MAP-37] a figure in front of the tile, or away from its picture, stays with the objects", () => {
+    expect(figureDepth({ x: 32, y: 230 }, [cliff], TILE_WIDTH)).toBe(230);
+    expect(figureDepth({ x: 500, y: 150 }, [cliff], TILE_WIDTH)).toBe(150);
+  });
+
+  it("[MAP-37] a tile takes no part in the guides of objects", () => {
+    expect(figureDepth({ x: 32, y: 230 }, [cliff, frontOccluder], TILE_WIDTH)).toBe(
+      figureDepth({ x: 32, y: 230 }, [frontOccluder], TILE_WIDTH),
+    );
   });
 });
