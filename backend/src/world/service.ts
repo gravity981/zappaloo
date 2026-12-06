@@ -380,11 +380,11 @@ export class WorldService {
   publicWorld(userId?: number): PublicWorld | null {
     const active = this.active();
     if (active === undefined) return null;
-    // What the quests make the NPCs show this guest (QST-04); none without a guest.
-    const questNpcs =
-      userId === undefined
-        ? new Map<string, string>()
-        : this.#questView(active, userId, this.#database.db).dialogues;
+    // What the quests make the NPCs show this guest (QST-04) and which items stay hidden; none without a guest. Computed
+    // once for both.
+    const quests =
+      userId === undefined ? undefined : this.#questView(active, userId, this.#database.db);
+    const questNpcs = quests?.dialogues ?? new Map<string, string>();
     return {
       version: active.importId,
       name: active.name,
@@ -401,10 +401,7 @@ export class WorldService {
       indicators: this.#hiddenIndicators(active).map((item) => ({ ...item, showIndicator: false })),
       formatVersion: active.formatVersion,
       collected: userId === undefined ? [] : this.#collectedBy(active, userId),
-      hiddenCollectibles:
-        userId === undefined
-          ? []
-          : this.#questView(active, userId, this.#database.db).hidden.map(keyToObject),
+      hiddenCollectibles: quests?.hidden.map(keyToObject) ?? [],
       // Format version 4: whether the world has any flyer, so the game knows whether anything crosses the view (GAME-32).
       flyers: flyerNamesIn(join(this.directory, active.importId)).length > 0,
       // Format version 3: the loading animation and its still image, when the package has them (MAP-29).
