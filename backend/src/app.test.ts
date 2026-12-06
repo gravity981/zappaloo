@@ -134,7 +134,7 @@ describe("the link preview in the page the server sends (WEB-16)", () => {
     expect(body).toContain('og:title" content="Zappaloo"');
   });
 
-  it("[WEB-16][SEC-10] builds the address from the forwarded host and scheme behind the proxy", async () => {
+  it("[WEB-16] builds the address from the forwarded host and scheme behind the proxy", async () => {
     ctx = await createTestApp({ frontendDir: frontendWithTags(), trustProxy: true });
     const response = await page("/", {
       ...html,
