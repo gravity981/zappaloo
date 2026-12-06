@@ -166,6 +166,9 @@ describe("the portrait library (CNT-11)", () => {
     });
     expect(again.headers["content-type"]).toBe("image/jpeg");
     expect(again.rawPayload.equals(second)).toBe(true);
+    // Without a version the browser asks again; with the version it keeps the picture for a year.
+    expect(again.headers["cache-control"]).toBe("private, no-cache");
+    expect(served.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
     expect(
       (await ctx.app.inject({ url: "/api/portraits/999/picture", headers: guest })).statusCode,
     ).toBe(404);

@@ -168,10 +168,15 @@ const portraitPlugin: FastifyPluginAsyncZod<PortraitOptions> = (app, { portrait,
           .status(404)
           .send({ error: { code: "no_portrait", message: "no portrait" } });
       }
+      // Without a version the address names no picture version, so the browser asks again (no year-long cache).
+      const cacheControl =
+        request.query.v === undefined
+          ? "private, no-cache"
+          : "private, max-age=31536000, immutable";
       return await reply
         .header("content-type", picture.mime)
         .header("x-content-type-options", "nosniff")
-        .header("cache-control", "private, max-age=31536000, immutable")
+        .header("cache-control", cacheControl)
         .send(picture.bytes);
     },
   );
