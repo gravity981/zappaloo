@@ -1170,8 +1170,9 @@ export const dataSteps = sqliteTable(
 );
 
 /**
- * LEGACY, read once by the step `migrateSetAchievements` (story 6.4d.1) and dropped by story 6.4d.2: the admin's texts
- * of a set's achievement (ACH-05), by its id. A null column means the default: the set's label as the title.
+ * LEGACY, read once by the step `migrateSetAchievements` (story 6.4d.1); kept by story 6.4d.2 so that an update from
+ * v3.0.0 keeps the admin's texts, and dropped by a later story once a release has run the step. The admin's texts of a
+ * set's achievement (ACH-05), by its id. A null column means the default: the set's label as the title.
  */
 export const achievementTexts = sqliteTable(
   "achievement_texts",
