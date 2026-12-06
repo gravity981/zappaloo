@@ -144,10 +144,14 @@ async function readState(page: Page) {
 
 /** Waits until the game has started and returns its state. */
 async function gameState(page: Page): Promise<State> {
-  await page.waitForFunction(() => window.__zappaloo?.game?.state() !== undefined);
-  const state = await readState(page);
-  if (state === undefined) throw new Error("the game has no state");
-  return state;
+  // The state is briefly undefined while the scene changes its map, between the wait and the read: read until it is there.
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const state = await readState(page);
+    if (state !== undefined) return state;
+    if (Date.now() > deadline) throw new Error("the game has no state");
+    await page.waitForTimeout(50);
+  }
 }
 
 /**
