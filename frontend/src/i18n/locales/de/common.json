@@ -338,6 +338,7 @@
       "appName": "App-Name",
       "appNamePlaceholder": "Leer: Name der Veranstaltung",
       "appNameHint": "Höchstens 12 Zeichen. Diesen Namen schlägt das Handy vor, wenn die Seite zum Startbildschirm hinzugefügt wird. Eine schon hinzugefügte App behält ihren alten Namen.",
+      "appNameTooLong": "Der App-Name ist zu lang: höchstens 12 Zeichen (ein Emoji zählt als eins).",
       "timezone": "Zeitzone",
       "timezoneHint": "Aus der Liste wählen oder eintippen, z. B. Europe/Zurich.",
       "language": "Standardsprache",

@@ -59,10 +59,14 @@ const timezoneSchema = z.string().refine(
 const nameSchema = z.string().trim().min(1).max(200);
 /** The app name on the home screen (PWA-08): at most 12 characters, empty = none. */
 export const APP_NAME_MAX = 12;
+/** Whether an app name has more than `APP_NAME_MAX` characters, an emoji or accented letter counting as one (PWA-08). */
+export function appNameTooLong(value: string): boolean {
+  return Array.from(new Intl.Segmenter().segment(value)).length > APP_NAME_MAX;
+}
 const appNameSchema = z
   .string()
   .trim()
-  .refine((value) => Array.from(new Intl.Segmenter().segment(value)).length <= APP_NAME_MAX, {
+  .refine((value) => !appNameTooLong(value), {
     error: `at most ${String(APP_NAME_MAX)} characters`,
   });
 const languageSchema = z.string().regex(/^[a-z]{2}$/, "must be a two-letter language code");

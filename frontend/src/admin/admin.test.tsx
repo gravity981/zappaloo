@@ -973,12 +973,35 @@ describe("event setup", () => {
     renderAt("/admin/settings");
     const field = await screen.findByLabelText("App-Name");
     expect(field).toHaveValue("Alt");
-    expect(field).toHaveAttribute("maxlength", "12");
     expect(screen.getByText(/behält ihren alten Namen/)).toBeInTheDocument();
     user.clear(field);
     user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ appName: "" });
+  });
+
+  it("[PWA-08] the app name counts characters, an emoji as one: twelve emoji are sent, thirteen are refused before anything is sent", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => asAdmin,
+      "GET /api/event": () => ({ status: 200, body: { ...event, appName: "Alt" } }),
+      "PATCH /api/admin/event": () => ({ status: 200, body: { ...event, appName: "x" } }),
+    });
+    renderAt("/admin/settings");
+    const field = await screen.findByLabelText("App-Name");
+    user.clear(field);
+    user.type(field, "👍".repeat(13));
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(
+      await screen.findByText(
+        "Der App-Name ist zu lang: höchstens 12 Zeichen (ein Emoji zählt als eins).",
+      ),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    user.clear(field);
+    user.type(field, "👍".repeat(12));
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ appName: "👍".repeat(12) });
   });
 
   it("[CFG-06] Einstellungen changes name and time zone later and sends only what changed", async () => {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { APP_NAME_MAX } from "@zappaloo/shared";
+import { appNameTooLong } from "@zappaloo/shared";
 import { fieldText } from "../app/forms.ts";
 import { useErrorText } from "./data.ts";
 import type { EventIdentity } from "./identity.ts";
@@ -38,11 +38,18 @@ export default function EventIdentityForm({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const appName = fieldText(form, "appName").trim();
+    // Checked here, not by maxLength: that counts UTF-16 units, so an emoji would take two (PWA-08).
+    if (initial.appName !== undefined && appNameTooLong(appName)) {
+      setSaved(false);
+      setError(t("admin.identity.appNameTooLong"));
+      return;
+    }
     setBusy(true);
     setSaved(false);
     const failed = await onSubmit({
       name: fieldText(form, "name").trim(),
-      ...(initial.appName !== undefined && { appName: fieldText(form, "appName").trim() }),
+      ...(initial.appName !== undefined && { appName }),
       timezone: fieldText(form, "timezone").trim(),
       defaultLanguage: fieldText(form, "defaultLanguage"),
     });
@@ -79,7 +86,6 @@ export default function EventIdentityForm({
             name="appName"
             defaultValue={initial.appName}
             placeholder={t("admin.identity.appNamePlaceholder")}
-            maxLength={APP_NAME_MAX}
             aria-describedby="identity-app-name-hint"
           />
           <small id="identity-app-name-hint" className="hint">
