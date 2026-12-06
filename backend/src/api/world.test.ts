@@ -1600,6 +1600,44 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
     return { ctx, admin, guest };
   }
 
+  it("[ACH-03] the step set-achievements makes an achievement of every set with the admin's texts and the set's icon, keeps the stored unlocks, and runs once (Q2)", async () => {
+    const { ctx, guest } = await setUp(false);
+    const sqlite = ctx.database.sqlite;
+    const eventId = ctx.event.eventId;
+    // What an installation before the achievements editor has: the admin's texts (achievement_texts) and an unlock.
+    sqlite
+      .prepare(
+        "INSERT INTO achievement_texts (event_id, achievement_id, title, text, hint) VALUES (?, 'collectibles:ringe', NULL, 'Alle da', 'Im Garten')",
+      )
+      .run(eventId);
+    const user = sqlite
+      .prepare("SELECT user_id AS id FROM memberships ORDER BY user_id DESC")
+      .get() as { id: number };
+    sqlite
+      .prepare(
+        "INSERT INTO achievement_unlocks (event_id, user_id, achievement_id, unlocked_at) VALUES (?, ?, 'collectibles:ringe', 1000)",
+      )
+      .run(eventId, user.id);
+    expect(await achievements(ctx, guest)).toEqual([]);
+
+    expect(ctx.auth.world.migrateSetAchievements()).toBe(true);
+    const [achievement] = await achievements(ctx, guest);
+    expect(achievement).toMatchObject({
+      id: "collectibles:ringe",
+      title: "Ringe",
+      text: "Alle da",
+      hint: "Im Garten",
+      picture: expect.stringMatching(/icon\?v=\d+$/) as unknown,
+    });
+    // The unlock stored before keeps pointing to it.
+    expect(achievement?.unlockedAt).toBe("1970-01-01T00:00:01.000Z");
+
+    // A second start changes nothing, and an achievement the admin deleted later is not made again.
+    sqlite.prepare("DELETE FROM achievements").run();
+    expect(ctx.auth.world.migrateSetAchievements()).toBe(false);
+    expect(await achievements(ctx, guest)).toEqual([]);
+  });
+
   it("[ACH-03][ACH-04][ACH-02] the find of the last item of a set unlocks its achievement once, with the set's label and icon", async () => {
     const { ctx, guest } = await setUp();
     expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-1"))).toEqual({
