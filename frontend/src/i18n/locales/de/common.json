@@ -800,6 +800,8 @@
         "missing": "fehlt im Paket",
         "missingOption": "{{object}} – fehlt im Paket",
         "missingHint": "Das aktive Weltpaket beinhaltet dieses Objekt nicht mehr. Die Aufgabe wird übersprungen, bis ein Paket es wieder enthält.",
+        "noDialogue": "zeigt in dieser Stufe keinen Dialog",
+        "noDialogueHint": "Das Gespräch zählt nur, wenn ein Dialog aufgeht. Der NPC hat hier weder einen Dialog in «Dialoge je Stufe» noch als normale Aktion. Speichern ist trotzdem möglich.",
         "stagesTitle": "Stufen ({{count}} von höchstens {{max}})",
         "stagesHint": "Die Stufen folgen nacheinander, jede mit einer oder mehreren Aufgaben. Die Sammelobjekte einer Stufe bleiben unsichtbar, bis sie dran ist. Ein Sammelobjekt gehört nur zu einer Stufe einer Quest.",
         "noStages": "Noch keine Stufe. Eine Quest ohne Stufe ist ein Entwurf und für niemanden abgeschlossen. Lege die erste Stufe mit einer oder mehreren Aufgaben an.",

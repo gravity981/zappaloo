@@ -178,11 +178,25 @@ export class QuestService {
   }
 
   #choices(): QuestChoices {
+    // An NPC's normal action is the admin's assignment or the preset (MAP-15); a dialogue there shows at any stage.
+    const dialogueNpcs = new Set(
+      this.#world
+        .objects()
+        .maps.flatMap((map) =>
+          map.npcs
+            .filter((npc) => (npc.override ?? npc.preset)?.kind === "dialog")
+            .map((npc) => key(map.id, npc.name)),
+        ),
+    );
     return {
       maps: (this.#world.activeObjects() ?? []).map((map) => ({
         id: map.id,
         name: map.name ?? null,
-        npcs: map.npcs.map((npc) => ({ name: npc.name, label: npc.label ?? null })),
+        npcs: map.npcs.map((npc) => ({
+          name: npc.name,
+          label: npc.label ?? null,
+          dialogue: dialogueNpcs.has(key(map.id, npc.name)),
+        })),
         collectibles: map.collectibles.map((item) => ({ name: item.name, set: item.set })),
       })),
       dialogues: this.#database.db

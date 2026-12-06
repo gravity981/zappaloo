@@ -98,7 +98,14 @@ export const questChoicesSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string().nullable(),
-      npcs: z.array(z.object({ name: z.string(), label: z.string().nullable() })),
+      npcs: z.array(
+        z.object({
+          name: z.string(),
+          label: z.string().nullable(),
+          /** Whether the NPC's normal action (the admin's assignment or the preset) is a dialogue (Q4). */
+          dialogue: z.boolean(),
+        }),
+      ),
       collectibles: z.array(z.object({ name: z.string(), set: z.string() })),
     }),
   ),

@@ -193,6 +193,30 @@ describe("the quest editor (QST-01)", () => {
     expect(errorOf(noStart)).toBe("quest_invalid");
   });
 
+  it("[QST-01] the choices say which NPCs show a dialogue as their normal action (Q4): an assignment in Objekte counts", async () => {
+    const { ctx, admin } = await setup();
+    const dialogue = bodyOf<{ id: string }>(
+      await ctx.app.inject({
+        method: "POST",
+        url: "/api/admin/dialogues",
+        headers: admin,
+        payload: { npcName: "Küster", greeting: "", lines: ["Guten Tag"] },
+      }),
+    ).id;
+    const shows = async () =>
+      (await list(ctx, admin)).choices.maps.flatMap((map) =>
+        map.npcs.map((npc) => [`${map.id}/${npc.name}`, npc.dialogue]),
+      );
+    expect(await shows()).toContainEqual(["kirche/kuester", false]);
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/objects/kirche/kuester",
+      headers: admin,
+      payload: { action: { kind: "dialog", dialogId: dialogue } },
+    });
+    expect(await shows()).toContainEqual(["kirche/kuester", true]);
+  });
+
   it("[QST-01] objects must be in the active world and of the task's kind, and a collectible is in one quest only", async () => {
     const { ctx, admin } = await setup();
     const refused = async (payload: QuestRequest, code: string) => {

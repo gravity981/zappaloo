@@ -20,8 +20,8 @@ const choices = {
       id: "kirche",
       name: "Kirche",
       npcs: [
-        { name: "braeutigam", label: null },
-        { name: "pfarrer", label: null },
+        { name: "braeutigam", label: null, dialogue: false },
+        { name: "pfarrer", label: null, dialogue: false },
       ],
       collectibles: [],
     },
@@ -228,7 +228,7 @@ describe("game world › Quests (QST-01)", () => {
         {
           id: "kirche",
           name: "Kirche",
-          npcs: names.map((name) => ({ name, label: null })),
+          npcs: names.map((name) => ({ name, label: null, dialogue: false })),
           collectibles: [],
         },
       ],
@@ -255,6 +255,35 @@ describe("game world › Quests (QST-01)", () => {
     expect(
       screen.getByText("20 von höchstens 20 Figuren mit eigenem Dialog: mehr geht nicht."),
     ).toBeVisible();
+  });
+
+  it("[QST-01] a talk to an NPC that shows no dialogue at its stage is marked, and the quest is still saved", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([greet]),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+      "PUT /api/admin/world/quests/q2": list([greet]),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    expect(await screen.findByText("zeigt in dieser Stufe keinen Dialog")).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    expect(backend.some((call) => call.method === "PUT")).toBe(true);
+  });
+
+  it("[QST-01] a talk in a stage without an entry of its own keeps the entry before it: no warning", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests: [] } }),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(await screen.findByText("von 12 Gästen abgeschlossen")).toBeVisible();
+    expect(screen.queryByText("zeigt in dieser Stufe keinen Dialog")).not.toBeInTheDocument();
   });
 
   it("[QST-01] a task without an object is not sent, and a refused quest names the reason", async () => {

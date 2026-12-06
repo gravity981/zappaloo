@@ -332,6 +332,16 @@ function QuestEditor({
   const isMissing = (kind: "talk" | "collect", key: string) =>
     key !== "" && !existing[kind].has(key);
   const npcMissing = (key: string) => isMissing("talk", key);
+  // The NPCs whose normal action is a dialogue: they show one at every row without an entry of their own (Q4).
+  const dialogueNpcs = useMemo(
+    () =>
+      new Set(
+        choices.maps.flatMap((map) =>
+          map.npcs.filter((npc) => npc.dialogue).map((npc) => keyOf(map.id, npc.name)),
+        ),
+      ),
+    [choices],
+  );
 
   // A collectible is in one stage of one quest at most: those of other quests and of other tasks are not offered.
   const takenElsewhere = useMemo(
@@ -501,11 +511,37 @@ function QuestEditor({
             <span className="hint">{t("admin.world.quests.missingHint")}</span>
           </>
         )}
+        {task.kind === "talk" && noDialogue(stage.key, task.object) && (
+          <>
+            <span className="tag warn">{t("admin.world.quests.noDialogue")}</span>
+            <span className="hint">{t("admin.world.quests.noDialogueHint")}</span>
+          </>
+        )}
       </li>
     );
   };
 
   const cellOf = (row: RowKey, npc: string) => draft.cells[`${String(row)}|${npc}`] ?? "";
+  /**
+   * Whether an NPC shows a dialogue at a row (Q4): the nearest entry at or before the row decides, a dialogue shows and
+   * "normale Aktion" stops at the NPC's own action; without an entry the NPC's own action holds (decisions 12, 17).
+   */
+  const showsDialogue = (row: RowKey, npc: string) => {
+    const order: RowKey[] = [
+      ...(draft.start === null ? [] : (["start"] as const)),
+      ...draft.stages.map((stage) => stage.key),
+    ];
+    for (let index = order.indexOf(row); index >= 0; index -= 1) {
+      const at = order[index];
+      const cell = at === undefined ? "" : cellOf(at, npc);
+      if (cell === NORMAL) break;
+      if (cell !== "") return true;
+    }
+    return dialogueNpcs.has(npc);
+  };
+  /** A talk to this NPC at this row is never recorded: the game records a talk only when its dialogue opens (decision 5). */
+  const noDialogue = (row: RowKey, key: string) =>
+    existing.talk.has(key) && !showsDialogue(row, key);
   /** The entry that holds at a row without one: the last entry of a row before it, for the hint "gilt weiter". */
   const heldBefore = (rowIndex: number, npc: string) => {
     for (let index = rowIndex - 1; index >= 0; index -= 1) {
@@ -598,6 +634,12 @@ function QuestEditor({
             </label>
             {npcMissing(draft.start) && (
               <span className="tag warn">{t("admin.world.quests.missing")}</span>
+            )}
+            {noDialogue("start", draft.start) && (
+              <>
+                <span className="tag warn">{t("admin.world.quests.noDialogue")}</span>
+                <span className="hint">{t("admin.world.quests.noDialogueHint")}</span>
+              </>
             )}
           </>
         )}
