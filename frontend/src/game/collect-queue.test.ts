@@ -71,6 +71,27 @@ describe("the queue of finds (GAME-47)", () => {
     expect(queue.waiting).toBe(0);
   });
 
+  it("[QST-03] a talk to the same NPC again while the first is being sent is not lost: only the entry that was sent leaves", async () => {
+    let answer: (value: { ok: boolean; status: number }) => void = () => undefined;
+    const send = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      )
+      .mockResolvedValue({ ok: true, status: 204 });
+    const queue = new CollectQueue(send);
+    const npc = { mapId: "kirche", object: "kuester" };
+    queue.add(npc);
+    queue.add({ ...npc });
+    answer({ ok: true, status: 204 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(queue.waiting).toBe(0);
+  });
+
   it("[GAME-47] a find not sent when the game closes waits in the tab for the user's next game", async () => {
     const storage = new Map<string, string>();
     const store = {

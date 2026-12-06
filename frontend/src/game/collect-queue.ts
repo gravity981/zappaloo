@@ -103,7 +103,8 @@ export class CollectQueue {
           this.#schedule();
           return;
         }
-        this.#pending.delete(key);
+        // Only the entry that was sent goes: an add during the send (a second talk to the same NPC) waits for the next run.
+        if (this.#pending.get(key) === find) this.#pending.delete(key);
         this.#save();
       }
     } finally {
