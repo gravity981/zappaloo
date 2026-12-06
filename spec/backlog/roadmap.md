@@ -92,3 +92,7 @@ A one-time exception to the rule above, decided by the project owner on 2026-12-
 | 10 | 12 | After the event |
 
 The stories follow their epic: e.g. 8a – 8c became 7a – 7c, 8d became 10a, 7a – 7e became 9a – 9e, 9c (loading time) became 8a, 9a and 9b became 11a and 11b, 10a became 12a.
+
+### Follow-up of epic 6.4: table `achievement_texts`
+
+Story 6.4d.2 keeps the table `achievement_texts` (the admin texts of the set achievements) so that the migration `set-achievements` can copy them into the achievements. A later release drops it, once a release has run `set-achievements` on every event; the drop is a migration of its own, not part of the release that runs the copy (decided in story 6.4u, 2026-12-06).
