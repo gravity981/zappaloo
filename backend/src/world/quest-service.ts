@@ -524,7 +524,8 @@ export class QuestService {
       .where(eq(worldNpcTalks.eventId, eventId))
       .all()) {
       const resetAt = records.get(row.userId)?.resetAt;
-      if (npcs.has(key(row.mapId, row.npcName)) && (resetAt == null || row.lastTalkAt >= resetAt)) {
+      // A talk counts after the reset only, like after a stage became current (decision 16).
+      if (npcs.has(key(row.mapId, row.npcName)) && (resetAt == null || row.lastTalkAt > resetAt)) {
         candidates.add(row.userId);
       }
     }
