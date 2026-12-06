@@ -298,8 +298,22 @@
   display: flex;
   gap: 0;
   border-bottom: 1.5px solid var(--a-line);
+  /* many tabs scroll sideways instead of shrinking or wrapping (iOS Safari ignores the overflow of
+     a flex row whose items may shrink) */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  /* the buttons' -1.5px margin overlaps the border; the padding keeps that overlap inside the
+     scroll container, which clips at its padding box */
+  padding-bottom: 1.5px;
+}
+:is(.admin, .guest) .subtabs::-webkit-scrollbar {
+  display: none;
 }
 :is(.admin, .guest) .subtabs button {
+  flex: none;
+  white-space: nowrap;
   background: none;
   border: 0;
   padding: 10px 14px;
