@@ -567,8 +567,9 @@ function maps(): Record<string, unknown> {
         csv(14, 10, (x, y) => (isCliff(x, y) ? CLIFF + (x % 2) : 0)),
         undefined,
         true,
-        // Clouds lie along the foot of the front cliff (MAP-35, GAME-54).
-        [property("role", "face"), property("cloudbank", "foot")],
+        // Clouds lie along the foot of the front cliff (MAP-35, GAME-54). Not a face (role): a front cliff does not stand on
+        // a level, and a foot bank on a face layer is refused (W2).
+        [property("cloudbank", "foot")],
       ),
       // The rear cliff: clouds lie along its top.
       tiledLayer(

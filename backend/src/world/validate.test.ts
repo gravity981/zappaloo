@@ -670,6 +670,11 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
       expectAccepted(files);
     });
 
+    it("[MAP-37] refuses foot on a face layer: a front cliff does not stand on a level (W2)", () => {
+      const findings = expectRefused(setBank(world(), "fels-hinten", "foot"), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels-hinten");
+    });
+
     it.each([["middle"], [true], [1], [""]])("[MAP-35] refuses the value %j", (value) => {
       const findings = expectRefused(setBank(world(), "fels", value), "map_layer");
       expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels");
@@ -706,7 +711,7 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
         type: "string",
         value: "ground",
       });
-      expect(layerNamed(garten, "fels").properties).toContainEqual({
+      expect(layerNamed(garten, "fels-hinten").properties).toContainEqual({
         name: "role",
         type: "string",
         value: "face",
@@ -722,7 +727,7 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
     it("[MAP-37] refuses a face layer before the walking layer", () => {
       const files = edit(world(), "maps/garten.json", (m) => {
         const layers = m.layers as { name: string }[];
-        const from = layers.findIndex((layer) => layer.name === "fels");
+        const from = layers.findIndex((layer) => layer.name === "fels-hinten");
         const [layer] = layers.splice(from, 1);
         // Before the walking layer (and its object layer).
         layers.unshift(layer as { name: string });
@@ -738,7 +743,7 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
         layerNamed(m, "boden").properties = [];
       });
       const findings = expectRefused(files, "map_layer");
-      expect(findings.map((finding) => finding.object).sort()).toEqual(["fels", "fels-hinten"]);
+      expect(findings.map((finding) => finding.object).sort()).toEqual(["fels-hinten"]);
     });
 
     it("[MAP-37] refuses a face layer with no object layer after it", () => {

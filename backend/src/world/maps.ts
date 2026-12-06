@@ -427,6 +427,17 @@ function checkLayerRoles(layers: TiledLayer[], file: string, findings: WorldFind
         errorFinding(file, "map_layer", `layer ${label} has role=face, but ${problem}`, label),
       );
     }
+    // A face stands on a level: its foot bank would lie over the figures' pass and show the cliff's foot again (W2).
+    if (layer.properties.find((item) => item.name === WORLD_CLOUDBANK_PROPERTY)?.value === "foot") {
+      findings.push(
+        errorFinding(
+          file,
+          "map_layer",
+          `layer ${label} has role=face and ${WORLD_CLOUDBANK_PROPERTY}=foot; a face on a level has no foot bank (a front cliff does not stand on a level)`,
+          label,
+        ),
+      );
+    }
   });
 }
 
