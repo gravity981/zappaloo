@@ -2229,6 +2229,12 @@ export class WorldScene extends Phaser.Scene {
         const depth =
           order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000;
         displayLayer.setDepth(depth);
+        // The tall tiles above the walking layer are drawn as pictures among the figures (MAP-37).
+        if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
+          for (const cell of map.raisedCells) {
+            if (cell.layerId === layer.id) displayLayer.removeTileAt(cell.column, cell.row);
+          }
+        }
         // Phaser's isometric culling tests every tile of the layer every frame; this one only the tiles near the view.
         if (
           displayLayer instanceof Phaser.Tilemaps.TilemapLayer &&

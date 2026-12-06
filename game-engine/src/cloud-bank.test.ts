@@ -156,7 +156,14 @@ describe("the cells kept free of clouds", () => {
 });
 
 describe("the order of baking a bank", () => {
-  const puffOf = (order: number) => ({ x: 0, y: 0, radius: 1, alpha: 1, order });
+  const puffOf = (order: number) => ({
+    kind: "foot" as const,
+    x: 0,
+    y: 0,
+    radius: 1,
+    alpha: 1,
+    order,
+  });
 
   it("[MAP-35] a cut takes away the puffs of cells behind it only: a puff of the same order comes after the cut", () => {
     const steps = bankSteps(

@@ -141,6 +141,11 @@ export interface ParsedMap {
   source: ReturnType<typeof tiledMapSchema.parse>;
   /** The ground tiles, in layer order. */
   ground: TileDraw[];
+  /**
+   * The cells of the tall tiles of the tile layers after the layer with `role` = `ground` (MAP-37): they are in
+   * `objects`, sorted with the figures by the bottom of their cell, and left out of `ground`.
+   */
+  raisedCells: { layerId: number; column: number; row: number }[];
   /** The tile objects, drawn in depth order with the figures. */
   objects: TileDraw[];
   /** The occlusion lines of visible tile objects, translated to world pixel coordinates. */
@@ -176,6 +181,21 @@ function flatten(
   layers: TiledLayer[],
 ): Extract<TiledLayer, { type: "tilelayer" | "objectgroup" }>[] {
   return layers.flatMap((layer) => (layer.type === "group" ? flatten(layer.layers) : [layer]));
+}
+
+/**
+ * The order (the position among all leaf layers in the file, counted as the scene does) of the tile layer that carries
+ * `role` = `ground` (MAP-37): the layer figures walk on. Tile layers after it cover figures, those before lie under them.
+ * With several such layers the last one counts; without one it is undefined.
+ */
+export function walkLayerOrder(layers: TiledLayer[]): number | undefined {
+  let found: number | undefined;
+  flatten(layers).forEach((layer, index) => {
+    if (layer.type !== "tilelayer") return;
+    if (layer.properties?.find((property) => property.name === "role")?.value === "ground")
+      found = index;
+  });
+  return found;
 }
 
 /** The values of a tile layer: an array, or Base64 of little-endian 32-bit ids. */
@@ -355,12 +375,15 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   const layers = flatten(map.layers);
 
   const ground: TileDraw[] = [];
+  const raised: TileDraw[] = [];
+  const raisedCells: { layerId: number; column: number; row: number }[] = [];
+  const walk = walkLayerOrder(map.layers);
   const blockedCells = new Set<string>();
   let drawnLayers = 0;
   let order = 0;
   const cloudBanks: CloudBankLayer[] = [];
   const cloudClear: ClearCell[] = [];
-  for (const layer of layers) {
+  for (const [layerIndex, layer] of layers.entries()) {
     if (layer.type !== "tilelayer") continue;
     const values = tileValues(layer.data, layer.encoding);
     const isCollision = layer.name === "collision";
@@ -401,18 +424,36 @@ export function parseMap(id: string, json: unknown): ParsedMap {
       // A tile's image sits with its bottom centre at the bottom corner of its cell (Tiled's isometric rule).
       // Like Phaser's isometric tile layers, a tile is drawn with its top-left at the top corner of its cell.
       const top = tileToPixel({ x: column, y: row }, size);
-      ground.push({
+      const draw = {
         image,
         x: top.x,
         y: top.y + size.height - image.height,
         width: image.width,
         height: image.height,
+      };
+      // A tall tile of a layer above the walking layer stands in the depth order of the figures and the objects, by
+      // the bottom of its cell: a figure behind it is covered, one in front of it is not (MAP-37).
+      if (
+        walk !== undefined &&
+        layerIndex > walk &&
+        layer.id !== undefined &&
+        image.height > size.height
+      ) {
+        raised.push({
+          ...draw,
+          depth: top.y + size.height + layerIndex * 0.0001 + column * 0.000001,
+        });
+        raisedCells.push({ layerId: layer.id, column, row });
+        return;
+      }
+      ground.push({
+        ...draw,
         depth: -1_000_000 + order * 1000 + row * 0.001 + column * 0.000001,
       });
     });
   }
 
-  const objects: TileDraw[] = [];
+  const objects: TileDraw[] = [...raised];
   const occluders: Occluder[] = [];
   const solids: Point[][] = [];
   const wallMarks: Point[][] = [];
@@ -584,6 +625,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     ...musicOf(map),
     cloudBanks,
     cloudClear,
+    raisedCells,
     drawnLayers,
   };
 }

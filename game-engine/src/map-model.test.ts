@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMap } from "./map-model.ts";
+import { parseMap, walkLayerOrder } from "./map-model.ts";
 
 /** A 3 × 3 isometric map of 64 × 32 tiles, written the way Tiled exports it. */
 function tiledMap(
@@ -747,5 +747,64 @@ describe("collectibles (MAP-25, GAME-47)", () => {
   it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
     const map = parseMap("kirche", tiledMap({ objects: [item(20, "ring-1", [])] }));
     expect(map.collectibles).toEqual([]);
+  });
+});
+
+describe("the layer figures walk on (MAP-37)", () => {
+  const tileLayer = (name: string, role?: string): unknown => ({
+    type: "tilelayer",
+    name,
+    ...(role === undefined ? {} : { properties: [{ name: "role", type: "string", value: role }] }),
+  });
+
+  it("[MAP-37] the order of the tile layer with role ground counts leaf layers across groups, in file order", () => {
+    const layers = [
+      { type: "group", name: "Terrain", layers: [tileLayer("a"), tileLayer("b", "ground")] },
+      tileLayer("c"),
+    ] as unknown as Parameters<typeof walkLayerOrder>[0];
+    expect(walkLayerOrder(layers)).toBe(1);
+  });
+
+  it("[MAP-37] the last layer with role ground counts; other roles and no role count for nothing", () => {
+    const two = [tileLayer("a", "ground"), tileLayer("b", "details"), tileLayer("c", "ground")];
+    expect(walkLayerOrder(two as Parameters<typeof walkLayerOrder>[0])).toBe(2);
+    const none = [tileLayer("a", "details"), tileLayer("b")];
+    expect(walkLayerOrder(none as Parameters<typeof walkLayerOrder>[0])).toBeUndefined();
+  });
+});
+
+describe("tall tiles above the walking layer (MAP-37)", () => {
+  const layer = (id: number, name: string, data: number[], role?: string) => ({
+    type: "tilelayer",
+    id,
+    name,
+    visible: true,
+    width: 3,
+    height: 3,
+    data,
+    encoding: "csv",
+    ...(role === undefined ? {} : { properties: [{ name: "role", type: "string", value: role }] }),
+  });
+
+  it("[MAP-37] a tall tile after the role ground layer is an object at the bottom of its cell; one before it, and flat tiles, stay ground", () => {
+    const layers = [
+      layer(1, "vorher", [30, 0, 0, 0, 0, 0, 0, 0, 0]),
+      layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+      layer(3, "fels", [0, 30, 1, 0, 0, 0, 0, 0, 0]),
+    ];
+    const map = parseMap("kirche", tiledMap({ layers }));
+    expect(map.raisedCells).toEqual([{ layerId: 3, column: 1, row: 0 }]);
+    expect(map.objects).toHaveLength(1);
+    // The top corner of cell (1, 0) is at y = 16 (half a tile height per column), its bottom corner a tile height lower.
+    expect(map.objects[0]?.depth).toBeCloseTo(48, 0);
+    expect(map.ground).toHaveLength(9 + 1 + 1);
+  });
+
+  it("[MAP-37] a map without a role ground layer raises nothing", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({ layers: [layer(1, "boden", [30, 0, 0, 0, 0, 0, 0, 0, 0])] }),
+    );
+    expect(map.raisedCells).toEqual([]);
   });
 });

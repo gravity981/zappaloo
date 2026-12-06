@@ -32,6 +32,8 @@ export interface ClearCell {
 
 /** One puff of cloud: its centre in the map's pixels, its radius, and its opacity at the centre (0 to 1). */
 export interface Puff {
+  /** The kind of the layer the puff comes from: a top bank lies over the objects, a foot bank under them. */
+  kind: CloudBankKind;
   /** The drawing order of the cell the puff comes from (column + row): what lies in front of that cell covers it. */
   order: number;
   x: number;
@@ -126,6 +128,7 @@ export function bankPuffs(
           y: edge.from.y + (edge.to.y - edge.from.y) * along + outward,
           radius: radius * (0.8 + 0.4 * hashUnit(seed, shareIndex * 3 + 2)),
           alpha: PUFF_ALPHA,
+          kind: layer.kind,
           order: edge.order,
         });
       });
