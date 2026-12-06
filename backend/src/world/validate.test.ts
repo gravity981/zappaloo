@@ -769,6 +769,27 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
         ).toMatchObject([{ severity: "warning", object: layer }]);
       },
     );
+
+    it("[MAP-37] warns that the role of a group layer is unused, like a misplaced cloudbank", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        (m.layers as Json[]).push({
+          type: "group",
+          id: 90,
+          name: "Gruppe",
+          visible: true,
+          opacity: 1,
+          x: 0,
+          y: 0,
+          layers: [],
+          properties: [{ name: "role", type: "string", value: "ground" }],
+        });
+      });
+      const result = checkWorldPackage(archive(files));
+      expect(result.ok).toBe(true);
+      expect(
+        result.findings.filter((finding) => finding.code === "property_unknown"),
+      ).toMatchObject([{ severity: "warning", object: "Gruppe" }]);
+    });
   });
 
   it("[MAP-32] accepts a sheet tile of one to eight times the world's tile height", () => {

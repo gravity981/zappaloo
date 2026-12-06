@@ -378,6 +378,24 @@ function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFind
  * object layer's pass.
  */
 function checkLayerRoles(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
+  // A group layer is no leaf, so the leaves below never see its role: it is reported here (as a cloudbank is).
+  const groupRoles = (items: TiledLayer[]): void => {
+    for (const item of items) {
+      if (item.type !== "group") continue;
+      if (item.properties?.some((property) => property.name === WORLD_LAYER_ROLE_PROPERTY)) {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            `the layer property ${WORLD_LAYER_ROLE_PROPERTY} is only used by a tile layer that is drawn`,
+            item.name || "(unnamed)",
+          ),
+        );
+      }
+      groupRoles(item.layers);
+    }
+  };
+  groupRoles(layers);
   const flat = flattenLayers(layers);
   const roleOf = (layer: TiledLayer): unknown =>
     layer.properties?.find((item) => item.name === WORLD_LAYER_ROLE_PROPERTY)?.value;
