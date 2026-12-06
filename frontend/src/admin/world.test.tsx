@@ -316,7 +316,7 @@ describe("game world › Objekte, NPCs & Portale (MAP-15)", () => {
     dialogues: [],
   };
 
-  it("[MAP-15] lists each map's clickable objects with their preset, marks what is missing, and shows portals read-only", async () => {
+  it("[MAP-15] lists each map's clickable objects with their preset, marks what is missing, and shows portals with their target and no action select", async () => {
     fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world": () => ({
