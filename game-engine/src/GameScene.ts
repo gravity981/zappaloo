@@ -302,8 +302,8 @@ export class WorldScene extends Phaser.Scene {
   #extras = new Map<ObjectPicture, Phaser.GameObjects.GameObject[]>();
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
   #objectSprites = new Map<number, ObjectPicture>();
-  /** The pictures of the tiles above the walking layer (MAP-37): they have no object id, but they cover figures. */
-  #raisedPictures: ObjectPicture[] = [];
+  /** The pictures of tiles without an object id, such as the faces of the terrain levels (MAP-37), each at its depth. */
+  #facePictures: ObjectPicture[] = [];
   /** The map's pictures (objects, and ground tiles drawn as pictures), drawn only in or near the view (6.2f.1f). */
   #pictureCuller = new ViewCuller<ObjectPicture>();
   /** The frame rate: 50 fps while the player acts, 20 fps while they stand (GAME-51). Kept across maps. */
@@ -603,7 +603,7 @@ export class WorldScene extends Phaser.Scene {
     this.#path = [];
     this.#pending = undefined;
     this.#objectSprites = new Map();
-    this.#raisedPictures = [];
+    this.#facePictures = [];
     this.#pictureCuller = new ViewCuller();
     this.#debugObjectsHidden = false;
     this.#foregroundLayers = [];
@@ -1275,7 +1275,7 @@ export class WorldScene extends Phaser.Scene {
     const options = this.game.registry.get(ENGINE_CONFIG_REGISTRY_KEY) as GameEngineOptions;
     const masks = new AlphaMasks(this);
     const covers: Cover[] = [
-      ...[...this.#objectSprites.values(), ...this.#raisedPictures].map((picture) =>
+      ...[...this.#objectSprites.values(), ...this.#facePictures].map((picture) =>
         coverOfPicture(picture, masks),
       ),
       ...this.#foregroundLayers.flatMap((layer) => coversOfTileLayer(layer, masks)),
@@ -2062,7 +2062,7 @@ export class WorldScene extends Phaser.Scene {
         const picture = this.#drawTile(draw);
         cull(picture);
         if (draw.objectId !== undefined) this.#objectSprites.set(draw.objectId, picture);
-        else this.#raisedPictures.push(picture);
+        else this.#facePictures.push(picture);
       }
     }
   }
