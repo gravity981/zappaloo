@@ -8,14 +8,32 @@ import { tileToPixel } from "./geometry.ts";
 
 export type CloudBankKind = "foot" | "top";
 
+/** The picture of a tile (as in a map's tile draw): the texture, the part of it that is the tile and its size. */
+export interface TilePicture {
+  key: string;
+  crop: { x: number; y: number; width: number; height: number };
+  width: number;
+  height: number;
+}
+
 /** The cells of one marked layer that hold a tile, with the height of each tile's picture (a tall tile is taller). */
 export interface CloudBankLayer {
   kind: CloudBankKind;
-  cells: { column: number; row: number; height: number }[];
+  cells: { column: number; row: number; height: number; image?: TilePicture }[];
+}
+
+/** A cell of a layer marked `clear`: no cloud bank lies over it, nor over the picture of its tile. */
+export interface ClearCell {
+  column: number;
+  row: number;
+  /** The tile's picture: its pixels are cut out too, so a tall cliff in front is followed. */
+  image?: TilePicture;
 }
 
 /** One puff of cloud: its centre in the map's pixels, its radius, and its opacity at the centre (0 to 1). */
 export interface Puff {
+  /** The drawing order of the cell the puff comes from (column + row): what lies in front of that cell covers it. */
+  order: number;
   x: number;
   y: number;
   radius: number;
@@ -27,7 +45,7 @@ export const MAX_PUFFS = 600;
 /** A puff reaches this many tile widths out from where it sits (the bank fades over about one tile width). */
 export const PUFF_RADIUS_TILES = 0.6;
 /** The opacity of a puff at its centre; overlapping puffs make the hidden end opaque. */
-export const PUFF_ALPHA = 0.9;
+export const PUFF_ALPHA = 1;
 /** How far a puff may lie off its edge towards the open side (below a foot, above a top), in tile widths. */
 export const OUTWARD_TILES = { foot: 0.3, top: 0.3 } as const;
 /** The puffs of one edge of a tile: along the edge, at these shares of its length. */
@@ -52,11 +70,14 @@ export function hashUnit(text: string, counter: number): number {
  * run along the north edges of its cell's diamond (where the cliff's face ends), a top's along the top face of its
  * picture (a tall tile is as high as its picture).
  */
-export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Point; to: Point }[] {
+export function outlineEdges(
+  layer: CloudBankLayer,
+  size: TileSize,
+): { from: Point; to: Point; order: number }[] {
   const held = new Set(layer.cells.map((cell) => `${String(cell.column)},${String(cell.row)}`));
   const has = (column: number, row: number): boolean =>
     held.has(`${String(column)},${String(row)}`);
-  const edges: { from: Point; to: Point }[] = [];
+  const edges: { from: Point; to: Point; order: number }[] = [];
   for (const { column, row, height } of layer.cells) {
     // The top corner of the cell's diamond; its picture is as wide as the tile, bottom at the cell's bottom corner.
     const corner = tileToPixel({ x: column, y: row }, size);
@@ -69,10 +90,10 @@ export function outlineEdges(layer: CloudBankLayer, size: TileSize): { from: Poi
     const apex = { x: centre, y: top };
     // North-east neighbour (row - 1) and north-west neighbour (column - 1).
     if (!has(column, row - 1)) {
-      edges.push({ from: apex, to: { x: centre + half.x, y: top + half.y } });
+      edges.push({ from: apex, to: { x: centre + half.x, y: top + half.y }, order: column + row });
     }
     if (!has(column - 1, row)) {
-      edges.push({ from: { x: centre - half.x, y: top + half.y }, to: apex });
+      edges.push({ from: { x: centre - half.x, y: top + half.y }, to: apex, order: column + row });
     }
   }
   return edges;
@@ -105,6 +126,7 @@ export function bankPuffs(
           y: edge.from.y + (edge.to.y - edge.from.y) * along + outward,
           radius: radius * (0.8 + 0.4 * hashUnit(seed, shareIndex * 3 + 2)),
           alpha: PUFF_ALPHA,
+          order: edge.order,
         });
       });
     });
@@ -114,5 +136,57 @@ export function bankPuffs(
   // Keep the puff at the start of each of `limit` equal stretches of the list.
   return puffs.filter(
     (_, index) => Math.floor(index / step) !== Math.floor((index - 1) / step) || index === 0,
+  );
+}
+
+/** The corners of a cell's diamond in the map's pixels (top, right, bottom, left): the shape kept free of clouds. */
+export function clearDiamond(
+  cell: ClearCell,
+  size: TileSize,
+  grow = 0,
+): [Point, Point, Point, Point] {
+  const corner = tileToPixel({ x: cell.column, y: cell.row }, size);
+  const centre = corner.x + size.width / 2;
+  const middle = corner.y + size.height / 2;
+  // `grow` pushes the four corners out (in map pixels): shapes cut next to each other then overlap a little, because
+  // two anti-aliased edges that meet would leave a thin line of mist.
+  return [
+    { x: centre, y: corner.y - grow / 2 },
+    { x: centre + size.width / 2 + grow, y: middle },
+    { x: centre, y: corner.y + size.height + grow / 2 },
+    { x: centre - size.width / 2 - grow, y: middle },
+  ];
+}
+
+/** One step of baking a bank: a puff is drawn, or a cell's diamond and picture are cut out of what is drawn so far. */
+export type BankStep =
+  { kind: "puff"; order: number; puff: Puff } | { kind: "cut"; order: number; cell: ClearCell };
+
+/**
+ * The steps of baking, in the order the map is drawn (painter's order: column + row, near the camera last). A cut
+ * removes only the mist of cliffs behind it, so ground or a cliff in front of a cliff is not covered by its mist, and
+ * the cells of a cliff never cut their own mist. The cut cells are those of the `clear` layers and the tiles of the
+ * `foot` layers (a front cliff hides the mist of a cliff behind it, also in the same layer); the tiles of a `top`
+ * layer cut nothing (their neighbours would show how high a rear cliff goes). Within one order the cuts come first.
+ */
+export function bankSteps(
+  puffs: readonly Puff[],
+  layers: readonly CloudBankLayer[],
+  clear: readonly ClearCell[],
+): BankStep[] {
+  const steps: BankStep[] = puffs.map((puff) => ({ kind: "puff", order: puff.order, puff }));
+  const cut = (cell: ClearCell): void => {
+    steps.push({ kind: "cut", order: cell.column + cell.row, cell });
+  };
+  clear.forEach(cut);
+  for (const layer of layers) {
+    if (layer.kind !== "foot") continue;
+    for (const { column, row, image } of layer.cells) {
+      cut({ column, row, ...(image === undefined ? {} : { image }) });
+    }
+  }
+  // Array.prototype.sort is stable: puffs keep their order, and a cut precedes the puffs of its own order.
+  return steps.sort(
+    (a, b) => a.order - b.order || (a.kind === b.kind ? 0 : a.kind === "cut" ? -1 : 1),
   );
 }

@@ -303,10 +303,11 @@ export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
 /**
  * The optional layer property `cloudbank` of a tile layer (format version 4, MAP-35, GAME-54): `foot` marks a layer of
- * front cliffs (clouds along the foot of its tiles), `top` a layer of rear cliffs (clouds along their top).
+ * front cliffs (clouds along the foot of its tiles), `top` a layer of rear cliffs (clouds along their top), `clear` a
+ * layer whose tiles mark cells that stay free of clouds (ground or a cliff in front of a cliff with a bank).
  */
 export const WORLD_CLOUDBANK_PROPERTY = "cloudbank";
-export const WORLD_CLOUDBANK_VALUES = ["foot", "top"] as const;
+export const WORLD_CLOUDBANK_VALUES = ["foot", "top", "clear"] as const;
 export type WorldCloudBank = (typeof WORLD_CLOUDBANK_VALUES)[number];
 
 /** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/flyers/<name>/`. */

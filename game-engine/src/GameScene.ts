@@ -763,7 +763,8 @@ export class WorldScene extends Phaser.Scene {
         // The cloud shadows and the flyers, unless the map or the device switches them off (GAME-34).
         this.#atmosphere = new Atmosphere(
           this,
-          map,
+          // The development switch `&off=banks` leaves out the cloud banks at the cliffs (6.4r).
+          this.#debug.off.has("banks") ? { ...map, cloudBanks: [] } : map,
           this.#world,
           this.#withoutSwitchedOff(atmospherePlan(map, this.#world, prefersReducedMotion())),
         );

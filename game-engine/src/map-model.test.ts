@@ -222,6 +222,31 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(parseMap("kirche", json).cloudBanks).toEqual([]);
   });
 
+  it("[MAP-35] the cells of a layer marked cloudbank clear are kept, also when the layer is hidden, and make no bank", () => {
+    const json = tiledMap() as {
+      layers: { layers?: { properties?: unknown; visible?: boolean }[] }[];
+    };
+    const boden = json.layers[0]?.layers?.[0];
+    if (boden === undefined) throw new Error("no layer");
+    expect(parseMap("kirche", json).cloudClear).toEqual([]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "clear" }];
+    const shown = parseMap("kirche", json);
+    expect(shown.cloudBanks).toEqual([]);
+    expect(shown.cloudClear.map(({ column, row }) => [column, row])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    expect(shown.ground).toHaveLength(4);
+    // Each cell keeps its tile's picture, so that the picture's pixels can be cut out of the bank too.
+    expect(shown.cloudClear.every((cell) => cell.image !== undefined)).toBe(true);
+    boden.visible = false;
+    const hidden = parseMap("kirche", json);
+    expect(hidden.cloudClear).toHaveLength(4);
+    expect(hidden.ground).toHaveLength(0);
+  });
+
   it("[MAP-02] the collision layer blocks its cells and is not drawn", () => {
     const map = parseMap("kirche", tiledMap());
     expect([...map.obstacles.blockedCells]).toEqual(["1,1"]);

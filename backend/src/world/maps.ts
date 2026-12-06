@@ -336,7 +336,7 @@ function checkRenderingSettings(
 }
 
 /**
- * The layer property `cloudbank` (MAP-35): `foot` or `top` on a tile layer. Another value is an error; the property on
+ * The layer property `cloudbank` (MAP-35): `foot`, `top` or `clear` on a tile layer. Another value is an error; the property on
  * an object layer, a group layer or the `collision` layer has no meaning and is reported like other misplaced properties.
  */
 function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
@@ -359,7 +359,7 @@ function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFind
           errorFinding(
             file,
             "map_layer",
-            `layer ${label} has ${WORLD_CLOUDBANK_PROPERTY}=${JSON.stringify(value)}; only foot or top is allowed`,
+            `layer ${label} has ${WORLD_CLOUDBANK_PROPERTY}=${JSON.stringify(value)}; only foot, top or clear is allowed`,
             label,
           ),
         );

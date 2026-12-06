@@ -379,6 +379,23 @@ Re-verified: GAME-02, GAME-42.
 
 **Built as decided.** The marker code needed no change: it takes the stripe side from the player's position, so a border (the player inside) gets its band outside. Test world: the church's border is marked, the garden's is not. The test hook gained `background` (the camera colour). Open for the project owner: the check on the iPhone, and marking the borders of `brig` and `haselmattenstrasse` in the world project.
 
+### Story 6.4r – Cells kept free of cloud banks — Done (2026-12-06)
+
+World format 4 (decision 21, extended). Extends 6.4p before v4.0.0 is released. Found in the game preview: where ground or another cliff lies in front of a cliff with a bank, the mist lay over it, because the baked bank is drawn above everything.
+- **Decided with the project owner (2026-12-06):** a mask layer, not a change of depth. A tile layer marked `cloudbank` = `clear` keeps the cells that hold one of its tiles free of the mist of cliffs **behind** them; the layer may be hidden (a hidden one counts). The engine bakes the bank in **painter's order** (column + row): puffs and cuts are interleaved, a cut (the cell's diamond and the drawn pixels of its tile's picture, `destination-out`) removes only the puffs of cells behind it, and the cells of a cliff never cut their own mist. The tiles of a `foot` layer cut too (a front cliff in front of another cliff, also in the same layer), those of a `top` layer do not. Changed the same day after the first builds were tried in the game preview with the world project's map `brig` (where the whole `Ground` layer is `clear`): a mask that cuts everywhere also cut the mist at the cliff's own foot, because ground lies under the cliff, and the diamond alone did not follow a tall cliff. One bake, once at load; the bank stays one image, no per-frame work.
+- **Package:** the validator accepts `clear` (the finding for another value now names three values); the property on an object layer or the `collision` layer is unchanged. The JSON Schema, the format document, 14.4, GAME-54 and MAP-35 change.
+- **Tests:** validator (`clear`, drawn and hidden); engine unit tests of the cells of a clear layer (also hidden, no bank of its own) and of the diamond.
+- **Not done:** the test world's garden has no `clear` layer, and no e2e check; to check in the game preview against the world project's cliffs by the project owner.
+
+- **Depth changed (found in the game preview: a tree in front of a cliff was covered by the mist):** the bank lies at depth -500 000, over the ground layers and under every object, figure and foreground layer, instead of over everything (1 850 000). Cliffs are ground tile layers, so their foot is still covered; objects (trees, props) and figures in front of a cliff are not. Objects standing on a rear cliff's top show through its mist. Considered: a per-layer bank at each layer's depth (ground in lower layers would still be covered).
+- **Seams:** a picture is shrunk to the raster once and its alpha raised fourfold, and every shape cut out (a diamond or a picture) is drawn half a raster cell larger on each side, so the anti-aliased edges of neighbouring tiles overlap and no thin line of mist is left at their seams (white stripes over cliffs and ground).
+
+- **Foot edge:** a puff has a solid core (opacity 1 up to 40% of its radius, then fading), so the foot of a cliff is hidden, not seen through the mist.
+- **Development switch:** `&off=banks` (with `?debug=frames`) leaves the cloud banks out, to tell effects of the banks from the tile layers' own.
+
+Requirements: none new (GAME-54 and MAP-35 changed).
+Re-verified: GAME-54, MAP-35.
+
 ## Report
 
 <Added when the epic is complete, from the template in README.md.>

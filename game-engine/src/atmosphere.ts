@@ -1,25 +1,33 @@
 // The atmosphere of a map as the scene draws it (GAME-31, GAME-32, GAME-34, GAME-54): the cloud banks at the ends of
 // cliffs, the cloud shadows that drift over the map and the flyers that cross the view. The rules and the movement are
 // in cloud-bank.ts, clouds.ts, flyers.ts and atmosphere-plan.ts; this makes the pictures and puts them in place. The
-// depth order from below: the ground, the objects and figures, the cloud shadows over them, the cloud banks, the
+// depth order from below: the ground, the cloud banks, the objects and figures, the cloud shadows over them, the
 // flyers above it all. There is no fog since story 6.4q: beyond a map's edge the camera background, the mist
 // colour, shows.
 import Phaser from "phaser";
 import { MIST_COLOUR, type AtmospherePlan } from "./atmosphere-plan.ts";
 import { FlightSchedule, flyerFrame } from "./flyers.ts";
-import { bankPuffs } from "./cloud-bank.ts";
+import { bankPuffs, bankSteps, clearDiamond, type TilePicture } from "./cloud-bank.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
-import { mapBounds } from "./geometry.ts";
+import { mapBounds, tileToPixel } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
-import { pictureSprite, showPicture } from "./pictures.ts";
+import { pictureRegion, pictureSprite, showPicture } from "./pictures.ts";
 import type { LoadedWorld } from "./world-data.ts";
 
 /** Above the objects, the figures and their name tags, below the editor guides (2 000 000). */
 export const CLOUD_DEPTH = 1_700_000;
-/** The cloud banks at the ends of cliffs (GAME-54): over the cloud shadows, under the flyers. */
-export const BANK_DEPTH = 1_850_000;
+/**
+ * The cloud banks at the ends of cliffs (GAME-54): over the ground layers (below -990 000), under every object, figure
+ * and foreground layer (from 0 up), so a tree or a guest in front of a cliff is not covered by its mist (6.4r).
+ */
+export const BANK_DEPTH = -500_000;
 /** The raster of the baked banks, in map pixels per cell: the banks are soft, so a coarse raster is enough. */
 export const BANK_CELL = 8;
+/**
+ * What a cut-out shape is drawn larger on every side, in raster cells: two anti-aliased edges that meet leave a thin
+ * line of mist along the seam (white stripes over the cliffs and the ground), so neighbouring shapes overlap (6.4r).
+ */
+const SEAM = 0.5;
 export const FLYER_DEPTH = 1_900_000;
 
 /** The pictures of the shadows: a few, so that the shadows are not all alike. */
@@ -132,23 +140,89 @@ export class Atmosphere {
       const context = canvas.getContext("2d");
       if (context !== null) {
         const { r, g, b } = MIST_COLOUR;
-        for (const puff of puffs) {
-          const x = (puff.x - bounds.x) / BANK_CELL;
-          const y = (puff.y - bounds.y) / BANK_CELL;
-          const radius = puff.radius / BANK_CELL;
-          const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-          gradient.addColorStop(
+        // A picture is shrunk to the raster once (tiles share pictures) and its alpha is raised, so that the half
+        // transparent edge pixels of the shrinking cut the mist completely and no thin line of it is left along the
+        // seams of neighbouring tiles.
+        const shrunk = new Map<string, HTMLCanvasElement | undefined>();
+        const shrink = (image: TilePicture): HTMLCanvasElement | undefined => {
+          const { texture, frame } = pictureRegion(this.#scene, image.key, image.crop);
+          const id = `${texture}|${frame}`;
+          if (shrunk.has(id)) return shrunk.get(id);
+          const source = this.#scene.textures.getFrame(texture, frame);
+          const piece = document.createElement("canvas");
+          piece.width = Math.max(1, Math.round(image.width / BANK_CELL));
+          piece.height = Math.max(1, Math.round(image.height / BANK_CELL));
+          const pieceContext = piece.getContext("2d");
+          if (pieceContext === null) {
+            shrunk.set(id, undefined);
+            return undefined;
+          }
+          pieceContext.drawImage(
+            source.texture.getSourceImage(source.name) as CanvasImageSource,
+            source.cutX,
+            source.cutY,
+            source.cutWidth,
+            source.cutHeight,
             0,
-            `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(puff.alpha)})`,
+            0,
+            piece.width,
+            piece.height,
           );
-          gradient.addColorStop(
-            0.5,
-            `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(puff.alpha * 0.7)})`,
-          );
-          gradient.addColorStop(1, `rgba(${String(r)}, ${String(g)}, ${String(b)}, 0)`);
-          context.fillStyle = gradient;
-          context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+          // Adding the picture to itself twice makes the alpha four times as strong (up to opaque).
+          pieceContext.globalCompositeOperation = "lighter";
+          pieceContext.drawImage(piece, 0, 0);
+          pieceContext.drawImage(piece, 0, 0);
+          shrunk.set(id, piece);
+          return piece;
+        };
+        context.fillStyle = "#000";
+        // Painter's order (MAP-35, story 6.4r): a cut takes away only the puffs drawn before it, the mist of cliffs
+        // behind the ground or the cliff it belongs to.
+        for (const step of bankSteps(puffs, map.cloudBanks, map.cloudClear)) {
+          if (step.kind === "puff") {
+            const { puff } = step;
+            const x = (puff.x - bounds.x) / BANK_CELL;
+            const y = (puff.y - bounds.y) / BANK_CELL;
+            const radius = puff.radius / BANK_CELL;
+            const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+            // A solid core (the hidden end must not show through), fading to nothing at the rim.
+            const colour = (alpha: number): string =>
+              `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(alpha)})`;
+            gradient.addColorStop(0, colour(puff.alpha));
+            gradient.addColorStop(0.4, colour(puff.alpha));
+            gradient.addColorStop(0.75, colour(puff.alpha * 0.45));
+            gradient.addColorStop(1, colour(0));
+            context.globalCompositeOperation = "source-over";
+            context.fillStyle = gradient;
+            context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+            continue;
+          }
+          const { cell } = step;
+          context.globalCompositeOperation = "destination-out";
+          context.fillStyle = "#000";
+          context.beginPath();
+          clearDiamond(cell, map.size, SEAM * BANK_CELL).forEach((corner, index) => {
+            const px = (corner.x - bounds.x) / BANK_CELL;
+            const py = (corner.y - bounds.y) / BANK_CELL;
+            if (index === 0) context.moveTo(px, py);
+            else context.lineTo(px, py);
+          });
+          context.closePath();
+          context.fill();
+          const piece = cell.image === undefined ? undefined : shrink(cell.image);
+          if (cell.image !== undefined && piece !== undefined) {
+            const corner = tileToPixel({ x: cell.column, y: cell.row }, map.size);
+            context.drawImage(
+              piece,
+              Math.round((corner.x - bounds.x) / BANK_CELL) - SEAM,
+              Math.round((corner.y + map.size.height - cell.image.height - bounds.y) / BANK_CELL) -
+                SEAM,
+              piece.width + 2 * SEAM,
+              piece.height + 2 * SEAM,
+            );
+          }
         }
+        context.globalCompositeOperation = "source-over";
       }
       this.#scene.textures.addCanvas(key, canvas);
       this.#scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);

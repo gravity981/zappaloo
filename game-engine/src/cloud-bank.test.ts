@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { tileToPixel } from "./geometry.ts";
 import {
   bankPuffs,
+  bankSteps,
+  clearDiamond,
   MAX_PUFFS,
   outlineEdges,
   type CloudBankLayer,
@@ -35,14 +37,18 @@ describe("the outline of a cloud bank", () => {
     const centre = corner.x + 32;
     for (const height of [32, 128]) {
       const edges = outlineEdges(layer("foot", [[3, 2]], height), SIZE);
-      expect(edges).toContainEqual({
-        from: { x: centre, y: corner.y },
-        to: { x: centre + 32, y: corner.y + 16 },
-      });
-      expect(edges).toContainEqual({
-        from: { x: centre - 32, y: corner.y + 16 },
-        to: { x: centre, y: corner.y },
-      });
+      expect(edges).toContainEqual(
+        expect.objectContaining({
+          from: { x: centre, y: corner.y },
+          to: { x: centre + 32, y: corner.y + 16 },
+        }),
+      );
+      expect(edges).toContainEqual(
+        expect.objectContaining({
+          from: { x: centre - 32, y: corner.y + 16 },
+          to: { x: centre, y: corner.y },
+        }),
+      );
     }
   });
 
@@ -51,14 +57,18 @@ describe("the outline of a cloud bank", () => {
     const centre = corner.x + 32;
     const top = corner.y + 32 - 96;
     const edges = outlineEdges(layer("top", [[3, 2]], 96), SIZE);
-    expect(edges).toContainEqual({
-      from: { x: centre, y: top },
-      to: { x: centre + 32, y: top + 16 },
-    });
-    expect(edges).toContainEqual({
-      from: { x: centre - 32, y: top + 16 },
-      to: { x: centre, y: top },
-    });
+    expect(edges).toContainEqual(
+      expect.objectContaining({
+        from: { x: centre, y: top },
+        to: { x: centre + 32, y: top + 16 },
+      }),
+    );
+    expect(edges).toContainEqual(
+      expect.objectContaining({
+        from: { x: centre - 32, y: top + 16 },
+        to: { x: centre, y: top },
+      }),
+    );
   });
 
   it("[GAME-54] follows the outline of a block and not its inside", () => {
@@ -130,5 +140,45 @@ describe("the puffs of a cloud bank", () => {
 
   it("[GAME-54] are none without a marked layer", () => {
     expect(bankPuffs("garten", [], SIZE)).toEqual([]);
+  });
+});
+
+describe("the cells kept free of clouds", () => {
+  it("[MAP-35] a cell's clear shape is its diamond: top, right, bottom and left corner", () => {
+    const corner = tileToPixel({ x: 3, y: 2 }, SIZE);
+    expect(clearDiamond({ column: 3, row: 2 }, SIZE)).toEqual([
+      { x: corner.x + 32, y: corner.y },
+      { x: corner.x + 64, y: corner.y + 16 },
+      { x: corner.x + 32, y: corner.y + 32 },
+      { x: corner.x, y: corner.y + 16 },
+    ]);
+  });
+});
+
+describe("the order of baking a bank", () => {
+  const puffOf = (order: number) => ({ x: 0, y: 0, radius: 1, alpha: 1, order });
+
+  it("[MAP-35] a cut takes away the puffs of cells behind it only: a puff of the same order comes after the cut", () => {
+    const steps = bankSteps(
+      [puffOf(5), puffOf(3), puffOf(4)],
+      [],
+      [
+        { column: 2, row: 2 },
+        { column: 1, row: 2 },
+      ],
+    );
+    // Ground under a cliff has the cliff's order: its cut comes first, so it does not cut the cliff's own mist.
+    expect(steps.map((step) => `${step.kind}${String(step.order)}`)).toEqual([
+      "cut3",
+      "puff3",
+      "cut4",
+      "puff4",
+      "puff5",
+    ]);
+  });
+
+  it("[MAP-35] the tiles of a foot layer cut too (a front cliff hides the mist behind it), those of a top layer do not", () => {
+    const steps = bankSteps([], [block("foot", 2, 1), block("top", 2, 1)], []);
+    expect(steps.filter((step) => step.kind === "cut")).toHaveLength(2);
   });
 });

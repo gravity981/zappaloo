@@ -21,7 +21,7 @@ import {
   tileToPixel,
 } from "./geometry.ts";
 import type { Obstacles } from "./collision.ts";
-import type { CloudBankKind, CloudBankLayer } from "./cloud-bank.ts";
+import type { CloudBankKind, CloudBankLayer, ClearCell } from "./cloud-bank.ts";
 import type { Occluder } from "./draw-order.ts";
 import type { MusicSpec, SoundSpec } from "./sound-mix.ts";
 
@@ -165,6 +165,8 @@ export interface ParsedMap {
   music?: MusicSpec;
   /** The tile layers marked `cloudbank` (MAP-35, GAME-54) and the cells of each that hold a tile. */
   cloudBanks: CloudBankLayer[];
+  /** The cells of the tile layers marked `cloudbank` = `clear` that hold a tile: no cloud bank lies over them (MAP-35). */
+  cloudClear: ClearCell[];
   /** The number of tile layers that are drawn (for the tests and the test hook). */
   drawnLayers: number;
 }
@@ -357,6 +359,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
   let drawnLayers = 0;
   let order = 0;
   const cloudBanks: CloudBankLayer[] = [];
+  const cloudClear: ClearCell[] = [];
   for (const layer of layers) {
     if (layer.type !== "tilelayer") continue;
     const values = tileValues(layer.data, layer.encoding);
@@ -370,6 +373,18 @@ export function parseMap(id: string, json: unknown): ParsedMap {
       });
       continue;
     }
+    // A layer marked `clear` counts hidden or not; a drawn one shows its tiles as any layer does.
+    if (cloudClearOf(layer)) {
+      values.forEach((value, index) => {
+        if ((value & GID_MASK) === 0) return;
+        const image = imageOf(value);
+        cloudClear.push({
+          column: index % layer.width,
+          row: Math.floor(index / layer.width),
+          ...(image === undefined ? {} : { image }),
+        });
+      });
+    }
     if (layer.visible === false) continue;
     drawnLayers += 1;
     order += 1;
@@ -382,7 +397,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
       if (image === undefined) return;
       const column = index % layer.width;
       const row = Math.floor(index / layer.width);
-      bankLayer?.cells.push({ column, row, height: image.height });
+      bankLayer?.cells.push({ column, row, height: image.height, image });
       // A tile's image sits with its bottom centre at the bottom corner of its cell (Tiled's isometric rule).
       // Like Phaser's isometric tile layers, a tile is drawn with its top-left at the top corner of its cell.
       const top = tileToPixel({ x: column, y: row }, size);
@@ -568,6 +583,7 @@ export function parseMap(id: string, json: unknown): ParsedMap {
     sounds,
     ...musicOf(map),
     cloudBanks,
+    cloudClear,
     drawnLayers,
   };
 }
@@ -624,6 +640,13 @@ function cloudBankOf(layer: {
 }): CloudBankKind | undefined {
   const value = layer.properties?.find((property) => property.name === "cloudbank")?.value;
   return value === "foot" || value === "top" ? value : undefined;
+}
+
+/** Whether a tile layer carries `cloudbank` = `clear` (MAP-35): the cells it holds stay free of cloud banks. */
+function cloudClearOf(layer: {
+  properties?: { name: string; value: unknown }[] | undefined;
+}): boolean {
+  return layer.properties?.find((property) => property.name === "cloudbank")?.value === "clear";
 }
 
 /** The effects a map has: each is on unless the map property of the same name is `false` (GAME-34). */

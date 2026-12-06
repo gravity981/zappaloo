@@ -644,6 +644,14 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
       expectAccepted(setBank(world(), "boden", "top"));
     });
 
+    it("[MAP-35] accepts clear on a tile layer, drawn or hidden", () => {
+      expectAccepted(setBank(world(), "boden", "clear"));
+      const hidden = edit(setBank(world(), "boden", "clear"), "maps/garten.json", (m) => {
+        layerNamed(m, "boden").visible = false;
+      });
+      expectAccepted(hidden);
+    });
+
     it("[MAP-35] accepts a layer without the property", () => {
       const files = edit(world(), "maps/garten.json", (m) => {
         delete layerNamed(m, "fels").properties;
