@@ -165,12 +165,12 @@ export class EdgeIndicatorLayer {
     button.style.cssText =
       `position:absolute;left:0;top:0;z-index:4;display:flex;align-items:center;gap:${String(LABEL_GAP)}px;` +
       `min-width:${String(INDICATOR_TOUCH_SIZE)}px;height:${String(INDICATOR_TOUCH_SIZE)}px;margin:0;padding:0;border:0;background:transparent;` +
-      "cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent";
+      "cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent";
     button.addEventListener("click", () => {
       this.#onTap(view.id);
     });
-    // A press on the button is not a press on the game. The game's own pointer handling listens on the window and
-    // would see the press without its release, which is on this button, and then ignore every later tap on the
+    // A press on the button is not a press on the ground: the game's steering sees it first, in the capture phase of the window (a hold steers, GAME-52), and these events go no further, as
+    // Phaser's own handling would see the press without its release, which is on this button, and then ignore every later tap on the
     // ground (the click above still runs).
     for (const type of [
       "pointerdown",

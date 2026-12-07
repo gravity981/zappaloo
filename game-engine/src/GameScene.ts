@@ -9,7 +9,12 @@ import { MARKER_RED, proximityAlpha, wallMarker } from "./wall-marker.ts";
 import { walkFrameIndex } from "./figures.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { SpecialAnimations, type SpecialObject } from "./special-animation.ts";
-import { atmospherePlan, prefersReducedMotion, type AtmospherePlan } from "./atmosphere-plan.ts";
+import {
+  MIST_CSS,
+  atmospherePlan,
+  prefersReducedMotion,
+  type AtmospherePlan,
+} from "./atmosphere-plan.ts";
 import { sheetAnimationSource, TileAnimations, type AnimatedPicture } from "./tile-animation.ts";
 import { BubbleBoard, type BubbleParticipant } from "./bubble-board.ts";
 import { GREETING_BUBBLE_CLOSE_TILES, GREETING_BUBBLE_OPEN_TILES } from "./bubble.ts";
@@ -23,7 +28,7 @@ import {
 import { NpcCrowd } from "./npc-crowd.ts";
 import { npcTitle, npcKey } from "./npc-texts.ts";
 import { GuestCrowd } from "./guest-crowd.ts";
-import type { GuestFigure } from "@zappaloo/shared";
+import type { GuestFigure, PublicNpc, WorldObjectAction } from "@zappaloo/shared";
 import { figureDepth, figureOcclusionSegment, occlusionSegmentRelation } from "./draw-order.ts";
 import { distanceToRect, interiorPoint, mapBounds, type Point, tileToPixel } from "./geometry.ts";
 import { cellKey, findPath, reachableCells, type Cell } from "./pathfinding.ts";
@@ -73,9 +78,12 @@ import {
 import type { Cover } from "./silhouette.ts";
 import { isTypingTarget } from "./keys.ts";
 import { startsPaused } from "./pause.ts";
-import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
+import { figureFeetOffset } from "./figure-feet.ts";
+import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { PORTAL_ARROW_BOB, PORTAL_ARROW_HOVER, PORTAL_ARROW_RISE } from "./portal-arrow.ts";
 import { EdgeIndicatorLayer } from "./edge-indicators.ts";
+import { JoystickLayer } from "./joystick-layer.ts";
+import { SteeringGesture } from "./steering.ts";
 import {
   afterPaint,
   hideLoadingOverlay,
@@ -114,7 +122,8 @@ import {
 } from "./indicators.ts";
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
 import { glowRuns } from "./glow-culling.ts";
-import { cullIsometricInView } from "./iso-cull.ts";
+import { isoCullWithTallTiles } from "./iso-cull.ts";
+import { alignTallTiles } from "./tall-tiles.ts";
 import { ViewCuller } from "./view-culling.ts";
 import { FramePacer, SETTLE_MS } from "./frame-pacing.ts";
 import { gameAudioOf, MAP_FADE_S } from "./game-audio.ts";
@@ -127,7 +136,14 @@ import {
   type FeedbackEvent,
   type WalkFeedback,
 } from "./walk-feedback.ts";
-import { tilesetImageKey, type ClickableArea, type ParsedMap, type TileDraw } from "./map-model.ts";
+import {
+  applyFaceGuides,
+  tilesetImageKey,
+  type ClickableArea,
+  type ParsedMap,
+  type TileDraw,
+} from "./map-model.ts";
+import { lowerOutline } from "./face-guide.ts";
 import type { FigureData, LoadedWorld } from "./world-data.ts";
 import {
   ENGINE_CONFIG_REGISTRY_KEY,
@@ -265,6 +281,10 @@ export class WorldScene extends Phaser.Scene {
   /** Whether portals may take the player: false while the player stands in one after arriving. */
   #armed = true;
   #transitioning = false;
+  /** The restart for the next map of a portal that was due while a page held the game paused (see `#transition`). */
+  #restartOnResume: (() => void) | undefined;
+  /** The ends of the pickup animations still running, told at the latest when the scene ends (see `#collect`). */
+  readonly #pickupEnds = new Set<() => void>();
   /** The text the veil of the last map change showed, so that the next one differs (story 6.2c.2). */
   #mapLoadingText: string | undefined;
   /** The clickable object a walk leads to: its action runs when the avatar arrives (GAME-16). */
@@ -276,10 +296,14 @@ export class WorldScene extends Phaser.Scene {
    * and those of this run. The preview has no server and keeps the finds of the running game only.
    */
   #collected = new Set<string>();
+  /** The ring effects of the hidden collectibles that are rings, by the Tiled id of their object, until they are shown (QST-06). */
+  #hiddenRings = new Map<number, RingPicture>();
   /** What an object has beside its picture (a ring's shadow), which goes with it when it is picked up. */
   #extras = new Map<ObjectPicture, Phaser.GameObjects.GameObject[]>();
   /** The arrows of the portals by the Tiled id of their tile object, which wobble (GAME-15). */
   #objectSprites = new Map<number, ObjectPicture>();
+  /** The pictures of tiles without an object id, such as the faces of the terrain levels (MAP-37), each at its depth. */
+  #facePictures: ObjectPicture[] = [];
   /** The map's pictures (objects, and ground tiles drawn as pictures), drawn only in or near the view (6.2f.1f). */
   #pictureCuller = new ViewCuller<ObjectPicture>();
   /** The frame rate: 50 fps while the player acts, 20 fps while they stand (GAME-51). Kept across maps. */
@@ -287,6 +311,8 @@ export class WorldScene extends Phaser.Scene {
   #pacingQueued = false;
   /** The tile layers drawn above the figures (the Foreground), which can cover them (GAME-42). */
   #foregroundLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  /** Every drawn tile layer of the map, for the tall tiles' bounds (MAP-32, the e2e tests). */
+  #tileLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   #silhouettes: SilhouetteLayer | undefined;
   /** The half width of the target marker's ring in map pixels. */
   #markerRadius = 0;
@@ -314,6 +340,14 @@ export class WorldScene extends Phaser.Scene {
    * achievement, ACH-04): taps and keys do not move it or activate anything; the rest of the world goes on.
    */
   #held = false;
+  /** The press that steers or taps (GAME-52, GAME-53), and the joystick it shows (story 6.4m). */
+  readonly #steering = new SteeringGesture();
+  #joystick: JoystickLayer | undefined;
+  #joystickShown = false;
+  /** The press began on the game's canvas; one that began on an edge indicator is a tap for its button's own click. */
+  #pressOnCanvas = true;
+  /** A press that steered ended: the click that follows it, on an edge indicator, is not a tap. */
+  #suppressClick = false;
   /** Whether the walk to the current waypoint still gets nearer; a walk that is stuck is stopped (GAME-10). */
   readonly #walkWatch = new WalkWatch();
   /** The navigation grid of the map and the cells reachable from a start cell, kept while the player taps (GAME-23). */
@@ -351,7 +385,7 @@ export class WorldScene extends Phaser.Scene {
   #debug: DebugSwitches = NO_DEBUG_SWITCHES;
   #debugObjectsHidden = false;
   readonly #glowBounds = new Phaser.Geom.Rectangle();
-  /** The fog, the cloud shadows and the birds of the map (GAME-31 – GAME-34). */
+  /** The cloud banks, the cloud shadows and the flyers of the map (GAME-31, GAME-32, GAME-34, GAME-54). */
   #atmosphere: Atmosphere | undefined;
   #tileAnimations: TileAnimations | undefined;
   /** The cloud objects and the rings of the map (GAME-46) and the timer of the glints of the rings. */
@@ -404,14 +438,115 @@ export class WorldScene extends Phaser.Scene {
       this.#actNow();
     }
   };
+  readonly #onContextMenu = (event: Event): void => {
+    event.preventDefault();
+  };
+  /** A mouse that leaves the game ends its press (GAME-52); an indicator over the canvas is still inside the parent. */
+  readonly #onPointerLeave = (event: PointerEvent): void => {
+    if (event.pointerType === "mouse") this.#cancelSteering();
+  };
   readonly #onKeyUp = (event: KeyboardEvent): void => {
     if (ACTIVATE_CODES.has(event.code)) this.#activationBlocked = false;
   };
-  readonly #onTap = (pointer: Phaser.Input.Pointer): void => {
+  /** A pointer event's point in CSS pixels of the canvas. */
+  #canvasPoint(event: PointerEvent): Point {
+    const rect = this.game.canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  /**
+   * A press on the canvas or on an edge indicator begins a tap or a steer (GAME-52, GAME-53). The press is followed from
+   * the window, in the capture phase, so that the indicators, which stop their events, take part too. Only the first
+   * finger and the main button count.
+   */
+  readonly #onPointerDown = (event: PointerEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const onCanvas = target === this.game.canvas;
+    if (!onCanvas && target.closest('[data-testid="edge-indicator"]') === null) return;
+    if (!this.sys.isActive() || this.#transitioning || event.button !== 0 || !event.isPrimary)
+      return;
     this.#actNow();
-    const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    this.#tapTo({ x: world.x, y: world.y });
+    if (this.#held) return;
+    const kind = event.pointerType === "mouse" ? "mouse" : "touch";
+    if (this.#steering.down(event.pointerId, kind, this.#canvasPoint(event), this.game.loop.now)) {
+      this.#pressOnCanvas = onCanvas;
+    }
   };
+
+  readonly #onPointerMove = (event: PointerEvent): void => {
+    if (this.#steering.pressed) this.#steering.move(event.pointerId, this.#canvasPoint(event));
+  };
+
+  readonly #onPointerUp = (event: PointerEvent): void => {
+    const release = this.#steering.up(
+      event.pointerId,
+      this.#canvasPoint(event),
+      this.game.loop.now,
+    );
+    if (release === undefined) return;
+    this.#showJoystick();
+    if (release.kind === "steered") {
+      this.#suppressClick = true;
+      setTimeout(() => {
+        this.#suppressClick = false;
+      }, 0);
+      return;
+    }
+    if (this.#pressOnCanvas && this.sys.isActive() && !this.#transitioning)
+      this.#tapAt(release.point);
+  };
+
+  /** A press that steered must not also activate the edge indicator it ends on. */
+  readonly #onClickCapture = (event: MouseEvent): void => {
+    if (this.#suppressClick) event.stopPropagation();
+  };
+
+  /** The press ends without a tap: the pointer leaving the game, a lost window focus, a held player. */
+  readonly #cancelSteering = (): void => {
+    this.#steering.cancel();
+    this.#showJoystick();
+  };
+  /** A `pointercancel` ends the press only for the pointer that steers: another finger's cancel leaves it (GAME-53). */
+  readonly #onPointerCancel = (event: PointerEvent): void => {
+    this.#steering.cancel(event.pointerId);
+    this.#showJoystick();
+  };
+
+  /** Shows the joystick of the steering press, or hides it. */
+  #showJoystick(): void {
+    const stick = this.#steering.joystick;
+    if (stick !== undefined) {
+      this.#joystick?.show(stick.centre, stick.knob);
+      this.#joystickShown = true;
+    } else if (this.#joystickShown) {
+      this.#joystick?.hide();
+      this.#joystickShown = false;
+    }
+  }
+
+  /** The point on the canvas, in CSS pixels, where a world point is drawn. */
+  #screenPoint(point: Point): Point {
+    const camera = this.cameras.main;
+    const ratio = this.#pixelRatio();
+    return {
+      x: (point.x - camera.midPoint.x) * (camera.zoom / ratio) + camera.width / ratio / 2,
+      y: (point.y - camera.midPoint.y) * (camera.zoom / ratio) + camera.height / ratio / 2,
+    };
+  }
+
+  /** A tap or click (GAME-10, GAME-16, GAME-23): a point of the canvas in CSS pixels. */
+  #tapAt(point: Point): void {
+    const ratio = this.#pixelRatio();
+    const world = this.cameras.main.getWorldPoint(point.x * ratio, point.y * ratio);
+    // A tap on a guest figure whose bubble is open opens its dialogue, like a tap on the bubble (PRES-10).
+    const talkable = this.#held ? undefined : this.#crowd?.talkableAt(world);
+    if (talkable !== undefined) {
+      this.#host?.onGuestTalk?.(talkable);
+      return;
+    }
+    this.#tapTo({ x: world.x, y: world.y });
+  }
 
   constructor() {
     super(WORLD_SCENE_KEY);
@@ -468,9 +603,11 @@ export class WorldScene extends Phaser.Scene {
     this.#path = [];
     this.#pending = undefined;
     this.#objectSprites = new Map();
+    this.#facePictures = [];
     this.#pictureCuller = new ViewCuller();
     this.#debugObjectsHidden = false;
     this.#foregroundLayers = [];
+    this.#tileLayers = [];
     this.#silhouettes = undefined;
     this.#feedback = NO_FEEDBACK;
     this.#marker = undefined;
@@ -488,6 +625,7 @@ export class WorldScene extends Phaser.Scene {
     this.#tileAnimations = undefined;
     this.#special = undefined;
     this.#extras = new Map();
+    this.#hiddenRings = new Map();
     this.#ringGlintTimer = undefined;
     this.#ringSparkleTimer = undefined;
     this.#rings = [];
@@ -510,6 +648,7 @@ export class WorldScene extends Phaser.Scene {
     this.#sparkleTimer = undefined;
     this.#shineTimer = undefined;
     this.#transitioning = false;
+    this.#restartOnResume = undefined;
   }
 
   preload(): void {
@@ -534,7 +673,7 @@ export class WorldScene extends Phaser.Scene {
     if (map === undefined) return;
     this.#starts++;
     if (this.#world !== undefined) registerPictures(this, this.#world.atlases);
-    this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : "#2d6a4f");
+    this.cameras.main.setBackgroundColor(this.#artworkOnly ? "rgba(0,0,0,0)" : MIST_CSS);
     this.#applyZoom();
     // The canvas has device pixels (GAME-27), so its size changes the zoom's share of the view, and a new pixel
     // ratio (the window moves to another screen) changes the zoom itself.
@@ -546,6 +685,9 @@ export class WorldScene extends Phaser.Scene {
     // An item the guest has picked up before is not there when they come back to the map (GAME-47).
     for (const area of map.collectibles) {
       if (this.#collected.has(this.#collectibleKey(map, area))) this.#removeObject(area.objectId);
+      // An item of a quest the guest has not reached is not there yet; it appears silently later (QST-06).
+      else if (this.#world?.hidden.has(this.#collectibleKey(map, area)) === true)
+        this.#hideObject(area.objectId);
     }
     this.#createWalls(map);
     // The guides lie above every layer, the foreground ones included (MAP-18).
@@ -565,7 +707,7 @@ export class WorldScene extends Phaser.Scene {
         this.#figure.standing.south,
       );
       sprite.setOrigin(0.5, 1);
-      sprite.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
+      sprite.setDepth(figureDepth(this.#position, map.occluders, map.size.width, map.figureBase));
       this.#player = sprite;
       this.#createShadow(map, sprite);
       if (this.#world !== undefined) {
@@ -578,7 +720,6 @@ export class WorldScene extends Phaser.Scene {
             : new BubbleBoard(
                 {
                   parent,
-                  closeLabel: options.texts?.closeBubble ?? "",
                   defaultGreeting: options.texts?.defaultGreeting,
                   // A point of the map in the game view, in CSS pixels (the camera's zoom includes the pixel ratio).
                   project: (point) => ({
@@ -607,6 +748,11 @@ export class WorldScene extends Phaser.Scene {
           () => this.#pixelRatio(),
           this.#board,
           options.guestPhoto,
+          (guest) => {
+            if (this.sys.isActive() && !this.#transitioning && !this.#held) {
+              this.#host?.onGuestTalk?.(guest);
+            }
+          },
         );
         // The NPCs walk and wave; those with an action glow while the player walks to them (GAME-36, GAME-38).
         this.#npcs = new NpcCrowd(
@@ -629,10 +775,11 @@ export class WorldScene extends Phaser.Scene {
             shadow?.setVisible(false);
           }
         }
-        // The fog, the cloud shadows and the birds, unless the map or the device switches them off (GAME-34).
+        // The cloud shadows and the flyers, unless the map or the device switches them off (GAME-34).
         this.#atmosphere = new Atmosphere(
           this,
-          map,
+          // The development switch `&off=banks` leaves out the cloud banks at the cliffs (6.4r).
+          this.#debug.off.has("banks") ? { ...map, cloudBanks: [] } : map,
           this.#world,
           this.#withoutSwitchedOff(atmospherePlan(map, this.#world, prefersReducedMotion())),
         );
@@ -673,7 +820,18 @@ export class WorldScene extends Phaser.Scene {
         glows: this.#glows.size,
         guests: this.#crowd?.states ?? [],
         npcs: this.#npcs?.states ?? [],
-        atmosphere: this.#atmosphere?.state ?? { fog: false, clouds: 0, birds: 0 },
+        atmosphere: this.#atmosphere?.state ?? { banks: 0, clouds: 0, flyers: 0 },
+        // The depths of the sort passes (MAP-37), for the tests: the figure, the faces and the tile objects by id.
+        drawOrder: {
+          player: this.#player?.depth ?? 0,
+          figureBase: map.figureBase,
+          faces: map.faces.map(({ draw }) => draw.depth),
+          objects: [...this.#objectSprites.entries()].map(([id, picture]) => ({
+            id,
+            depth: picture.depth,
+          })),
+          layers: [...map.layerDepths.values()],
+        },
         silhouettes: this.#silhouettes?.state(this.#player) ?? {
           player: false,
           figures: 0,
@@ -684,6 +842,7 @@ export class WorldScene extends Phaser.Scene {
           frames: [...(this.#tileAnimations?.shown ?? [])],
           sheetTiles: this.#sheetTiles,
         },
+        background: camera.backgroundColor.color,
         walls: this.#walls.map((wall) => Math.round(wall.alpha * 100) / 100),
         special: {
           ...(this.#special?.state ?? { rings: 0, clouds: 0, offsets: [] }),
@@ -696,6 +855,7 @@ export class WorldScene extends Phaser.Scene {
           sounds: [],
           loaded: [],
           pickups: 0,
+          flyer: { gain: 0, playing: false },
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
         view: {
@@ -724,6 +884,7 @@ export class WorldScene extends Phaser.Scene {
       if (startsPaused(this.registry)) this.setPaused(true);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      for (const ended of [...this.#pickupEnds]) ended();
       this.#removeShines();
       this.#indicatorLayer?.destroy();
       this.#indicatorLayer = undefined;
@@ -737,7 +898,16 @@ export class WorldScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.#onResize);
       window.removeEventListener("keydown", this.#onKeyDown);
       window.removeEventListener("keyup", this.#onKeyUp);
-      this.input.off(Phaser.Input.Events.POINTER_DOWN, this.#onTap);
+      this.game.canvas.removeEventListener("contextmenu", this.#onContextMenu);
+      this.game.canvas.parentElement?.removeEventListener("pointerleave", this.#onPointerLeave);
+      window.removeEventListener("pointerdown", this.#onPointerDown, true);
+      window.removeEventListener("pointermove", this.#onPointerMove, true);
+      window.removeEventListener("pointerup", this.#onPointerUp, true);
+      window.removeEventListener("pointercancel", this.#onPointerCancel, true);
+      window.removeEventListener("click", this.#onClickCapture, true);
+      window.removeEventListener("blur", this.#cancelSteering);
+      this.#joystick?.destroy();
+      this.#joystick = undefined;
       this.#sparkleTimer?.remove();
       this.#sparkleTimer = undefined;
       this.#shineTimer?.remove();
@@ -839,7 +1009,13 @@ export class WorldScene extends Phaser.Scene {
       if (area.portal !== undefined) {
         // A portal of format version 3 is clickable, but its indicator keeps the arrow and the name of the map it
         // leads to, so that it can be told from a clickable object (GAME-26).
-        if (!portalWantsIndicator(area.portal.targetMap !== undefined)) continue;
+        if (
+          !portalWantsIndicator(
+            area.portal.targetMap !== undefined,
+            indicatorShown(world.showIndicator, npcKey(map.id, area.name)),
+          )
+        )
+          continue;
         const portalBox = bounds(area.objectId, area.polygon);
         sources.push({
           id: `portal:${area.name}`,
@@ -873,7 +1049,13 @@ export class WorldScene extends Phaser.Scene {
       });
     }
     for (const portal of map.portals) {
-      if (!portalWantsIndicator(portal.targetMap !== undefined)) continue;
+      if (
+        !portalWantsIndicator(
+          portal.targetMap !== undefined,
+          indicatorShown(world.showIndicator, npcKey(map.id, portal.name)),
+        )
+      )
+        continue;
       const box = bounds(portal.objectId, portal.polygon);
       sources.push({
         id: `portal:${portal.name}`,
@@ -889,6 +1071,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.#indicatorSources = sources;
     this.#labelLayer = new ObjectLabelLayer(parent);
+    this.#joystick = new JoystickLayer(parent);
     // A tap on an indicator does what a tap on the object does.
     this.#indicatorLayer = new EdgeIndicatorLayer(parent, (id) => {
       const source = [...this.#indicatorSources, ...this.#npcIndicatorSources()].find(
@@ -1048,9 +1231,25 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** The shape, offset and measured feet of the player's shadow for the direction they face (GAME-28, MAP-34). */
+  #shadowSpec(): ReturnType<typeof figureShadowSpec> {
+    const figure = this.#figure;
+    return figureShadowSpec(
+      figure,
+      this.#direction,
+      figure === undefined ? undefined : figureFeetOffset(this, figure, this.#direction),
+    );
+  }
+
   /** The shadow of the player's figure: an ellipse on the ground under its feet (GAME-28). */
   #createShadow(map: ParsedMap, sprite: Phaser.GameObjects.Sprite): void {
-    const shadow = figureShadow(this.#position, map.size.width, CAMERA_ZOOM, this.#pixelRatio());
+    const shadow = figureShadow(
+      this.#position,
+      map.size.width,
+      CAMERA_ZOOM,
+      this.#pixelRatio(),
+      this.#shadowSpec(),
+    );
     this.#shadow = this.add
       .ellipse(shadow.x, shadow.y, shadow.width, shadow.height, 0x000000, shadow.opacity)
       .setDepth(sprite.depth - SHADOW_DEPTH_BELOW);
@@ -1058,7 +1257,13 @@ export class WorldScene extends Phaser.Scene {
 
   /** Moves the shadow with the figure, a hair below it in depth, so that objects in front cover both (GAME-28). */
   #placeShadow(map: ParsedMap, player: Phaser.GameObjects.Sprite): void {
-    const shadow = figureShadow(this.#position, map.size.width, CAMERA_ZOOM, this.#pixelRatio());
+    const shadow = figureShadow(
+      this.#position,
+      map.size.width,
+      CAMERA_ZOOM,
+      this.#pixelRatio(),
+      this.#shadowSpec(),
+    );
     this.#shadow?.setPosition(shadow.x, shadow.y).setDepth(player.depth - SHADOW_DEPTH_BELOW);
   }
 
@@ -1070,7 +1275,9 @@ export class WorldScene extends Phaser.Scene {
     const options = this.game.registry.get(ENGINE_CONFIG_REGISTRY_KEY) as GameEngineOptions;
     const masks = new AlphaMasks(this);
     const covers: Cover[] = [
-      ...[...this.#objectSprites.values()].map((picture) => coverOfPicture(picture, masks)),
+      ...[...this.#objectSprites.values(), ...this.#facePictures].map((picture) =>
+        coverOfPicture(picture, masks),
+      ),
       ...this.#foregroundLayers.flatMap((layer) => coversOfTileLayer(layer, masks)),
     ];
     this.#silhouettes = new SilhouetteLayer(
@@ -1200,9 +1407,15 @@ export class WorldScene extends Phaser.Scene {
   #interactiveMap(map: ParsedMap): ParsedMap {
     const areas = [
       ...(this.#npcs?.areas ?? []),
-      ...map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+      ...map.collectibles.filter((area) => !this.#gone(map, area)),
     ];
     return areas.length === 0 ? map : { ...map, clickables: [...map.clickables, ...areas] };
+  }
+
+  /** Whether the collectible is not there for the guest: picked up, or hidden by a quest that is not that far (QST-06). */
+  #gone(map: ParsedMap, area: ClickableArea): boolean {
+    const key = this.#collectibleKey(map, area);
+    return this.#collected.has(key) || this.#world?.hidden.has(key) === true;
   }
 
   #collectibleKey(map: ParsedMap, area: ClickableArea): string {
@@ -1227,9 +1440,13 @@ export class WorldScene extends Phaser.Scene {
     this.#host?.onCollect?.(collection);
     // The host may show something after the animation, such as the card of an unlocked achievement (ACH-04): it is
     // told when the last sparkle of the burst has faded, or the fade of reduced motion has ended.
+    // A map that starts again (a portal taken during the animation) loses its timers and tweens: the end is told then,
+    // or the card would never come (story 6.4e).
     const ended = (): void => {
+      if (!this.#pickupEnds.delete(ended)) return;
       this.#host?.onCollectEnd?.(collection);
     };
+    this.#pickupEnds.add(ended);
     // The item's sound plays as the picture starts to fly (decided 2026-12-01, GAME-48).
     const sound = area.collectible?.sound;
     if (sound !== undefined) gameAudioOf(this.game)?.playPickup(sound);
@@ -1347,9 +1564,82 @@ export class WorldScene extends Phaser.Scene {
     this.#glowTargets = this.#glowTargets.filter((target) => target.sprite !== picture);
   }
 
+  /**
+   * Hides a collectible the guest has not reached (QST-06): its picture and what it has beside it, and its ring
+   * effects, which come back when it is shown (`#revealObject`). Not for a pickup, which takes the object out for good.
+   */
+  #hideObject(objectId: number | undefined): void {
+    const picture = objectId === undefined ? undefined : this.#objectSprites.get(objectId);
+    if (picture === undefined || objectId === undefined) return;
+    picture.setVisible(false);
+    for (const extra of this.#extras.get(picture) ?? []) {
+      (
+        extra as Phaser.GameObjects.GameObject & { setVisible?: (visible: boolean) => unknown }
+      ).setVisible?.(false);
+    }
+    const ring = this.#rings.find((candidate) => candidate.picture === picture);
+    if (ring !== undefined) {
+      this.#hiddenRings.set(objectId, ring);
+      this.#rings = this.#rings.filter((candidate) => candidate !== ring);
+    }
+  }
+
+  /** Shows a hidden collectible again, as it was: no sound, no flash, no animation of its own (QST-06). */
+  #revealObject(objectId: number | undefined): void {
+    const picture = objectId === undefined ? undefined : this.#objectSprites.get(objectId);
+    if (picture === undefined || objectId === undefined) return;
+    picture.setVisible(true);
+    for (const extra of this.#extras.get(picture) ?? []) {
+      (
+        extra as Phaser.GameObjects.GameObject & { setVisible?: (visible: boolean) => unknown }
+      ).setVisible?.(true);
+    }
+    const ring = this.#hiddenRings.get(objectId);
+    if (ring === undefined) return;
+    this.#hiddenRings.delete(objectId);
+    this.#rings.push(ring);
+    // The sparkles and shines of the rings start only when the map has a ring to show: this may be the first.
+    if (this.#ringSparkleTimer === undefined) this.#startRingEffects();
+  }
+
+  /**
+   * What a find or a talk changed in the guest's quests (QST-04, QST-06), told by the host from the server's answer:
+   * the collectibles that are shown now appear on the map the player is in without an effect, and the NPCs whose dialogue
+   * changed show the new one (their action, name, greeting and portrait are read from the world each time).
+   */
+  applyQuestChanges(changes: {
+    shown: readonly { map: string; object: string }[];
+    npcs: readonly {
+      map: string;
+      name: string;
+      action: WorldObjectAction | null;
+      npc: PublicNpc | null;
+    }[];
+  }): void {
+    const world = this.#world;
+    if (world === undefined) return;
+    for (const change of changes.npcs) {
+      const key = npcKey(change.map, change.name);
+      if (change.action === null) world.actions.delete(key);
+      else world.actions.set(key, change.action);
+      if (change.npc === null) world.npcs.delete(key);
+      else world.npcs.set(key, change.npc);
+    }
+    this.#npcs?.refresh();
+    const map = this.#map;
+    for (const item of changes.shown) {
+      const key = `${item.map}/${item.object}`;
+      world.hidden.delete(key);
+      const area =
+        item.map === map?.id ? map.collectibles.find((a) => a.name === item.object) : undefined;
+      if (area !== undefined && !this.#collected.has(key)) this.#revealObject(area.objectId);
+    }
+  }
+
   /** A glow on the figure of each tappable NPC, dark until the player walks to it (GAME-38). */
   #glowNpcs(npcs: NpcCrowd): void {
-    for (const area of npcs.areas) {
+    // Every NPC gets one: a quest can make an NPC tappable later (QST-04).
+    for (const area of npcs.allAreas) {
       if (area.objectId === undefined) continue;
       const sprite = npcs.spriteOf(area.objectId);
       if (sprite === undefined) continue;
@@ -1421,9 +1711,8 @@ export class WorldScene extends Phaser.Scene {
   #withoutSwitchedOff(plan: AtmospherePlan): AtmospherePlan {
     const { off } = this.#debug;
     return {
-      fog: plan.fog && !off.has("fog"),
       clouds: plan.clouds && !off.has("clouds"),
-      birds: plan.birds && !off.has("birds"),
+      flyers: plan.flyers && !off.has("flyers"),
     };
   }
 
@@ -1485,10 +1774,48 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  renderStack(): { type: string; depth: number }[] {
+  /**
+   * The tall tiles drawn now (MAP-32): the cell of each (column and row), the top and bottom of its picture and the
+   * bottom of its grid cell, in map pixels. A tile is bottom-aligned when the two bottoms are equal.
+   */
+  tallTiles(): { x: number; y: number; top: number; bottom: number; cellBottom: number }[] {
+    const baseHeight = this.#map?.source.tileheight ?? 0;
+    // The tall tiles of the face layers are pictures, bottom-aligned on their cell by construction (MAP-37).
+    const faces = (this.#map?.faces ?? []).map(({ draw, column, row, cellBottom }) => ({
+      x: column,
+      y: row,
+      top: draw.y,
+      bottom: draw.y + draw.height,
+      cellBottom,
+    }));
+    return faces.concat(
+      this.#tileLayers.flatMap((layer) =>
+        layer.getTilesWithin().flatMap((tile) => {
+          const tileset = tile.index < 0 ? undefined : layer.gidMap[tile.index];
+          if (tileset === undefined || tileset.tileHeight <= baseHeight) return [];
+          const top = layer.y + tile.pixelY - tileset.tileOffset.y;
+          return [
+            {
+              x: tile.x,
+              y: tile.y,
+              top,
+              bottom: top + tileset.tileHeight,
+              cellBottom: layer.y + tile.pixelY + baseHeight,
+            },
+          ];
+        }),
+      ),
+    );
+  }
+
+  renderStack(): { type: string; depth: number; width?: number }[] {
     return this.children.list.flatMap((object) => {
       if (!("depth" in object) || typeof object.depth !== "number") return [];
-      return [{ type: object.type, depth: object.depth }];
+      const width =
+        "width" in object && typeof object.width === "number" ? object.width : undefined;
+      return [
+        { type: object.type, depth: object.depth, ...(width === undefined ? {} : { width }) },
+      ];
     });
   }
 
@@ -1507,7 +1834,18 @@ export class WorldScene extends Phaser.Scene {
     // A held player stands: no keys, no walk, no activation (ACH-04).
     let move = this.#held ? { x: 0, y: 0 } : keyDirection(this.#keys());
     const keysHeld = move.x !== 0 || move.y !== 0;
-    if (keysHeld) {
+    // A held press steers like the keys do (GAME-52, GAME-53): the keys win while one is down, and a steer ends a
+    // walk to a point, with its marker and glow, from its first frame, also while the pointer is in the dead zone.
+    this.#steering.update(time);
+    const steerDirection =
+      this.#held || keysHeld
+        ? undefined
+        : this.#steering.direction(this.#screenPoint(this.#position));
+    if (steerDirection !== undefined) move = steerDirection;
+    const steering = this.#steering.steering && !this.#held;
+    const inputHeld = keysHeld || steering;
+    this.#showJoystick();
+    if (inputHeld) {
       this.#path = [];
       this.#pending = undefined;
     }
@@ -1534,7 +1872,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     let toWaypoint: number | undefined;
-    while (!keysHeld && this.#path.length > 0) {
+    while (!inputHeld && this.#path.length > 0) {
       const next = this.#path[0];
       if (next === undefined) break;
       const dx = next.x - this.#position.x;
@@ -1548,7 +1886,7 @@ export class WorldScene extends Phaser.Scene {
       this.#path.shift();
       this.#walkWatch.reset();
     }
-    const walking = !keysHeld && (move.x !== 0 || move.y !== 0);
+    const walking = !inputHeld && (move.x !== 0 || move.y !== 0);
 
     const before = this.#position;
     // A walk to a waypoint steps no further than the waypoint, so a long frame does not overshoot it (6.2f.1c).
@@ -1567,7 +1905,13 @@ export class WorldScene extends Phaser.Scene {
     if (moved) this.#direction = directionOf(move);
     this.#walkClock = moved ? this.#walkClock + delta : 0;
     // 50 fps while the player walks or is about to; 20 fps once they have stood for a while (GAME-51).
-    if (keysHeld || moved || this.#path.length > 0 || this.#pending !== undefined) {
+    if (
+      inputHeld ||
+      this.#steering.pressed ||
+      moved ||
+      this.#path.length > 0 ||
+      this.#pending !== undefined
+    ) {
       this.#pacer.keepActive(time);
     }
     this.#pace(time);
@@ -1582,7 +1926,7 @@ export class WorldScene extends Phaser.Scene {
     const spritePosition = playerSpritePosition(this.#position, CAMERA_ZOOM, this.#pixelRatio());
     player.setPosition(spritePosition.x, spritePosition.y);
     this.#followPlayer();
-    // The speech bubble, with the camera of this frame: only one is open (GAME-37), the pinned one or the nearest
+    // The speech bubble, with the camera of this frame: only one is open (GAME-37), the nearest
     // figure's, of the guest figures, the NPCs and the objects with a greeting (PRES-10).
     const labels = new Map(
       [...this.#indicatorSources, ...this.#npcIndicatorSources()].map((source) => [
@@ -1613,7 +1957,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.#debug.off.has("tiles")) this.#tileAnimations?.update(delta);
     this.#special?.update(delta);
     this.#updateWalls(map);
-    player.setDepth(figureDepth(this.#position, map.occluders, map.size.width));
+    player.setDepth(figureDepth(this.#position, map.occluders, map.size.width, map.figureBase));
     this.#placeShadow(map, player);
     this.#updateSilhouettes(player);
     this.#drawOcclusionActor();
@@ -1628,13 +1972,13 @@ export class WorldScene extends Phaser.Scene {
 
     // Walking onto an item picks it up (GAME-47).
     const under = collectibleUnder(
-      map.collectibles.filter((area) => !this.#collected.has(this.#collectibleKey(map, area))),
+      map.collectibles.filter((area) => !this.#gone(map, area)),
       this.#position,
       map.size.width / 3,
     );
     if (under !== undefined) this.#collect(map, under);
 
-    this.#feedbackEvent({ type: "frame", waypoints: this.#path.length, keysHeld });
+    this.#feedbackEvent({ type: "frame", waypoints: this.#path.length, keysHeld: inputHeld });
     this.#showFeedback(time);
     this.#updateIndicators();
     this.#updateLabels();
@@ -1703,6 +2047,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Draws the ground, then the objects in depth order. The player is drawn among them. */
   #drawMap(map: ParsedMap): void {
+    this.#measureFaces(map);
     const native = this.#drawNativeLayers(map, this.#nativeObjects);
     const cull = (picture: ObjectPicture): void => {
       this.#pictureCuller.add(picture, picture.getBounds());
@@ -1717,8 +2062,34 @@ export class WorldScene extends Phaser.Scene {
         const picture = this.#drawTile(draw);
         cull(picture);
         if (draw.objectId !== undefined) this.#objectSprites.set(draw.objectId, picture);
+        else this.#facePictures.push(picture);
       }
     }
+  }
+
+  /**
+   * Gives the tall tiles of the face layers the depth of the foot of their paint and, among the figures, their guide
+   * (MAP-37): the lower outline of the opaque pixels, measured once per picture.
+   */
+  #measureFaces(map: ParsedMap): void {
+    if (map.faces.length === 0) return;
+    const masks = new AlphaMasks(this);
+    const outlines = new Map<string, Point[] | undefined>();
+    applyFaceGuides(map, (image) => {
+      const id = `${image.key}|${JSON.stringify(image.crop)}`;
+      if (!outlines.has(id)) {
+        const { texture, frame } = pictureRegion(this, image.key, image.crop);
+        outlines.set(
+          id,
+          lowerOutline(
+            (x, y) => masks.alpha(texture, frame, x, y),
+            image.crop.width,
+            image.crop.height,
+          ),
+        );
+      }
+      return outlines.get(id);
+    });
   }
 
   /**
@@ -1892,6 +2263,8 @@ export class WorldScene extends Phaser.Scene {
       }
 
       tilesets.push(...tilemap.tilesets.filter((tileset) => tileset.image !== null));
+      // Tall tiles are drawn bottom-aligned on their cell, as Tiled does (MAP-32).
+      const tallExtra = alignTallTiles(tilesets, map.source.tileheight);
       const layerOrder = new Map<number, number>();
       let nextOrder = 0;
       const indexLayers = (layers: typeof map.source.layers): void => {
@@ -1911,27 +2284,40 @@ export class WorldScene extends Phaser.Scene {
         layer.objects.some((object) => object.visible && object.gid !== undefined),
       );
       const actorCandidates = tileObjectLayers.length > 0 ? tileObjectLayers : visibleObjectLayers;
-      const actorLayerOrder = Math.min(
-        ...actorCandidates.map((layer) => layerOrder.get(layer.id) ?? Number.POSITIVE_INFINITY),
-      );
+      const actorLayerOrder =
+        map.figureLayer ??
+        Math.min(
+          ...actorCandidates.map((layer) => layerOrder.get(layer.id) ?? Number.POSITIVE_INFINITY),
+        );
       for (const layer of tilemap.layers) {
         if (!layer.visible || layer.name.split("/").at(-1) === "collision") continue;
         const displayLayer = tilemap.createLayer(layer.name, tilesets, 0, 0);
         const order = layerOrder.get(layer.id) ?? 0;
+        // The layers are drawn in the file's order when the map has a walking layer (MAP-37).
         const depth =
-          order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000;
+          map.layerDepths.get(layer.id) ??
+          (order > actorLayerOrder ? 1_000_000 + order * 1000 : -1_000_000 + order * 1000);
         displayLayer.setDepth(depth);
+        // The tall tiles of a face layer are drawn as pictures among the objects of a pass (MAP-37).
+        if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
+          for (const cell of map.faceCells) {
+            if (cell.layerId === layer.id) displayLayer.removeTileAt(cell.column, cell.row);
+          }
+        }
         // Phaser's isometric culling tests every tile of the layer every frame; this one only the tiles near the view.
         if (
           displayLayer instanceof Phaser.Tilemaps.TilemapLayer &&
           displayLayer.layer.orientation === Phaser.Tilemaps.Orientation.ISOMETRIC
         ) {
-          displayLayer.cullCallback = cullIsometricInView;
+          displayLayer.cullCallback = isoCullWithTallTiles(tallExtra);
         }
         // The development switches `&off=ground` and `&off=foreground` leave out the tile layers (6.2f.1f).
-        if (this.#debug.off.has(depth > 0 ? "foreground" : "ground"))
+        const foreground = order > actorLayerOrder;
+        if (this.#debug.off.has(foreground ? "foreground" : "ground"))
           displayLayer.setVisible(false);
-        if (depth > 0 && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
+        if (displayLayer instanceof Phaser.Tilemaps.TilemapLayer)
+          this.#tileLayers.push(displayLayer);
+        if (foreground && displayLayer instanceof Phaser.Tilemaps.TilemapLayer) {
           this.#foregroundLayers.push(displayLayer);
         }
       }
@@ -2026,7 +2412,7 @@ export class WorldScene extends Phaser.Scene {
       this.#objectSprites.set(object.id, sprite);
       const feetY = sprite.y + (1 - sprite.originY) * sprite.displayHeight;
       // The tie-break stays below the actor's half-step slot, however many objects the map has.
-      sprite.setDepth(feetY + (index / (objects.length + 1)) * 0.25);
+      sprite.setDepth(map.figureBase + feetY + (index / (objects.length + 1)) * 0.25);
     }
 
     return true;
@@ -2221,7 +2607,23 @@ export class WorldScene extends Phaser.Scene {
         key(Phaser.Input.Keyboard.KeyCodes.SPACE),
       ];
     }
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.#onTap);
+    // The canvas takes no scroll, selection, callout or menu from a long press (GAME-53).
+    const canvas = this.game.canvas;
+    for (const element of [canvas, canvas.parentElement]) {
+      if (element === null) continue;
+      element.style.touchAction = "none";
+      element.style.userSelect = "none";
+      element.style.setProperty("-webkit-user-select", "none");
+      element.style.setProperty("-webkit-touch-callout", "none");
+    }
+    canvas.addEventListener("contextmenu", this.#onContextMenu);
+    canvas.parentElement?.addEventListener("pointerleave", this.#onPointerLeave);
+    window.addEventListener("pointerdown", this.#onPointerDown, true);
+    window.addEventListener("pointermove", this.#onPointerMove, true);
+    window.addEventListener("pointerup", this.#onPointerUp, true);
+    window.addEventListener("pointercancel", this.#onPointerCancel, true);
+    window.addEventListener("click", this.#onClickCapture, true);
+    window.addEventListener("blur", this.#cancelSteering);
     window.addEventListener("keydown", this.#onKeyDown);
     window.addEventListener("keyup", this.#onKeyUp);
   }
@@ -2720,16 +3122,23 @@ export class WorldScene extends Phaser.Scene {
   setHeld(held: boolean): void {
     if (this.#held === held) return;
     this.#held = held;
+    if (held) this.#cancelSteering();
     this.#path = [];
     this.#pending = undefined;
     if (!held) this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
     this.input.keyboard?.resetKeys();
   }
 
+  /** The guest dialogue of this figure is open, or none (story 6.4h): its bubble is gone and the figure keeps standing. */
+  setGuestDialogue(id: string | undefined): void {
+    this.#board?.setDialogue(id);
+  }
+
   /** Stops the game while a page is open above it, and lets the keys reach the page (GAME-11). */
   setPaused(paused: boolean): void {
     const keyboard = this.input.keyboard;
     if (paused) {
+      this.#cancelSteering();
       this.scene.pause();
       this.#indicatorLayer?.setHidden(true);
       this.#labelLayer?.setHidden(true);
@@ -2740,6 +3149,9 @@ export class WorldScene extends Phaser.Scene {
     // An activation key still held when the page closes (Enter on its close button) must not open an object again.
     this.#activationBlocked = this.#activateKeys.some((key) => key.isDown);
     this.scene.resume();
+    const restart = this.#restartOnResume;
+    this.#restartOnResume = undefined;
+    restart?.();
     this.#indicatorLayer?.setHidden(false);
     this.#labelLayer?.setHidden(false);
     this.#board?.setHidden(false);
@@ -2757,6 +3169,8 @@ export class WorldScene extends Phaser.Scene {
     ax: number;
     ay: number;
     collected: boolean;
+    /** Whether a quest hides it from the guest for now (QST-06). */
+    hidden: boolean;
   }[] {
     const map = this.#map;
     if (map === undefined) return [];
@@ -2769,6 +3183,7 @@ export class WorldScene extends Phaser.Scene {
         ax: area.approach.x,
         ay: area.approach.y,
         collected: this.#collected.has(this.#collectibleKey(map, area)),
+        hidden: this.#world?.hidden.has(this.#collectibleKey(map, area)) === true,
       };
     });
   }
@@ -2833,8 +3248,13 @@ export class WorldScene extends Phaser.Scene {
         // The restart builds the map in one block that keeps the browser from painting, so the veil must be on the
         // screen first (GAME-30); without this, a large map shows nothing but the white.
         afterPaint(() => {
-          if (!this.sys.isActive()) return;
-          this.scene.restart({ mapId, spawn: spawn ?? "start" });
+          const restart = () => {
+            this.scene.restart({ mapId, spawn: spawn ?? "start" });
+          };
+          // A page that opened since the fade has paused the scene and put the loop to sleep, which would never run
+          // the queued restart: it waits for the resume, or the game would stay on the white screen (story 6.4e).
+          if (this.sys.isPaused()) this.#restartOnResume = restart;
+          else if (this.sys.isActive()) restart();
         });
       },
     );

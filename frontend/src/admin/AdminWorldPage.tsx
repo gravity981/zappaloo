@@ -10,8 +10,10 @@ import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import { useEventFormat } from "../rsvp/format.ts";
 import AdminDialogues from "./AdminDialogues.tsx";
+import AdminPortraits from "./AdminPortraits.tsx";
 import AdminWorldCollectibles from "./AdminWorldCollectibles.tsx";
 import AdminWorldObjects from "./AdminWorldObjects.tsx";
+import AdminWorldQuests from "./AdminWorldQuests.tsx";
 import { useAdminData, useErrorText } from "./data.ts";
 import { HoldButton, Switch } from "./ui.tsx";
 
@@ -27,10 +29,14 @@ function findingText(finding: WorldFindingDto): string {
 
 export default function AdminWorldPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"objects" | "dialogues" | "collectibles" | "import">("import");
+  const [tab, setTab] = useState<
+    "objects" | "dialogues" | "portraits" | "quests" | "collectibles" | "import"
+  >("import");
   const tabs = [
     ["objects", t("admin.world.tabObjects")],
     ["dialogues", t("admin.world.tabDialogues")],
+    ["portraits", t("admin.world.tabPortraits")],
+    ["quests", t("admin.world.tabQuests")],
     ["collectibles", t("admin.world.tabCollectibles")],
     ["import", t("admin.world.tabImport")],
   ] as const;
@@ -55,6 +61,8 @@ export default function AdminWorldPage() {
       </div>
       {tab === "objects" && <AdminWorldObjects />}
       {tab === "dialogues" && <AdminDialogues />}
+      {tab === "portraits" && <AdminPortraits />}
+      {tab === "quests" && <AdminWorldQuests />}
       {tab === "collectibles" && <AdminWorldCollectibles />}
       {tab === "import" && <WorldCard />}
     </>

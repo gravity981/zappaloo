@@ -7,7 +7,11 @@ import {
   WORLD_ACTIONS,
   WORLD_AUDIO_NAME_PATTERN,
   WORLD_BUILTIN_PAGES,
+  WORLD_CLOUDBANK_PROPERTY,
+  WORLD_CLOUDBANK_VALUES,
   WORLD_ID_PATTERN,
+  WORLD_LAYER_ROLE_PROPERTY,
+  WORLD_LAYER_ROLES,
   WORLD_LIMITS,
   WORLD_MAP_SWITCHES,
   WORLD_SPECIAL_ANIMATION_TYPES,
@@ -333,6 +337,128 @@ function checkRenderingSettings(
   }
 }
 
+/**
+ * The layer property `cloudbank` (MAP-35): `foot`, `top` or `clear` on a tile layer. Another value is an error; the property on
+ * an object layer, a group layer or the `collision` layer has no meaning and is reported like other misplaced properties.
+ */
+function checkCloudBanks(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
+  for (const layer of layers) {
+    const label = layer.name || "(unnamed)";
+    const value = layer.properties?.find((item) => item.name === WORLD_CLOUDBANK_PROPERTY)?.value;
+    const present = layer.properties?.some((item) => item.name === WORLD_CLOUDBANK_PROPERTY);
+    if (present === true) {
+      if (layer.type !== "tilelayer" || layer.name === "collision") {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            `the layer property ${WORLD_CLOUDBANK_PROPERTY} is only used by a tile layer that is drawn`,
+            label,
+          ),
+        );
+      } else if (!(WORLD_CLOUDBANK_VALUES as readonly unknown[]).includes(value)) {
+        findings.push(
+          errorFinding(
+            file,
+            "map_layer",
+            `layer ${label} has ${WORLD_CLOUDBANK_PROPERTY}=${JSON.stringify(value)}; only foot, top or clear is allowed`,
+            label,
+          ),
+        );
+      }
+    }
+    if (layer.type === "group") checkCloudBanks(layer.layers, file, findings);
+  }
+}
+
+/**
+ * The layer property `role` (MAP-37): `ground` or `face` on a tile layer; another value is an error, and the property on
+ * an object layer, a group layer or the `collision` layer is reported like other misplaced properties. A `face` layer
+ * needs the walking layer (`ground`) before it and an object layer after it, for the faces are sorted into the next
+ * object layer's pass.
+ */
+function checkLayerRoles(layers: TiledLayer[], file: string, findings: WorldFinding[]): void {
+  // A group layer is no leaf, so the leaves below never see its role: it is reported here (as a cloudbank is).
+  const groupRoles = (items: TiledLayer[]): void => {
+    for (const item of items) {
+      if (item.type !== "group") continue;
+      if (item.properties?.some((property) => property.name === WORLD_LAYER_ROLE_PROPERTY)) {
+        findings.push(
+          warningFinding(
+            file,
+            "property_unknown",
+            `the layer property ${WORLD_LAYER_ROLE_PROPERTY} is only used by a tile layer that is drawn`,
+            item.name || "(unnamed)",
+          ),
+        );
+      }
+      groupRoles(item.layers);
+    }
+  };
+  groupRoles(layers);
+  const flat = flattenLayers(layers);
+  const roleOf = (layer: TiledLayer): unknown =>
+    layer.properties?.find((item) => item.name === WORLD_LAYER_ROLE_PROPERTY)?.value;
+  const walk = flat.findLastIndex(
+    (layer) => layer.type === "tilelayer" && roleOf(layer) === "ground",
+  );
+  const walkLayers = flat.filter(
+    (layer) => layer.type === "tilelayer" && roleOf(layer) === "ground",
+  );
+  flat.forEach((layer, index) => {
+    const label = layer.name || "(unnamed)";
+    if (!layer.properties?.some((item) => item.name === WORLD_LAYER_ROLE_PROPERTY)) return;
+    if (layer.type !== "tilelayer" || layer.name === "collision") {
+      findings.push(
+        warningFinding(
+          file,
+          "property_unknown",
+          `the layer property ${WORLD_LAYER_ROLE_PROPERTY} is only used by a tile layer that is drawn`,
+          label,
+        ),
+      );
+      return;
+    }
+    const value = roleOf(layer);
+    if (!(WORLD_LAYER_ROLES as readonly unknown[]).includes(value)) {
+      findings.push(
+        errorFinding(
+          file,
+          "map_layer",
+          `layer ${label} has ${WORLD_LAYER_ROLE_PROPERTY}=${JSON.stringify(value)}; only ground or face is allowed`,
+          label,
+        ),
+      );
+      return;
+    }
+    if (value !== "face") return;
+    const problem =
+      walkLayers.length === 0
+        ? "the map has no layer with role=ground (the layer figures walk on)"
+        : index < walk
+          ? "it lies before the walking layer (role=ground); only layers after it can hold the faces of a level"
+          : !flat.some((other, at) => at > index && other.type === "objectgroup")
+            ? "no object layer follows it, so its faces have no pass to be sorted into"
+            : undefined;
+    if (problem !== undefined) {
+      findings.push(
+        errorFinding(file, "map_layer", `layer ${label} has role=face, but ${problem}`, label),
+      );
+    }
+    // A face stands on a level: its foot bank would lie over the figures' pass and show the cliff's foot again (W2).
+    if (layer.properties.find((item) => item.name === WORLD_CLOUDBANK_PROPERTY)?.value === "foot") {
+      findings.push(
+        errorFinding(
+          file,
+          "map_layer",
+          `layer ${label} has role=face and ${WORLD_CLOUDBANK_PROPERTY}=foot; a face on a level has no foot bank (a front cliff does not stand on a level)`,
+          label,
+        ),
+      );
+    }
+  });
+}
+
 /** Checks one Tiled map of the package. */
 export function checkMap(id: string, bytes: Buffer, context: MapContext): MapResult {
   const file = mapFile(id);
@@ -397,6 +523,8 @@ export function checkMap(id: string, bytes: Buffer, context: MapContext): MapRes
     }
   }
   checkRenderingSettings(map.layers, file, findings);
+  checkCloudBanks(map.layers, file, findings);
+  checkLayerRoles(map.layers, file, findings);
   if (
     context.tileWidth !== undefined &&
     context.tileHeight !== undefined &&
@@ -715,22 +843,27 @@ function tileObjectSize(map: TiledMap, gid: number, context: MapContext): PngSiz
   return imageName === undefined ? undefined : context.images.get(`tilesets/${imageName}.png`);
 }
 
-/** A sheet's tile size is the world's; without a tile size of the package, nothing is compared. */
+/**
+ * A sheet's tile is as wide as the world's tile and a whole multiple of its height, up to `tallTileFactor` times
+ * (vertical terrain, MAP-32); without a tile size of the package, nothing is compared.
+ */
 function sizeMatches(
   tileset: TiledTileset,
   context: MapContext,
   file: string,
   findings: WorldFinding[],
 ): boolean {
-  if (
-    (context.tileWidth !== undefined && tileset.tilewidth !== context.tileWidth) ||
-    (context.tileHeight !== undefined && tileset.tileheight !== context.tileHeight)
-  ) {
+  const heightOk =
+    context.tileHeight === undefined ||
+    (tileset.tileheight % context.tileHeight === 0 &&
+      tileset.tileheight / context.tileHeight >= 1 &&
+      tileset.tileheight / context.tileHeight <= WORLD_LIMITS.tallTileFactor);
+  if ((context.tileWidth !== undefined && tileset.tilewidth !== context.tileWidth) || !heightOk) {
     findings.push(
       errorFinding(
         file,
         "map_tileset",
-        "the tiles are not of the package's tile size",
+        `the tiles are not of the package's tile size: as wide as the world's tile and one to ${String(WORLD_LIMITS.tallTileFactor)} times its height`,
         tileset.name,
       ),
     );
@@ -1201,8 +1334,8 @@ function checkObject(
   for (const key of properties.keys()) {
     // `specialAnimation` is read from the object; its own check reports the rest (MAP-24).
     if (key === "specialAnimation") continue;
-    // The property `visible` of a collision polygon makes it show a marker when hit (MAP-28).
-    if (key === "visible" && type === "collision") continue;
+    // The property `visible` of a collision polygon or a border makes it show a marker when the player is near (MAP-28, MAP-36).
+    if (key === "visible" && (type === "collision" || type === "border")) continue;
     // A portal is clicked like a clickable object and may name an approach point (6.2c.2).
     if (key === "approach" && type === "portal") continue;
     if (!(PROPERTIES[type] ?? []).includes(key)) {
@@ -1212,7 +1345,7 @@ function checkObject(
     }
   }
 
-  if (type === "collision" && properties.has("visible")) {
+  if ((type === "collision" || type === "border") && properties.has("visible")) {
     checkVisible(properties.get("visible"), file, findings, label);
   }
   if (properties.has("specialAnimation")) {
@@ -1290,7 +1423,7 @@ function checkObject(
   }
 }
 
-/** The property `visible` of a collision polygon: true or false (MAP-28). */
+/** The property `visible` of a collision polygon or a border: true or false (MAP-28, MAP-36). */
 function checkVisible(value: unknown, file: string, findings: WorldFinding[], label: string): void {
   if (typeof value !== "boolean") {
     findings.push(errorFinding(file, "map_property", "visible is not true or false", label));

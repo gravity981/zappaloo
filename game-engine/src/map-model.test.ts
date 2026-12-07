@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMap } from "./map-model.ts";
+import { applyFaceGuides, parseMap, walkLayerOrder } from "./map-model.ts";
 
 /** A 3 × 3 isometric map of 64 × 32 tiles, written the way Tiled exports it. */
 function tiledMap(
@@ -200,6 +200,51 @@ describe("the map as the game draws it (MAP-02, GAME-19)", () => {
     expect(map.ground).toHaveLength(4);
     expect(map.drawnLayers).toBe(1);
     expect(map.name).toBe("Kirche");
+  });
+
+  it("[MAP-35] the tiles of a layer marked cloudbank are kept with their kind and picture height; other layers are not", () => {
+    const json = tiledMap() as { layers: { layers?: { properties?: unknown }[] }[] };
+    const boden = json.layers[0]?.layers?.[0];
+    if (boden === undefined) throw new Error("no layer");
+    expect(parseMap("kirche", json).cloudBanks).toEqual([]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "foot" }];
+    const [bank, ...others] = parseMap("kirche", json).cloudBanks;
+    expect(others).toEqual([]);
+    expect(bank?.kind).toBe("foot");
+    // The layer has four tiles at the start of its data (the others are empty).
+    expect(bank?.cells.map(({ column, row }) => [column, row])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "sideways" }];
+    expect(parseMap("kirche", json).cloudBanks).toEqual([]);
+  });
+
+  it("[MAP-35] the cells of a layer marked cloudbank clear are kept, also when the layer is hidden, and make no bank", () => {
+    const json = tiledMap() as {
+      layers: { layers?: { properties?: unknown; visible?: boolean }[] }[];
+    };
+    const boden = json.layers[0]?.layers?.[0];
+    if (boden === undefined) throw new Error("no layer");
+    expect(parseMap("kirche", json).cloudClear).toEqual([]);
+    boden.properties = [{ name: "cloudbank", type: "string", value: "clear" }];
+    const shown = parseMap("kirche", json);
+    expect(shown.cloudBanks).toEqual([]);
+    expect(shown.cloudClear.map(({ column, row }) => [column, row])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    expect(shown.ground).toHaveLength(4);
+    // Each cell keeps its tile's picture, so that the picture's pixels can be cut out of the bank too.
+    expect(shown.cloudClear.every((cell) => cell.image !== undefined)).toBe(true);
+    boden.visible = false;
+    const hidden = parseMap("kirche", json);
+    expect(hidden.cloudClear).toHaveLength(4);
+    expect(hidden.ground).toHaveLength(0);
   });
 
   it("[MAP-02] the collision layer blocks its cells and is not drawn", () => {
@@ -595,6 +640,38 @@ describe("walls that mark a hit (MAP-28, GAME-49)", () => {
     expect(map.obstacles.solids).toContain(map.wallMarks[0]);
   });
 
+  it("[MAP-36] a border with visible: true is marked; one without it, or with another value, is not; all of them still bound", () => {
+    const border = (id: number, properties: unknown[]) => ({
+      id,
+      name: "",
+      type: "border",
+      x: 0,
+      y: 0,
+      polygon: [
+        { x: 0, y: 0 },
+        { x: 80, y: 0 },
+        { x: 80, y: 80 },
+        { x: 0, y: 80 },
+      ],
+      properties,
+    });
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        objects: [
+          border(21, visible(true)),
+          border(22, []),
+          border(23, visible(false)),
+          border(24, visible("yes")),
+        ],
+      }),
+    );
+    expect(map.obstacles.borders).toHaveLength(4);
+    expect(map.wallMarks).toHaveLength(1);
+    expect(map.obstacles.borders).toContain(map.wallMarks[0]);
+    expect(map.obstacles.solids).toHaveLength(0);
+  });
+
   it("[MAP-28] without the property nothing is marked", () => {
     expect(parseMap("kirche", tiledMap()).wallMarks).toHaveLength(0);
   });
@@ -670,5 +747,271 @@ describe("collectibles (MAP-25, GAME-47)", () => {
   it("[GAME-47] an item without a set belongs to nothing and is left out", () => {
     const map = parseMap("kirche", tiledMap({ objects: [item(20, "ring-1", [])] }));
     expect(map.collectibles).toEqual([]);
+  });
+});
+
+describe("the layer figures walk on (MAP-37)", () => {
+  const tileLayer = (name: string, role?: string): unknown => ({
+    type: "tilelayer",
+    name,
+    ...(role === undefined ? {} : { properties: [{ name: "role", type: "string", value: role }] }),
+  });
+
+  it("[MAP-37] the order of the tile layer with role ground counts leaf layers across groups, in file order", () => {
+    const layers = [
+      { type: "group", name: "Terrain", layers: [tileLayer("a"), tileLayer("b", "ground")] },
+      tileLayer("c"),
+    ] as unknown as Parameters<typeof walkLayerOrder>[0];
+    expect(walkLayerOrder(layers)).toBe(1);
+  });
+
+  it("[MAP-37] the last layer with role ground counts; other roles and no role count for nothing", () => {
+    const two = [tileLayer("a", "ground"), tileLayer("b", "details"), tileLayer("c", "ground")];
+    expect(walkLayerOrder(two as Parameters<typeof walkLayerOrder>[0])).toBe(2);
+    const none = [tileLayer("a", "details"), tileLayer("b")];
+    expect(walkLayerOrder(none as Parameters<typeof walkLayerOrder>[0])).toBeUndefined();
+  });
+});
+
+describe("terrain levels in the order of the layers (MAP-37)", () => {
+  const layer = (
+    id: number,
+    name: string,
+    data: number[],
+    role?: string,
+    extra: unknown[] = [],
+  ) => ({
+    type: "tilelayer",
+    id,
+    name,
+    visible: true,
+    width: 3,
+    height: 3,
+    data,
+    encoding: "csv",
+    properties: [
+      ...(role === undefined ? [] : [{ name: "role", type: "string", value: role }]),
+      ...extra,
+    ],
+  });
+  const objectLayer = (id: number, name: string, objects: unknown[] = []) => ({
+    type: "objectgroup",
+    id,
+    name,
+    visible: true,
+    objects,
+  });
+  const house = {
+    id: 12,
+    name: "",
+    type: "decoration",
+    gid: 30,
+    x: 160,
+    y: 160,
+    width: 128,
+    height: 96,
+    rotation: 0,
+    properties: [],
+  };
+
+  const faceMap = () =>
+    parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "vorher", [30, 0, 0, 0, 0, 0, 0, 0, 0]),
+          layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          layer(3, "fels", [0, 30, 1, 0, 0, 0, 0, 0, 0], "face"),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+
+  it("[MAP-37] only the tall tiles of a face layer join the next pass; a flat tile and a tall tile of another layer stay in their layers", () => {
+    const map = faceMap();
+    expect(map.faceCells).toEqual([{ layerId: 3, column: 1, row: 0 }]);
+    expect(map.faces).toHaveLength(1);
+    expect(map.objects.filter((draw) => draw.objectId === undefined)).toHaveLength(1);
+    // The tall tile before the walking layer and the flat tile of the face layer are ground tiles.
+    expect(map.ground).toHaveLength(1 + 9 + 1);
+  });
+
+  it("[MAP-37] a face before the figures' object layer is in the figures' pass: the cell's bottom corner is its foot until its guide is measured", () => {
+    const map = faceMap();
+    const [face] = map.faces;
+    expect(map.figureLayer).toBe(3);
+    expect(face?.figures).toBe(true);
+    // The top corner of cell (1, 0) is at y = 16, its bottom corner a tile height lower.
+    expect(face?.draw.depth).toBe(map.figureBase + 16 + 32);
+    expect(face?.passBase).toBe(map.figureBase);
+  });
+
+  it("[MAP-37] the guide of a face is the lower outline of its paint: its lowest point is the face's depth and, in the figures' pass, its occlusion line", () => {
+    const map = faceMap();
+    applyFaceGuides(map, () => [
+      { x: 0, y: 80 },
+      { x: 64, y: 90 },
+    ]);
+    // The picture's top is at y = 16 + 32 - 96 = -48.
+    expect(map.faces[0]?.draw.depth).toBe(map.figureBase + 42);
+    const guides = map.occluders.filter((occluder) => occluder.face === true);
+    expect(guides).toHaveLength(1);
+    expect(guides[0]?.depth).toBe(42);
+    expect(guides[0]?.line.map((point) => point.y)).toEqual([32, 42]);
+    // Again: the guide is replaced, not added.
+    applyFaceGuides(map, () => [{ x: 0, y: 96 }]);
+    expect(map.occluders.filter((occluder) => occluder.face === true)).toHaveLength(1);
+    expect(map.faces[0]?.draw.depth).toBe(map.figureBase + 48);
+  });
+
+  it("[MAP-37] a face before a later object layer joins that pass: over the figures, and no part of their order", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(7, "Figuren", [house]),
+          layer(2, "hoehe", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face"),
+          objectLayer(8, "Oben", [house]),
+        ],
+      }),
+    );
+    const [face] = map.faces;
+    expect(map.figureLayer).toBe(1);
+    expect(face?.figures).toBe(false);
+    expect(face?.passBase).toBeGreaterThan(map.figureBase + 100_000 * 0);
+    applyFaceGuides(map, () => [{ x: 0, y: 90 }]);
+    expect(map.occluders.filter((occluder) => occluder.face === true)).toHaveLength(0);
+    // Over every figure and object of the figures' pass.
+    expect(face?.draw.depth).toBeGreaterThan(map.figureBase + 1000);
+  });
+
+  it("[MAP-37] the layers are drawn in the file's order: before the figures' pass under the foot clouds, after it over it, each over the one before", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "tief", [1, 1, 1, 1, 1, 1, 1, 1, 1]),
+          layer(2, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(9, "Objekte", [house]),
+          layer(3, "ueber", [1, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ],
+      }),
+    );
+    // The layers 1 and 2, then the objects layer (the figures' pass, place 2), then the layer 3 (place 3).
+    const low = map.layerDepths.get(1) ?? 0;
+    const walk = map.layerDepths.get(2) ?? 0;
+    const over = map.layerDepths.get(3) ?? 0;
+    expect(low).toBeLessThan(walk);
+    expect(walk).toBeLessThan(-500_000);
+    expect(over).toBeGreaterThan(map.figureBase);
+    expect(map.figureLayer).toBe(2);
+  });
+
+  it("[MAP-37] the objects of the figures' pass are sorted by their y plus the pass's depth", () => {
+    const ground = layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    const flat = parseMap(
+      "kirche",
+      tiledMap({ layers: [ground, objectLayer(9, "Objekte", [house])] }),
+    );
+    const levels = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    const depthOf = (map: ReturnType<typeof parseMap>) =>
+      map.objects.find((draw) => draw.objectId === 12)?.depth ?? 0;
+    expect(depthOf(levels) - depthOf(flat)).toBe(levels.figureBase);
+    expect(levels.figureBase).toBeGreaterThan(0);
+  });
+
+  it("[MAP-37] an object layer with only points and a hidden one before the props are no pass: the props keep the figures' pass", () => {
+    const spawn = {
+      id: 10,
+      name: "start",
+      type: "spawn",
+      x: 96,
+      y: 64,
+      point: true,
+      properties: [],
+    };
+    const reference = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    const withNoise = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          objectLayer(8, "Punkte", [spawn]),
+          { ...objectLayer(7, "Versteckt", [house]), visible: false },
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    expect(withNoise.figureLayer).toBe(3);
+    const depthOf = (map: ReturnType<typeof parseMap>) =>
+      map.objects.find((draw) => draw.objectId === 12)?.depth;
+    expect(depthOf(withNoise)).toBe(depthOf(reference));
+    expect(withNoise.figureBase).toBe(reference.figureBase);
+  });
+
+  it("[MAP-37] a face before a points-only layer joins the next pass with tile objects, not the points", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          layer(2, "fels", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face"),
+          objectLayer(8, "Punkte", [
+            { id: 10, name: "start", type: "spawn", x: 96, y: 64, point: true, properties: [] },
+          ]),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    expect(map.figureLayer).toBe(3);
+    expect(map.faces[0]?.figures).toBe(true);
+  });
+
+  it("[MAP-37] a map without a role ground layer keeps the standard stack: nothing is a face, figures sort by their y", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({ layers: [layer(1, "boden", [30, 0, 0, 0, 0, 0, 0, 0, 0], undefined)] }),
+    );
+    expect(map.faceCells).toEqual([]);
+    expect(map.faces).toEqual([]);
+    expect(map.figureBase).toBe(0);
+    expect(map.figureLayer).toBeUndefined();
+    expect(map.layerDepths.size).toBe(0);
+  });
+
+  it("[MAP-37] the mist at the top of rear cliffs lies over the pass its layer joins and under the layers after it", () => {
+    const map = parseMap(
+      "kirche",
+      tiledMap({
+        layers: [
+          layer(1, "boden", [1, 1, 1, 1, 1, 1, 1, 1, 1], "ground"),
+          layer(2, "fels", [0, 30, 0, 0, 0, 0, 0, 0, 0], "face", [
+            { name: "cloudbank", type: "string", value: "top" },
+          ]),
+          objectLayer(9, "Objekte", [house]),
+        ],
+      }),
+    );
+    // The face joins the figures' pass (the objects layer, place 2); the next layer would be at place 3.
+    const pass = map.faces[0]?.passBase ?? 0;
+    expect(map.topBankDepth).toBeGreaterThan(pass + 100);
+    expect(map.topBankDepth).toBeLessThan(pass + 4192);
   });
 });

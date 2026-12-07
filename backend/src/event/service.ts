@@ -134,6 +134,7 @@ export class EventService {
     return {
       id: event.id,
       name: event.name,
+      appName: event.appName,
       timezone: event.timezone,
       defaultLanguage: event.defaultLanguage,
       setupComplete:
@@ -228,8 +229,9 @@ export class EventService {
       if (!current.setupComplete) {
         throw new EventError("the event is not set up yet", "setup_incomplete");
       }
-      for (const key of ["name", "timezone", "defaultLanguage"] as const) {
-        const value = changes[key];
+      for (const key of ["name", "appName", "timezone", "defaultLanguage"] as const) {
+        // An empty app name clears it (PWA-08).
+        const value = key === "appName" && changes[key] === "" ? null : changes[key];
         if (value === undefined || value === current[key]) continue;
         tx.update(events)
           .set({ [key]: value, updatedAt: this.#now() })

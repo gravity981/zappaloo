@@ -11,7 +11,9 @@ import { isPlayedByHand } from "./manual-clock.ts";
 import { rememberPause, setLoopAsleep, wakeToFinish } from "./pause.ts";
 import { gameRandom } from "./random.ts";
 import { releaseContext } from "./release-context.ts";
+import { hideLoadingOverlay } from "./loading-overlay.ts";
 import { showStartScreen } from "./start-screen.ts";
+import { hideWhiteout } from "./whiteout.ts";
 import type { GameEngineOptions, GameGuides, GameSelection, GameView } from "./host.ts";
 
 export type GameInstance = Phaser.Game;
@@ -84,6 +86,10 @@ export function createGame({ parent, ...options }: GameMountOptions): GameInstan
   setGameDiagnostics(game, options.diagnostics === true);
   game.events.once(Phaser.Core.Events.DESTROY, () => {
     setGameDiagnostics(game, false);
+    // The veil and the white layer of a portal belong to the game: a game destroyed during a map change would leave
+    // them over its parent, and the veil's give-up timer running (story 6.4e).
+    hideLoadingOverlay(game);
+    hideWhiteout(game, 0);
     // Phaser deletes its GL objects after this event but keeps the context: release it once it is done (PWA-07).
     const gl =
       game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? game.renderer.gl : null;
@@ -221,6 +227,12 @@ export function getGameRenderStack(game: GameInstance): { type: string; depth: n
   return scene.renderStack();
 }
 
+export function getGameTallTiles(game: GameInstance): ReturnType<WorldScene["tallTiles"]> {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (!(scene instanceof WorldScene)) throw new Error("the game world scene is not running");
+  return scene.tallTiles();
+}
+
 export function setGameView(game: GameInstance, view: GameView): void {
   const scene = game.scene.getScene(WORLD_SCENE_KEY);
   if (scene instanceof WorldScene) scene.setView(view);
@@ -254,6 +266,28 @@ export function setGamePaused(game: GameInstance, paused: boolean): void {
 export function setGamePlayerHeld(game: GameInstance, held: boolean): void {
   const scene = game.scene.getScene(WORLD_SCENE_KEY);
   if (scene instanceof WorldScene) scene.setHeld(held);
+}
+
+/**
+ * Tells the running game that the host shows the guest dialogue of this guest figure, or none (PRES-10, story 6.4h): the
+ * figure's speech bubble is gone while it is open, and the figure keeps standing. The host holds the player's figure
+ * itself (`setGamePlayerHeld`).
+ */
+export function setGameGuestDialogue(game: GameInstance, guestId: string | undefined): void {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (scene instanceof WorldScene) scene.setGuestDialogue(guestId);
+}
+
+/**
+ * Tells the running game what a find or a talk changed in the guest's quests (QST-04, QST-06), from the server's answer:
+ * collectibles that are shown now appear without an effect, and NPCs show their new dialogue, without a reload.
+ */
+export function applyQuestChanges(
+  game: GameInstance,
+  changes: Parameters<WorldScene["applyQuestChanges"]>[0],
+): void {
+  const scene = game.scene.getScene(WORLD_SCENE_KEY);
+  if (scene instanceof WorldScene) scene.applyQuestChanges(changes);
 }
 
 /**

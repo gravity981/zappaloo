@@ -38,6 +38,8 @@ export default function AdminSettingsPage() {
   const saveIdentity = (values: EventIdentity): Promise<string | undefined> =>
     update({
       ...(values.name !== event?.name && { name: values.name }),
+      ...(values.appName !== undefined &&
+        values.appName !== (event?.appName ?? "") && { appName: values.appName }),
       ...(values.timezone !== event?.timezone && { timezone: values.timezone }),
       ...(values.defaultLanguage !== event?.defaultLanguage && {
         defaultLanguage: values.defaultLanguage,

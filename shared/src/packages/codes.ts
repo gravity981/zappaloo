@@ -1,5 +1,5 @@
 // The finding codes of the package validators (sw-architecture.md 14.4, 19.7). Each code is listed here
-// once; the declarative definitions of the packages (theme-v2.ts, world-v3.ts) assign every code to
+// once; the declarative definitions of the packages (theme-v2.ts, world-v4.ts) assign every code to
 // exactly one rule, and a test checks that the lists and the definitions agree.
 
 /** The codes of the world package validator. */
@@ -39,9 +39,12 @@ export const WORLD_FINDING_CODES = [
   "figure_metadata",
   "figure_frame",
   "door_sheet",
-  // The bird of format version 3
-  "bird_metadata",
-  "bird_frame",
+  // The flyers of format version 3 and 4
+  "flyer_metadata",
+  "flyer_frame",
+  "flyer_still",
+  "flyer_path",
+  "flyer_sound",
   // The tile animations of format version 3
   "map_animation",
   // The loading animation of format version 3

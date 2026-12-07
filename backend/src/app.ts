@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
-import type { FastifyInstance, FastifyRequest, FastifyServerOptions } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest, FastifyServerOptions } from "fastify";
 import type { VersionResponse } from "@zappaloo/shared";
 import type { Database } from "./database/database.ts";
 import type { EventService } from "./event/service.ts";
@@ -17,11 +17,17 @@ import { ThemeService } from "./theme/service.ts";
 import { avatarRoutes } from "./api/avatar.ts";
 import { profileRoutes } from "./api/profile.ts";
 import { dialogueRoutes } from "./api/dialogues.ts";
+import { portraitRoutes } from "./api/portraits.ts";
 import { DialogueService } from "./dialogue/service.ts";
+import { PortraitService } from "./portrait/service.ts";
 import { seatingRoutes } from "./api/seating.ts";
 import { SeatingService } from "./seating/service.ts";
 import { ProfileService } from "./profile/service.ts";
 import { worldRoutes } from "./api/world.ts";
+import { achievementRoutes } from "./api/achievements.ts";
+import { questRoutes } from "./api/quests.ts";
+import { AchievementService } from "./world/achievement-service.ts";
+import { QuestService } from "./world/quest-service.ts";
 import { AvatarService } from "./world/avatar.ts";
 import { websiteRoutes } from "./api/website.ts";
 import { WebsiteService } from "./website/service.ts";
@@ -39,6 +45,7 @@ import { systemRoutes } from "./api/system.ts";
 import { waitingRoutes } from "./api/waiting.ts";
 import { sendError, validation } from "./api/validation.ts";
 import { AppIcons } from "./pwa/app-icons.ts";
+import { readTemplate, renderPage } from "./pwa/page.ts";
 
 export interface AppOptions {
   database: Database;
@@ -115,6 +122,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const theme = new ThemeService(options.database, options.event, options.eventsDir);
   await app.register(themeRoutes, { theme });
   await app.register(worldRoutes, { world: options.auth.world });
+  await app.register(achievementRoutes, {
+    achievements: new AchievementService(options.database, options.event, options.auth.world),
+  });
+  await app.register(questRoutes, {
+    quests: new QuestService(options.database, options.event, options.auth.world),
+  });
   const profile = new ProfileService(options.database, options.event);
   await app.register(avatarRoutes, {
     avatar: new AvatarService(options.database, options.event, options.auth.world),
@@ -123,6 +136,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   await app.register(dialogueRoutes, {
     dialogue: new DialogueService(options.database, options.event, options.auth.world),
+    world: options.auth.world,
+  });
+  await app.register(portraitRoutes, {
+    portrait: new PortraitService(options.database, options.event),
     world: options.auth.world,
   });
   await app.register(profileRoutes, { profile });
@@ -143,7 +160,25 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       );
     }
     // Files are looked up per request, so a rebuilt frontend is served without a restart.
-    await app.register(fastifyStatic, { root: frontendDir });
+    // index: false, because the pages come from sendPage below (WEB-16).
+    await app.register(fastifyStatic, { root: frontendDir, index: false });
+  }
+
+  /** index.html with the event's name and icon for the link preview (WEB-16). */
+  const sendPage = async (request: FastifyRequest, reply: FastifyReply) => {
+    const template = await readTemplate(frontendDir ?? "");
+    const origin = `${request.protocol}://${request.host}`;
+    return (
+      reply
+        .type("text/html; charset=utf-8")
+        // Name and icon follow a change of the event at once (like the manifest).
+        .header("cache-control", "no-cache")
+        .send(renderPage(template, options.event.get(), origin))
+    );
+  };
+  if (frontendDir) {
+    app.get("/", sendPage);
+    app.get("/index.html", sendPage);
   }
 
   app.setNotFoundHandler((request, reply) => {
@@ -152,7 +187,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Anything else that is missing (a script, an image, an API route) gets a real 404.
     const isNavigation = request.headers.accept?.includes("text/html") ?? false;
     if (frontendDir && request.method === "GET" && isNavigation && !path.startsWith("/api/")) {
-      return reply.type("text/html; charset=utf-8").sendFile("index.html");
+      return sendPage(request, reply);
     }
     return sendError(reply, 404, {
       code: "not_found",

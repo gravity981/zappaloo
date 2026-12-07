@@ -37,7 +37,7 @@ export interface Rect {
 }
 
 /**
- * Whether an object or NPC shows its edge indicator and its label: only its setting `showIndicator` decides, which
+ * Whether an object, NPC or portal shows its edge indicator and its label: only its setting `showIndicator` decides, which
  * the admin sets per object and NPC (GAME-26, GAME-41). It is on unless the setting says `false`; an easter egg, an
  * object without an action or an object that shows a dialogue follows the setting like any other.
  */
@@ -45,9 +45,13 @@ export function indicatorShown(settings: ReadonlyMap<string, boolean>, key: stri
   return settings.get(key) ?? true;
 }
 
-/** Whether a portal may get an indicator: when it has a target (a portal without one does nothing). */
-export function portalWantsIndicator(hasTarget: boolean): boolean {
-  return hasTarget;
+/**
+ * Whether a portal may get an indicator, its arrow on the edge and its label in sight: when it has a target (a portal
+ * without one does nothing) and its setting `showIndicator` is not off (GAME-26, GAME-41). The portal itself stays
+ * clickable and keeps its glow either way.
+ */
+export function portalWantsIndicator(hasTarget: boolean, showIndicator = true): boolean {
+  return hasTarget && showIndicator;
 }
 
 /** Whether the bounds of an object lie entirely outside the view (both in world pixels). */

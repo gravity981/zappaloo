@@ -83,6 +83,23 @@ function portals() {
   };
 }
 
+/**
+ * The cliff of the garden (MAP-32): a sheet tileset `fels` of two tall tiles of 64 × 96 px (three world tiles high), the
+ * first gid `CLIFF`. Three cells of the layer `fels` hold it, in the row `CLIFF_ROW`; the row after it is a gap, and the
+ * walkable ground lies in front of it.
+ */
+export const CLIFF = 100;
+export const CLIFF_HEIGHT = 3 * TILE_HEIGHT;
+export const CLIFF_ROW = 5;
+export const CLIFF_COLUMNS = { from: 4, to: 6 };
+const isCliff = (x: number, y: number) =>
+  y === CLIFF_ROW && x >= CLIFF_COLUMNS.from && x <= CLIFF_COLUMNS.to;
+/** The rear cliff of the garden (GAME-54): two tall tiles of the same tileset in the row `REAR_CLIFF_ROW`, whose top gets a bank. */
+export const REAR_CLIFF_ROW = 1;
+export const REAR_CLIFF_COLUMNS = { from: 10, to: 11 };
+const isRearCliff = (x: number, y: number) =>
+  y === REAR_CLIFF_ROW && x >= REAR_CLIFF_COLUMNS.from && x <= REAR_CLIFF_COLUMNS.to;
+
 /** The edge of a map as walls: the collision tile on the edge, nothing inside. */
 const border = (width: number, height: number) => (x: number, y: number) =>
   x === 0 || y === 0 || x === width - 1 || y === height - 1 ? 1 : 0;
@@ -185,6 +202,7 @@ function tiledLayer(
   data: number[] | string,
   encoding?: "csv" | "base64",
   visible = true,
+  properties: TiledProperty[] = [],
 ) {
   return {
     id,
@@ -198,6 +216,7 @@ function tiledLayer(
     visible,
     data,
     ...(encoding === undefined ? {} : { encoding }),
+    ...(properties.length === 0 ? {} : { properties }),
   };
 }
 
@@ -219,19 +238,26 @@ function groupLayer(id: number, name: string, layers: unknown[]) {
   return { id, type: "group", name, layers, x: 0, y: 0, opacity: 1, visible: true };
 }
 
-/** An embedded sheet tileset of one image in `tilesets/`. */
-function sheet(firstgid: number, name: string, columns: number, rows: number, tiles?: unknown[]) {
+/** An embedded sheet tileset of one image in `tilesets/`; `tileHeight` is more than the world's for tall tiles (MAP-32). */
+function sheet(
+  firstgid: number,
+  name: string,
+  columns: number,
+  rows: number,
+  tiles?: unknown[],
+  tileHeight = TILE_HEIGHT,
+) {
   return {
     firstgid,
     name,
     objectalignment: "bottom",
     image: `../tilesets/${name}.png`,
     imagewidth: columns * TILE_WIDTH,
-    imageheight: rows * TILE_HEIGHT,
+    imageheight: rows * tileHeight,
     margin: 0,
     spacing: 0,
     tilewidth: TILE_WIDTH,
-    tileheight: TILE_HEIGHT,
+    tileheight: tileHeight,
     tilecount: columns * rows,
     columns,
     ...(tiles === undefined ? {} : { tiles }),
@@ -350,8 +376,8 @@ const json = (value: unknown): Buffer => Buffer.from(`${JSON.stringify(value, nu
 
 /**
  * The corners, in map pixels (what `polygon` takes), of a border along the edge of a map of this many tiles: the
- * diamond the ground tiles are drawn in, as the map's bounds have it. Inside it the guests walk, outside it the fog
- * lies (GAME-33).
+ * diamond the ground tiles are drawn in, as the map's bounds have it. Inside it the guests walk, outside it the mist
+ * lies (GAME-55).
  */
 const mapEdge = (columns: number, rows: number): [number, number][] => [
   [32, 0],
@@ -403,9 +429,16 @@ function maps(): Record<string, unknown> {
           "Gameplay",
           [
             point(1, "start", "spawn", 160, 200),
-            // The edge of the world: the border along the map, inside which the guests walk and outside which the
-            // fog lies (GAME-33).
-            object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(12, 10))),
+            // The edge of the world: the border along the map, inside which the guests walk and which they cannot
+            // leave. This one is marked: a red line and a stripe outside it when the player is near (MAP-36).
+            object(
+              90,
+              "",
+              "border",
+              { x: 0, y: 0 },
+              [property("visible", true)],
+              polygon(mapEdge(12, 10)),
+            ),
             // A low wall to the right of the start that shows a red line and a stripe when the player is near (MAP-28).
             object(40, "", "collision", { x: 260, y: 184, width: 32, height: 32 }, [
               property("visible", true),
@@ -424,6 +457,10 @@ function maps(): Record<string, unknown> {
               ],
               { point: true },
             ),
+            // A dog stands near the start, without an action: its shadow is the quadruped's (MAP-34).
+            object(23, "hund", "npc", { x: 200, y: 200 }, [property("figure", "hund")], {
+              point: true,
+            }),
             point(2, "eingang", "spawn", 160, 40),
             tileObject(3, "zum-garten", "portal", { x: 0, y: 192, width: 64, height: 32 }, PORTAL, [
               property("targetMap", "garten"),
@@ -502,18 +539,61 @@ function maps(): Record<string, unknown> {
       sheet(17, "dekor", 4, 2),
       collection(30),
       portals(),
+      sheet(CLIFF, "fels", 2, 1, undefined, CLIFF_HEIGHT),
     ],
     [
+      // A gorge (MAP-37): an object in an object layer before the walking layer, which the ground in front covers.
+      objectLayer(30, "Schlucht", [
+        tileObject(50, "", "decoration", { x: 96, y: 224, width: 64, height: 32 }, 17),
+      ]),
+      // The layer figures walk on: the layers are drawn in the order of the file (MAP-37).
       tiledLayer(
         1,
         "boden",
         14,
         10,
         csv(14, 10, (x, y) => 1 + ((x * 2 + y) % 4)),
+        undefined,
+        true,
+        [property("role", "ground")],
       ),
-      tiledLayer(2, "collision", 14, 10, csv(14, 10, border(14, 10))),
+      // The cliff of tall tiles stands on the ground: its faces are sorted with the objects (MAP-37, MAP-32); its
+      // footprint blocks.
+      tiledLayer(
+        20,
+        "fels",
+        14,
+        10,
+        csv(14, 10, (x, y) => (isCliff(x, y) ? CLIFF + (x % 2) : 0)),
+        undefined,
+        true,
+        // Clouds lie along the foot of the front cliff (MAP-35, GAME-54). Not a face (role): a front cliff does not stand on
+        // a level, and a foot bank on a face layer is refused (W2).
+        [property("cloudbank", "foot")],
+      ),
+      // The rear cliff: clouds lie along its top.
+      tiledLayer(
+        21,
+        "fels-hinten",
+        14,
+        10,
+        csv(14, 10, (x, y) => (isRearCliff(x, y) ? CLIFF + (x % 2) : 0)),
+        undefined,
+        true,
+        [property("role", "face"), property("cloudbank", "top")],
+      ),
+      tiledLayer(
+        2,
+        "collision",
+        14,
+        10,
+        csv(14, 10, (x, y) => border(14, 10)(x, y) || (isCliff(x, y) || isRearCliff(x, y) ? 1 : 0)),
+      ),
       objectLayer(3, "Gameplay", [
         point(1, "start", "spawn", 64, 64),
+        // Behind the front cliff, where its face covers a figure, and in front of it (MAP-37).
+        point(60, "hinter-fels", "spawn", 144, 144),
+        point(61, "vor-fels", "spawn", 240, 240),
         object(90, "", "border", { x: 0, y: 0 }, [], polygon(mapEdge(14, 10))),
         // A fountain that is heard around the start, and a bell that rings once when the player comes near
         // (MAP-27, GAME-48).
@@ -597,11 +677,23 @@ function maps(): Record<string, unknown> {
           property("specialAnimation", "ring"),
         ]),
       ]),
+      // A high ground after the figures' pass, which covers what is under it, and an object on it in an object layer
+      // after it, drawn over it (MAP-37).
+      tiledLayer(
+        22,
+        "hoehe",
+        14,
+        10,
+        csv(14, 10, (x, y) => (x >= 11 && x <= 12 && y >= 5 && y <= 6 ? 1 + (x % 4) : 0)),
+      ),
+      objectLayer(31, "Hoehe-Objekte", [
+        tileObject(51, "", "decoration", { x: 352, y: 192, width: 64, height: 32 }, 17),
+      ]),
     ],
     [property("name", "Garten"), property("music", "musik.mp3"), property("musicVolume", 0.5)],
   );
 
-  // Saal: the banquet hall (an indoor map: no clouds, birds or fog), a wander area and a dialogue sign.
+  // Saal: the banquet hall (an indoor map: no clouds or flyers), a wander area and a dialogue sign.
   const saal = tiledMap(
     12,
     10,
@@ -632,10 +724,9 @@ function maps(): Record<string, unknown> {
     ],
     [
       property("name", "Saal"),
-      // An indoor map: no cloud shadows, no birds, no fog (GAME-34).
+      // An indoor map: no cloud shadows and no flyers (GAME-34).
       property("clouds", false),
-      property("birds", false),
-      property("fog", false),
+      property("flyers", false),
     ],
   );
 
@@ -736,7 +827,7 @@ function figure(
 /** The side of one frame of the bird of the test world. */
 export const BIRD_SIDE = 8;
 
-/** The bird: PixelLab metadata like a figure's, with the animation `flying`. */
+/** The bird, an animated flyer: PixelLab metadata like a figure's, with the animation `flying`. */
 function bird(): Record<string, Buffer> {
   const frame = () =>
     encodePngPixels(BIRD_SIDE, BIRD_SIDE, (x, y) => [
@@ -756,7 +847,7 @@ function bird(): Record<string, Buffer> {
     ]),
   );
   const files: Record<string, Buffer> = {
-    "ambient/bird/metadata.json": json({
+    "ambient/flyers/bird/metadata.json": json({
       group_id: "bird-group",
       states: [
         {
@@ -777,14 +868,46 @@ function bird(): Record<string, Buffer> {
     }),
   };
   for (const d of directions) {
-    files[`ambient/bird/Idle/rotations/${d}.png`] = frame();
+    files[`ambient/flyers/bird/Idle/rotations/${d}.png`] = frame();
     for (const index of [0, 1]) {
       files[
-        `ambient/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
+        `ambient/flyers/bird/Idle/animations/flying/${d}/frame_${String(index).padStart(3, "0")}.png`
       ] = frame();
     }
   }
   return files;
+}
+
+/** The size of the pictures of the still airplane of the test world: larger than 256 × 128 (6.4o), with room for the banner. */
+export const AIRPLANE_SIZE = { width: 256, height: 160 };
+
+/**
+ * The airplane with a banner, a still flyer (6.4f.2): a picture to the west and, to the east, two frames in a folder
+ * (6.4o, the propeller turns); `flyer.json` makes it fly along the grid; `sound.mp3` is its engine (6.4s).
+ */
+function airplane(): Record<string, Buffer> {
+  const picture = (flip: boolean, propeller: boolean) =>
+    encodePngPixels(AIRPLANE_SIZE.width, AIRPLANE_SIZE.height, (x, y) => {
+      const at = flip ? AIRPLANE_SIZE.width - 1 - x : x;
+      // The plane at the front, the banner behind it, and the propeller at the very nose.
+      const plane = at >= 200 && at < 244 && y >= 70 && y < 90;
+      const banner = at < 196 && y >= 60 && y < 100;
+      const blade = at >= 244 && (propeller ? y >= 60 && y < 100 : y >= 76 && y < 84);
+      return [
+        plane || blade ? 180 : 250,
+        plane || blade ? 60 : 240,
+        plane || blade ? 60 : 200,
+        plane || banner || blade ? 255 : 0,
+      ];
+    });
+  return {
+    "ambient/flyers/airplane/flyer.json": json({ path: "grid", radius: 12, volume: 0.8 }),
+    // A silent MP3 (6.4s): the airplane has a sound, the bird does not.
+    "ambient/flyers/airplane/sound.mp3": silentMp3(1),
+    "ambient/flyers/airplane/east/0.png": picture(false, false),
+    "ambient/flyers/airplane/east/1.png": picture(false, true),
+    "ambient/flyers/airplane/west.png": picture(true, false),
+  };
 }
 
 /** The files of the test world, by their paths in the archive. */
@@ -792,13 +915,14 @@ export function testWorldFiles(): Record<string, Buffer> {
   const files: Record<string, Buffer> = {
     "manifest.json": json({
       kind: "zappaloo-world",
-      formatVersion: 3,
+      formatVersion: 4,
       name: TEST_WORLD_NAME,
       startMap: "kirche",
       tileWidth: TILE_WIDTH,
       tileHeight: TILE_HEIGHT,
     }),
     "tilesets/boden.png": tilesetPng(4, 4, false),
+    "tilesets/fels.png": encodePng(2 * TILE_WIDTH, CLIFF_HEIGHT, [0x8a, 0x7a, 0x6a]),
     "tilesets/dekor.png": tilesetPng(4, 2, true),
     "tilesets/objekte.png": tilesetPng(3, 1, false),
     "tilesets/gebaeude-haus.png": encodePng(128, 96, [0xb0, 0x6a, 0x4a]),
@@ -817,7 +941,15 @@ export function testWorldFiles(): Record<string, Buffer> {
           metadata: "wedding-guest/metadata.json",
         },
         { id: "male-guest", type: "male", tier: "tier1", metadata: "male-guest/metadata.json" },
-        { id: "kid", label: "Kind", type: "child", tier: "tier1", metadata: "kid/metadata.json" },
+        // A child whose shadow lies two pixels lower than the default (MAP-34).
+        {
+          id: "kid",
+          label: "Kind",
+          type: "child",
+          tier: "tier1",
+          shadow: { offsetX: -3, offsetY: 2 },
+          metadata: "kid/metadata.json",
+        },
         {
           id: "crew",
           label: "Team",
@@ -841,6 +973,15 @@ export function testWorldFiles(): Record<string, Buffer> {
           wave: "waving",
           metadata: "herold/metadata.json",
         },
+        // The four-legged figure only NPCs use, with the longer shadow of a quadruped (MAP-34).
+        {
+          id: "hund",
+          label: "Hund",
+          type: "other",
+          tier: "npc",
+          body: "quadruped",
+          metadata: "hund/metadata.json",
+        },
       ],
     }),
     "door/door.json": json({
@@ -858,7 +999,9 @@ export function testWorldFiles(): Record<string, Buffer> {
     ...figure("crew", [0x2a, 0xa0, 0x6a]),
     ...figure("pastor", [0x30, 0x30, 0x30]),
     ...figure("herold", [0xd0, 0x90, 0x20], "waving"),
+    ...figure("hund", [0x80, 0x60, 0x40]),
     ...bird(),
+    ...airplane(),
     // The loading animation (MAP-29).
     ...loadingFiles(),
     ...collectibles(),

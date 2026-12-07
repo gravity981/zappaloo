@@ -16,7 +16,7 @@ import {
 /** The depth of the target marker (GAME-24): above the ground layers and below objects and figures. */
 export const MARKER_DEPTH = -1;
 
-/** Above the foreground layers and the clouds' neighbours (portal arrows, shines), below the cloud shadows and the fog. */
+/** Above the foreground layers and the clouds' neighbours (portal arrows, shines), below the cloud shadows. */
 export const SILHOUETTE_DEPTH = 1_600_000;
 
 /** The opacity of every pixel of a frame, read once: asking the canvas for a single pixel is slow, most of all on a phone. */

@@ -15,7 +15,6 @@ beforeEach(() => {
   board = new BubbleBoard(
     {
       parent,
-      closeLabel: "Schliessen",
       project: (point) => point,
       viewSize: () => ({ width: 800, height: 600 }),
     },
@@ -113,7 +112,6 @@ describe("who has an open bubble", () => {
     const covered = new BubbleBoard(
       {
         parent,
-        closeLabel: "Schliessen",
         project: (point) => point,
         viewSize: () => ({ width: 800, height: 600 }),
         topInset: () => bar,
@@ -147,48 +145,47 @@ describe("who has an open bubble", () => {
 });
 
 describe("a tap on a bubble", () => {
-  it("[PRES-10] pins the bubble of a guest, which then stays open from afar until its cross is used", () => {
-    board.update([guest("a", 0.5 * TILE)]);
+  it("[PRES-10] on the bubble of a guest calls its tap, which opens the guest dialogue", () => {
+    const onTap = vi.fn();
+    board.update([guest("a", 0.5 * TILE, { onTap })]);
     (bubbles()[0] as HTMLElement).click();
-    board.update([guest("a", 0.5 * TILE)]);
-    expect(board.isPinned("a")).toBe(true);
-    expect(board.update([guest("a", 5 * TILE)])).toEqual(new Set(["a"]));
-    parent.querySelector<HTMLElement>("button[aria-label=Schliessen]")?.click();
-    expect(board.isPinned("a")).toBe(false);
-    expect(board.update([guest("a", 0.5 * TILE)])).toEqual(new Set());
-    // It opens again after the player has been away.
-    board.update([guest("a", 5 * TILE)]);
-    expect(board.update([guest("a", 0.5 * TILE)])).toEqual(new Set(["a"]));
+    expect(onTap).toHaveBeenCalledOnce();
   });
 
-  it("[PRES-10][GAME-37] while a guest's bubble is pinned no other bubble opens, however near the figure is", () => {
+  it("[PRES-10][GAME-37] while a guest dialogue is open its bubble is gone, its figure stands, and no other bubble opens", () => {
     board.update([guest("a", 0.5 * TILE)]);
-    (bubbles()[0] as HTMLElement).click();
+    expect(bubbles()).toHaveLength(1);
+    board.setDialogue("a");
+    // The player may be anywhere; a nearer NPC and object do not open a bubble meanwhile.
     expect(board.update([guest("a", 5 * TILE), npc(0.5 * TILE), altar(0.2 * TILE)])).toEqual(
       new Set(["a"]),
     );
+    expect(bubbles()).toHaveLength(0);
+    expect(board.isTalking("a")).toBe(true);
+    expect(board.isOpen("a")).toBe(false);
+    // Closed: the bubble behaves as usual, the nearest opens.
+    board.setDialogue(undefined);
+    expect(board.update([guest("a", 0.5 * TILE), npc(0.9 * TILE)])).toEqual(new Set(["a"]));
     expect(bubbles()).toHaveLength(1);
-    // After its cross the nearest opens.
-    parent.querySelector<HTMLElement>("button[aria-label=Schliessen]")?.click();
-    expect(board.update([guest("a", 5 * TILE), npc(0.5 * TILE), altar(0.2 * TILE)])).toEqual(
-      new Set(["object:altar"]),
-    );
   });
 
-  it("[GAME-37] on the bubble of an NPC with an action does what a tap on the NPC does, and does not pin it", () => {
+  it("[PRES-10] a guest dialogue of a figure that is gone (another map) ends by itself", () => {
+    board.setDialogue("a");
+    board.update([npc(0.5 * TILE)]);
+    expect(board.isTalking("a")).toBe(false);
+  });
+
+  it("[GAME-37] on the bubble of an NPC with an action does what a tap on the NPC does", () => {
     const onTap = vi.fn();
     board.update([npc(0.5 * TILE, { onTap })]);
     (bubbles()[0] as HTMLElement).click();
     expect(onTap).toHaveBeenCalledOnce();
-    board.update([npc(0.5 * TILE, { onTap })]);
-    expect(board.isPinned("npc:kuester")).toBe(false);
   });
 
-  it("[GAME-37] on the bubble of an NPC without an action pins it, like a guest's", () => {
+  it("[GAME-37] on the bubble of an NPC without an action does nothing, and the bubble stays as it is", () => {
     board.update([npc(0.5 * TILE)]);
     (bubbles()[0] as HTMLElement).click();
-    board.update([npc(0.5 * TILE)]);
-    expect(board.isPinned("npc:kuester")).toBe(true);
+    expect(board.update([npc(5 * TILE)])).toEqual(new Set());
   });
 });
 

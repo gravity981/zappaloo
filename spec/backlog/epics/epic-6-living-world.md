@@ -108,7 +108,7 @@ Mock screen: `game` (atmosphere only as a note). Decided 2026-11-18 (refinement 
 - **In the app and in the game preview:** the engine draws the atmosphere; the preview loads the bird from the local package.
 - World format version 3 (`shared/src/packages/world-v3.ts`, JSON Schemas, format document, `zappaloo validate`, test world in both versions); version 2 stays readable. Its fields come with this story and 6f – 6g. Version 3 drops the object type `seat` (the seating plan lives in Zappaloo, story 6c).
 - Fog along the border, cloud shadows, birds, the map switches, reduced motion; in the app and the game preview.
-Requirements: MAP-20, GAME-31, GAME-32, GAME-33, GAME-34.
+Requirements: MAP-20, GAME-31, GAME-32, GAME-34 (the fog requirement was withdrawn in story 6.4q).
 
 ### Story 6f – Animated tile objects – Done (2026-11-18)
 

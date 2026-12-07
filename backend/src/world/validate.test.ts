@@ -169,6 +169,7 @@ describe("the test world", () => {
       "crew",
       "pastor",
       "herold",
+      "hund",
     ]);
     // Kind and tier are both mandatory (7.3): the three tiers, the tier of the NPCs and all kinds are in the test world.
     expect(result.package.figures.map((figure) => figure.tier)).toEqual([
@@ -178,6 +179,7 @@ describe("the test world", () => {
       "tier2",
       "tier3",
       "npc",
+      "npc",
     ]);
     expect(result.package.figures.map((figure) => figure.type)).toEqual([
       "female",
@@ -185,6 +187,7 @@ describe("the test world", () => {
       "child",
       "other",
       "male",
+      "other",
       "other",
     ]);
     expect(result.package.manifest.startMap).toBe("kirche");
@@ -333,7 +336,7 @@ describe("the manifest (MAP-06, MAP-16)", () => {
 
   it("[MAP-06] accepts $schema, which only names the schema for editors", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.$schema = "https://example.org/world-manifest.v3.schema.json";
+      m.$schema = "https://example.org/world-manifest.v4.schema.json";
     });
     expectAccepted(files);
   });
@@ -545,7 +548,7 @@ describe("the maps: format and layers (MAP-02, MAP-06)", () => {
   });
 
   it("[MAP-06] refuses a map without a tile layer besides collision", () => {
-    const files = edit(world(), "maps/garten.json", (m) => {
+    const files = edit(world(), "maps/saal.json", (m) => {
       m.layers = (m.layers as Json[]).filter((layer) => layer.name !== "boden");
     });
     expectRefused(files, "map_layer");
@@ -614,6 +617,216 @@ describe("the maps: tilesets (MAP-02, MAP-06)", () => {
       tilesetAt(m, 0).tilewidth = 32;
     });
     expectRefused(files, "map_tileset");
+  });
+
+  it("[MAP-32] accepts the cliff of tall tiles of the test world", () => {
+    const garten = read(world(), "maps/garten.json");
+    const cliff = (garten.tilesets as Json[]).find((tileset) => tileset.name === "fels");
+    expect(cliff?.tileheight).toBe(96);
+    expectAccepted(world());
+  });
+
+  describe("the layer property cloudbank", () => {
+    const setBank = (files: Files, layer: string, value: unknown): Files =>
+      edit(files, "maps/garten.json", (m) => {
+        const target = layerNamed(m, layer);
+        // The other properties stay (the roles of MAP-37).
+        target.properties = [
+          ...((target.properties as Json[] | undefined) ?? []).filter(
+            (item) => item.name !== "cloudbank",
+          ),
+          { name: "cloudbank", type: "string", value },
+        ];
+      });
+
+    it("[MAP-35] accepts foot and top on tile layers (the test world has both)", () => {
+      const garten = read(world(), "maps/garten.json");
+      expect(layerNamed(garten, "fels").properties).toContainEqual({
+        name: "cloudbank",
+        type: "string",
+        value: "foot",
+      });
+      expect(layerNamed(garten, "fels-hinten").properties).toContainEqual({
+        name: "cloudbank",
+        type: "string",
+        value: "top",
+      });
+      expectAccepted(world());
+      expectAccepted(setBank(world(), "boden", "top"));
+    });
+
+    it("[MAP-35] accepts clear on a tile layer, drawn or hidden", () => {
+      expectAccepted(setBank(world(), "boden", "clear"));
+      const hidden = edit(setBank(world(), "boden", "clear"), "maps/garten.json", (m) => {
+        layerNamed(m, "boden").visible = false;
+      });
+      expectAccepted(hidden);
+    });
+
+    it("[MAP-35] accepts a layer without the property", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        layerNamed(m, "fels").properties = [{ name: "role", type: "string", value: "face" }];
+      });
+      expectAccepted(files);
+    });
+
+    it("[MAP-37] refuses foot on a face layer: a front cliff does not stand on a level (W2)", () => {
+      const findings = expectRefused(setBank(world(), "fels-hinten", "foot"), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels-hinten");
+    });
+
+    it.each([["middle"], [true], [1], [""]])("[MAP-35] refuses the value %j", (value) => {
+      const findings = expectRefused(setBank(world(), "fels", value), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels");
+    });
+
+    it.each([["Gameplay"], ["collision"]])(
+      "[MAP-35] warns that the property is unused on the layer %s",
+      (layer) => {
+        const result = checkWorldPackage(archive(setBank(world(), layer, "foot")));
+        expect(result.ok).toBe(true);
+        expect(
+          result.findings.filter((finding) => finding.code === "property_unknown"),
+        ).toMatchObject([{ severity: "warning", object: layer }]);
+      },
+    );
+  });
+
+  describe("the layer property role (MAP-37)", () => {
+    const setRole = (files: Files, layer: string, value: unknown): Files =>
+      edit(files, "maps/garten.json", (m) => {
+        const target = layerNamed(m, layer);
+        target.properties = [
+          ...((target.properties as Json[] | undefined) ?? []).filter(
+            (item) => item.name !== "role",
+          ),
+          { name: "role", type: "string", value },
+        ];
+      });
+
+    it("[MAP-37] accepts the walking layer and the face layers of the test world, and a map without roles", () => {
+      const garten = read(world(), "maps/garten.json");
+      expect(layerNamed(garten, "boden").properties).toContainEqual({
+        name: "role",
+        type: "string",
+        value: "ground",
+      });
+      expect(layerNamed(garten, "fels-hinten").properties).toContainEqual({
+        name: "role",
+        type: "string",
+        value: "face",
+      });
+      expectAccepted(world());
+    });
+
+    it("[MAP-37] refuses a role that is neither ground nor face", () => {
+      const findings = expectRefused(setRole(world(), "fels", "rim"), "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.object).toBe("fels");
+    });
+
+    it("[MAP-37] refuses a face layer before the walking layer", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        const layers = m.layers as { name: string }[];
+        const from = layers.findIndex((layer) => layer.name === "fels-hinten");
+        const [layer] = layers.splice(from, 1);
+        // Before the walking layer (and its object layer).
+        layers.unshift(layer as { name: string });
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.find((finding) => finding.code === "map_layer")?.detail).toContain(
+        "before the walking layer",
+      );
+    });
+
+    it("[MAP-37] refuses a face layer on a map without a walking layer", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        layerNamed(m, "boden").properties = [];
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.map((finding) => finding.object).sort()).toEqual(["fels-hinten"]);
+    });
+
+    it("[MAP-37] refuses a face layer with no object layer after it", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        m.layers = (m.layers as { type: string; name: string }[]).filter(
+          (layer, index, all) =>
+            layer.type !== "objectgroup" || index < all.findIndex((l) => l.name === "fels"),
+        );
+      });
+      const findings = expectRefused(files, "map_layer");
+      expect(findings.some((finding) => finding.detail.includes("no object layer follows"))).toBe(
+        true,
+      );
+    });
+
+    it.each([["Gameplay"], ["collision"]])(
+      "[MAP-37] warns that the property is unused on the layer %s",
+      (layer) => {
+        const result = checkWorldPackage(archive(setRole(world(), layer, "face")));
+        expect(result.ok).toBe(true);
+        expect(
+          result.findings.filter((finding) => finding.code === "property_unknown"),
+        ).toMatchObject([{ severity: "warning", object: layer }]);
+      },
+    );
+
+    it("[MAP-37] warns that the role of a group layer is unused, like a misplaced cloudbank", () => {
+      const files = edit(world(), "maps/garten.json", (m) => {
+        (m.layers as Json[]).push({
+          type: "group",
+          id: 90,
+          name: "Gruppe",
+          visible: true,
+          opacity: 1,
+          x: 0,
+          y: 0,
+          layers: [],
+          properties: [{ name: "role", type: "string", value: "ground" }],
+        });
+      });
+      const result = checkWorldPackage(archive(files));
+      expect(result.ok).toBe(true);
+      expect(
+        result.findings.filter((finding) => finding.code === "property_unknown"),
+      ).toMatchObject([{ severity: "warning", object: "Gruppe" }]);
+    });
+  });
+
+  it("[MAP-32] accepts a sheet tile of one to eight times the world's tile height", () => {
+    for (const rows of [1, 2, 4, 8]) {
+      const files = world();
+      files["tilesets/fels.png"] = encodePng(128, rows * 32, [0, 0, 0]);
+      const edited = edit(files, "maps/garten.json", (m) => {
+        const cliff = tilesetNamed(m, "fels");
+        cliff.tileheight = rows * 32;
+        cliff.imageheight = rows * 32;
+      });
+      expectAccepted(edited);
+    }
+  });
+
+  it("[MAP-32] refuses a sheet tile that is not a whole multiple of the tile height, or higher than eight tiles", () => {
+    for (const height of [40, 48, 288]) {
+      const files = world();
+      files["tilesets/fels.png"] = encodePng(128, height, [0, 0, 0]);
+      const edited = edit(files, "maps/garten.json", (m) => {
+        const cliff = tilesetNamed(m, "fels");
+        cliff.tileheight = height;
+        cliff.imageheight = height;
+      });
+      expectRefused(edited, "map_tileset");
+    }
+  });
+
+  it("[MAP-32] refuses a sheet tile that is wider than the world's tile", () => {
+    const files = world();
+    files["tilesets/fels.png"] = encodePng(256, 96, [0, 0, 0]);
+    const edited = edit(files, "maps/garten.json", (m) => {
+      const cliff = tilesetNamed(m, "fels");
+      cliff.tilewidth = 128;
+      cliff.imagewidth = 256;
+    });
+    expectRefused(edited, "map_tileset");
   });
 
   it("[MAP-06] refuses overlapping tile ids of two tilesets", () => {
@@ -1407,53 +1620,54 @@ describe("references between the maps (MAP-08)", () => {
 
 describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME-34)", () => {
   /** A package without the bird: every file of `ambient/` removed. */
-  const withoutBird = (): Files =>
+  const withoutFlyers = (): Files =>
     Object.fromEntries(Object.entries(world()).filter(([path]) => !path.startsWith("ambient/")));
-  const BIRD_FILE = "ambient/bird/metadata.json";
+  const BIRD_FILE = "ambient/flyers/bird/metadata.json";
+  const PLANE = "ambient/flyers/airplane/";
 
-  it("[MAP-20] accepts the test world, which names format version 3", () => {
+  it("[MAP-20] accepts the test world, which names format version 4", () => {
     expectAccepted(world());
-    expect(read(world(), "manifest.json").formatVersion).toBe(3);
+    expect(read(world(), "manifest.json").formatVersion).toBe(4);
   });
 
-  it("[MAP-31] a package of format version 2 is refused, and the finding names the version the platform reads", () => {
+  it("[MAP-33] a package of format version 3 is refused, and the finding names the version the platform reads", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.formatVersion = 2;
+      m.formatVersion = 3;
     });
     const result = checkWorldPackage(archive(files));
     expect(result.ok).toBe(false);
     const finding = result.findings.find((item) => item.code === "format_version");
     expect(finding?.file).toBe("manifest.json");
-    expect(finding?.detail).toContain("format version 2 is not read");
-    expect(finding?.detail).toContain("reads version 3 only");
+    expect(finding?.detail).toContain("format version 3 is not read");
+    expect(finding?.detail).toContain("reads version 4 only");
   });
 
-  it("[MAP-20][MAP-31] a version the platform does not read is refused", () => {
+  it("[MAP-20][MAP-33] a version the platform does not read is refused", () => {
     const files = edit(world(), "manifest.json", (m) => {
-      m.formatVersion = 4;
+      m.formatVersion = 5;
     });
     expectRefused(files, "format_version");
   });
 
   it("[GAME-32] the bird is optional: without it the package is accepted and has none", () => {
-    expectAccepted(withoutBird());
+    expectAccepted(withoutFlyers());
   });
 
   it("[GAME-32] the bird's metadata is a PixelLab metadata file, with the flight for east and west", () => {
     const broken = edit(world(), BIRD_FILE, (m) => {
       m.states = [];
     });
-    expectRefused(broken, "bird_metadata");
+    expectRefused(broken, "flyer_metadata");
     const noFlight = edit(world(), BIRD_FILE, (m) => {
       const animations = ((m.states as Json[])[0]?.frames as Json).animations as Json;
       delete animations.flying;
     });
-    expectRefused(noFlight, "bird_metadata");
+    expectRefused(noFlight, "flyer_metadata");
     const noEast = edit(world(), BIRD_FILE, (m) => {
       const flying = (((m.states as Json[])[0]?.frames as Json).animations as Json).flying as Json;
       delete flying.east;
     });
-    expectRefused(noEast, "bird_metadata");
+    expectRefused(noEast, "flyer_metadata");
     const notJson = world();
     notJson[BIRD_FILE] = Buffer.from("{");
     expectRefused(notJson, "json_invalid");
@@ -1461,53 +1675,248 @@ describe("format version 3: the bird and the map switches (MAP-20, GAME-32, GAME
 
   it("[GAME-32] the bird's frames exist, have the canvas size and each direction has the same number of them", () => {
     const missing = world();
-    delete missing["ambient/bird/Idle/animations/flying/east/frame_000.png"];
+    delete missing["ambient/flyers/bird/Idle/animations/flying/east/frame_000.png"];
     expectRefused(missing, "file_missing");
     const wrongSize = world();
-    wrongSize["ambient/bird/Idle/rotations/south.png"] = encodePng(16, 16, [1, 2, 3]);
-    expectRefused(wrongSize, "bird_frame");
+    wrongSize["ambient/flyers/bird/Idle/rotations/south.png"] = encodePng(16, 16, [1, 2, 3]);
+    expectRefused(wrongSize, "flyer_frame");
     const unequal = edit(world(), BIRD_FILE, (m) => {
       const flying = (((m.states as Json[])[0]?.frames as Json).animations as Json).flying as Json;
       (flying.east as string[]).pop();
     });
-    expectRefused(unequal, "bird_frame");
+    expectRefused(unequal, "flyer_frame");
     const outside = edit(world(), BIRD_FILE, (m) => {
       ((m.states as Json[])[0]?.frames as Json).rotations = {
-        south: "../../avatar/wedding-guest/metadata.json",
+        south: "../../../avatar/wedding-guest/metadata.json",
         west: "Idle/rotations/west.png",
         east: "Idle/rotations/east.png",
         north: "Idle/rotations/north.png",
       };
     });
-    expectRefused(outside, "bird_frame");
+    expectRefused(outside, "flyer_frame");
     const tooBig = edit(world(), BIRD_FILE, (m) => {
       ((m.states as Json[])[0]?.character as Json).size = { width: 300, height: 300 };
     });
-    expectRefused(tooBig, "bird_frame");
+    expectRefused(tooBig, "flyer_frame");
   });
 
-  it("[GAME-32] every file of ambient/ is named by the bird's metadata", () => {
+  it("[GAME-32] every file of ambient/ belongs to a flyer: the metadata names it, or it is a picture of a still flyer", () => {
     const extra = world();
-    extra["ambient/bird/Idle/extra.png"] = encodePng(8, 8, [1, 2, 3]);
+    extra["ambient/flyers/bird/Idle/extra.png"] = encodePng(8, 8, [1, 2, 3]);
     expectRefused(extra, "file_unreferenced");
-    // Frames without the metadata that names them are not a bird.
+    // Frames without the metadata that names them are a still flyer without its pictures.
     const orphan = Object.fromEntries(
       Object.entries(world()).filter(([path]) => path !== BIRD_FILE),
     );
-    expectRefused(orphan, "file_unreferenced");
+    expectRefused(orphan, "flyer_still");
+    // The bird of format version 3 sat in `ambient/flyers/` itself: a file beside the flyers' folders is refused.
+    const old = world();
+    old["ambient/flyers/metadata.json"] = world()[BIRD_FILE] as Buffer;
+    expectRefused(old, "file_not_in_layout");
+    // The folder of version 3, `ambient/bird/`, is not read any more: the flyers live in `ambient/flyers/`.
+    const renamed = world();
+    renamed["ambient/bird/bird/east.png"] = encodePng(8, 8, [1, 2, 3]);
+    expectRefused(renamed, "file_not_in_layout");
+    const beside = world();
+    beside["ambient/cloud.png"] = encodePng(8, 8, [1, 2, 3]);
+    expectRefused(beside, "file_not_in_layout");
   });
 
-  it("[GAME-34] the map properties clouds, birds and fog are switches: booleans, no warning, and anything else is refused", () => {
+  it("[GAME-32] the test world has two flyers, the animated bird and a still airplane, and a package may have any number", () => {
+    const files = world();
+    expect(files[BIRD_FILE]).toBeDefined();
+    // The airplane flies to the east with frames of a folder and to the west with a picture, and flies along the grid (6.4o).
+    expect(files[`${PLANE}east/0.png`]).toBeDefined();
+    expect(files[`${PLANE}west.png`]).toBeDefined();
+    expect(files[`${PLANE}flyer.json`]).toBeDefined();
+    expectAccepted(files);
+    // Only the airplane, or only a second airplane next to the others.
+    const onlyPlane = Object.fromEntries(
+      Object.entries(files).filter(([path]) => !path.startsWith("ambient/flyers/bird/")),
+    );
+    expectAccepted(onlyPlane);
+    const more = { ...files };
+    more["ambient/flyers/banner-two/west.png"] = encodePng(40, 12, [9, 9, 9]);
+    expectAccepted(more);
+  });
+
+  it("[GAME-32][MAP-27] a flyer may have a sound.mp3: an MP3 of at most 3 MB, in an animated or a still flyer's folder", () => {
+    const files = world();
+    expect(files[`${PLANE}sound.mp3`]).toBeDefined();
+    expectAccepted(files);
+    // The bird, an animated flyer, may have one too.
+    const bird = world();
+    bird["ambient/flyers/bird/sound.mp3"] = silentMp3(1);
+    expectAccepted(bird);
+    const notMp3 = world();
+    notMp3[`${PLANE}sound.mp3`] = encodePng(4, 4, [0, 0, 0]);
+    expect(expectRefused(notMp3, "flyer_sound").map((finding) => finding.file)).toContain(
+      `${PLANE}sound.mp3`,
+    );
+    const large = world();
+    large[`${PLANE}sound.mp3`] = silentMp3(200);
+    expectRefused(large, "flyer_sound");
+    const fits = world();
+    fits[`${PLANE}sound.mp3`] = silentMp3(180);
+    expectAccepted(fits);
+    // A sound in a folder that is no flyer's is not part of the layout.
+    const beside = world();
+    beside["ambient/sound.mp3"] = silentMp3(1);
+    expectRefused(beside, "file_not_in_layout");
+  });
+
+  it("[GAME-32] a still flyer flies one direction or two: a picture for east, for west or for both", () => {
+    const without = (...removed: string[]): Files =>
+      Object.fromEntries(Object.entries(world()).filter(([path]) => !removed.includes(path)));
+    expectAccepted(without(`${PLANE}west.png`));
+    expectAccepted(without(`${PLANE}east/0.png`, `${PLANE}east/1.png`));
+    const none = without(`${PLANE}east/0.png`, `${PLANE}east/1.png`, `${PLANE}west.png`);
+    none[`${PLANE}notes.png`] = encodePng(8, 8, [1, 2, 3]);
+    expectRefused(none, "flyer_still");
+  });
+
+  it("[GAME-32] the pictures of a still flyer are at most 256 × 256 pixels, all of one size, and nothing else is in its folder", () => {
+    const biggest = world();
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      biggest[`${PLANE}${file}`] = encodePng(256, 256, [1, 2, 3]);
+    }
+    expectAccepted(biggest);
+    const tooWide = world();
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      tooWide[`${PLANE}${file}`] = encodePng(257, 16, [1, 2, 3]);
+    }
+    expectRefused(tooWide, "flyer_still");
+    const tooHigh = world();
+    for (const file of ["east/0.png", "east/1.png", "west.png"]) {
+      tooHigh[`${PLANE}${file}`] = encodePng(48, 257, [1, 2, 3]);
+    }
+    expectRefused(tooHigh, "flyer_still");
+    const unequal = world();
+    unequal[`${PLANE}west.png`] = encodePng(40, 16, [1, 2, 3]);
+    expectRefused(unequal, "flyer_still");
+    // A picture that is not `east.png` or `west.png` names no flight.
+    const stray = world();
+    stray[`${PLANE}north.png`] = encodePng(256, 160, [1, 2, 3]);
+    expectRefused(stray, "file_unreferenced");
+  });
+
+  it("[GAME-32] a still flyer's direction has frames in a folder: consecutive from 0, one to sixteen, one size, not beside a picture", () => {
+    const frame = () => encodePng(256, 160, [1, 2, 3]);
+    const many = (count: number): Files => {
+      const files = world();
+      for (let index = 0; index < count; index++)
+        files[`${PLANE}east/${String(index)}.png`] = frame();
+      return files;
+    };
+    expectAccepted(many(1));
+    expectAccepted(many(16));
+    expectRefused(many(17), "flyer_still");
+    // A gap in the numbers (frames 0 and 2), and numbers that do not start at 0.
+    const gap = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}east/1.png`),
+    );
+    gap[`${PLANE}east/2.png`] = frame();
+    expectRefused(gap, "flyer_still");
+    const late = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}east/0.png`),
+    );
+    expectRefused(late, "flyer_still");
+    // A picture and a folder for one direction.
+    const both = world();
+    both[`${PLANE}east.png`] = frame();
+    expectRefused(both, "flyer_still");
+    // Frames of another size than the rest.
+    const unequal = world();
+    unequal[`${PLANE}east/1.png`] = encodePng(200, 160, [1, 2, 3]);
+    expectRefused(unequal, "flyer_still");
+    // A frame that is not a number is not a frame, and a folder in the folder is not a flyer's.
+    const named = world();
+    named[`${PLANE}east/a.png`] = frame();
+    expectRefused(named, "file_unreferenced");
+    const nested = world();
+    nested[`${PLANE}east/0/0.png`] = frame();
+    expectRefused(nested, "file_unreferenced");
+  });
+
+  it("[GAME-32] an animated or a still flyer may have a flyer.json with the one field path, level or grid", () => {
+    const flight = (path: unknown, folder = PLANE): Files => {
+      const files = world();
+      files[`${folder}flyer.json`] = Buffer.from(JSON.stringify(path));
+      return files;
+    };
+    expectAccepted(flight({ path: "level" }));
+    expectAccepted(flight({ path: "grid" }));
+    // The animated bird takes it too; a flyer without it flies level.
+    expectAccepted(flight({ path: "grid" }, "ambient/flyers/bird/"));
+    const without = Object.fromEntries(
+      Object.entries(world()).filter(([path]) => path !== `${PLANE}flyer.json`),
+    );
+    expectAccepted(without);
+    expectRefused(flight({ path: "diagonal" }), "flyer_path");
+    expectRefused(flight({ path: "grid", angle: 45 }), "flyer_path");
+    // Both fields are optional (6.4s): an empty file or one with a radius only is fine, a wrong radius is not.
+    expectAccepted(flight({}));
+    expectAccepted(flight({ radius: 12 }));
+    expectAccepted(flight({ path: "grid", radius: 0.5 + 0.5 }));
+    expectAccepted(flight({ radius: 64 }));
+    expectAccepted(flight({ volume: 0 }));
+    expectAccepted(flight({ path: "grid", radius: 12, volume: 0.8 }));
+    expectRefused(flight({ volume: 1.5 }), "flyer_path");
+    expectRefused(flight({ volume: -0.1 }), "flyer_path");
+    expectRefused(flight({ radius: 0.5 }), "flyer_path");
+    expectRefused(flight({ radius: 65 }), "flyer_path");
+    expectRefused(flight({ radius: "far" }), "flyer_path");
+    const broken = world();
+    broken[`${PLANE}flyer.json`] = Buffer.from("{ not json");
+    expectRefused(broken, "flyer_path");
+    // `$schema` is allowed, as in the other JSON files.
+    expectAccepted(flight({ $schema: "x", path: "grid" }));
+  });
+
+  it("[GAME-32] the folder of a flyer is named like a file", () => {
+    const files = world();
+    files["ambient/flyers/my plane/east.png"] = encodePng(48, 16, [1, 2, 3]);
+    expectRefused(files, "flyer_frame");
+  });
+
+  it("[GAME-34] the map properties clouds and flyers are switches: booleans, no warning, and anything else is refused", () => {
     expectAccepted(world());
     const saal = read(world(), "maps/saal.json");
     const names = (saal.properties as Json[]).map((property) => property.name);
-    expect(names).toEqual(expect.arrayContaining(["clouds", "birds", "fog"]));
+    expect(names).toEqual(expect.arrayContaining(["clouds", "flyers"]));
+    expect(names).not.toContain("fog");
     const result = checkWorldPackage(archive(world()));
     expect(result.findings.some((finding) => finding.code === "property_unknown")).toBe(false);
     const text = edit(world(), "maps/garten.json", (m) => {
-      (m.properties as Json[]).push({ name: "fog", type: "string", value: "aus" });
+      (m.properties as Json[]).push({ name: "flyers", type: "string", value: "aus" });
     });
     expectRefused(text, "map_property");
+  });
+
+  it("[MAP-20][GAME-34] the old switch fog is an unknown map property: a warning, and it switches nothing (GAME-33 is withdrawn)", () => {
+    const old = edit(world(), "maps/garten.json", (m) => {
+      (m.properties as Json[]).push({ name: "fog", type: "bool", value: false });
+    });
+    const result = checkWorldPackage(archive(old));
+    expect(result.ok).toBe(true);
+    expect(
+      result.findings.some(
+        (finding) => finding.code === "property_unknown" && finding.file === "maps/garten.json",
+      ),
+    ).toBe(true);
+  });
+
+  it("[GAME-34] the old switch birds is an unknown map property: a warning, and it switches nothing", () => {
+    const old = edit(world(), "maps/garten.json", (m) => {
+      (m.properties as Json[]).push({ name: "birds", type: "bool", value: false });
+    });
+    const result = checkWorldPackage(archive(old));
+    expect(result.ok).toBe(true);
+    expect(
+      result.findings.some(
+        (finding) => finding.code === "property_unknown" && finding.file === "maps/garten.json",
+      ),
+    ).toBe(true);
   });
 
   it("[MAP-20] the type seat is not read (the seating plan lives in the platform)", () => {
@@ -1653,6 +2062,61 @@ describe("format version 3: animated sheet tiles (MAP-23, GAME-45)", () => {
         "map_animation",
       );
     }
+  });
+});
+
+describe("format version 4: the body and the shadow of a figure (MAP-34)", () => {
+  const figureEntry = (figures: Json, index: number): Json => {
+    const found = (figures.figures as Json[])[index];
+    if (found === undefined) throw new Error(`no figure ${String(index)}`);
+    return found;
+  };
+  const withFigure = (change: (figure: Json) => void) =>
+    edit(world(), "avatar/figures.json", (figures) => {
+      change(figureEntry(figures, 0));
+    });
+
+  it("[MAP-34] accepts the test world's quadruped and its child with a shadow offset, and a figure without the fields", () => {
+    const result = checkWorldPackage(buildTestWorld());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = (id: string) => result.package.figures.find((figure) => figure.id === id);
+    expect(byId("hund")?.body).toBe("quadruped");
+    expect(byId("kid")?.shadow).toEqual({ offsetX: -3, offsetY: 2 });
+    expect(byId("wedding-guest")?.body).toBeUndefined();
+    expect(byId("wedding-guest")?.shadow).toBeUndefined();
+  });
+
+  it("[MAP-34] accepts the humanoid body and the offsets at the limit", () => {
+    const files = withFigure((figure) => {
+      figure.body = "humanoid";
+      figure.shadow = { offsetX: -32, offsetY: 32 };
+    });
+    expectAccepted(files);
+  });
+
+  it("[MAP-34] refuses another body, a missing, fractional or too large offset and an unknown field of shadow", () => {
+    const bad: Json[] = [
+      { body: "biped" },
+      { shadow: { offsetX: 1 } },
+      { shadow: { offsetX: 1.5, offsetY: 0 } },
+      { shadow: { offsetX: 33, offsetY: 0 } },
+      { shadow: { offsetX: 0, offsetY: -33 } },
+      { shadow: { offsetX: 0, offsetY: 0, blur: 2 } },
+    ];
+    for (const change of bad) {
+      const files = withFigure((figure) => Object.assign(figure, change));
+      expectRefused(files, "figure_list");
+    }
+  });
+
+  it("[MAP-34] still refuses an unknown field of the figure itself as a field of the file", () => {
+    expectRefused(
+      withFigure((figure) => {
+        figure.colour = "red";
+      }),
+      "json_field",
+    );
   });
 });
 
@@ -1994,6 +2458,53 @@ describe("format version 3: walls that mark a hit (MAP-28, GAME-49)", () => {
     expect(
       checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
     ).toEqual([]);
+  });
+});
+
+describe("format version 4: a marked border (MAP-36, GAME-49)", () => {
+  /** The world with the border of a map given the property `visible`. */
+  const borderVisible = (file: string, value: unknown): Files =>
+    edit(world(), file, (m) => {
+      const border = allObjects(m.layers as Json[]).find((item) => item.type === "border");
+      if (border === undefined) throw new Error("no border");
+      setProperty(border, "visible", value, typeof value === "boolean" ? "bool" : "string");
+    });
+
+  it("[MAP-36] the test world's church has a marked border and its garden an unmarked one, both without a warning", () => {
+    const has = (file: string): unknown =>
+      allObjects(read(world(), file).layers as Json[]).find((item) => item.type === "border")
+        ?.properties;
+    expect(has("maps/kirche.json")).toEqual([{ name: "visible", type: "bool", value: true }]);
+    expect(has("maps/garten.json")).toEqual([]);
+    expectAccepted(world());
+    expect(
+      checkWorldPackage(archive(world())).findings.filter((f) => f.code === "property_unknown"),
+    ).toEqual([]);
+  });
+
+  it("[MAP-36] accepts visible true and false on a border without a warning", () => {
+    for (const value of [true, false]) {
+      const files = borderVisible("maps/garten.json", value);
+      expectAccepted(files);
+      expect(
+        checkWorldPackage(archive(files)).findings.filter((f) => f.code === "property_unknown"),
+      ).toEqual([]);
+    }
+  });
+
+  it("[MAP-36] refuses a visible on a border that is not true or false", () => {
+    expectRefused(borderVisible("maps/garten.json", "yes"), "map_property");
+  });
+
+  it("[MAP-36] on other object types visible stays unknown: a warning", () => {
+    const files = edit(world(), "maps/kirche.json", (m) => {
+      const spawn = allObjects(m.layers as Json[]).find((item) => item.type === "spawn");
+      if (spawn === undefined) throw new Error("no spawn");
+      setProperty(spawn, "visible", true, "bool");
+    });
+    expect(
+      checkWorldPackage(archive(files)).findings.some((f) => f.code === "property_unknown"),
+    ).toBe(true);
   });
 });
 

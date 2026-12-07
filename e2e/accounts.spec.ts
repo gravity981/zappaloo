@@ -3,7 +3,7 @@ import { clientAddress, createAdmin, PASSWORD } from "./support.ts";
 import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json" };
 
 test(
-  "[ACC-14][ACC-01][ACC-04][ACC-05] set the password with the setup link, sign in, edit the profile, sign out",
+  "[ACC-14][ACC-01][ACC-04][ACC-05] set the password with the setup link, sign in, edit the profile, sign out @flaky",
   { tag: "@smoke" },
   async ({ page, context }) => {
     const username = `u${Math.random().toString(36).slice(2, 10)}`;

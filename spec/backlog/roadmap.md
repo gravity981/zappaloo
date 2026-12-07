@@ -12,7 +12,7 @@ The epics follow the order of work in [sw-architecture.md](../sw-architecture.md
 | Release 1 updates | 3.9 | Findings from the pilot on prod: one RSVP answer for all program items, "Begleitperson hinzufügen" without approval, person types; invited guests on the guest list before they redeem. |
 | **World pilot** | 5.1 | Content pages and website, the programme, and the game world with the prototype world as a pilot on prod: straight paths, target marker, edge indicators. Its findings feed epics 5.3, 5.4 and 6. |
 | **Living-world pilot** | 6.2 | The living world as a further pilot on prod, with the platform still closed to guests: wandering figures, speech bubbles, table finder, NPCs, dialogues and atmosphere, polished in epic 6.1, and the event's own world with collectibles, achievements and sound (epic 6.2). v3.0.0, 2026-12-01. Its findings feed the next epics. |
-| **Quests** | 6.4 | World format 2 no longer read (epic 6.3, the reason for the major version), quests with quest-driven dialogues and achievements, a portrait library for dialogues, tall terrain tiles, a guest dialogue with a large profile photo, the event's name in link previews, the app name on the home screen, reviewed instruction texts (v4.0.0). The platform is still closed. |
+| **Quests** | 6.4 | World format 2 no longer read (epic 6.3, the reason for the major version), quests with quest-driven dialogues and achievements, a portrait library for dialogues, world format 4 (tall terrain tiles, flyers), a guest dialogue with a large profile photo, the event's name in link previews, the app name on the home screen, reviewed instruction texts, hold-to-steer with the mouse and a touch joystick (v4.0.0). The platform is still closed. |
 | **Opening** | 8 | Minigames (the couple quiz) and highscores on the website; the game loads fast on a phone and stays smooth with 100 guests in it (load test). The admin opens the platform to the guests (10.4). |
 | **Event-ready** | 11 | The features the event needs that the Opening does not: contributions, photo wall, moderation, event screen with the live leaderboard, treasure hunt; load test of the website and the uploads passed and release checklist done. |
 | **After the event** | 12 | Export, shutdown notice and deletion (mandatory, ready before the shutdown date). |
@@ -44,7 +44,7 @@ The order is the priority: of the epics that are **ready**, the highest one in t
 | [6.2](epics/epic-6.2-world-game-engine-upgrade.md) | World and game engine upgrade: the format additions the event's world package needs (animated sheet tiles, collectibles, up to 100 figures, special animations, ambient sound) and achievements for complete collectible sets | 6.1 | done |
 | ▶ | **Living-world pilot** (v3.0.0, 2026-12-01) | | released |
 | [6.3](epics/epic-6.3-drop-world-format-2.md) | Drop world format 2: the platform reads world format version 3 only, imported version-2 worlds are removed, and no version-2 schema is attached to a release (the reason for v4.0.0) | 6.2 | done |
-| [6.4](epics/epic-6.4-quests-and-polish.md) | Quests and polish: quests with tasks in the game world (collectibles, talks to NPCs), quest-driven dialogues and an achievement as reward; tall terrain tiles in world format 3 (a fix); a portrait library for dialogues; a guest dialogue instead of the pinned bubble, the link preview, the app name, reviewed instruction texts; the follow-ups of the 6.2 review | 6.3 | ready |
+| [6.4](epics/epic-6.4-quests-and-polish.md) | Quests and polish: quests with tasks in the game world (collectibles, talks to NPCs), quest-driven dialogues and an achievement as reward; world format 4 with tall terrain tiles and flyers (an airplane with a banner next to the birds); a portrait library for dialogues; a guest dialogue instead of the pinned bubble, the link preview, the app name, reviewed instruction texts, hold-to-steer (mouse and touch joystick); the follow-ups of the 6.2 review | 6.3 | done |
 | ▶ | **Quests** (v4.0.0) | | open |
 | [7](epics/epic-7-minigames-highscores.md) | Minigames and highscores (the treasure hunt moved to epic 10, the live leaderboard on the event screen to story 9e) | 5 | open |
 | [8](epics/epic-8-opening-readiness.md) | Opening readiness: loading time of the game and a load test of the game with 100 guests as figures | 6.4, 7 | open |
@@ -92,3 +92,7 @@ A one-time exception to the rule above, decided by the project owner on 2026-12-
 | 10 | 12 | After the event |
 
 The stories follow their epic: e.g. 8a – 8c became 7a – 7c, 8d became 10a, 7a – 7e became 9a – 9e, 9c (loading time) became 8a, 9a and 9b became 11a and 11b, 10a became 12a.
+
+### Follow-up of epic 6.4: table `achievement_texts`
+
+Story 6.4d.2 keeps the table `achievement_texts` (the admin texts of the set achievements) so that the migration `set-achievements` can copy them into the achievements. A later release drops it, once a release has run `set-achievements` on every event; the drop is a migration of its own, not part of the release that runs the copy (decided in story 6.4u, 2026-12-06).

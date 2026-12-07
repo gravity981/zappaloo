@@ -1,16 +1,17 @@
-// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format version 3 of `manifest.json`
+// The world package (sw-architecture.md 14.4, MAP-16, MAP-17): the format version 4 of `manifest.json`
 // and `avatar/figures.json`, the figures' PixelLab metadata, the subset of Tiled's JSON that the platform
 // accepts, and the limits of the validator. Shared, so the validator, the JSON Schemas and the admin
 // area read the same rules.
 import { z } from "zod";
 import { doorSheetSchema } from "./waiting.ts";
-import { achievementTextsSchema } from "./achievements.ts";
+import { unlockedAchievementSchema } from "./achievements.ts";
 
 /**
- * The format versions the platform reads (14.4, MAP-20, MAP-31). Version 1 was never released and is not read; version 2
- * was read next to version 3 from v3.0.0 on and is dropped in v4.0.0 (epic 6.3, decided 2026-12-02).
+ * The format versions the platform reads (14.4, MAP-20, MAP-31, MAP-33). Version 1 was never released and is not read; version 2
+ * was read next to version 3 from v3.0.0 on and is dropped in v4.0.0 (epic 6.3); version 3 is replaced by version 4 (epic 6.4,
+ * decided 2026-12-02), which is the only version read.
  */
-export const WORLD_FORMAT_VERSIONS = [3] as const;
+export const WORLD_FORMAT_VERSIONS = [4] as const;
 export type WorldFormatVersion = (typeof WORLD_FORMAT_VERSIONS)[number];
 
 export const WORLD_KIND = "zappaloo-world";
@@ -27,14 +28,22 @@ export const WORLD_LIMITS = {
   mapSide: 200,
   /** The size of one tile in pixels, width and height separately (isometric tiles are 2:1). */
   tileSide: { min: 8, max: 128 },
+  /** A sheet tile may be this many world tiles high (vertical terrain; format version 4, MAP-32). */
+  tallTileFactor: 8,
+  /** The shadow of a figure may be moved this many map pixels along each axis, either way (format version 4, MAP-34). */
+  shadowOffset: 32,
   /** The number of figures a world offers; the extra ones, beyond the first 50, are `npc` (MAP-22, decided 2026-11-29). */
   figuresV3: 100,
   /** The side of one frame of a figure in pixels (its canvas, from PixelLab's `character.size`). */
   figureFrameSide: { min: 8, max: 256 },
   /** The walk frames of one direction of a figure. */
   walkFrames: { min: 1, max: 16 },
-  /** The flying frames of one direction of the bird (format version 3). */
+  /** The flying frames of one direction of an animated flyer (format version 3). */
   flyFrames: { min: 1, max: 16 },
+  /** The size of a picture of a still flyer, at most (format version 4, stories 6.4f.2 and 6.4o); all pictures of one flyer are the same size. */
+  stillFlyer: { width: 256, height: 256 },
+  /** The frames of one direction of a still flyer that has a folder of frames instead of one picture (story 6.4o). */
+  stillFlyerFrames: { min: 1, max: 16 },
   /** The frames of a tile animation and the duration of one frame in milliseconds (format version 3). */
   tileAnimationFrames: { min: 1, max: 32 },
   tileAnimationDuration: { min: 20, max: 10_000 },
@@ -146,7 +155,7 @@ export type WorldCollectibles = z.infer<typeof worldCollectiblesSchema>;
 export const worldManifestSchema = z.strictObject({
   $schema: z.string().optional(),
   kind: z.literal(WORLD_KIND),
-  formatVersion: z.literal(3),
+  formatVersion: z.literal(4),
   name: z.string().trim().min(1).max(WORLD_LIMITS.nameLength),
   startMap: idSchema,
   tileWidth: z.number().int().min(WORLD_LIMITS.tileSide.min).max(WORLD_LIMITS.tileSide.max),
@@ -162,6 +171,10 @@ export type WorldFigureType = (typeof WORLD_FIGURE_TYPES)[number];
 export const WORLD_FIGURE_TIERS = ["tier1", "tier2", "tier3"] as const;
 /** The tier of the figures that only NPCs use (format version 3, story 6g): no role and no companion chooses it. */
 export const WORLD_NPC_TIER = "npc";
+/** The bodies a figure can have (format version 4): `humanoid` is the default. */
+export const WORLD_FIGURE_BODIES = ["humanoid", "quadruped"] as const;
+export type WorldFigureBody = (typeof WORLD_FIGURE_BODIES)[number];
+
 /** Every tier a figure can have in the newest format version: the tier of a role, or `npc`. */
 export const WORLD_FIGURE_TIERS_V3 = [...WORLD_FIGURE_TIERS, WORLD_NPC_TIER] as const;
 export type WorldFigureTier = (typeof WORLD_FIGURE_TIERS_V3)[number];
@@ -184,6 +197,15 @@ export const worldFigureV3Schema = z.strictObject({
   metadata: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\.json$/, "the path of a JSON file in avatar/"),
+  /** The shape of the body, which the shadow follows (format version 4, MAP-34): a quadruped has a longer shadow. */
+  body: z.enum(WORLD_FIGURE_BODIES).optional(),
+  /** Moves the shadow from the feet, in whole map pixels, the same in every direction (format version 4, MAP-34). */
+  shadow: z
+    .strictObject({
+      offsetX: z.number().int().min(-WORLD_LIMITS.shadowOffset).max(WORLD_LIMITS.shadowOffset),
+      offsetY: z.number().int().min(-WORLD_LIMITS.shadowOffset).max(WORLD_LIMITS.shadowOffset),
+    })
+    .optional(),
   /** The animation of the metadata an NPC waves with, e.g. `waving`. */
   wave: z
     .string()
@@ -242,11 +264,11 @@ export const pixelLabMetadataSchema = z.looseObject({
 export type PixelLabMetadata = z.infer<typeof pixelLabMetadataSchema>;
 
 /**
- * The PixelLab metadata of the bird (`ambient/bird/metadata.json`, format version 3, GAME-32): the file structure of a
- * figure, with the animation `flying` instead of `walking`. A flock flies to the left or to the right, so `east` and
+ * The PixelLab metadata of an animated flyer (`ambient/flyers/<name>/metadata.json`, GAME-32): the file structure of a
+ * figure, with the animation `flying` instead of `walking`. A flight goes to the left or to the right, so `east` and
  * `west` are needed; `south` and `north` may be there and are checked when they are.
  */
-export const pixelLabBirdSchema = z.looseObject({
+export const pixelLabFlyerSchema = z.looseObject({
   states: z
     .array(
       z.looseObject({
@@ -273,14 +295,72 @@ export const pixelLabBirdSchema = z.looseObject({
     )
     .min(1),
 });
-export type PixelLabBird = z.infer<typeof pixelLabBirdSchema>;
+export type PixelLabFlyer = z.infer<typeof pixelLabFlyerSchema>;
 
-/** The map properties that switch an effect off (format version 3, GAME-34); each is on unless set to `false`. */
-export const WORLD_MAP_SWITCHES = ["clouds", "birds", "fog"] as const;
+/** The map properties that switch an effect off (format version 3, GAME-34); each is on unless set to `false`. The switch `fog` went in story 6.4q (GAME-33 withdrawn). */
+export const WORLD_MAP_SWITCHES = ["clouds", "flyers"] as const;
 export type WorldMapSwitch = (typeof WORLD_MAP_SWITCHES)[number];
 
-/** The folder and the metadata of the bird in a package of format version 3 (14.4). */
-export const WORLD_BIRD_METADATA = "ambient/bird/metadata.json";
+/**
+ * The optional layer property `cloudbank` of a tile layer (format version 4, MAP-35, GAME-54): `foot` marks a layer of
+ * front cliffs (clouds along the foot of its tiles), `top` a layer of rear cliffs (clouds along their top), `clear` a
+ * layer whose tiles mark cells that stay free of clouds (ground or a cliff in front of a cliff with a bank).
+ */
+export const WORLD_CLOUDBANK_PROPERTY = "cloudbank";
+export const WORLD_CLOUDBANK_VALUES = ["foot", "top", "clear"] as const;
+export type WorldCloudBank = (typeof WORLD_CLOUDBANK_VALUES)[number];
+
+/**
+ * The optional layer property `role` of a tile layer (MAP-37): `ground` marks the layer figures walk on; `face` marks
+ * a layer after it whose tall tiles are the faces of cliffs that stand on a level, sorted into the pass of the next
+ * object layer (decision 24 of epic 6.4).
+ */
+export const WORLD_LAYER_ROLE_PROPERTY = "role";
+export const WORLD_LAYER_ROLES = ["ground", "face"] as const;
+export type WorldLayerRole = (typeof WORLD_LAYER_ROLES)[number];
+
+/** The folder of the flyers in a package of format version 4 (14.4): one subfolder per flyer, `ambient/flyers/<name>/`. */
+export const WORLD_FLYER_FOLDER = "ambient/flyers/";
+/** The metadata file of an animated flyer, in its folder. */
+export const WORLD_FLYER_METADATA = "metadata.json";
+/** The pictures of a still flyer, in its folder, one per direction it flies. */
+export const WORLD_FLYER_STILLS = { east: "east.png", west: "west.png" } as const;
+/** The folders of the frames of a still flyer, in its folder, in place of a picture: `east/0.png`, `east/1.png`, … (story 6.4o). */
+export const WORLD_FLYER_STILL_FOLDERS = { east: "east/", west: "west/" } as const;
+/** The name of a frame of a still flyer in its direction's folder: a number from 0 up and `.png`. */
+export const WORLD_FLYER_FRAME_PATTERN = /^(0|[1-9][0-9]{0,2})\.png$/;
+/** The optional sound of a flyer, in its folder (story 6.4s): an MP3 that plays, fading with the distance, while the flyer is in flight. */
+export const WORLD_FLYER_SOUND = "sound.mp3";
+/** The optional file of a flyer, in its folder: how it flies (story 6.4o). */
+export const WORLD_FLYER_FILE = "flyer.json";
+
+/** How a flyer flies: along the screen (`level`, the default) or along the grid axis of the map that runs downward in its direction (`grid`). */
+export const WORLD_FLYER_PATHS = ["level", "grid"] as const;
+export type WorldFlyerPath = (typeof WORLD_FLYER_PATHS)[number];
+
+/** How far a flyer's sound carries when `flyer.json` gives no `radius`, in tiles on the ground (story 6.4s). */
+export const WORLD_FLYER_SOUND_RADIUS = 10;
+
+/**
+ * `ambient/flyers/<name>/flyer.json` (stories 6.4o and 6.4s): how an animated or a still flyer flies (`path`, default
+ * `level`) and how its sound plays: how far it carries (`radius` in tiles, default 10) and how loud it is at the flyer
+ * (`volume` from 0 to 1, default 1), both as a `sound` object's.
+ */
+export const worldFlyerSchema = z.strictObject({
+  $schema: z.string().optional(),
+  path: z.enum(WORLD_FLYER_PATHS).optional(),
+  radius: z
+    .number()
+    .min(WORLD_LIMITS.audio.radius.min)
+    .max(WORLD_LIMITS.audio.radius.max)
+    .optional(),
+  volume: z
+    .number()
+    .min(WORLD_LIMITS.audio.volume.min)
+    .max(WORLD_LIMITS.audio.volume.max)
+    .optional(),
+});
+export type WorldFlyer = z.infer<typeof worldFlyerSchema>;
 
 /** The loading animation (a PNG per frame and a JSON with the delays) and its still image in a package of format version 3 (14.4, MAP-29). */
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";
@@ -689,10 +769,10 @@ export const worldNpcSchema = z.object({
 });
 export type WorldNpc = z.infer<typeof worldNpcSchema>;
 
-/** `PUT /api/admin/world/objects/:map/:object/indicator`: whether the object or NPC shows its indicator and label. */
+/** `PUT /api/admin/world/objects/:map/:object/indicator`: whether the object, NPC or portal shows its indicator and label. */
 export const worldIndicatorRequestSchema = z.strictObject({ showIndicator: z.boolean() });
 
-/** The setting `showIndicator` of an object or NPC of a map, by the map's id and its Tiled name. */
+/** The setting `showIndicator` of an object, NPC or portal of a map, by the map's id and its Tiled name. */
 export const worldIndicatorSettingSchema = z.strictObject({
   map: z.string(),
   object: z.string(),
@@ -700,11 +780,13 @@ export const worldIndicatorSettingSchema = z.strictObject({
 });
 export type WorldIndicatorSetting = z.infer<typeof worldIndicatorSettingSchema>;
 
-/** One portal of a map, read-only (MAP-15). */
+/** One portal of a map: its target is read-only (MAP-15); its indicator can be turned off like an object's. */
 export const worldPortalSchema = z.object({
   name: z.string(),
   targetMap: z.string().optional(),
   targetSpawn: z.string().optional(),
+  /** Whether the portal shows its edge indicator (the arrow) and its label in the game; on unless the admin turns it off. */
+  showIndicator: z.boolean().default(true),
 });
 
 /** `GET /api/admin/world/objects`: the objects of every map of the active world and what can be assigned. */
@@ -744,6 +826,47 @@ export const worldCollectedSchema = z.object({ map: z.string(), object: z.string
 export type WorldCollected = z.infer<typeof worldCollectedSchema>;
 
 /**
+ * What an NPC shows the guest now, sent when a find or a talk changed it (QST-04): `action` is the assignment that
+ * applies (a quest's dialogue, or the admin's own), null where the map's preset applies, and `npc` the texts of the
+ * dialogue the NPC then shows (null: none). The game replaces what it knows of the NPC without a reload.
+ */
+export const npcDialogueChangeSchema = z.object({
+  map: z.string(),
+  name: z.string(),
+  action: worldActionSchema.nullable(),
+  npc: publicNpcSchema.nullable(),
+});
+export type NpcDialogueChange = z.infer<typeof npcDialogueChangeSchema>;
+
+/**
+ * What a find or a talk changed in the guest's quests (QST-04, QST-06): the collectibles that are now shown (the game
+ * adds them to the running map without an effect) and the NPCs whose dialogue changed. Usually none of either.
+ */
+export const questChangesSchema = z.object({
+  shown: z.array(worldCollectedSchema).default([]),
+  npcs: z.array(npcDialogueChangeSchema).default([]),
+});
+export type QuestChanges = z.infer<typeof questChangesSchema>;
+
+/**
+ * `POST /api/world/collectibles/<map>/<object>`: the achievements this find unlocked, usually none, and what it
+ * changed in the guest's quests (QST-04, QST-06): a find can complete a stage.
+ */
+export const collectResponseSchema = questChangesSchema.extend({
+  unlocked: z.array(unlockedAchievementSchema),
+});
+export type CollectResponse = z.infer<typeof collectResponseSchema>;
+
+/**
+ * `POST /api/world/npcs/<map>/<name>/talk`: what the talk changed (story 6.4a, 6.4c) and the achievements it unlocked
+ * by completing a quest (QST-05, story 6.4d.3), usually none.
+ */
+export const talkResponseSchema = questChangesSchema.extend({
+  unlocked: z.array(unlockedAchievementSchema).default([]),
+});
+export type TalkResponse = z.infer<typeof talkResponseSchema>;
+
+/**
  * `GET /api/admin/world/collectibles`: the sets of the active world and, per guest with at least one find, how many
  * items of each set the guest has found (MAP-26). Finds of items that are no longer in the world are not counted.
  */
@@ -755,10 +878,6 @@ export const worldCollectiblesAdminSchema = z.object({
       total: z.number().int(),
       /** The address of the set's icon, null when the package has none (story 6.2j). */
       icon: z.string().nullable(),
-      /** The admin's texts of the set's achievement, null where the default applies (ACH-05). */
-      achievement: achievementTextsSchema,
-      /** How many guests have unlocked the set's achievement (ACH-03). */
-      unlocked: z.number().int(),
     }),
   ),
   guests: z.array(
@@ -796,16 +915,16 @@ export const publicWorldSchema = z.object({
     .array(z.object({ map: z.string(), object: z.string(), greeting: z.string() }))
     .default([]),
   /**
-   * The objects and NPCs whose `showIndicator` the admin changed (GAME-26, GAME-41); every other object and NPC
+   * The objects, NPCs and portals whose `showIndicator` the admin changed (GAME-26, GAME-41); every other one
    * shows its edge indicator and label.
    */
   indicators: z.array(worldIndicatorSettingSchema).default([]),
   /** The id of the welcome dialogue that opens once on the first entry (GAME-17); null: nothing opens. */
   welcomeDialogue: z.string().nullable().default(null),
-  /** The format version of the package (14.4): 3, the only version the platform reads. */
+  /** The format version of the package (14.4): 4, the only version the platform reads. */
   formatVersion: z.number().int().default(3),
-  /** Whether the world has a bird (`ambient/bird/metadata.json`, format version 3): without one there are no birds. */
-  bird: z.boolean().default(false),
+  /** Whether the world has a flyer (a folder in `ambient/flyers/`, format version 4): without one there are no flyers. */
+  flyers: z.boolean().default(false),
   /** The loading animation of the world (`loading/`, format version 3, MAP-29): the frames in order (`file` is a path in the package) and whether it has a still image. */
   loading: z
     .object({
@@ -815,6 +934,11 @@ export const publicWorldSchema = z.object({
     .default({ frames: [], still: false }),
   /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
   collected: z.array(worldCollectedSchema).default([]),
+  /**
+   * The collectibles of quests the signed-in guest has not started: the game does not show them and the server
+   * refuses their pickup until the start talk is stored (QST-06).
+   */
+  hiddenCollectibles: z.array(worldCollectedSchema).default([]),
 });
 export type PublicWorld = z.infer<typeof publicWorldSchema>;
 

@@ -45,7 +45,7 @@ describe("the card Design", () => {
       "GET /api/admin/theme": () => ({ status: 200, body: { active: null } }),
     });
     renderAt("/admin/settings");
-    expect(await screen.findByText("Es gilt das Standard-Design der Plattform.")).toBeVisible();
+    expect(await screen.findByText("Es gilt das Standard-Design.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Standard-Design verwenden" })).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe("the card Design", () => {
     user.click(screen.getByRole("button", { name: "Standard-Design verwenden" }));
     hold(await screen.findByRole("button", { name: "Ja, Standard-Design verwenden" }));
     await waitFor(() => {
-      expect(screen.getByText("Es gilt das Standard-Design der Plattform.")).toBeVisible();
+      expect(screen.getByText("Es gilt das Standard-Design.")).toBeVisible();
     });
     expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
   });
@@ -136,7 +136,7 @@ describe("the card Design", () => {
       },
     });
     renderAt("/admin/settings");
-    await screen.findByText("Es gilt das Standard-Design der Plattform.");
+    await screen.findByText("Es gilt das Standard-Design.");
     const siteReads = () =>
       calls.filter((c) => c.path === "/api/site" && c.method === "GET").length;
     await waitFor(() => {
@@ -172,7 +172,7 @@ describe("the card Design", () => {
     });
     user.click(screen.getByRole("button", { name: "Standard-Design verwenden" }));
     hold(await screen.findByRole("button", { name: "Ja, Standard-Design verwenden" }));
-    await screen.findByText("Es gilt das Standard-Design der Plattform.");
+    await screen.findByText("Es gilt das Standard-Design.");
     await waitFor(() => {
       expect(siteReads()).toBe(2);
     });
@@ -189,7 +189,7 @@ describe("the card Design", () => {
       },
     });
     renderAt("/admin/settings");
-    await screen.findByText("Es gilt das Standard-Design der Plattform.");
+    await screen.findByText("Es gilt das Standard-Design.");
     fireEvent.change(fileInput(), {
       target: { files: [new File(["x"], "design.tar.gz", { type: "application/gzip" })] },
     });

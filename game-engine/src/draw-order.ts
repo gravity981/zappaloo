@@ -11,7 +11,15 @@ export interface Occluder {
   bounds?: { x: number; y: number; width: number; height: number };
   /** The occlusion polyline in world pixel coordinates. */
   line: readonly Point[];
+  /** A tall tile of a face layer (MAP-37), whose guide is the lower outline of its paint. */
+  face?: boolean;
 }
+
+/**
+ * The depth of the mist at the top of rear cliffs on a map without a walking layer (GAME-54): over everything but the
+ * foreground layers (from 1 000 000 up). With a walking layer `ParsedMap.topBankDepth` says where it lies.
+ */
+export const TOP_BANK_DEPTH = 999_000;
 
 export interface FigureOcclusionSegment {
   start: Point;
@@ -191,13 +199,19 @@ const OVERLAP_COST = 1;
  * Places the figure in the depth slot that breaks the fewest occlusion guides, a guide that would hide the figure
  * counting double. This matters where the guides contradict each other: a small prop in front of a building stands
  * higher on the screen than the building's lowest edge, so its depth is lower, and no slot puts the figure in front
- * of the building and behind the prop. The figure is then drawn over the prop, not behind the building.
+ * of the building and behind the prop. The figure is then drawn over the prop, not behind the building. `base` is the
+ * depth of the sort pass the figures are in (`ParsedMap.figureBase`, MAP-37).
  */
 export function figureDepth(
   feet: Point,
   occluders: readonly Occluder[],
   tileWidth: number,
+  base = 0,
 ): number {
+  return base + slotDepth(feet, occluders, tileWidth);
+}
+
+function slotDepth(feet: Point, occluders: readonly Occluder[], tileWidth: number): number {
   const segment = figureOcclusionSegment(feet, tileWidth);
   // An object whose picture the figure does not overlap on the screen cannot hide the figure or be hidden by it, so
   // it does not take part: otherwise a big bush that lies below the figure would push it behind a building.

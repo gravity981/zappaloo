@@ -55,7 +55,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | GAME | Game world: entry, guided start, controls, movement, objects and rendering fidelity, NPCs and atmosphere | 3 | 50 (1 withdrawn) | 5, 5.1, 6, 6.1, 6.2 | in progress |
 | PRES | Guest presence (wandering figures, speech bubble with profile) and seating | 3.6 | 13 (2 withdrawn) | 6, 6.4 | specified |
 | HUNT | Treasure hunt | 3.7 | 7 | 10 | specified |
-| ACH | Achievements (unlocked by triggers of the features, shown in the profile) | 3.9 | 5 | 6.2 | implemented |
+| ACH | Achievements (an editor, unlocked by triggers of the features, shown in the profile) | 3.9 | 6 | 6.2, 6.4 | in progress |
 | QST | Quests: tasks in the game world, quest-driven dialogues, an achievement as reward | 3.10 | 6 | 6.4 | specified |
 | MG | Minigames, results, highscores | 4 | 13 | 7 | specified |
 | WEB | Classic website | 5 | 15 (1 withdrawn) | 4, 5, 5.3, 6.2, 6.4, 7, 9 | in progress |
@@ -82,7 +82,7 @@ Status values: **specified** (requirements written, not implemented) · **in pro
 | PWA | Installable app (manifest, icons, home screen) | 19.5 | 8 | 3.5, 6.1, 6.4 | in progress |
 | LIC | Copyright and license notice in the footer | 19.6 | 3 | 3.5 | implemented |
 | THM | Theme package (app icons, colours, fonts) and its editor | 19.7 | 17 | 4, 5.2 | implemented |
-| | **Total** | | **304** (341 IDs, 37 withdrawn) | | |
+| | **Total** | | **305** (342 IDs, 37 withdrawn) | | |
 
 Sections with no requirement table describe architecture and technology choices: 15 (stack), 16 (frontend), 17 (backend), 26 (project structure), 27 (decision summary), 28 (stages) and 29 (principles). Section 30 lists what is out of scope for the first version.
 

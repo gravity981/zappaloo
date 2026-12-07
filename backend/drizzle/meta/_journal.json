@@ -288,6 +288,62 @@
       "when": 1796209638442,
       "tag": "0040_world_format_3_only",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796216260782,
+      "tag": "0041_quests",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1796216871192,
+      "tag": "0042_quest_task_mark_talk_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796222232715,
+      "tag": "0043_quest_stages",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796225619270,
+      "tag": "0044_quest_progress_stage",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1796228444669,
+      "tag": "0045_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1796233103558,
+      "tag": "0046_world_format_4_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796243159738,
+      "tag": "0047_portrait_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796316007937,
+      "tag": "0048_red_electro",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 // The sound files of the world package, format version 3 (sw-architecture.md 14.4 "Sound", MAP-27): MP3s in `audio/`,
-// without sub-folders (the layout refuses everything else before this check), at most 2 MB each and 15 MB together.
+// without sub-folders (the layout refuses everything else before this check), at most 3 MB each and 15 MB together (`WORLD_LIMITS.audio`).
 // Which file a map names is checked with the map (`maps.ts`); a file no map names is a warning (`checkAudioUsed`).
 import { WORLD_AUDIO_DIR, WORLD_AUDIO_NAME_PATTERN, WORLD_LIMITS } from "@zappaloo/shared";
 import { megabytes } from "../packages/archive.ts";

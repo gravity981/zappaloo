@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "enum": [
+        "level",
+        "grid"
+      ]
+    },
+    "radius": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 64
+    },
+    "volume": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "additionalProperties": false
+}

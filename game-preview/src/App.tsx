@@ -236,7 +236,6 @@ export default function App() {
         guests: sampleGuests(loadedPreview.world),
         texts: {
           loading: "Loading…",
-          closeBubble: "Close speech bubble",
           defaultGreeting: "Hello 🙂",
         },
         guides: guides.current,

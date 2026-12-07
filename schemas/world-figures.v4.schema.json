@@ -43,6 +43,33 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\\.json$"
           },
+          "body": {
+            "type": "string",
+            "enum": [
+              "humanoid",
+              "quadruped"
+            ]
+          },
+          "shadow": {
+            "type": "object",
+            "properties": {
+              "offsetX": {
+                "type": "integer",
+                "minimum": -32,
+                "maximum": 32
+              },
+              "offsetY": {
+                "type": "integer",
+                "minimum": -32,
+                "maximum": 32
+              }
+            },
+            "required": [
+              "offsetX",
+              "offsetY"
+            ],
+            "additionalProperties": false
+          },
           "wave": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"

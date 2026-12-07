@@ -110,18 +110,13 @@ export interface BubbleCandidate {
   id: string;
   /** The distance of the figure from the player in map pixels. */
   distance: number;
-  /** A bubble the player has pinned stays until its cross is used. */
-  pinned: boolean;
 }
 
 /**
- * The bubble to show (GAME-37, decision 4 of epic 6.1): exactly one at a time. A bubble the player pinned stays, and no
- * other opens meanwhile; otherwise the nearest figure's, of all those whose range the player is in. The input order does
- * not matter. No candidate: none.
+ * The bubble to show (GAME-37, decision 4 of epic 6.1): exactly one at a time, the nearest figure's of all those whose
+ * range the player is in. The input order does not matter. No candidate: none.
  */
 export function chooseBubbles(candidates: readonly BubbleCandidate[]): string[] {
-  const [first] = [...candidates].sort(
-    (a, b) => Number(b.pinned) - Number(a.pinned) || a.distance - b.distance,
-  );
+  const [first] = [...candidates].sort((a, b) => a.distance - b.distance);
   return first === undefined ? [] : [first.id];
 }

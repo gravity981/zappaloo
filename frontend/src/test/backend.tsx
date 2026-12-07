@@ -16,6 +16,7 @@ export const anna = {
 export const event = {
   id: "event1",
   name: "Event Muster",
+  appName: null,
   timezone: "Europe/Zurich",
   defaultLanguage: "de",
   setupComplete: true,
@@ -129,6 +130,7 @@ export const signedIn = { status: 200, body: { user: anna, csrfToken: "csrf-1" }
 /** What `GET /api/site` answers: the name, the footer's copyright line and the repository address. */
 export const SITE = {
   name: "Lea & Jonas",
+  appName: null,
   copyright: "© 2027 Lea & Jonas",
   sourceUrl: "https://example.org/zappaloo-source",
   theme: null,

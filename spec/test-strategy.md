@@ -60,7 +60,7 @@ The full report is one self-contained HTML page, `reports/requirements.html` (de
 
 | Topic | Main level(s) | Notes |
 |---|---|---|
-| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
+| GAME | Unit, E2E | Guided first sign-in, button bar with RSVP badge, landing in the game after sign-in, one click to the website, direct links bypassing the game. Object type interpretation, foot-anchored collision and movement logic, tap-to-move pathfinding as unit tests. Keyboard and tap control, portals and interaction via E2E with the test hook. Hold to steer (GAME-52, GAME-53): the press logic (click versus hold, dead zone, joystick ring, first finger only) as unit tests, the mouse hold on desktop and the joystick with real touch events (CDP) as E2E; the iPhone check (no callout, smooth walk) is manual. Fixtures cover sheet and collection ground layers, natural-size bottom-aligned tile objects, collision/trigger guides, hidden gameplay layers, actors in front of and behind props, and foreground coverage. Unsupported non-zero offsets, other alignments and scaled tile objects are rejected by the validator. |
 | PRES | Unit, Integration, E2E | Only guests with an accepted RSVP appear; each figure on one map per guest, kept for that guest, and only inside wander areas (seeded random); own figure replaced by own avatar; speech bubble opening automatically for the nearest figure, closing on walking away, staying open when clicked; profile data shown without moderation and removable by the admin; relation list defined by the admin, chosen option shown as a badge; tablemates in the table finder; accompanying persons with VIP-chosen avatar; default seat at the VIP's table and admin override; hiding. Table finder visibility date with fake timers. |
 | HUNT | Integration, E2E | Collecting once, guessed or invalid tokens rejected, rate limit, time window with fake timers, ranking order, unlocking as an access condition. |
 | MG | Unit, Integration, E2E | Plausibility profiles as unit tests. Attempt IDs, API validation and storage as integration tests. Scene start/return as E2E. |
@@ -82,25 +82,21 @@ The full report is one self-contained HTML page, `reports/requirements.html` (de
 
 ## 5. Not yet implemented
 
-All active requirements are listed here until their stage is delivered. Shrink this list as stages are completed. The requirement report treats every ID listed here as "not yet implemented" and does not require a passing test for it. Withdrawn requirements (ACC-02, ACS-01 – ACS-03, ACS-08, GB-01 – GB-04, INV-13, INV-15 – INV-19, MAP-07, MAP-11, MP-01 – MP-06, OPS-07, OPS-09, PERF-02, PHO-04, PRES-03, PRES-11, ROLE-02, ROLE-10, SCR-03, SCR-06, WEB-08) are not listed, and the report ignores them.
+All active requirements are listed here until their stage is delivered. Shrink this list as stages are completed. The requirement report treats every ID listed here as "not yet implemented" and does not require a passing test for it. Withdrawn requirements (ACC-02, GAME-33 (withdrawn 2026-12-03, story 6.4q: no fog), ACS-01 – ACS-03, ACS-08, GB-01 – GB-04, INV-13, INV-15 – INV-19, MAP-07, MAP-11, MP-01 – MP-06, OPS-07, OPS-09, PERF-02, PHO-04, PRES-03, PRES-11, ROLE-02, ROLE-10, SCR-03, SCR-06, WEB-08) are not listed, and the report ignores them.
 
 | Prefix | IDs | Count |
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
 | MG | MG-01 – MG-13 | 13 |
-| WEB | WEB-05, WEB-06, WEB-16 | 3 |
+| WEB | WEB-05, WEB-06 | 2 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-05, SCR-07 | 5 |
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
-| PWA | PWA-08 | 1 |
-| CNT | CNT-11 | 1 |
-| MAP | MAP-32 | 1 |
-| QST | QST-01 – QST-06 | 6 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **69** |
+| **Total** | | **59** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
@@ -112,16 +108,20 @@ The stage each requirement belongs to is listed in `sw-architecture.md`, section
 - AVA-04: the player's own figure in the game is done in step 5h; the wandering figures of the other guests came with story 6a.
 - GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (stage 7; a preset `minigame` is reported at import and does nothing, and the admin cannot assign it). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
 - GAME-13 and GAME-14 (from step 5i on, decided 2026-11-17): the step "Say hello" (profile photo, greeting, "How I know the couple") came with story 6b; the button "Hochladen" (stage 9).
-- MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches; the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 3 only (epic 6.3, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only.
+- MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches (the flyers of format 4, story 6.4f.2: the test world has the animated bird and a still airplane with a banner in `ambient/flyers/`); the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 4 only (epic 6.4; a version 3 package is refused, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only. MAP-34 (story 6.4f.3): the test world has a quadruped NPC, the dog `hund` in the church, and the child with a shadow offset.
 - CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 9d. Unlock conditions are covered by ACS-05.
 - ROLE-06: the capabilities in use: `editWebsiteContent` (4a), `moderateContributions` (9c). Until then only test routes use them.
 - ROLE-07: every step that adds an administration function guards it with the admin role and adds a `[ROLE-07]` test that a user without it is refused. The admin pages of stage 2 are built in step 2h; each later admin page adds its own `[ROLE-07]` test.
 
-**Withdrawn** (decided 2026-11-17). MAP-12, MAP-13 and MAP-14 (the template map set, its decoration layers and its import) are withdrawn: no template world will be shipped. They are not tested.
+**Withdrawn** (decided 2026-11-17). MAP-12, MAP-13 and MAP-14 (the template map set, its decoration layers and its import) are withdrawn: no template world will be shipped. They are not tested. ACH-05 (replaced by ACH-06, story 6.4d.2) and GAME-33 (no fog, story 6.4q) are withdrawn as well and not tested.
 
 **Not yet tested** (decided 2026-11-11). These requirements are implemented and their automated tests pass, but the check in a real environment that completes them has not been done. They stay on this list until it has been done and recorded in the manual test protocol. The requirement report does not read this list; it is kept by hand.
 
 - **GAME-27** (added 2026-11-17, story 5.1a): checked on an iPhone 16 Pro in Safari (60 fps, recorded 2026-11-17). Still open: the installed app on iOS, Android Chrome and a desktop browser, with the diagnostics overlay (`Frame rate and canvas` in the game preview, or `?debug=frames`); each goes into the manual test protocol as a row for GAME-27.
+- **GAME-52, GAME-53** (added 2026-12-02, epic 6.4, story 6.4m; listed 2026-12-06): on an iPhone in Safari, no callout on a long press in the game and a smooth walk with the hold-to-steer and the joystick. Done on the device; each goes into the manual test protocol as a row.
+- **GAME-54, GAME-55** (added 2026-12-03, stories 6.4p and 6.4q; listed 2026-12-06): on an iPhone, the frame rate with the cloud banks and the marked border on the event's world. Done on the device; each goes into the manual test protocol as a row.
+- **WEB-16** (added 2026-12-02, epic 6.4): the link preview in WhatsApp on staging, with the event's name and picture. Done on staging; a row in the manual test protocol.
+- **PWA-08** (added 2026-12-02, epic 6.4, story 6.4l): the name the phone proposes under "Zum Home-Bildschirm" on staging. Done on the device; a row in the manual test protocol.
 
 Cleared on 2026-11-13 and filled again since: PWA-01 – PWA-05, LIC-03 and OPS-02 were checked on prod and are recorded as `pass` rows in [manual-test-protocol.md](manual-test-protocol.md). OPS-02 and OPS-12 (tag ruleset, recorded the same day) left the "not yet implemented" list.
 
@@ -254,3 +254,6 @@ A test that fails now and then without a change in the code is **flaky**. It is 
 | `e2e/skeleton.spec.ts` | the game route mounts Phaser with the world, or leads to the start page while no world is set up | desktop-webkit | 2026-11-20 | Full run (6 workers, load): failed with "Target page, context or browser has been closed" or a timeout, or a wrong state; passed when run alone. |
 | `e2e/skeleton.spec.ts` | [CFG-02][CFG-05] the server started with the example event and serves it with its toggles | desktop-webkit | 2026-11-20 | Full run (6 workers, load): failed with "Target page, context or browser has been closed" or a timeout, or a wrong state; passed when run alone. |
 | `e2e/skeleton.spec.ts` | [ACS-09][ACS-07] without a session only the public pages and routes are reachable | desktop-webkit | 2026-11-20 | Full run (6 workers, load): failed with "Target page, context or browser has been closed" or a timeout, or a wrong state; passed when run alone. |
+| `e2e/game-world.spec.ts` | [GAME-10][GAME-03][GAME-30] a tap walks the player into the portal, which leads to the next map, after a white-out, behind a loading veil and with a screen flash; the device remembers the map | game | 2026-12-06 | Run of three game tests (story 6.4u): failed with "the game has no state" after 52 s; passed alone in 10 s. |
+| `e2e/accounts.spec.ts` | [ACC-14][ACC-01][ACC-04][ACC-05] set the password with the setup link, sign in, edit the profile, sign out | desktop-webkit | 2026-12-07 | Full run (load): failed on the first attempt; passed when run alone. |
+| `e2e/admin.spec.ts` | [ROLE-07][ACC-08][ACC-20][ROLE-01][ROLE-06][GRP-01][CFG-05] an admin manages accounts, groups and features in the admin area | mobile-ios | 2026-12-07 | Full run (load): a chip stayed `aria-pressed="false"` where the test expected it to change, in the middle of the run; passed when run alone. |

@@ -59,6 +59,7 @@ describe("admin area", () => {
       "Konten & Rollen",
       "Inhalte",
       "Erlebniswelt",
+      "Erfolge",
       "Einstellungen",
     ]);
     expect(await screen.findByText("Plattform geschlossen")).toBeInTheDocument();
@@ -957,6 +958,50 @@ describe("event setup", () => {
     user.click(screen.getByRole("button", { name: "Einrichtung abschliessen" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Bitte prüfe deine Eingaben.");
     expect(screen.getByRole("heading", { name: "Veranstaltung einrichten" })).toBeInTheDocument();
+  });
+
+  it("[PWA-08] Einstellungen sets the app name, limited to 12 characters, and clears it with an empty field", async () => {
+    let current: Record<string, unknown> = { ...event, appName: "Alt" };
+    const calls = fakeBackend({
+      "GET /api/session": () => asAdmin,
+      "GET /api/event": () => ({ status: 200, body: current }),
+      "PATCH /api/admin/event": () => {
+        current = { ...current, ...(calls.at(-1)?.body as object) };
+        return { status: 200, body: current };
+      },
+    });
+    renderAt("/admin/settings");
+    const field = await screen.findByLabelText("App-Name");
+    expect(field).toHaveValue("Alt");
+    expect(screen.getByText(/behält ihren alten Namen/)).toBeInTheDocument();
+    user.clear(field);
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ appName: "" });
+  });
+
+  it("[PWA-08] the app name counts characters, an emoji as one: twelve emoji are sent, thirteen are refused before anything is sent", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => asAdmin,
+      "GET /api/event": () => ({ status: 200, body: { ...event, appName: "Alt" } }),
+      "PATCH /api/admin/event": () => ({ status: 200, body: { ...event, appName: "x" } }),
+    });
+    renderAt("/admin/settings");
+    const field = await screen.findByLabelText("App-Name");
+    user.clear(field);
+    user.type(field, "👍".repeat(13));
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(
+      await screen.findByText(
+        "Der App-Name ist zu lang: höchstens 12 Zeichen (ein Emoji zählt als eins).",
+      ),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    user.clear(field);
+    user.type(field, "👍".repeat(12));
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ appName: "👍".repeat(12) });
   });
 
   it("[CFG-06] Einstellungen changes name and time zone later and sends only what changed", async () => {

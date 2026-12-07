@@ -6,6 +6,7 @@
 import type { Point, TileSize } from "./geometry.ts";
 import {
   filesOf,
+  flyerSoundGain,
   groundDistance,
   musicPlaysOn,
   soundGain,
@@ -27,8 +28,12 @@ export const MUSIC_DIP = 0.1;
 export const LEAVE_FADE_S = 1;
 /** The games that are gone but whose sound still fades out: the page's context rests only after them. */
 let fadingOut = 0;
+/** How long a flyer's sound takes to die away when its flight is over, and how long the source plays on for it (story 6.4s). */
+const FLYER_FADE_S = 0.8;
 /** How quickly a sound's gain follows the player's steps (a time constant, so steps do not crackle). */
 const FOLLOW_S = 0.05;
+/** How long a file that failed to load waits before it is fetched again. */
+const RETRY_LOAD_S = 5;
 
 /** What the test hook shows of the sound (GAME-48). */
 export interface SoundState {
@@ -44,6 +49,8 @@ export interface SoundState {
   loaded: string[];
   /** How many pickup sounds have started in this game (GAME-47). */
   pickups: number;
+  /** The sound of the flyer in flight (story 6.4s): its gain at the player's place, and whether it plays. */
+  flyer: { gain: number; playing: boolean };
 }
 
 let pageContext: AudioContext | undefined;
@@ -117,6 +124,8 @@ interface Voice {
   spec: SoundSpec;
   wasInRange: boolean;
   gain: number;
+  /** The gain last given to the node: what we set, not what the browser reads back from an automated parameter. */
+  applied?: number;
   node?: GainNode;
   source?: AudioBufferSourceNode;
 }
@@ -161,6 +170,14 @@ export class GameAudio {
   /** The sounds of the map's collectibles, played when one is picked up. */
   #pickups: MusicSpec[] = [];
   #pickupsPlayed = 0;
+  /** The flyers' sound files (story 6.4s), loaded with the map's, and the sound of the flight that is in the air. */
+  #flyerFiles: string[] = [];
+  #flyerGain = 0;
+  #flyerApplied = 0;
+  #flyerFile?: string;
+  #flyerNode?: GainNode;
+  #flyerSource?: AudioBufferSourceNode;
+  #flyerStop?: ReturnType<typeof setTimeout>;
   #player?: Point;
   readonly #buffers = new Map<string, AudioBuffer>();
   readonly #loading = new Set<string>();
@@ -282,6 +299,76 @@ export class GameAudio {
     this.#pickupsPlayed += 1;
   }
 
+  /** The sound files of the world's flyers (story 6.4s): they load like the map's, so a flight has its sound at hand. */
+  setFlyerSounds(files: readonly string[]): void {
+    this.#flyerFiles = [...files];
+    if (this.#on && !this.#destroyed) this.#loadFiles();
+  }
+
+  /**
+   * The flyer in flight, at `flight.position` in the map's pixel space, or none (story 6.4s): its sound loops while
+   * the flight lasts and follows the distance to the player as a `sound` object's does, up to the flyer's `radius` in tiles and at its `volume`; when the flight is over it dies
+   * away. Called every frame by the scene.
+   */
+  updateFlyer(
+    flight: { file: string; position: Point; radius: number; volume: number } | undefined,
+  ): void {
+    if (this.#destroyed) return;
+    const audio = this.#on ? pageContext : undefined;
+    const buffer = flight === undefined ? undefined : this.#buffers.get(flight.file);
+    this.#flyerGain =
+      flight === undefined || this.#player === undefined
+        ? 0
+        : flyerSoundGain(flight.position, this.#player, this.#size, flight.radius, flight.volume);
+    if (audio === undefined || this.#master === undefined) return;
+    if (flight === undefined || buffer === undefined) {
+      this.#endFlyer(audio);
+      return;
+    }
+    if (this.#flyerSource !== undefined && this.#flyerFile !== flight.file) this.#stopFlyer();
+    clearTimeout(this.#flyerStop);
+    this.#flyerStop = undefined;
+    if (this.#flyerNode === undefined) {
+      this.#flyerNode = audio.createGain();
+      this.#flyerNode.gain.value = 0;
+      this.#flyerApplied = 0;
+      this.#flyerNode.connect(this.#master);
+    }
+    if (this.#flyerSource === undefined) {
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(this.#flyerNode);
+      source.start();
+      this.#flyerSource = source;
+      this.#flyerFile = flight.file;
+    }
+    if (Math.abs(this.#flyerApplied - this.#flyerGain) > 0.001) {
+      this.#flyerNode.gain.setTargetAtTime(this.#flyerGain, audio.currentTime, FOLLOW_S);
+      this.#flyerApplied = this.#flyerGain;
+    }
+  }
+
+  /** The flight is over: its sound dies away and stops (once, however often this is called). */
+  #endFlyer(audio: AudioContext): void {
+    if (this.#flyerSource === undefined || this.#flyerStop !== undefined) return;
+    this.#flyerNode?.gain.setTargetAtTime(0, audio.currentTime, FLYER_FADE_S / 4);
+    this.#flyerApplied = 0;
+    this.#flyerStop = setTimeout(() => {
+      this.#flyerStop = undefined;
+      this.#stopFlyer();
+    }, FLYER_FADE_S * 1000);
+  }
+
+  #stopFlyer(): void {
+    clearTimeout(this.#flyerStop);
+    this.#flyerStop = undefined;
+    stop(this.#flyerSource);
+    this.#flyerSource = undefined;
+    this.#flyerNode?.disconnect();
+    this.#flyerNode = undefined;
+  }
+
   /** The player's feet moved: each sound's gain follows the distance; loops start and stop with the range (GAME-48). */
   update(player: Point): void {
     if (this.#destroyed) return;
@@ -303,8 +390,9 @@ export class GameAudio {
         } else if (startsOnce(voice.wasInRange, inRange, voice.source !== undefined)) {
           this.#start(audio, voice, buffer);
         }
-        if (Math.abs(voice.node.gain.value - voice.gain) > 0.001) {
+        if (voice.applied === undefined || Math.abs(voice.applied - voice.gain) > 0.001) {
           voice.node.gain.setTargetAtTime(voice.gain, audio.currentTime, FOLLOW_S);
+          voice.applied = voice.gain;
         }
         // Only while the sound could start: a player who stands in range when its file arrives, or when sound is
         // turned on, has not heard it yet and hears it now (story 6.2n).
@@ -344,6 +432,10 @@ export class GameAudio {
       })),
       loaded: [...this.#buffers.keys()].sort(),
       pickups: this.#pickupsPlayed,
+      flyer: {
+        gain: Math.round(this.#flyerGain * 100) / 100,
+        playing: this.#flyerSource !== undefined,
+      },
     };
   }
 
@@ -402,6 +494,10 @@ export class GameAudio {
       if (voice.source === source) voice.source = undefined;
       source.disconnect();
     };
+    // A source that starts is heard at once at the gain of its place, whatever the node was left at.
+    voice.node.gain.cancelScheduledValues(audio.currentTime);
+    voice.node.gain.value = voice.gain;
+    voice.applied = voice.gain;
     source.start();
     voice.source = source;
   }
@@ -423,6 +519,7 @@ export class GameAudio {
       if (voice.node !== undefined) continue;
       voice.node = audio.createGain();
       voice.node.gain.value = voice.gain;
+      voice.applied = voice.gain;
       voice.node.connect(this.#bus);
     }
     const music = this.#music;
@@ -492,11 +589,14 @@ export class GameAudio {
   }
 
   #tearDown(): void {
+    this.#stopFlyer();
     for (const voice of this.#voices) {
       stop(voice.source);
       voice.source = undefined;
       voice.node?.disconnect();
       voice.node = undefined;
+      // Turned on again, a sound that plays once is heard again by a player who stands in its range.
+      voice.wasInRange = false;
     }
     this.#bus?.disconnect();
     this.#bus = undefined;
@@ -516,6 +616,7 @@ export class GameAudio {
           this.#music?.spec,
         ),
         ...this.#pickups.map((sound) => sound.file),
+        ...this.#flyerFiles,
       ]),
     ];
   }
@@ -541,12 +642,18 @@ export class GameAudio {
         })
         .then((bytes) => audio.decodeAudioData(bytes))
         .then((buffer) => {
-          if (this.#on && this.#needed().includes(file)) this.#buffers.set(file, buffer);
+          // Kept whenever sound is on: the map may be between `leave` and `enter` just now, and a file dropped here
+          // would never load again (`#release` lets go of what the next map does not need).
+          if (this.#on && !this.#destroyed) this.#buffers.set(file, buffer);
           if (this.#player !== undefined) this.update(this.#player);
         })
         .catch((error: unknown) => {
           // A file that cannot be loaded stays silent; the game goes on.
           console.warn(error);
+          // A hiccup of the network must not silence the sound for good: try again.
+          setTimeout(() => {
+            if (this.#on && !this.#destroyed) this.#loadFiles();
+          }, RETRY_LOAD_S * 1000);
         })
         .finally(() => {
           this.#loading.delete(file);

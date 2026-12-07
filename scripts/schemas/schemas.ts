@@ -8,6 +8,7 @@ import {
   tiledMapSchema,
   worldCollectiblesSchema,
   worldFiguresV3Schema,
+  worldFlyerSchema,
   worldLoadingAnimationSchema,
   worldManifestSchema,
 } from "../../shared/src/world.ts";
@@ -18,11 +19,12 @@ import { renderPackageDocument } from "../../shared/src/packages/markdown.ts";
 export const SCHEMA_FILES: Record<string, z.ZodType> = {
   "theme-manifest.v2.schema.json": themeManifestSchema,
   "theme.v2.schema.json": themeJsonSchema,
-  "world-manifest.v3.schema.json": worldManifestSchema,
-  "world-figures.v3.schema.json": worldFiguresV3Schema,
-  "world-map.v3.schema.json": tiledMapSchema,
-  "world-collectibles.v3.schema.json": worldCollectiblesSchema,
-  "world-loading-animation.v3.schema.json": worldLoadingAnimationSchema,
+  "world-manifest.v4.schema.json": worldManifestSchema,
+  "world-figures.v4.schema.json": worldFiguresV3Schema,
+  "world-map.v4.schema.json": tiledMapSchema,
+  "world-collectibles.v4.schema.json": worldCollectiblesSchema,
+  "world-flyer.v4.schema.json": worldFlyerSchema,
+  "world-loading-animation.v4.schema.json": worldLoadingAnimationSchema,
 };
 
 /** The text of one schema file: JSON, two-space indented, with a final newline. */

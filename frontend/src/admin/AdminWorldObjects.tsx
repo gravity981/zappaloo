@@ -1,6 +1,7 @@
-// Game world › Objekte & Portale (MAP-15, MAP-21, GAME-06; UX mock `admin-world`, variant "objects"): one chip per
-// map, a table of its clickable objects and NPCs (name, the action the admin picked, the preset of the Tiled file, the
-// indicator and label) and the portals as a read-only list. An NPC is configured like an object. The select shows the
+// Game world › Objekte, NPCs & Portale (MAP-15, MAP-21, GAME-06, GAME-26, GAME-41; UX mock `admin-world`, variant
+// "objects"): one chip per map and three cards: the clickable objects and the NPCs (name, the action the admin picked,
+// the preset of the Tiled file, the indicator and label) and the portals (name, target, indicator and label). An NPC is
+// configured like an object. The select shows the
 // action that applies; the preset applies until the admin picks something else, and picking the preset again returns
 // to it. A change is live at once. The name and the greeting of a figure come from its dialogue.
 import { useState } from "react";
@@ -43,11 +44,9 @@ export default function AdminWorldObjects() {
   const map = data.maps.find((item) => item.id === selected) ?? data.maps[0];
   if (!map) return null;
   const mapName = (id: string) => data.maps.find((item) => item.id === id)?.name ?? id;
-  /** The clickable objects and the NPCs of the map in one table: an NPC is configured like an object (MAP-21). */
-  const rows: ObjectRow[] = [
-    ...map.clickables.map((item) => ({ ...item, npc: false })),
-    ...map.npcs.map((item: WorldNpc) => ({ ...item, hidden: false, npc: true })),
-  ];
+  /** The clickable objects and the NPCs of the map, each in a card of its own: an NPC is configured like an object. */
+  const objectRows: ObjectRow[] = map.clickables;
+  const npcRows: ObjectRow[] = map.npcs.map((item: WorldNpc) => ({ ...item, hidden: false }));
 
   /** The name of a page: the built-in ones by their navigation names, a content page by its title. */
   const pageName = (page: string): string => {
@@ -97,7 +96,7 @@ export default function AdminWorldObjects() {
     }
   }
 
-  /** Turns the edge indicator and the label of an object or NPC on or off; live at once (GAME-26, GAME-41). */
+  /** Turns the edge indicator and the label of an object, NPC or portal on or off; live at once (GAME-26, GAME-41). */
   async function setIndicator(name: string, showIndicator: boolean) {
     setError(undefined);
     setSaved(false);
@@ -117,6 +116,74 @@ export default function AdminWorldObjects() {
     }
   }
 
+  /** A card of a table of objects: the clickable objects or the NPCs (an NPC is configured like an object). */
+  const objectCard = (id: string, title: string, none: string, rows: ObjectRow[]) => (
+    <section key={id} className="card tight" aria-labelledby={`${id}-title`}>
+      <div className="row tight-head">
+        <b id={`${id}-title`} className="grow">
+          {title}
+        </b>
+        <span className="hint">{t("admin.world.objects.info")}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="hint tight-foot">{none}</p>
+      ) : (
+        <div className="scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("admin.world.objects.name")}</th>
+                <th>{t("admin.world.objects.action")}</th>
+                <th>{t("admin.world.objects.presetColumn")}</th>
+                <th>{t("admin.world.objects.indicatorColumn")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((clickable) => (
+                <ClickableRow
+                  key={clickable.name}
+                  clickable={clickable}
+                  targets={data}
+                  actionName={actionName}
+                  busy={saving === clickable.name}
+                  onChange={(value) => void assign(clickable, value)}
+                  onIndicator={(show) => void setIndicator(clickable.name, show)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+
+  const objectsCard = objectCard(
+    "objects",
+    t("admin.world.objects.objects.title", { count: objectRows.length }),
+    t("admin.world.objects.objects.none"),
+    objectRows,
+  );
+  const npcsCard = objectCard(
+    "npcs",
+    t("admin.world.objects.npcs.title", { count: npcRows.length }),
+    t("admin.world.objects.npcs.none"),
+    npcRows,
+  );
+  const feedback = (
+    <>
+      {error && (
+        <p role="alert" className="error tight-foot">
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="hint tight-foot">
+          {t("admin.world.objects.saved")}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <>
       <div className="chips" role="group" aria-label={t("admin.world.objects.maps")}>
@@ -135,85 +202,67 @@ export default function AdminWorldObjects() {
           </button>
         ))}
       </div>
-      <section className="card tight" aria-labelledby="objects-title">
+      {objectsCard}
+      {npcsCard}
+      <section className="card tight" aria-labelledby="portals-title">
         <div className="row tight-head">
-          <b id="objects-title" className="grow">
-            {t("admin.world.objects.title", { count: rows.length })}
+          <b id="portals-title" className="grow">
+            {t("admin.world.objects.portalsTitle", { count: map.portals.length })}
           </b>
           <span className="hint">{t("admin.world.objects.info")}</span>
         </div>
-        {rows.length === 0 ? (
-          <p className="hint tight-foot">{t("admin.world.objects.none")}</p>
+        {map.portals.length === 0 ? (
+          <p className="hint tight-foot">{t("admin.world.objects.portalsNone")}</p>
         ) : (
           <div className="scroll">
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t("admin.world.objects.object")}</th>
-                  <th>{t("admin.world.objects.action")}</th>
-                  <th>{t("admin.world.objects.presetColumn")}</th>
+                  <th>{t("admin.world.objects.name")}</th>
+                  <th>{t("admin.world.objects.target")}</th>
                   <th>{t("admin.world.objects.indicatorColumn")}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((clickable) => (
-                  <ClickableRow
-                    key={clickable.name}
-                    clickable={clickable}
-                    targets={data}
-                    actionName={actionName}
-                    busy={saving === clickable.name}
-                    onChange={(value) => void assign(clickable, value)}
-                    onIndicator={(show) => void setIndicator(clickable.name, show)}
-                  />
+                {map.portals.map((portal) => (
+                  <tr key={portal.name}>
+                    <td>
+                      <b>{portal.name}</b>
+                    </td>
+                    <td className="muted sm">
+                      {portal.targetMap !== undefined &&
+                        t("admin.world.objects.portalTarget", {
+                          map: mapName(portal.targetMap),
+                          spawn: portal.targetSpawn ?? "start",
+                        })}{" "}
+                      <span className="tag">{t("admin.world.objects.inTiled")}</span>
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={portal.showIndicator}
+                        disabled={saving === portal.name}
+                        aria-label={t("admin.world.objects.indicatorOf", { name: portal.name })}
+                        onChange={(event) => {
+                          void setIndicator(portal.name, event.target.checked);
+                        }}
+                      />
+                    </td>
+                  </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        {error && (
-          <p role="alert" className="error tight-foot">
-            {error}
-          </p>
-        )}
-        {saved && (
-          <p role="status" className="hint tight-foot">
-            {t("admin.world.objects.saved")}
-          </p>
-        )}
+        {feedback}
       </section>
-      <section className="card" aria-labelledby="portals-title">
-        <b id="portals-title">
-          {t("admin.world.objects.portalsTitle", { count: map.portals.length })}
-        </b>
-        {map.portals.length > 0 && (
-          <div className="list">
-            {map.portals.map((portal) => (
-              <div key={portal.name} className="li">
-                <div className="grow">
-                  <b>{portal.name}</b>
-                  {portal.targetMap !== undefined && (
-                    <span className="hint">
-                      {t("admin.world.objects.portalTarget", {
-                        map: mapName(portal.targetMap),
-                        spawn: portal.targetSpawn ?? "start",
-                      })}
-                    </span>
-                  )}
-                </div>
-                <span className="tag">{t("admin.world.objects.inTiled")}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <span className="hint">{t("admin.world.objects.portalsInfo")}</span>
-      </section>
+      <span className="hint">{t("admin.world.objects.portalsInfo")}</span>
     </>
   );
 }
 
-/** A row of the table: a clickable object, or an NPC (which is never a Easter egg). */
-type ObjectRow = (WorldClickable | (WorldNpc & { hidden: boolean })) & { npc: boolean };
+/** A row of a table: a clickable object, or an NPC (which is never a Easter egg). */
+type ObjectRow = WorldClickable | (WorldNpc & { hidden: boolean });
 
 function ClickableRow({
   clickable,
@@ -237,12 +286,6 @@ function ClickableRow({
         <b>{clickable.label ?? clickable.name}</b>
         <br />
         <span className="hint">{clickable.name}</span>
-        {clickable.npc && (
-          <>
-            {" "}
-            <span className="tag">{t("admin.world.objects.npc")}</span>
-          </>
-        )}
         {clickable.hidden && (
           <>
             {" "}

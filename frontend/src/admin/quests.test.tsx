@@ -1,0 +1,410 @@
+// Erlebniswelt › Quests (QST-01, QST-07; UX mock admin-world, variants "Quests", "Neue Quest", "Quest bearbeiten").
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { initI18n } from "../i18n/i18n.ts";
+import { anna, fakeBackend, hold, renderAt, user } from "../test/backend.tsx";
+
+beforeAll(async () => {
+  await initI18n();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const admin = { ...anna, id: 9, username: "lea", displayName: "Lea", roles: ["admin"] };
+const asAdmin = () => ({ status: 200, body: { user: admin, csrfToken: "csrf-9" } });
+
+const choices = {
+  maps: [
+    {
+      id: "kirche",
+      name: "Kirche",
+      npcs: [
+        { name: "braeutigam", label: null, dialogue: false },
+        { name: "pfarrer", label: null, dialogue: false },
+      ],
+      collectibles: [],
+    },
+    {
+      id: "garten",
+      name: "Garten",
+      npcs: [],
+      collectibles: [
+        { name: "ring-a", set: "ringe" },
+        { name: "ring-b", set: "ringe" },
+        { name: "muschel", set: "muscheln" },
+      ],
+    },
+  ],
+  dialogues: [
+    { id: "verloren", npcName: "Bräutigam" },
+    { id: "danke", npcName: "Bräutigam" },
+  ],
+};
+
+const rings = {
+  id: "q1",
+  title: "Die verlorenen Ringe",
+  start: { map: "kirche", object: "braeutigam", missing: false },
+  stages: [
+    {
+      name: "Ringe suchen",
+      tasks: [
+        { kind: "collect", map: "garten", object: "ring-a", missing: false },
+        { kind: "collect", map: "garten", object: "ring-x", missing: true },
+      ],
+    },
+    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "braeutigam", missing: false }] },
+  ],
+  dialogues: [
+    { stage: 0, map: "kirche", object: "braeutigam", dialogue: "verloren" },
+    { stage: 3, map: "kirche", object: "braeutigam", dialogue: "danke" },
+  ],
+  missing: true,
+  completed: 12,
+};
+const greet = {
+  id: "q2",
+  title: "Alle begrüssen",
+  start: null,
+  stages: [
+    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "pfarrer", missing: false }] },
+  ],
+  dialogues: [],
+  missing: false,
+  completed: 1,
+};
+const list = (quests: unknown[]) => () => ({ status: 200, body: { quests, choices } });
+
+async function openQuests() {
+  renderAt("/admin/world");
+  user.click(await screen.findByRole("button", { name: "Quests" }));
+}
+
+describe("game world › Quests (QST-01)", () => {
+  it("[QST-01] lists the quests in order with start, stages, completions and a missing object; ↑ sends the new order", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings, greet]),
+      "PUT /api/admin/world/quests/order": list([greet, rings]),
+    });
+    await openQuests();
+    expect(await screen.findByText("Quests (2)")).toBeVisible();
+    const first = screen.getByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" });
+    expect(within(first).getByText("Aufgabe fehlt im Paket")).toBeVisible();
+    expect(
+      within(first).getByText(
+        "Beginn: Kirche › braeutigam · 2 Stufen · von 12 Gästen abgeschlossen",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Sofort aktiv · 1 Stufe · von 1 Gast abgeschlossen")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Die verlorenen Ringe nach oben" })).toBeDisabled();
+    user.click(screen.getByRole("button", { name: "Alle begrüssen nach oben" }));
+    await waitFor(() => {
+      expect(backend.find((call) => call.method === "PUT")?.body).toEqual({ ids: ["q2", "q1"] });
+    });
+  });
+
+  it("[QST-01] says so when there is no quest yet", async () => {
+    fakeBackend({ "GET /api/session": asAdmin, "GET /api/admin/world/quests": list([]) });
+    await openQuests();
+    expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
+  });
+
+  it("[QST-01] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "POST /api/admin/world/quests": () => ({
+        status: 200,
+        body: { id: "q3", quests: [rings, { ...greet, id: "q3", title: "Muschelsuche" }], choices },
+      }),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "+ Quest" }));
+    expect(await screen.findByRole("heading", { name: "Neue Quest" })).toBeVisible();
+    user.type(screen.getByLabelText(/^Titel/), "Muschelsuche");
+    user.click(screen.getByRole("button", { name: "Mit einem Gespräch" }));
+    fireEvent.change(screen.getByLabelText("Figur"), { target: { value: "kirche/pfarrer" } });
+    expect(screen.getByText(/Noch keine Stufe/)).toBeVisible();
+
+    user.click(screen.getByRole("button", { name: "+ Stufe hinzufügen" }));
+    const object = screen.getByLabelText("Objekt von Aufgabe 1 der Stufe 1");
+    // ring-a is in the rings quest, so only ring-b and the shell are offered.
+    const offered = within(object)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(offered).toEqual([
+      "Objekt wählen …",
+      "Garten › ring-b (ringe)",
+      "Garten › muschel (muscheln)",
+    ]);
+    fireEvent.change(object, { target: { value: "garten/muschel" } });
+    user.click(screen.getByRole("button", { name: "+ Aufgabe hinzufügen" }));
+    fireEvent.change(screen.getByLabelText("Art von Aufgabe 2 der Stufe 1"), {
+      target: { value: "talk" },
+    });
+    fireEvent.change(screen.getByLabelText("Objekt von Aufgabe 2 der Stufe 1"), {
+      target: { value: "kirche/braeutigam" },
+    });
+    fireEvent.change(screen.getByLabelText("Name der Stufe 1"), { target: { value: "Suchen" } });
+
+    // The rows: nicht begonnen, the stage by its name, abgeschlossen.
+    fireEvent.change(screen.getByRole("combobox", { name: "Figur hinzufügen …" }), {
+      target: { value: "kirche/pfarrer" },
+    });
+    for (const state of ["nicht begonnen", "Suchen", "abgeschlossen"]) {
+      expect(screen.getByLabelText(`Eintrag von Kirche › pfarrer bei «${state}»`)).toBeVisible();
+    }
+    fireEvent.change(screen.getByLabelText("Eintrag von Kirche › pfarrer bei «nicht begonnen»"), {
+      target: { value: "verloren" },
+    });
+    expect(screen.getAllByText("gilt weiter: Bräutigam")).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Eintrag von Kirche › pfarrer bei «abgeschlossen»"), {
+      target: { value: "@normal" },
+    });
+
+    user.click(screen.getByRole("button", { name: "Quest anlegen" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    expect(backend.find((call) => call.method === "POST")?.body).toEqual({
+      title: "Muschelsuche",
+      start: { map: "kirche", object: "pfarrer" },
+      stages: [
+        {
+          name: "Suchen",
+          tasks: [
+            { kind: "collect", map: "garten", object: "muschel" },
+            { kind: "talk", map: "kirche", object: "braeutigam" },
+          ],
+        },
+      ],
+      dialogues: [
+        { stage: 0, map: "kirche", object: "pfarrer", dialogue: "verloren" },
+        { stage: 2, map: "kirche", object: "pfarrer", dialogue: null },
+      ],
+    });
+    // The editor stays open on the new quest, which can now be deleted.
+    expect(screen.getByRole("button", { name: "Quest löschen" })).toBeVisible();
+  });
+
+  it("[QST-01] an object the package no longer has is marked and kept when the quest is saved", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests: [] } }),
+      "PUT /api/admin/world/quests/q1": list([rings]),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(await screen.findByText("von 12 Gästen abgeschlossen")).toBeVisible();
+    expect(screen.getByLabelText("Objekt von Aufgabe 2 der Stufe 1")).toHaveDisplayValue(
+      "Garten › ring-x – fehlt im Paket",
+    );
+    expect(
+      screen.getByText(/Das aktive Weltpaket beinhaltet dieses Objekt nicht mehr/),
+    ).toBeVisible();
+    // The unnamed second stage is «Stufe 2» in the dialogue rows.
+    expect(screen.getByLabelText("Eintrag von Kirche › braeutigam bei «Stufe 2»")).toHaveValue("");
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    const sent = backend.find((call) => call.method === "PUT")?.body as {
+      stages: { tasks: unknown[] }[];
+      dialogues: unknown[];
+    };
+    expect(sent.stages[0]?.tasks).toContainEqual({
+      kind: "collect",
+      map: "garten",
+      object: "ring-x",
+    });
+    expect(sent.dialogues).toEqual(rings.dialogues);
+  });
+
+  it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {
+    const names = Array.from({ length: 21 }, (_, index) => `npc-${String(index + 1)}`);
+    const crowd = {
+      maps: [
+        {
+          id: "kirche",
+          name: "Kirche",
+          npcs: names.map((name) => ({ name, label: null, dialogue: false })),
+          collectibles: [],
+        },
+      ],
+      dialogues: choices.dialogues,
+    };
+    const full = {
+      ...greet,
+      dialogues: names
+        .slice(0, 20)
+        .map((object) => ({ stage: 1, map: "kirche", object, dialogue: "verloren" })),
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": () => ({
+        status: 200,
+        body: { quests: [full], choices: crowd },
+      }),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    const add = await screen.findByLabelText("Figur hinzufügen …");
+    expect(add).toBeDisabled();
+    expect(
+      screen.getByText("20 von höchstens 20 Figuren mit eigenem Dialog: mehr geht nicht."),
+    ).toBeVisible();
+  });
+
+  it("[QST-01] a talk to an NPC that shows no dialogue at its stage is marked, and the quest is still saved", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([greet]),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+      "PUT /api/admin/world/quests/q2": list([greet]),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    expect(await screen.findByText("zeigt in dieser Stufe keinen Dialog")).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    expect(backend.some((call) => call.method === "PUT")).toBe(true);
+  });
+
+  it("[QST-01] a talk in a stage without an entry of its own keeps the entry before it: no warning", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests: [] } }),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(await screen.findByText("von 12 Gästen abgeschlossen")).toBeVisible();
+    expect(screen.queryByText("zeigt in dieser Stufe keinen Dialog")).not.toBeInTheDocument();
+  });
+
+  it("[QST-01] a task without an object is not sent, and a refused quest names the reason", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([]),
+      "POST /api/admin/world/quests": () => ({
+        status: 409,
+        body: { error: { code: "quest_collectible_taken", message: "taken" } },
+      }),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "+ Quest" }));
+    user.type(await screen.findByLabelText(/^Titel/), "Q");
+    user.click(screen.getByRole("button", { name: "+ Stufe hinzufügen" }));
+    user.click(screen.getByRole("button", { name: "Quest anlegen" }));
+    expect(
+      await screen.findByText("Wähle für den Beginn und für jede Aufgabe ein Objekt."),
+    ).toBeVisible();
+    expect(backend.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(screen.getByLabelText("Objekt von Aufgabe 1 der Stufe 1"), {
+      target: { value: "garten/ring-a" },
+    });
+    user.click(screen.getByRole("button", { name: "Quest anlegen" }));
+    expect(
+      await screen.findByText("Ein Sammelobjekt steht schon in einer anderen Quest oder Stufe."),
+    ).toBeVisible();
+  });
+
+  it("[QST-01] deleting a quest needs the button held", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([greet]),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+      "DELETE /api/admin/world/quests/q2": list([]),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    const remove = await screen.findByRole("button", { name: "Quest löschen" });
+    user.click(remove);
+    expect(backend.some((call) => call.method === "DELETE")).toBe(false);
+    hold(remove);
+    expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
+  });
+});
+
+describe("game world › Quests › guests (QST-07)", () => {
+  it("[QST-07] lists the guests with their state, and holding «Quest zurücksetzen» resets the quest of one guest", async () => {
+    const guests = [
+      { userId: 4, displayName: "Anna Meier", stage: 3, done: 0, total: 0, complete: true },
+      { userId: 5, displayName: "Ben Keller", stage: 1, done: 1, total: 2, complete: false },
+      { userId: 6, displayName: "Cora Frei", stage: 0, done: 0, total: 0, complete: false },
+    ];
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests } }),
+      "DELETE /api/admin/world/quests/q1/guests/4": () => ({
+        status: 200,
+        body: { guests: guests.slice(1) },
+      }),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(await screen.findByText("Gäste (3)")).toBeVisible();
+    const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
+    expect(within(row("Anna Meier")).getByText("abgeschlossen")).toBeVisible();
+    expect(within(row("Ben Keller")).getByText("Ringe suchen")).toBeVisible();
+    expect(within(row("Cora Frei")).getByText("nicht begonnen")).toBeVisible();
+
+    const reset = within(row("Anna Meier")).getByRole("button", { name: "Quest zurücksetzen" });
+    user.click(reset);
+    expect(backend.some((call) => call.method === "DELETE")).toBe(false);
+    hold(reset);
+    expect(await screen.findByText("Gäste (2)")).toBeVisible();
+    expect(screen.getByText("Zurückgesetzt.")).toBeVisible();
+    expect(backend.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual([
+      "/api/admin/world/quests/q1/guests/4",
+    ]);
+  });
+});
+
+describe("game world › Dialoge › used by quests (QST-01)", () => {
+  it("[QST-01] «Verwendet von» names the quest and the state that shows the dialogue", async () => {
+    const use = {
+      map: "kirche",
+      mapName: "Kirche",
+      object: "braeutigam",
+      label: null,
+      quest: {
+        id: "q1",
+        title: "Die verlorenen Ringe",
+        stage: 1,
+        stages: 2,
+        stageName: "Ringe suchen",
+      },
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/dialogues": () => ({
+        status: 200,
+        body: {
+          dialogues: [
+            {
+              id: "danke",
+              npcName: "Bräutigam",
+              greeting: "",
+              lines: 1,
+              portrait: null,
+              usedBy: [use],
+            },
+          ],
+        },
+      }),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Dialoge" }));
+    expect(
+      await screen.findByText(/Quest «Die verlorenen Ringe», Ringe suchen: Kirche › braeutigam/),
+    ).toBeVisible();
+  });
+});

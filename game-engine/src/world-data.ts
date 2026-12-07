@@ -5,9 +5,11 @@ import {
   worldAtlasIndexSchema,
   WORLD_DIRECTIONS,
   WORLD_AUDIO_DIR,
+  WORLD_FLYER_SOUND,
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
+  type WorldFigureBody,
   type WorldObjectAction,
 } from "@zappaloo/shared";
 import type { Direction } from "./movement.ts";
@@ -22,15 +24,29 @@ export interface FigureData {
   size: { width: number; height: number };
   standing: Record<Direction, string>;
   walk: Record<Direction, string[]>;
+  /** The shape of the body and the offset of the shadow, as the package names them (format version 4, MAP-34). */
+  body?: WorldFigureBody;
+  shadow?: { offsetX: number; offsetY: number };
   /** The wave an NPC plays while it stands (format version 3), when the figure has one. */
   wave?: Record<Direction, string[]>;
 }
 
-/** The bird of the world (format version 3, GAME-32): the flying frames to the east and the west, as texture keys. */
-export interface BirdData {
+/**
+ * A flyer of the world (format version 4, GAME-32): the frames of its flight to the east and to the west as texture
+ * keys. A still flyer has one frame per direction; a direction it does not fly has none.
+ */
+export interface FlyerData {
   /** The canvas of every frame, in pixels. */
   size: { width: number; height: number };
   flying: { east: string[]; west: string[] };
+  /** How it flies (story 6.4o): straight across the view, or along the map's grid axis. */
+  path: "level" | "grid";
+  /** The key of its sound in `LoadedWorld.audio` (story 6.4s): its `sound.mp3`; none for a silent flyer. */
+  sound?: string;
+  /** How far its sound carries, in tiles (story 6.4s). */
+  soundRadius: number;
+  /** How loud its sound is at the flyer, 0 to 1. */
+  soundVolume: number;
 }
 
 /** A picture packed into an atlas (MAP-30): the texture of its page and its rectangle there. */
@@ -57,8 +73,8 @@ export interface LoadedWorld {
   tileSize: TileSize;
   maps: Map<string, ParsedMap>;
   figures: FigureData[];
-  /** The bird, when the world has one; without it there are no birds. */
-  bird?: BirdData;
+  /** The flyers of the world; without one there are no flyers. */
+  flyers: FlyerData[];
   /** The loading animation of the world (MAP-29, GAME-50), as URLs: the frames in order; the still image is missing when the world has none. */
   loading: { frames: { url: string; duration: number }[]; still?: string };
   /** Every image the world draws that is not packed into an atlas (a sheet tileset, a picture larger than a page), by its texture key, with its URL. */
@@ -69,6 +85,11 @@ export interface LoadedWorld {
   audio: Map<string, string>;
   /** The collectibles the guest has picked up, as `<map id>/<object name>`; they are not drawn (GAME-47). */
   collected: Set<string>;
+  /**
+   * The collectibles of quests the guest has not reached, as `<map id>/<object name>`: they are not drawn and cannot be
+   * picked up until a start talk or a completed stage shows them (QST-06). The game removes a key when it is shown.
+   */
+  hidden: Set<string>;
   /** The actions the admin assigned to clickable objects, by `<map id>/<object name>` (MAP-15). */
   actions: Map<string, WorldObjectAction>;
   /** The NPCs whose action is a dialogue, by `<map id>/<NPC name>` (MAP-21, CNT-09): figure name, greeting and portrait. */
@@ -78,7 +99,7 @@ export interface LoadedWorld {
   /** The greetings of the clickable objects that show a dialogue, by `<map id>/<object name>` (GAME-37, CNT-09). */
   greetings: Map<string, string>;
   /**
-   * The `showIndicator` the admin set for objects and NPCs, by `<map id>/<name>`; one that is not listed shows its edge
+   * The `showIndicator` the admin set for objects, NPCs and portals, by `<map id>/<name>`; one that is not listed shows its edge
    * indicator and label (GAME-26, GAME-41).
    */
   showIndicator: Map<string, boolean>;
@@ -88,22 +109,24 @@ export interface LoadedWorld {
 export interface WorldSource {
   summary: unknown;
   maps: ReadonlyMap<string, unknown>;
-  /** The atlas index of the world (`atlas/v<n>/index.json`, MAP-30): the figures' and the bird's frame lists and the packed pictures. */
+  /** The atlas index of the world (`atlas/v<n>/index.json`, MAP-30): the figures' and the flyers' frame lists and the packed pictures. */
   atlas: unknown;
   resolveAsset: (path: string) => string;
 }
 
-/** The texture key prefix of the bird's frames: a figure id is a valid id, so `$bird` cannot clash with one. */
-const BIRD_ID = "$bird";
-/** The folder of the bird's frames in the package. */
-const BIRD_FOLDER = "ambient/bird";
+/** The texture key prefix of a flyer's frames, `$flyer/<name>`: a figure id is a valid id, so it cannot clash with one. */
+const flyerId = (name: string): string => `$flyer/${name}`;
+/** The key of a flyer's sound among the audio files: its path in the package (a name in `audio/` has no slash, so no clash). */
+const flyerSoundId = (name: string): string => `${FLYER_FOLDER}/${name}/${WORLD_FLYER_SOUND}`;
+/** The folder of the flyers in the package. */
+const FLYER_FOLDER = "ambient/flyers";
 
 /** The texture key of an atlas page, by its path in the import. */
 export function atlasTextureKey(file: string): string {
   return `atlas:${file}`;
 }
 
-/** The texture key of a frame by its path in the package, for the figure (or the bird) whose frames lie in `folder`. */
+/** The texture key of a frame by its path in the package, for the figure (or the flyer) whose frames lie in `folder`. */
 function keyIn(owner: string, folder: string): (path: string) => string {
   return (path) => {
     if (!path.startsWith(`${folder}/`)) throw new Error(`The frame ${path} is outside ${folder}`);
@@ -132,7 +155,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
   }
 
   const atlas = worldAtlasIndexSchema.parse(source.atlas);
-  // The folder of the frames of each figure and of the bird, as the path in the package.
+  // The folder of the frames of each figure and of the flyers, as the path in the package.
   const figureFolders = new Map<string, string>();
   const figures: FigureData[] = [];
   for (const figure of summary.figures) {
@@ -151,6 +174,8 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     figures.push({
       id: figure.id,
       ...(figure.label === undefined ? {} : { label: figure.label }),
+      ...(figure.body === undefined ? {} : { body: figure.body }),
+      ...(figure.shadow === undefined ? {} : { shadow: figure.shadow }),
       size: frames.size,
       standing: byDirection(frames.standing, key),
       walk: byDirection(frames.walk, many),
@@ -158,15 +183,24 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     });
   }
 
-  // The bird: only the frames of its flight to the east and the west are drawn.
-  let bird: BirdData | undefined;
-  if (summary.bird && atlas.bird !== undefined) {
-    figureFolders.set(BIRD_ID, BIRD_FOLDER);
-    const key = keyIn(BIRD_ID, BIRD_FOLDER);
-    bird = {
-      size: atlas.bird.size,
-      flying: { east: atlas.bird.flying.east.map(key), west: atlas.bird.flying.west.map(key) },
-    };
+  // The flyers: only the frames of the flight to the east and the west are drawn.
+  const flyers: FlyerData[] = [];
+  if (summary.flyers) {
+    for (const [name, frames] of Object.entries(atlas.flyers).sort(([a], [b]) =>
+      a < b ? -1 : 1,
+    )) {
+      const folder = `${FLYER_FOLDER}/${name}`;
+      figureFolders.set(flyerId(name), folder);
+      const key = keyIn(flyerId(name), folder);
+      flyers.push({
+        size: frames.size,
+        flying: { east: frames.east.map(key), west: frames.west.map(key) },
+        path: frames.path,
+        soundRadius: frames.soundRadius,
+        soundVolume: frames.soundVolume,
+        ...(frames.sound ? { sound: flyerSoundId(name) } : {}),
+      });
+    }
   }
 
   const images = new Map<string, string>();
@@ -183,7 +217,9 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     for (const list of Object.values(figure.walk)) for (const key of list) keys.add(key);
     for (const list of Object.values(figure.wave ?? {})) for (const key of list) keys.add(key);
   }
-  for (const key of [...(bird?.flying.east ?? []), ...(bird?.flying.west ?? [])]) keys.add(key);
+  for (const flyer of flyers) {
+    for (const key of [...flyer.flying.east, ...flyer.flying.west]) keys.add(key);
+  }
   const atlases: AtlasPictures = { pages: new Map(), frames: new Map() };
   for (const page of atlas.atlases) {
     atlases.pages.set(atlasTextureKey(page.file), source.resolveAsset(page.file));
@@ -210,7 +246,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
     tileSize: { width: summary.tileWidth, height: summary.tileHeight },
     maps,
     figures,
-    ...(bird === undefined ? {} : { bird }),
+    flyers,
     loading: {
       frames: summary.loading.frames.map((frame) => ({
         url: source.resolveAsset(frame.file),
@@ -229,9 +265,15 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
             item.collectible?.sound === undefined ? [] : [item.collectible.sound.file],
           ),
         ])
-        .map((name) => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)]),
+        .map((name): [string, string] => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)])
+        .concat(
+          flyers.flatMap((flyer): [string, string][] =>
+            flyer.sound === undefined ? [] : [[flyer.sound, source.resolveAsset(flyer.sound)]],
+          ),
+        ),
     ),
     collected: new Set(summary.collected.map((item) => `${item.map}/${item.object}`)),
+    hidden: new Set(summary.hiddenCollectibles.map((item) => `${item.map}/${item.object}`)),
     actions: new Map(summary.actions.map((item) => [`${item.map}/${item.object}`, item.action])),
     npcs: new Map(summary.npcs.map((item) => [`${item.map}/${item.name}`, item])),
     dialogues: new Map(summary.dialogues.map((item) => [item.id, item.name])),

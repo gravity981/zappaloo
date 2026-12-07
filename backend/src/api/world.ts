@@ -5,9 +5,9 @@ import fp from "fastify-plugin";
 import { z } from "zod";
 import {
   achievementsResponseSchema,
-  achievementTextsRequestSchema,
   collectResponseSchema,
   publicWorldSchema,
+  talkResponseSchema,
   WORLD_ATLAS_INDEX,
   WORLD_LIMITS,
   worldActionRequestSchema,
@@ -202,7 +202,7 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     },
   );
 
-  // Whether a clickable object or an NPC shows its edge indicator and label in the game; live at once.
+  // Whether a clickable object, an NPC or a portal shows its edge indicator and label in the game; live at once.
   app.put(
     "/api/admin/world/objects/:map/:object/indicator",
     {
@@ -299,12 +299,38 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     },
     async (request, reply) => {
       try {
-        const unlocked = world.collect(
-          signedIn(request).user.id,
-          request.params.map,
-          request.params.object,
+        return await reply.send(
+          world.collect(signedIn(request).user.id, request.params.map, request.params.object),
         );
-        return await reply.send({ unlocked });
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // The guest opened an NPC's dialogue (QST-03). Repeating it is harmless: the first talk stays, the last follows.
+  app.post(
+    "/api/world/npcs/:map/:name/talk",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ map: z.string().max(60), name: z.string().max(60) }),
+        body: noBody,
+        response: {
+          200: talkResponseSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          world.talk(signedIn(request).user.id, request.params.map, request.params.name),
+        );
       } catch (error) {
         if (error instanceof WorldObjectError) {
           return reply.status(404).send({ error: { code: error.code, message: error.message } });
@@ -325,31 +351,26 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     (request) => ({ achievements: world.achievements(signedIn(request).user.id) }),
   );
 
-  // The admin's title, text and hint of a set's achievement (ACH-05, audited).
-  app.put(
-    "/api/admin/world/collectibles/:set/achievement",
+  // The picture of an achievement; the version in the address lets the browser keep it (and a new one is a new address).
+  app.get(
+    "/api/achievements/:id/icon",
     {
-      ...admin,
+      preHandler: worldGuestAccess(world),
       schema: {
-        querystring: noQuery,
-        params: z.strictObject({ set: z.string().max(60) }),
-        body: achievementTextsRequestSchema,
-        response: {
-          200: worldCollectiblesAdminSchema,
-          404: worldRefusalSchema.pick({ error: true }),
-        },
+        querystring: z.strictObject({ v: z.string().max(20).optional() }),
+        params: z.strictObject({ id: z.string().max(80) }),
       },
     },
     async (request, reply) => {
-      try {
-        world.setAchievementTexts(request.params.set, request.body, actor(request));
-      } catch (error) {
-        if (error instanceof WorldObjectError) {
-          return reply.status(404).send({ error: { code: error.code, message: error.message } });
-        }
-        throw error;
+      const icon = world.achievementIcon(request.params.id);
+      if (icon === undefined) {
+        return await reply.status(404).send({ error: { code: "no_icon", message: "no picture" } });
       }
-      return await reply.send(world.adminCollectibles());
+      return await reply
+        .header("content-type", icon.mime)
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "private, max-age=31536000, immutable")
+        .send(icon.bytes);
     },
   );
 

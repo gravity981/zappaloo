@@ -298,8 +298,22 @@
   display: flex;
   gap: 0;
   border-bottom: 1.5px solid var(--a-line);
+  /* many tabs scroll sideways instead of shrinking or wrapping (iOS Safari ignores the overflow of
+     a flex row whose items may shrink) */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  /* the buttons' -1.5px margin overlaps the border; the padding keeps that overlap inside the
+     scroll container, which clips at its padding box */
+  padding-bottom: 1.5px;
+}
+:is(.admin, .guest) .subtabs::-webkit-scrollbar {
+  display: none;
 }
 :is(.admin, .guest) .subtabs button {
+  flex: none;
+  white-space: nowrap;
   background: none;
   border: 0;
   padding: 10px 14px;
@@ -1778,6 +1792,57 @@ button {
   border: 1.5px solid #d5d5ce;
   border-radius: 8px;
 }
+/* The guest dialogue (PRES-10, story 6.4h): taller than an NPC dialogue, the photo large. */
+.guest-dialogue {
+  gap: 16px;
+  padding: 16px;
+}
+.guest-dialogue-photo {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  object-fit: cover;
+  background: #e8e8e2;
+  border: 1.5px solid #d5d5ce;
+  border-radius: 12px;
+  color: #6a6a64;
+  font-size: 44px;
+  font-weight: 600;
+}
+.guest-dialogue-text {
+  align-self: center;
+  align-items: flex-start;
+  gap: 6px;
+  padding-bottom: 0;
+}
+.guest-dialogue-text b {
+  font-size: 17px;
+}
+.guest-dialogue-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e8e8e2;
+  font-size: 12px;
+  font-weight: 600;
+}
+.guest-dialogue-greeting {
+  font-size: 15px;
+}
+.guest-dialogue-line {
+  color: #6a6a64;
+}
+@media (max-width: 520px) {
+  .guest-dialogue {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .guest-dialogue-photo {
+    align-self: center;
+  }
+}
 .dialogue-portrait.pixelated {
   image-rendering: pixelated;
 }
@@ -2117,4 +2182,21 @@ button {
   :is(.admin, .guest) .figure:not(:disabled):active .figure-img {
     transform: scale(0.95);
   }
+}
+
+/* A portrait in the admin's lists and in the dialogue editor's picker (CNT-11). */
+.portrait-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  background: #e8e8e2;
+  border: 1.5px solid #d5d5ce;
+  border-radius: 8px;
+}
+.portrait-chip-picture {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 50%;
 }

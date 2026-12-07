@@ -22,7 +22,7 @@ declare global {
                 y: number;
                 moving: boolean;
                 bubble: boolean;
-                pinned: boolean;
+                talking: boolean;
               }[];
               npcs: {
                 name: string;
@@ -34,9 +34,15 @@ declare global {
                 tappable: boolean;
                 bubble: boolean;
               }[];
-              atmosphere: { fog: boolean; clouds: number; birds: number };
+              atmosphere: {
+                banks: number;
+                clouds: number;
+                flyers: number;
+                flight?: { x: number; y: number; path: "level" | "grid" };
+              };
               tileAnimation: { objects: number; frames: number[]; sheetTiles: number };
               walls: number[];
+              background: number;
               special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
               sound: {
                 on: boolean;
@@ -45,11 +51,26 @@ declare global {
                 sounds: { name: string; gain: number; playing: boolean }[];
                 loaded: string[];
                 pickups: number;
+                flyer: { gain: number; playing: boolean };
+              };
+              drawOrder: {
+                player: number;
+                figureBase: number;
+                faces: number[];
+                objects: { id: number; depth: number }[];
+                layers: number[];
               };
               silhouettes: { player: boolean; figures: number; marker: boolean };
             }
           | undefined;
-        renderStack: () => { type: string; depth: number }[];
+        renderStack: () => { type: string; depth: number; width?: number }[];
+        tallTiles: () => {
+          x: number;
+          y: number;
+          top: number;
+          bottom: number;
+          cellBottom: number;
+        }[];
         clickables: () => {
           name: string;
           x: number;
@@ -66,9 +87,12 @@ declare global {
           ax: number;
           ay: number;
           collected: boolean;
+          /** Whether a quest hides it from the guest for now (QST-06). */
+          hidden: boolean;
         }[];
         advance: (ms: number) => void;
         selectSpawn: (mapId: string, spawn: string) => void;
+        setPaused: (paused: boolean) => void;
         setGuides: (guides: {
           collisions: boolean;
           borders: boolean;

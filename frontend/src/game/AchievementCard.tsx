@@ -73,6 +73,7 @@ export default function AchievementCard({
       <div
         className="achievement-card"
         role="dialog"
+        aria-modal="true"
         aria-labelledby="achievement-card-title"
         ref={card}
         tabIndex={-1}

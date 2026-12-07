@@ -397,7 +397,13 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       pictures: {
         "avatar/guests/south.png": rect("atlas/figure-guest-1.png", 1),
         "avatar/guests/walk-south.png": rect("atlas/figure-guest-1.png", 19),
-        "ambient/bird/fly-east.png": { atlas: "atlas/bird-1.png", x: 1, y: 1, width: 8, height: 8 },
+        "ambient/flyers/bird/fly-east.png": {
+          atlas: "atlas/bird-1.png",
+          x: 1,
+          y: 1,
+          width: 8,
+          height: 8,
+        },
         "tilesets/brunnen.png": { atlas: "atlas/tiles-1.png", x: 1, y: 1, width: 32, height: 32 },
       },
       figures: {
@@ -409,9 +415,22 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
           walk: lists("avatar/guests/walk"),
         },
       },
-      bird: {
-        size: { width: 8, height: 8 },
-        flying: { east: ["ambient/bird/fly-east.png"], west: ["ambient/bird/fly-west.png"] },
+      flyers: {
+        // An animated bird, and a still airplane that flies to the west only.
+        bird: {
+          size: { width: 8, height: 8 },
+          east: ["ambient/flyers/bird/fly-east.png"],
+          west: ["ambient/flyers/bird/fly-west.png"],
+          sound: true,
+          soundRadius: 6,
+          soundVolume: 0.5,
+        },
+        airplane: {
+          size: { width: 48, height: 16 },
+          east: [],
+          west: ["ambient/flyers/airplane/west.png"],
+          path: "grid" as const,
+        },
       },
     };
     const world = prepareWorld({
@@ -423,8 +442,8 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
         tileHeight: 32,
         maps: ["courtyard"],
         figures: [{ id: "guest", type: "other", tier: "tier1", metadata: "guests/metadata.json" }],
-        formatVersion: 3,
-        bird: true,
+        formatVersion: 4,
+        flyers: true,
       },
       maps: new Map([["courtyard", map]]),
       atlas,
@@ -434,7 +453,27 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     // The figure and the bird keep their texture keys; no metadata file is needed.
     expect(world.figures[0]?.standing.south).toBe("frame:guest:south.png");
     expect(world.figures[0]?.walk.south).toEqual(["frame:guest:walk-south.png"]);
-    expect(world.bird?.flying.east).toEqual(["frame:$bird:fly-east.png"]);
+    expect(world.flyers).toHaveLength(2);
+    const [airplane, bird] = world.flyers;
+    expect(bird?.flying.east).toEqual(["frame:$flyer/bird:fly-east.png"]);
+    expect(airplane).toEqual({
+      size: { width: 48, height: 16 },
+      flying: { east: [], west: ["frame:$flyer/airplane:west.png"] },
+      path: "grid",
+      soundRadius: 10,
+      soundVolume: 1,
+    });
+    expect(bird?.path).toBe("level");
+    // The bird has a sound (6.4s): a key of its own among the audio files, resolved like them; the airplane is silent.
+    expect(bird?.sound).toBe("ambient/flyers/bird/sound.mp3");
+    expect(airplane?.sound).toBeUndefined();
+    expect(bird?.soundRadius).toBe(6);
+    expect(airplane?.soundRadius).toBe(10);
+    expect(bird?.soundVolume).toBe(0.5);
+    expect(airplane?.soundVolume).toBe(1);
+    expect(world.audio.get("ambient/flyers/bird/sound.mp3")).toBe(
+      "/w/ambient/flyers/bird/sound.mp3",
+    );
     // Packed pictures are frames of their pages; the pages they use are loaded, an unused one is not.
     expect(world.atlases.frames.get("frame:guest:walk-south.png")).toEqual({
       texture: "atlas:atlas/figure-guest-1.png",
@@ -452,7 +491,12 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(world.atlases.pages.get("atlas:atlas/tiles-1.png")).toBe("/w/atlas/tiles-1.png");
     // A sheet and a picture the index does not list stay single files.
     expect(world.images.get("tileset:boden")).toBe("/w/tilesets/boden.png");
-    expect(world.images.get("frame:$bird:fly-west.png")).toBe("/w/ambient/bird/fly-west.png");
+    expect(world.images.get("frame:$flyer/bird:fly-west.png")).toBe(
+      "/w/ambient/flyers/bird/fly-west.png",
+    );
+    expect(world.images.get("frame:$flyer/airplane:west.png")).toBe(
+      "/w/ambient/flyers/airplane/west.png",
+    );
     expect(world.images.has("frame:guest:south.png")).toBe(false);
     expect(world.images.has("tileset:brunnen")).toBe(false);
   });

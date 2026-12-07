@@ -123,7 +123,7 @@ describe("setting a password with a link", () => {
       await screen.findByRole("heading", { name: "Neues Passwort festlegen" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Mit dem neuen Passwort loggst du dich ab jetzt ein."),
+      screen.getByText("Mit dem neuen Passwort loggst du dich anschliessend ein."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Dein Benutzername/)).not.toBeInTheDocument();
   });
@@ -376,7 +376,7 @@ describe("email and account self-service", () => {
     });
   });
 
-  it("[ACC-16] the profile tells that a verified address also signs in", async () => {
+  it("[ACC-16] the profile shows that the address is verified", async () => {
     fakeBackend({
       "GET /api/session": () => ({
         status: 200,
@@ -387,9 +387,7 @@ describe("email and account self-service", () => {
       }),
     });
     renderAt("/profile");
-    expect(
-      await screen.findByText("Die Adresse ist bestätigt. Du kannst dich damit auch einloggen."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Die Adresse ist bestätigt.")).toBeInTheDocument();
   });
 
   it("[ACC-12] deletes the account after the password and signs the user out", async () => {

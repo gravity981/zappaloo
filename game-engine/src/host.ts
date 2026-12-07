@@ -52,8 +52,12 @@ export interface GameState {
   guests: GuestState[];
   /** The NPCs of this map (test hook, GAME-36). */
   npcs: NpcState[];
-  /** The effects of the map: whether it has fog, how many cloud shadows and how many birds are there (test hook, GAME-31 – GAME-34). */
-  atmosphere: { fog: boolean; clouds: number; birds: number };
+  /** The effects of the map: how many cloud-bank puffs, how many cloud shadows and how many flyers are there (test hook, GAME-31 – GAME-34). */
+  atmosphere: {
+    clouds: number;
+    flyers: number;
+    flight?: { x: number; y: number; path: "level" | "grid" };
+  };
   /** The silhouettes that show behind objects: the player's, how many figures' in all, the target marker's (test hook, GAME-42). */
   silhouettes: { player: boolean; figures: number; marker: boolean };
   /** The animated tile objects of this map and the frame each shows now (test hook, GAME-35). */
@@ -61,6 +65,8 @@ export interface GameState {
   /** The cloud objects and rings of this map, how far each is from its place and how many ring sparkles appeared (test hook, GAME-46). */
   /** How much of the marker of each marked wall shows now, from 0 to 1 (test hook, GAME-49). */
   walls: number[];
+  /** The camera background as 0xRRGGBB: the mist colour on every map, GAME-55 (test hook). */
+  background: number;
   special: { rings: number; clouds: number; offsets: number[]; sparkles: number };
   /** The sound: the guest's choice, whether it is heard, the music and each sound's gain (test hook, GAME-48). */
   sound: SoundState;
@@ -95,6 +101,11 @@ export interface GameHost {
   onEntered?: () => void;
   /** The player activated a clickable object; the host runs the action (overlay, reading panel, dialogue). */
   onActivate?: (activation: GameActivation) => void;
+  /**
+   * The player tapped the speech bubble of a guest figure, or the figure while its bubble is open (PRES-10, story 6.4h).
+   * The host shows the guest dialogue and tells the engine with `setGameGuestDialogue`; the engine does not show it.
+   */
+  onGuestTalk?: (guest: GuestFigure) => void;
   /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
   onCollect?: (collection: GameCollection) => void;
   /**
@@ -115,8 +126,6 @@ export interface GameTexts {
   mapLoadingSteps?: readonly string[];
   /** The playful texts of the start screen (GAME-43), one per step of the loading; without them only the bar shows. */
   loadingSteps?: readonly string[];
-  /** The name of the cross of a pinned speech bubble, for screen readers (PRES-10). */
-  closeBubble?: string;
   /** The greeting of a guest who wrote none (PRES-10), e.g. "Hallo 🙂". */
   defaultGreeting?: string;
 }

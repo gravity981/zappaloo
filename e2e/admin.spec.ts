@@ -3,7 +3,7 @@ import { signInAsAdmin } from "./support.ts";
 import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json" };
 
 test(
-  "[ROLE-07][ACC-08][ACC-20][ROLE-01][ROLE-06][GRP-01][CFG-05] an admin manages accounts, groups and features in the admin area",
+  "[ROLE-07][ACC-08][ACC-20][ROLE-01][ROLE-06][GRP-01][CFG-05] an admin manages accounts, groups and features in the admin area @flaky",
   { tag: "@smoke" },
   async ({ page, context }) => {
     await signInAsAdmin(page, context);

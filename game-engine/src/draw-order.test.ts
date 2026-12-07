@@ -231,3 +231,46 @@ describe("the draw order (GAME-19)", () => {
     expect(figureBounds({ x: 100, y: 200 }, 64)).toEqual({ x: 68, y: 136, width: 64, height: 68 });
   });
 });
+
+describe("faces sorted with the objects (MAP-37)", () => {
+  // A rock face whose paint ends at y = 200 (its guide) and reaches up to y = 72.
+  const face = {
+    face: true,
+    depth: 200,
+    line: [
+      { x: 0, y: 200 },
+      { x: 64, y: 200 },
+    ],
+    bounds: { x: 0, y: 72, width: 64, height: 128 },
+  };
+
+  it("[MAP-37] a figure behind the face's guide is drawn under the face, one in front of it over the face", () => {
+    expect(figureDepth({ x: 32, y: 150 }, [face], TILE_WIDTH)).toBeLessThan(face.depth);
+    expect(figureDepth({ x: 32, y: 230 }, [face], TILE_WIDTH)).toBeGreaterThan(face.depth);
+  });
+
+  it("[MAP-37] a figure between a face and a prop in front of it is sorted by their guides, like objects", () => {
+    // The prop stands in front of the face (its foot at 230); the figure at 215 is behind the prop and in front of the face.
+    const prop = {
+      depth: 230,
+      line: [
+        { x: 0, y: 230 },
+        { x: 64, y: 230 },
+      ],
+      bounds: face.bounds,
+    };
+    const depth = figureDepth({ x: 32, y: 215 }, [face, prop], TILE_WIDTH);
+    expect(depth).toBeGreaterThan(face.depth);
+    expect(depth).toBeLessThan(prop.depth);
+  });
+
+  it("[MAP-37] the depth of the sort pass is added to the figure's", () => {
+    expect(figureDepth({ x: 32, y: 230 }, [face], TILE_WIDTH, 5000)).toBe(
+      5000 + figureDepth({ x: 32, y: 230 }, [face], TILE_WIDTH),
+    );
+  });
+
+  it("[MAP-37] a face away from the figure's picture takes no part", () => {
+    expect(figureDepth({ x: 500, y: 150 }, [face], TILE_WIDTH)).toBe(150);
+  });
+});

@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
 import { rsvpStateSchema } from "@zappaloo/shared";
+import type { GuestFigure } from "@zappaloo/shared";
 import AvatarEditor from "../avatar/AvatarEditor.tsx";
 import { apiRequest } from "../app/api.ts";
 import { useFeature } from "../app/event.ts";
@@ -16,6 +17,7 @@ import { unlockGameSound } from "@zappaloo/game-engine/sound";
 import GameBar from "../game/GameBar.tsx";
 import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-preference.ts";
 import DialogueBox from "../game/DialogueBox.tsx";
+import GuestDialogue from "../game/GuestDialogue.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import type { Overlay } from "../game/GameOverlay.tsx";
@@ -84,6 +86,8 @@ export default function GamePage() {
   const [overlay, setOverlay] = useState<Overlay>();
   /** The id of the dialogue an NPC or object shows in the dialogue box (CNT-02), if one is open. */
   const [dialogue, setDialogue] = useState<string>();
+  /** The guest whose dialogue is open: a tap on their speech bubble (PRES-10, story 6.4h). The game is not paused. */
+  const [guestDialogue, setGuestDialogue] = useState<GuestFigure>();
   /** The welcome dialogue (GAME-17) waits here from the end of the first entry until nothing else is open. */
   const [welcomePending, setWelcomePending] = useState(false);
   /** The game is entered: its loading screens are gone and the flash of the entry has played (GAME-17, GAME-30). */
@@ -192,6 +196,8 @@ export default function GamePage() {
                   section: ACHIEVEMENTS_SECTION,
                 });
               }}
+              talkingGuest={guestDialogue?.id}
+              onGuestTalk={setGuestDialogue}
               onActivate={(activation) => {
                 // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
                 if (activation.action.kind === "dialog") {
@@ -205,6 +211,14 @@ export default function GamePage() {
               }}
             />
           </Suspense>
+          {guestDialogue !== undefined && shownDialogue === undefined && (
+            <GuestDialogue
+              guest={guestDialogue}
+              onClose={() => {
+                setGuestDialogue(undefined);
+              }}
+            />
+          )}
           {shownDialogue !== undefined && (
             <DialogueBox
               id={shownDialogue}

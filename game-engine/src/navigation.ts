@@ -22,7 +22,7 @@ const SAMPLE_STEP = 2;
 
 /**
  * The distance between the samples of the check of a step between two neighbouring cells, in pixels. The avatar's
- * footprint is at least 6.4 px across, so the footprints of samples 4 px apart overlap and a thin wall between two
+ * footprint is at least 6.4 px across, so the footprints of samples 2 px apart overlap and a thin wall between two
  * cell centres cannot slip through.
  */
 const STEP_SAMPLE = 2;

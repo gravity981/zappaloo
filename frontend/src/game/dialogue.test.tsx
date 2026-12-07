@@ -197,12 +197,12 @@ describe("the dialogue box", () => {
   });
 
   it("[CNT-08] the portrait is shown on the left from the portrait route, with its version; small pictures are not smoothed", async () => {
-    backend(dialogue({ portrait: 1234 }));
+    backend(dialogue({ portrait: { id: 7, version: 1234 } }));
     render(<DialogueBox id="pfarrer" onClose={vi.fn()} />);
     const box = await screen.findByTestId("dialogue-box");
     const picture = box.querySelector("img");
     if (picture === null) throw new Error("no portrait");
-    expect(picture).toHaveAttribute("src", "/api/dialogues/pfarrer/portrait?v=1234");
+    expect(picture).toHaveAttribute("src", "/api/portraits/7/picture?v=1234");
     expect(box.firstElementChild).toBe(picture);
     // A picture of 64 pixels is pixel art.
     Object.defineProperty(picture, "naturalWidth", { value: 64, configurable: true });

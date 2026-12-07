@@ -1,7 +1,7 @@
 // Erlebniswelt › Dialoge (CNT-02, CNT-03, CNT-08, CNT-09): the list, the editor with the greeting and the lines, the
-// preview, the portrait, the id that is made from the name and shown read-only, and deleting only by a long press and
+// preview, the portrait picked from the library, the id that is made from the name and shown read-only, and deleting only by a long press and
 // never while an object shows the dialogue.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
 import { anna, event, fakeBackend, hold, renderAt, user } from "../test/backend.tsx";
@@ -21,7 +21,7 @@ interface Fixture {
   npcName: string;
   greeting: string;
   lines: string[];
-  portrait: number | null;
+  portraitId: number | null;
   usedBy: { map: string; mapName: string | null; object: string; label: string | null }[];
 }
 
@@ -30,7 +30,7 @@ const pfarrer: Fixture = {
   npcName: "Pfarrer Keller",
   greeting: "Grüss Gott!",
   lines: ["Grüss Gott!", "Die Trauung beginnt um **14:00**.", "Bis gleich!"],
-  portrait: null,
+  portraitId: null,
   usedBy: [{ map: "kirche", mapName: "Kirche & Garten", object: "pfarrer", label: "Pfarrer" }],
 };
 const koch: Fixture = {
@@ -38,7 +38,7 @@ const koch: Fixture = {
   npcName: "Koch",
   greeting: "",
   lines: ["Hunger?", "Es gibt Fondue."],
-  portrait: null,
+  portraitId: null,
   usedBy: [],
 };
 
@@ -47,7 +47,7 @@ const summary = (item: Fixture) => ({
   npcName: item.npcName,
   greeting: item.greeting,
   lines: item.lines.length,
-  portrait: item.portrait !== null,
+  portrait: item.portraitId === null ? null : { id: item.portraitId, name: "Pfarrer" },
   usedBy: item.usedBy,
 });
 
@@ -62,6 +62,15 @@ function backend(extra: Record<string, () => { status: number; body?: unknown }>
     "GET /api/admin/dialogues": () => ({
       status: 200,
       body: { dialogues: [summary(koch), summary(pfarrer)] },
+    }),
+    "GET /api/admin/portraits": () => ({
+      status: 200,
+      body: {
+        portraits: [
+          { id: 3, name: "Koch", version: 1000, usedBy: [] },
+          { id: 5, name: "Pfarrer", version: 2000, usedBy: [] },
+        ],
+      },
     }),
     "GET /api/admin/dialogues/pfarrer": () => ({ status: 200, body: pfarrer }),
     "GET /api/admin/dialogues/koch": () => ({ status: 200, body: koch }),
@@ -99,7 +108,7 @@ describe("the editor", () => {
     expect(id).toHaveAttribute("readonly");
     expect(
       screen.getByText(
-        "Wird beim Anlegen aus dem Namen gebildet und ändert sich nicht. In Tiled als contentId = pfarrer.",
+        "Wird beim Anlegen aus dem Namen gebildet und bleibt gleich. In Tiled: contentId = pfarrer.",
       ),
     ).toBeVisible();
     expect(screen.getByLabelText(/Begrüssung/)).toHaveValue("Grüss Gott!");
@@ -137,6 +146,7 @@ describe("the editor", () => {
         npcName: "Chefkoch",
         greeting: "Hallo, Hunger?",
         lines: ["Es gibt Fondue.", "Hunger?", "Guten Appetit!"],
+        portraitId: null,
       });
     });
     expect(calls.find((call) => call.method === "PUT")?.path).toBe("/api/admin/dialogues/koch");
@@ -148,7 +158,7 @@ describe("the editor", () => {
     expect(screen.getByRole("button", { name: "Zeile 1 entfernen" })).toBeDisabled();
   });
 
-  it("[CNT-02][CNT-09] a new dialogue has no id field to fill in; its portrait comes after the first saving, and saving sends the name, the greeting and the lines", async () => {
+  it("[CNT-02][CNT-09] a new dialogue has no id field to fill in; saving sends the name, the greeting, the lines and the portrait (none)", async () => {
     const calls = backend({
       "POST /api/admin/dialogues": () => ({
         status: 201,
@@ -161,11 +171,12 @@ describe("the editor", () => {
     });
     await openTab();
     user.click(await screen.findByRole("button", { name: "+ Dialog" }));
-    expect(
-      await screen.findByText("Das Bild kannst du nach dem ersten Speichern hochladen."),
-    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: "kein Porträt" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     // The id is made from the name when the dialogue is saved: there is nothing to type.
-    expect(screen.getByText("Wird beim Anlegen aus dem Namen gebildet.")).toBeVisible();
+    expect(screen.getByText("Wird aus dem Namen gebildet.")).toBeVisible();
     expect(screen.queryByLabelText(/Kennung/)).toBeNull();
     expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
     user.type(screen.getByLabelText("Name der Figur"), "Braut");
@@ -177,6 +188,7 @@ describe("the editor", () => {
         npcName: "Braut",
         greeting: "Ich freue mich!",
         lines: ["Ja, ich will!"],
+        portraitId: null,
       });
     });
     // From then on it is edited under its id, which is shown read-only.
@@ -194,46 +206,50 @@ describe("the editor", () => {
   });
 });
 
-describe("the portrait (CNT-08)", () => {
-  it("[CNT-08] a portrait is uploaded as its own bytes with its type and shown from its version, and can be removed", async () => {
+describe("the portrait (CNT-08, CNT-11)", () => {
+  it("[CNT-11] the editor offers the portraits of the library and «kein Porträt», shows the one the dialogue has, and saving sends the pick", async () => {
     const calls = backend({
-      "PUT /api/admin/dialogues/koch/portrait": () => ({
-        status: 200,
-        body: { ...koch, portrait: 77 },
-      }),
-      "DELETE /api/admin/dialogues/koch/portrait": () => ({ status: 200, body: koch }),
+      "PUT /api/admin/dialogues/koch": () => ({ status: 200, body: { ...koch, portraitId: 5 } }),
     });
     await openTab();
     user.click(await screen.findByRole("button", { name: "Dialog Koch bearbeiten" }));
-    const input = await screen.findByLabelText("Bild der Figur auswählen");
-    const file = new File([new Uint8Array([1, 2, 3])], "koch.png", { type: "image/png" });
-    fireEvent.change(input, { target: { files: [file] } });
+    const group = await screen.findByRole("group", { name: "Porträt" });
+    const chips = within(group).getAllByRole("button");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Koch", "Pfarrer", "kein Porträt"]);
+    // Pictures come from the portraits' addresses, with their versions.
+    expect(group.querySelector("img")).toHaveAttribute("src", "/api/portraits/3/picture?v=1000");
+    expect(within(group).getByRole("button", { name: "kein Porträt" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // There is no upload in the editor (decided 2026-12-02).
+    expect(screen.queryByLabelText("Bild der Figur auswählen")).toBeNull();
+    user.click(within(group).getByRole("button", { name: "Pfarrer" }));
+    expect(within(group).getByRole("button", { name: "Pfarrer" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => {
-      expect(calls.find((call) => call.path === "/api/admin/dialogues/koch/portrait")?.method).toBe(
-        "PUT",
-      );
-    });
-    expect(calls.find((call) => call.method === "PUT")?.contentType).toBe("image/png");
-    const card = screen.getByText("Bild der Figur").closest("div") as HTMLElement;
-    await waitFor(() => {
-      expect(card.querySelector("img")).toHaveAttribute("src", "/api/dialogues/koch/portrait?v=77");
-    });
-    user.click(screen.getByRole("button", { name: "Bild entfernen" }));
-    await waitFor(() => {
-      expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({ portraitId: 5 });
     });
   });
 
-  it("[CNT-08] a file that is no JPEG, PNG or WebP is refused in the browser, nothing is sent", async () => {
-    const calls = backend();
+  it("[CNT-11] a dialogue that has a portrait shows it as picked", async () => {
+    backend({
+      "GET /api/admin/dialogues/koch": () => ({ status: 200, body: { ...koch, portraitId: 3 } }),
+    });
     await openTab();
     user.click(await screen.findByRole("button", { name: "Dialog Koch bearbeiten" }));
-    const input = await screen.findByLabelText("Bild der Figur auswählen");
-    fireEvent.change(input, {
-      target: { files: [new File(["x"], "koch.gif", { type: "image/gif" })] },
-    });
-    expect(await screen.findByRole("alert")).toHaveTextContent("JPEG, PNG oder WebP");
-    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+    const group = await screen.findByRole("group", { name: "Porträt" });
+    expect(within(group).getByRole("button", { name: "Koch" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(group).getByRole("button", { name: "kein Porträt" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 });
 

@@ -37,7 +37,6 @@ export default function GameBar({
         <button
           type="button"
           className="game-bar-sound"
-          aria-pressed={sound}
           aria-label={t(sound ? "game.soundOff" : "game.soundOn")}
           title={t(sound ? "game.soundOff" : "game.soundOn")}
           onClick={onSound}

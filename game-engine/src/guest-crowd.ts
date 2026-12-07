@@ -1,14 +1,15 @@
 // The wandering guest figures of one map as the scene draws them (PRES-01, PRES-02, PRES-08): a sprite with the
 // walk animation, the shadow of the player's figure (GAME-28) and a name tag above the head. The figures are
 // simulated on this device only. A guest near the player stands still, turns to them and opens a speech bubble
-// (PRES-10); a click or tap pins the bubble until its cross closes it. Which bubbles are open is decided by the
-// bubble board (bubble-board.ts), together with the NPCs' bubbles.
+// (PRES-10); a click or tap on the bubble opens the guest dialogue (story 6.4h). Which bubbles are open is decided by
+// the bubble board (bubble-board.ts), together with the NPCs' bubbles.
 import { gameRandom } from "./random.ts";
 import Phaser from "phaser";
 import type { GuestFigure } from "@zappaloo/shared";
 import { playerCollisionEllipse, walkable } from "./collision.ts";
 import { figureDepth } from "./draw-order.ts";
-import { SHADOW_DEPTH_BELOW, figureShadow } from "./figure-shadow.ts";
+import { figureFeetOffset } from "./figure-feet.ts";
+import { SHADOW_DEPTH_BELOW, figureShadow, figureShadowSpec } from "./figure-shadow.ts";
 import { walkFrameIndex } from "./figures.ts";
 import type { Point } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
@@ -37,9 +38,9 @@ export interface GuestState {
   x: number;
   y: number;
   moving: boolean;
-  /** Whether its speech bubble is open, and pinned (test hook). */
+  /** Whether its speech bubble is open, and whether its guest dialogue is (test hook). */
   bubble: boolean;
-  pinned: boolean;
+  talking: boolean;
 }
 
 interface Member {
@@ -63,6 +64,7 @@ export class GuestCrowd {
   readonly #members: Member[] = [];
   readonly #board: BubbleBoard | undefined;
   readonly #photoOf: ((guest: GuestFigure) => string | undefined) | undefined;
+  readonly #onTalk: ((guest: GuestFigure) => void) | undefined;
 
   constructor(
     scene: Phaser.Scene,
@@ -74,7 +76,9 @@ export class GuestCrowd {
     ratio: () => number,
     board?: BubbleBoard,
     photoOf?: (guest: GuestFigure) => string | undefined,
+    onTalk?: (guest: GuestFigure) => void,
   ) {
+    this.#onTalk = onTalk;
     this.#board = board;
     this.#photoOf = photoOf;
     this.#map = map;
@@ -141,7 +145,7 @@ export class GuestCrowd {
       y: Math.round(wanderer.position.y),
       moving: wanderer.moving,
       bubble: this.#board?.isOpen(guest.id) ?? false,
-      pinned: this.#board?.isPinned(guest.id) ?? false,
+      talking: this.#board?.isTalking(guest.id) ?? false,
     }));
   }
 
@@ -160,7 +164,18 @@ export class GuestCrowd {
         line: guest.line ?? undefined,
       },
       photo: guest.photo === null ? undefined : this.#photoOf?.(guest),
+      onTap: () => {
+        this.#onTalk?.(guest);
+      },
     }));
+  }
+
+  /** The guest whose bubble is open and whose figure stands at this point of the map: a tap on it opens the dialogue. */
+  talkableAt(point: Point): GuestFigure | undefined {
+    return this.#members.find(
+      ({ guest, sprite }) =>
+        this.#board?.isOpen(guest.id) === true && sprite.getBounds().contains(point.x, point.y),
+    )?.guest;
   }
 
   /**
@@ -214,9 +229,19 @@ export class GuestCrowd {
     const ratio = this.#ratio();
     const at = playerSpritePosition(wanderer.position, this.#zoom, ratio);
     sprite.setPosition(at.x, at.y);
-    const depth = figureDepth(wanderer.position, map.occluders, map.size.width);
+    const depth = figureDepth(wanderer.position, map.occluders, map.size.width, map.figureBase);
     sprite.setDepth(depth);
-    const ground = figureShadow(wanderer.position, map.size.width, this.#zoom, ratio);
+    const ground = figureShadow(
+      wanderer.position,
+      map.size.width,
+      this.#zoom,
+      ratio,
+      figureShadowSpec(
+        figure,
+        wanderer.direction,
+        figureFeetOffset(sprite.scene, figure, wanderer.direction),
+      ),
+    );
     shadow
       .setPosition(ground.x, ground.y)
       .setSize(ground.width, ground.height)
