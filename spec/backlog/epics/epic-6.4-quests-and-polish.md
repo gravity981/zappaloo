@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Quests (v4.0.0) | 6.3 | `feature/epic-6.4-quests-and-polish` |
+| done | Quests (v4.0.0) | 6.3 | `feature/epic-6.4-quests-and-polish` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -443,7 +443,7 @@ World format 4 (decision 24). Replaces the depth band of MAP-37 before v4.0.0 is
 Requirements: none new (MAP-37 changed, its decision paragraph in 14.4 rewritten).
 Re-verified: GAME-19, GAME-42, GAME-54, MAP-18, MAP-35.
 
-### Story 6.4u – Fixes from the review of epic 6.4
+### Story 6.4u – Fixes from the review of epic 6.4 — Done (2026-12-07)
 
 Added 2026-12-06 at the project owner's request, from the review of the epic on the same day (read-only; three reviewers for quests and achievements, world format 4 and the engine, and the website polish; the high and the main medium findings were checked in the code). The finding codes (W1, Q1, …) are the review's.
 
@@ -535,3 +535,69 @@ Written at the project owner's request before the fix story 6.4u is built. The e
 - The terrain levels (6.4t) are the newest and largest engine change, checked on the test world only; the world project's maps need the layer changes before the release.
 - `achievement_texts` must be dropped by a later story once a release has run the step (tracked by 6.4u).
 - Nothing refined depends on 6.4 alone: epic 8 also needs epic 7 (open), so no epic becomes ready.
+
+### Epic report (2026-12-07)
+
+**Summary:** Guests get quests: series of stages with tasks in the game world (pick up collectibles, talk to NPCs), NPCs whose dialogue follows the guest's stage, hidden items that appear as the quest goes on, and an achievement as reward from a new achievements editor. The world package is format version 4 only: tall terrain tiles for cliffs, terrain levels drawn in the order of the layers, flyers along the grid with an optional sound, figure shadows by body, and cloud banks at the ends of cliffs. The review fixes of story 6.4u are in: the sort passes, the front-cliff rule, the editor warning for talks that show no dialogue, the pointer cancel of the steering, and the test fixes.
+
+**Stories:**
+
+- 6.4a Talks and quest progress on the server – changed (the mark "after the others" was replaced by stages in 6.4b; stored completion added as a follow-up).
+- 6.4b Quest editor in Erlebniswelt – done (with the reset per guest, QST-07).
+- 6.4c Quest-driven dialogues in the game – done (with the stored stage, decision 16, and the precedence of decision 17).
+- 6.4d Achievements editor and quest achievements – split into 6.4d.1 – 6.4d.3.
+- 6.4d.1 Achievements with a trigger, migrated from the sets – done (a data step set-achievements instead of an SQL migration).
+- 6.4d.2 The achievements editor – changed (achievement_texts is kept, not dropped, so an update from v3.0.0 keeps the admin's texts; a later release drops it, see the roadmap notes).
+- 6.4d.3 Quest achievements – done.
+- 6.4e Game robustness after the 6.2 review – done.
+- 6.4f World format 4 – split into 6.4f.1 – 6.4f.4.
+- 6.4f.1 Format 4 with tall terrain tiles – done.
+- 6.4f.2 Flyers – done.
+- 6.4f.3 Figure shadows by body and offset – done.
+- 6.4f.4 Handover for the world project – done (outside the repository).
+- 6.4g Portrait library – done.
+- 6.4h Guest dialogue instead of a pinned bubble – done.
+- 6.4i RSVP "Sonstiges" – done (the remarks moved into step 3, asked by the project owner).
+- 6.4j Instruction texts reviewed by the project owner – done.
+- 6.4k Link preview – done.
+- 6.4l App name for the home screen – done.
+- 6.4m Hold to steer – done.
+- 6.4n Portal indicators and sections – done.
+- 6.4o Flyers along the grid, larger animated still flyers – done.
+- 6.4p Cloud banks at the ends of cliffs – done.
+- 6.4q Border marked, fog removed, mist background – done.
+- 6.4r Cells kept free of cloud banks – done.
+- 6.4s Flyers can have a sound – done.
+- 6.4t Terrain levels in the order of the layers – done.
+- 6.4u Fixes from the review of epic 6.4 – done (2026-12-07): the findings of the review as listed in the story, each as its own commit.
+
+**Requirements:** the 21 requirements of this epic are implemented, all with passing tests (requirement report). Overall: 286 of 345 active requirements implemented; 59 not yet implemented (listed in test-strategy.md 5). Eleven implemented requirements show an error in the report, all from the deployment results (see Tests).
+
+**Tests:**
+
+- Unit and integration (Vitest, full run on 2026-12-07 after the last fix): 2195 tests in 211 files, all passed.
+- End-to-end (Playwright, full run without the @flaky tests): 100 passed, 33 skipped (the flaky ones, below), 0 failed.
+- End-to-end, @flaky tests (npm run test:e2e:flaky): 37 results, all passed. Nine tests carry the tag, each with a row in test-strategy 8.8: GAME-10/03/30 (game), ACC-14 (accounts, desktop-webkit) and ROLE-07 (admin, mobile-ios). The last two were added in 6.4u: they failed once in a full run under load and passed alone.
+- npm run lint and npm run typecheck: passed. Lint needs a larger Node heap on this machine (NODE_OPTIONS=--max-old-space-size=6144); the default heap ran out on the whole repository.
+- npm run req-report: 11 errors, all from reports/vitest-deploy.json (17 Nov 2026). That file is only produced on CI (npm run test:deploy does not run in the devcontainer), so the errors are the known stale results, not failures of this epic.
+- Manual checks: none run in this story. Open (see 5 of test-strategy): GAME-52/GAME-53 and GAME-54/GAME-55 on an iPhone, WEB-16 in WhatsApp on staging, PWA-08 "Zum Home-Bildschirm".
+
+**Spec changes and deviations:**
+
+- Q1 (story 6.4u): QST-06, 3.10 and decision 11 describe what was built: the map files keep hidden collectibles, the server lists them as hidden and refuses a find.
+- Q4: a talk task to an NPC that shows no dialogue at its stage is marked in the editor (not refused); the server says which NPCs show a dialogue (the dialogue flag of the quest choices).
+- W2: a face layer has no foot cloud bank; the validator refuses it (MAP-37). The test world's front cliff is no longer a face (the rear cliff fels-hinten gives the faces); the garden e2e test of MAP-37 is adapted.
+- W4, W5, W6, W13, W14: 14.4, the layer-order paragraph, the silhouette paragraph (no fog, GAME-33 withdrawn), the origin note of MAP-37 and GAME-34 (no flyers and no flyer sound with reduced motion).
+- Decision numbering: the second decisions 15 and 16 of this file (flyers, figure body) are 15a and 16a; their references follow.
+- MAP-20 in test-strategy: the platform reads format 4 only. ACH-05 and GAME-33 are on the withdrawn list. ACH-06: unlocked achievements first, then the locked ones in the admin's order.
+- Portals in GET /api/admin/world/objects carry showIndicator; RSVP step 3 holds the Anmerkungen (RSVP-20).
+
+**Remaining requirements by epic** (requirement report): epic 1 – 1; epic 7 – 14; epic 8 – 2; epic 9 – 31; epic 10 – 7; epic 11 – 1; epic 12 – 3. Total 59.
+
+**Waiting on the project owner:** the release of format 4 as v4.0.0 (the epic's release point); the four device or staging checks above; the decision to drop achievement_texts in a later release (roadmap note), after a release has run set-achievements.
+
+**Risks and notes:**
+
+- Epic 7 is still open; epic 8 depends on 6.4 and 7, so nothing becomes ready from this epic.
+- Commit d41ad2c is titled test: but also holds spec edits (the withdrawn list and the flaky row in test-strategy); the message does not show that.
+- The deployment results file is from 17 Nov 2026; the deploy test must run on CI before the release.
