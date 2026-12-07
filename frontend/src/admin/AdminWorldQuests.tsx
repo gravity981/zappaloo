@@ -39,6 +39,7 @@ interface StageDraft {
 }
 /** A row of the stage dialogues: "nicht begonnen", a stage by its key, or "abgeschlossen". */
 type RowKey = "start" | number | "done";
+const START_ROW: RowKey = "start";
 interface Draft {
   title: string;
   /** The start NPC as `<map>/<object>`; null for "Sofort aktiv", "" while none is picked. */
@@ -635,7 +636,7 @@ function QuestEditor({
             {npcMissing(draft.start) && (
               <span className="tag warn">{t("admin.world.quests.missing")}</span>
             )}
-            {noDialogue("start", draft.start) && (
+            {noDialogue(START_ROW, draft.start) && (
               <>
                 <span className="tag warn">{t("admin.world.quests.noDialogue")}</span>
                 <span className="hint">{t("admin.world.quests.noDialogueHint")}</span>
