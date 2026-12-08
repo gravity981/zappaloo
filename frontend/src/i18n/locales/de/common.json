@@ -1278,7 +1278,7 @@
       "title": "Deine Anmeldung",
       "notAnswered": "Du hast noch nicht geantwortet.",
       "apply": "Jetzt anmelden",
-      "closedContact": "Die Frist ist vorbei. Für Änderungen melde dich bei uns (Kontakt oben)."
+      "closedContact": "Die Frist ist vorbei. Für Änderungen melde dich bei uns."
     },
     "username": "Benutzername: {{username}}",
     "displayName": "Anzeigename",
@@ -1392,8 +1392,8 @@
     "step": "Schritt {{current}} von {{total}}",
     "loadFailed": "Die Anmeldung konnte nicht geladen werden.",
     "greeting": "Feierst du mit uns, {{name}}?",
-    "help": "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
-    "helpShort": "Bitte teile uns mit, ob du mit uns feiern kannst.",
+    "help": "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
+    "helpShort": "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst.",
     "attendanceOnce": "Kommst du?",
     "yes": "Ja",
     "no": "Nein",

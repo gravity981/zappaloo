@@ -1171,12 +1171,12 @@ add({
   ],
   render: (v) => v === "per" ? flow("Anmeldung", 1, 3, `
     <h1 class="m-h1">Feierst du mit uns, Erika?</h1>
-    <p class="m-muted">Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am <b>1. Mai 2027</b> möglich.</p>
+    <p class="m-muted">Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am <b>1. Mai 2027</b> möglich.</p>
     ${partsBlock([0, 0, 0, -1])}
     <b class="sm">Mia Huber</b>
     ${partsBlock([0, 0, 0, -1])}`, `<button class="m-btn ghost" data-go="waiting">Später</button><button class="m-btn" data-go="rsvp-people">Weiter</button>`, "waiting", true) : flow("Anmeldung", 1, 3, `
     <h1 class="m-h1">Feierst du mit uns, Erika?</h1>
-    <p class="m-muted">Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am <b>1. Mai 2027</b> möglich.</p>
+    <p class="m-muted">Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am <b>1. Mai 2027</b> möglich.</p>
     <div class="m-card"><div class="m-row2"><b class="grow" style="flex:1">Erika Huber</b><span class="m-tag">Du</span></div>${seg(["Ja", "Nein"], 0)}
       <span class="m-hint">${PROGRAM_ITEMS.map(([n]) => n).join(" · ")}</span></div>
     <div class="m-card"><b>Mia Huber</b>${seg(["Ja", "Nein"], 0)}
@@ -1315,7 +1315,7 @@ add({
       <div class="m-stack">
         <div class="m-card"><b>Figur</b><div class="m-row2"><div class="m-avatar-stage" style="padding:8px"><canvas data-avatar="me" data-p="5"></canvas></div><button class="m-btn soft sm" data-go="onboard-avatar">Avatar bearbeiten</button></div>
           <span class="m-hint">Andere Gäste sehen deine Figur in der Erlebniswelt herumspazieren.</span></div>
-        <div class="m-card" id="anmeldung"><b>Deine Anmeldung</b>${rsvpSummaryCards()}<div class="m-card flat" data-contact><div class="m-md sm"><b>Fragen? Melde dich bei uns</b><br>Lea: 079 123 45 67 · Jonas: <a>jonas@example.ch</a><br>Trauzeugin Sara: 078 765 43 21</div></div>${v === "rsvp-closed" ? `<div class="m-card flat sm">${ic("lock")} Die Frist ist vorbei. Für Änderungen melde dich bei uns (Kontakt oben).</div>` : `<span class="m-hint">Änderbar bis 1. Mai 2027.</span><button class="m-btn soft sm" style="align-self:flex-start" data-go="rsvp-parts">Ändern</button>`}</div>
+        <div class="m-card" id="anmeldung"><b>Deine Anmeldung</b>${rsvpSummaryCards()}<div class="m-card flat" data-contact><div class="m-md sm"><b>Fragen? Melde dich bei uns</b><br>Lea: 079 123 45 67 · Jonas: <a>jonas@example.ch</a><br>Trauzeugin Sara: 078 765 43 21</div></div>${v === "rsvp-closed" ? `<div class="m-card flat sm">${ic("lock")} Die Frist ist vorbei. Für Änderungen melde dich bei uns.</div>` : `<span class="m-hint">Änderbar bis 1. Mai 2027.</span><button class="m-btn soft sm" style="align-self:flex-start" data-go="rsvp-parts">Ändern</button>`}</div>
         ${v === "no-achievements" || v === "world-off" ? "" : achievementsSection()}
         <div class="m-card"><b>Fundstücke</b><div class="m-grid3">${["Ring", "Torte", "Schlüssel"].map((n) => ph(n, "1/1")).join("")}</div><a class="sm" data-go="highscores">3 von 8 gefunden · Rangliste</a></div>
         <div class="m-card"><b>App</b><span class="m-hint">Zappaloo wie eine App öffnen. Mit eigenem Symbol, ohne Browserleiste.</span><button class="m-btn soft sm" data-go="install">Auf den Startbildschirm</button></div>
@@ -1387,7 +1387,7 @@ add({
     let body;
     if (v === "minigame") return gameShell("done", sheet("Tortenturm", `${ph("Minispiel-Titelbild", "16/9")}<p class="m-muted">Staple die Torte so hoch wie möglich. Deine Bestleistung: 14 Stockwerke · Rang 5.</p><button class="m-btn block">${ic("play")} Spielen</button><p class="m-hint">Startet im Vollbild. Die Erlebniswelt ist pausiert und geht danach an derselben Stelle weiter.</p>`));
     if (v === "achievements") return gameShell("done", sheet("Profil", `<span class="m-hint">… Profil oben (So sehen dich andere, Figur) …</span>${achievementsSection()}<span class="m-hint">… Fundstücke, App, Konto …</span>`));
-    if (v === "rsvp") return gameShell("rsvp", sheet("Anmeldung", `<b>Feierst du mit uns, Erika?</b><p class="m-muted">Bitte teile uns mit, ob du mit uns feiern kannst.</p>${partsBlock([0, 0, -1, -1])}<div class="m-row2"><button class="m-btn ghost" data-go="game" data-variant="rsvp" style="flex:1">Später</button><button class="m-btn" data-go="rsvp-people" style="flex:1">Weiter</button></div>`));
+    if (v === "rsvp") return gameShell("rsvp", sheet("Anmeldung", `<b>Feierst du mit uns, Erika?</b><p class="m-muted">Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst.</p>${partsBlock([0, 0, -1, -1])}<div class="m-row2"><button class="m-btn ghost" data-go="game" data-variant="rsvp" style="flex:1">Später</button><button class="m-btn" data-go="rsvp-people" style="flex:1">Weiter</button></div>`));
     else if (v === "upload") body = sheet("Hochladen", composer("signed"));
     else body = sheet("Programm", `${timeline(true)}<div class="m-card flat" style="flex-direction:row;align-items:center" data-go="game-table"><div class="grow" style="flex:1"><b>Dein Tisch: Edelweiss</b><br><span class="m-muted sm">mit Lukas, Sara und 5 weiteren</span></div>${ic("next")}</div>`);
     return gameShell("done", body);

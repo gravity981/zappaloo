@@ -272,7 +272,9 @@ describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
     const onClose = vi.fn();
     renderOverlay({ action: { kind: "page", page: "rsvp" }, label: "Anmeldung" }, onClose);
     expect(
-      await screen.findByText("Bitte teile uns mit, ob du mit uns feiern kannst."),
+      await screen.findByText(
+        "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst.",
+      ),
     ).toBeVisible();
     expect(screen.queryByText(/Die Anmeldung ist bis am/)).toBeNull();
     expect(screen.queryByText(/Das hilft uns bei der Planung/)).toBeNull();

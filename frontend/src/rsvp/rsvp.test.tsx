@@ -162,7 +162,7 @@ describe("the RSVP wizard", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am 1. Mai 2027 möglich.",
+        "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am 1. Mai 2027 möglich.",
       ),
     ).toBeInTheDocument();
     // No × in the header, and "Später" only in the footer of step 1 (Q86).
@@ -1610,7 +1610,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
     renderAt("/rsvp");
     await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" });
     expect(
-      screen.getByText(/Bitte teile uns mit, ob du mit uns feiern kannst/),
+      screen.getByText(/Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst/),
     ).toBeInTheDocument();
     // The program items are named, but nobody is asked per program item.
     expect(screen.getAllByText("Trauung · Apéro · Dinner")).toHaveLength(2);
@@ -2128,7 +2128,7 @@ describe("the wizard's buttons and texts (epic 6.5)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
+        "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
       ),
     ).toBeInTheDocument();
   });
@@ -2255,9 +2255,7 @@ describe("the answer in the profile (RSVP-26)", () => {
     });
     renderAt("/profile");
     expect(
-      await screen.findByText(
-        "Die Frist ist vorbei. Für Änderungen melde dich bei uns (Kontakt oben).",
-      ),
+      await screen.findByText("Die Frist ist vorbei. Für Änderungen melde dich bei uns."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Ändern" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Jetzt anmelden" })).not.toBeInTheDocument();
