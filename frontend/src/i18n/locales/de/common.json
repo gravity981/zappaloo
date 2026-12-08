@@ -859,7 +859,7 @@
         "errors": {
           "unpicked": "Wähle für den Beginn und für jede Aufgabe ein Objekt.",
           "validation": "Die Quest braucht einen Titel, und jede Stufe mindestens eine Aufgabe.",
-          "limit": "Ein Grenzwert ist erreicht: höchstens 20 Quests, 10 Stufen je Quest und 10 Aufgaben je Stufe.",
+          "limit": "Ein Grenzwert ist erreicht: höchstens 20 Quests, 10 Stufen je Quest und 20 Aufgaben je Stufe.",
           "objectNotFound": "Ein gewähltes Objekt gibt es in der aktiven Welt nicht, oder es ist von der falschen Art.",
           "collectibleTaken": "Ein Sammelobjekt steht schon in einer anderen Quest oder Stufe.",
           "dialogueNotFound": "Ein gewählter Dialog existiert nicht mehr.",
