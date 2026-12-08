@@ -93,11 +93,13 @@ Depends on 6.5b (the confirmed mock) and 6.5c ("Später").
 Requirements: GAME-13 (changed); the new reminder requirement is added here when it is in the spec.
 Re-verified: RSVP-24.
 
-### Story 6.5e – First entry: titles and help texts of "Figur auswählen" (was "Wie siehst du aus?") and "Sag hallo"
+### Story 6.5e – First entry: titles and help texts of "Figur auswählen" (was "Wie siehst du aus?") and "Sag hallo" — Done (2026-12-08)
 
 Depends on 6.5b (the confirmed mock).
 - The texts of decision 5: the avatar step's title "Figur auswählen" and its one help text (in place of `avatar.hintKind` and `avatar.hintFigure`), and the help text of the "Sag hallo" step (`avatar.*`, `game.first.hello.*`, the profile card's text where it is shared); the profile page keeps its own texts if the mock says so.
 - Tests: the component tests that look for the titles follow.
+
+Built: the avatar step is titled "Figur auswählen" with one help text for both stages of the editor (`avatar.hint` replaces `avatar.hintKind` and `avatar.hintFigure`); the profile's "Avatar bearbeiten" opens the same editor and shows the same title and text. "Sag hallo" shows the new text through `profileCard.text`, which only the first entry uses, so the profile keeps its own texts.
 
 Requirements: none new.
 Re-verified: GAME-13, PRES-09.

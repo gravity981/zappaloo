@@ -1110,7 +1110,7 @@
     }
   },
   "avatar": {
-    "title": "Wie siehst du aus?",
+    "title": "Figur auswählen",
     "loading": "Die Figuren werden geladen …",
     "loadFailed": "Die Figuren konnten nicht geladen werden.",
     "saveFailed": "Die Figur konnte nicht gespeichert werden. Wähle bitte eine andere.",
@@ -1129,8 +1129,7 @@
     "unnamed": "ohne Name",
     "random": "Zufällig",
     "chooseKindFirst": "Wähle zuerst die Art der Figur.",
-    "hintKind": "Danach wählen wir gleich eine passende Figur für dich aus.",
-    "hintFigure": "Wähle deine Figur für die Erlebniswelt.",
+    "hint": "Wähle die Figur aus, die dich in der Erlebniswelt repräsentiert.",
     "everyone": "Wähle für jede Person eine Figur, dann geht es weiter.",
     "finish": "Fertig",
     "cardTitle": "Figur",
@@ -1500,7 +1499,7 @@
   },
   "profileCard": {
     "title": "So sehen dich andere Gäste",
-    "text": "Andere Gäste sehen diese Sprechblase, wenn sie deiner Figur in der Erlebniswelt begegnen.",
+    "text": "Wenn andere Gäste deiner Figur in der Erlebniswelt begegnen, sehen sie eine Sprechblase mit deinem Gruss. Für maximalen Spass, füg doch bitte ein Foto von dir hinzu. Ausserhalb der Festgesellschaft wird das Foto niemand sehen, versprochen. Das gibt den anderen Gästen zudem eine Chance, dich bereits im Vorfeld ein kleines bisschen kennenzulernen.",
     "loading": "Das Profil wird geladen …",
     "loadFailed": "Das Profil konnte nicht geladen werden.",
     "persons": "Personen",

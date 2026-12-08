@@ -190,9 +190,7 @@ export default function AvatarEditor({
               </div>
             </div>
           )}
-          <span className="hint">
-            {current === null ? t("avatar.hintKind") : t("avatar.hintFigure")}
-          </span>
+          <span className="hint">{t("avatar.hint")}</span>
         </div>
       </div>
       {!everyoneChosen && <p className="hint">{t("avatar.everyone")}</p>}

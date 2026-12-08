@@ -254,7 +254,7 @@ describe("entering the game", () => {
   it("[GAME-13] the first entry starts with the avatar, and the RSVP opens in an overlay when it is still open", async () => {
     setup({ chosen: false, answered: false });
     renderAt("/game");
-    expect(await screen.findByRole("heading", { name: "Wie siehst du aus?" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Figur auswählen" })).toBeVisible();
     expect(screen.queryByTestId("game-canvas")).toBeNull();
     // The RSVP state is known before the guest is through the avatar step.
     await waitFor(() => {
@@ -297,7 +297,7 @@ describe("entering the game", () => {
       "GET /api/programme": () => ({ status: 200, body: programme }),
     });
     renderAt("/game");
-    await screen.findByRole("heading", { name: "Wie siehst du aus?" });
+    await screen.findByRole("heading", { name: "Figur auswählen" });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
     });
@@ -368,7 +368,7 @@ describe("entering the game", () => {
     });
   }
   const throughFirstEntry = async () => {
-    await screen.findByRole("heading", { name: "Wie siehst du aus?" });
+    await screen.findByRole("heading", { name: "Figur auswählen" });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
     });
