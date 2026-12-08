@@ -153,6 +153,18 @@ Built: `DateField` and `DateTimeField` no longer ask for the number pad; every d
 
 Requirements: none new.
 
+### Story 6.5k – A flyer's sound comes and goes with the distance — Done (2026-12-08)
+
+Added 2026-12-08 after the project owner listened to 6.5a in the dev server: the airplane's sound started almost at full volume and stopped quickly.
+- The cause: every flight started just outside the view and ended when it left it, a few tiles from the player, well inside the sound's radius (30 tiles for the airplane), so the sound began at 70 – 95 % and was cut off by the short fade at the end.
+- Decided with the project owner: a flyer with a sound starts 30 % beyond its radius from the player, on the ground, at the height drawn from the view (where it passes the player), and is gone when it has passed the player and is that far again; silent flyers keep the flight along the view. The gain already follows the distance every frame, so a player who follows the plane hears it change.
+- Tests: unit tests of the start, the end, the rise and fall of the gain and of a player who follows (`atmosphere.test.ts`); the e2e test of the airplane's flight gives the longer flight more game time.
+
+Built: `makeFlight` starts a flyer with a sound back along its way (level or grid) where the ground distance to the player is 1.3 × its radius, and `flightGone` ends it after it has passed the player at that distance (`game-engine/src/flyers.ts`); the scene hands the player's position to the atmosphere. To be heard by the project owner in the dev server.
+
+Requirements: GAME-32 (changed).
+Re-verified: GAME-48.
+
 ## Report
 
 <Added when the epic is complete, from the template in README.md.>

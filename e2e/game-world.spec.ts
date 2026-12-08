@@ -1157,11 +1157,12 @@ test("[GAME-32][MAP-20] now and then one of the world's flyers crosses the view,
   const run = (later?.x ?? 0) - (first?.x ?? 0);
   expect(run).toBeGreaterThan(30);
   expect(((later?.y ?? 0) - (first?.y ?? 0)) / run).toBeCloseTo(32 / 64, 2);
-  // The flight leaves the view on the other side, and then there are none until the next one.
+  // The airplane has a sound, so it is gone once it has passed the player and is out of earshot again: 30 % beyond the
+  // radius of 12 tiles of its sound, on the ground (6.5k); then there are none until the next flight.
   await advanceUntil(
     page,
     async () => (await gameState(page)).atmosphere.flyers === 0,
-    40_000,
+    90_000,
     500,
   );
 });
