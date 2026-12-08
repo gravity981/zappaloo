@@ -410,6 +410,7 @@
       "companion_remove": "Begleitperson «{{name}}» entfernt",
       "companion_remove_unnamed": "Eine Begleitperson wurde entfernt",
       "rsvp_per_item": "Einstellung «Pro Programmpunkt zusagen» geändert",
+      "rsvp_contact": "Kontakt nach der Anmeldung geändert",
       "rsvp_companion_approval": "Einstellung «Begleitpersonen bestätigen» geändert",
       "companion_approve": "Begleitperson «{{name}}» angenommen",
       "companion_approve_unnamed": "Eine Begleitperson wurde angenommen",
@@ -554,6 +555,9 @@
       "perItemHint": "Aus: Gäste antworten einmal für alle Programmpunkte. Ein: Ja oder Nein pro Programmpunkt.",
       "companionApproval": "Begleitpersonen bestätigen",
       "companionApprovalHint": "Aus: Eine hinzugefügte Begleitperson zählt sofort. Ein: Du bestätigst jede Anfrage.",
+      "contact": "Kontakt nach der Anmeldung (Markdown, optional)",
+      "contactHint": "Erscheint unter der Zusammenfassung der Anmeldung und im Profil bei «Deine Anmeldung». Leer: nichts. Höchstens 2000 Zeichen.",
+      "saveContact": "Kontakt speichern",
       "approvalOffConfirm_one": "{{count}} offene Anfrage wird mit dem Ausschalten angenommen.",
       "approvalOffConfirm_other": "{{count}} offene Anfragen werden mit dem Ausschalten angenommen.",
       "approvalOffFinal": "Ausschalten und annehmen",
@@ -1270,6 +1274,12 @@
   },
   "profile": {
     "title": "Mein Profil",
+    "rsvp": {
+      "title": "Deine Anmeldung",
+      "notAnswered": "Du hast noch nicht geantwortet.",
+      "apply": "Jetzt anmelden",
+      "closedContact": "Die Frist ist vorbei. Für Änderungen melde dich bei uns (Kontakt oben)."
+    },
     "username": "Benutzername: {{username}}",
     "displayName": "Anzeigename",
     "email": "E-Mail-Adresse (optional)",
@@ -1381,13 +1391,13 @@
     "title": "Anmeldung",
     "step": "Schritt {{current}} von {{total}}",
     "loadFailed": "Die Anmeldung konnte nicht geladen werden.",
-    "greeting": "Bist du dabei, {{name}}?",
-    "intro": "Sag uns für jeden Programmpunkt, ob du kommst.",
-    "introOnce": "Sag uns, ob du kommst. Du bist zu allen unten genannten Programmpunkten eingeladen.",
+    "greeting": "Feierst du mit uns, {{name}}?",
+    "help": "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
+    "helpShort": "Bitte teile uns mit, ob du mit uns feiern kannst.",
     "attendanceOnce": "Kommst du?",
     "yes": "Ja",
     "no": "Nein",
-    "deadline": "Du kannst deine Antwort bis {{date}} ändern.",
+    "deadline": "Die Anmeldung ist bis am {{date}} möglich.",
     "adminMode": "Admin-Modus: Die Frist gilt hier nicht. Jede Änderung wird protokolliert.",
     "noProgramItems": "Es sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
     "attending": "Dabei",
@@ -1398,7 +1408,8 @@
     "send": "Antwort senden",
     "sending": "Wird gesendet …",
     "food": {
-      "title": "Essen & Allergien"
+      "title": "Essen & Allergien",
+      "help": "Damit wir kulinarisch bestens für dich sorgen können, gib uns bitte deine Präferenzen an."
     },
     "you": "Du",
     "menu": "Menü ({{programItem}})",
@@ -1414,8 +1425,10 @@
     "done": "Danke, {{name}}! Deine Antwort ist angekommen.",
     "declined": "Schade, dass du nicht dabei sein kannst, {{name}}. Danke für deine Antwort!",
     "editUntil": "Änderbar bis {{date}}.",
+    "editUntilProfile": "Änderbar bis {{date}}, in deinem Profil.",
     "closed": "Die Frist ist vorbei. Für Änderungen melde dich bei den Gastgebern.",
     "change": "Ändern",
+    "later": "Später",
     "finish": "Fertig",
     "allergiesGiven": "Allergien angegeben",
     "songWish": "Songwunsch",
@@ -1423,6 +1436,8 @@
     "companions": {
       "title": "Begleitpersonen",
       "stepTitle": "Sonstiges",
+      "stepHelp": "Hier ist Platz für alles, was du uns noch mitteilen möchtest.",
+      "peopleHint": "Bitte melde zusätzliche Personen an, die dich begleiten und keine eigene Einladung erhalten haben, z. B. Partner/in oder Kind(er).",
       "formTitle": "Begleitperson hinzufügen",
       "formHint": "Für Personen ohne eigenes Konto, z. B. Kinder. Du verwaltest ihre Angaben.",
       "name": "Name",
@@ -1447,8 +1462,7 @@
         "approved": "Bestätigt",
         "rejected": "Abgelehnt"
       }
-    },
-    "close": "Schliessen"
+    }
   },
   "waiting": {
     "sceneLabel": "Eine angelehnte Tür mit warmem Licht. Dahinter bauen kleine Figuren an der Welt.",

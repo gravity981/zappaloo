@@ -1,0 +1,1 @@
+ALTER TABLE `rsvp_config` ADD `contact` text DEFAULT '' NOT NULL;

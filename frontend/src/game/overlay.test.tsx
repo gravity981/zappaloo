@@ -243,3 +243,68 @@ describe("a page above the game (GAME-11)", () => {
     error.mockRestore();
   });
 });
+
+describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
+  const rsvp = (answer: unknown = null, changes: Record<string, unknown> = {}) => ({
+    status: 200,
+    body: {
+      name: "Anna",
+      deadline: "2027-05-01",
+      closed: false,
+      songEnabled: false,
+      personType: "adult",
+      perItem: false,
+      companionApproval: false,
+      contact: "",
+      programItems: [{ id: 1, name: "Trauung", shortCode: null, hasMeal: false, activities: [] }],
+      menus: [],
+      answer,
+      companions: [],
+      ...changes,
+    },
+  });
+
+  it('[GAME-11][RSVP-01] the overlay shows the short text without the deadline, keeps its own × and "Später" closes it', async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => signedIn,
+      "GET /api/rsvp": () => rsvp(),
+    });
+    const onClose = vi.fn();
+    renderOverlay({ action: { kind: "page", page: "rsvp" }, label: "Anmeldung" }, onClose);
+    expect(
+      await screen.findByText("Bitte teile uns mit, ob du mit uns feiern kannst."),
+    ).toBeVisible();
+    expect(screen.queryByText(/Die Anmeldung ist bis am/)).toBeNull();
+    expect(screen.queryByText(/Das hilft uns bei der Planung/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Schliessen" })).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Später" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it('[GAME-11][RSVP-26] the summary\'s "Fertig" closes the overlay', async () => {
+    let current = rsvp();
+    fakeBackend({
+      "GET /api/session": () => signedIn,
+      "GET /api/rsvp": () => current,
+      "PUT /api/rsvp": () => {
+        current = rsvp({
+          attendingItemIds: [],
+          declinedItemIds: [1],
+          menuId: null,
+          allergies: null,
+          remarks: null,
+          songWish: null,
+          answeredAt: "2027-01-01T10:00:00.000Z",
+        });
+        return current;
+      },
+    });
+    const onClose = vi.fn();
+    renderOverlay({ action: { kind: "page", page: "rsvp" }, label: "Anmeldung" }, onClose);
+    user.click(await screen.findByRole("button", { name: "Nein" }));
+    user.click(screen.getByRole("button", { name: "Antwort senden" }));
+    user.click(await screen.findByRole("button", { name: "Fertig" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});

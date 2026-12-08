@@ -137,6 +137,13 @@ export const songEnabledRequestSchema = z.strictObject({ enabled: z.boolean() })
 /** `PUT /api/admin/rsvp/per-item`: one answer per person (off) or yes or no per program item (on). */
 export const perItemRequestSchema = z.strictObject({ enabled: z.boolean() });
 
+/** The longest contact information after the RSVP (RSVP-25). */
+export const RSVP_CONTACT_MAX = 2000;
+
+/** `PUT /api/admin/rsvp/contact`: the Markdown contact information guests see after the RSVP; empty removes it. */
+export const contactRequestSchema = z.strictObject({ contact: z.string().max(RSVP_CONTACT_MAX) });
+export type ContactRequest = z.infer<typeof contactRequestSchema>;
+
 /** `PUT /api/admin/rsvp/companion-approval`: whether added persons need the admin's approval. */
 export const companionApprovalRequestSchema = z.strictObject({ enabled: z.boolean() });
 
@@ -149,6 +156,8 @@ export const rsvpConfigSchema = z.object({
   perItem: z.boolean(),
   /** Whether an added accompanying person waits for the admin's approval (RSVP-12). */
   companionApproval: z.boolean(),
+  /** The contact information after the RSVP as Markdown, empty for none (RSVP-25). */
+  contact: z.string(),
   /** Requests waiting for a decision: shown when switching the approval off. */
   pendingCount: z.number().int(),
   programItems: z.array(programItemSchema),
@@ -254,6 +263,8 @@ export const rsvpStateSchema = z.object({
   perItem: z.boolean(),
   /** Whether an added accompanying person waits for the admin's approval (RSVP-12). */
   companionApproval: z.boolean(),
+  /** The contact information after the RSVP as Markdown, empty for none (RSVP-25). */
+  contact: z.string(),
   /** The program items the guest is invited to. */
   programItems: z.array(programItemSchema),
   menus: z.array(menuOptionSchema),
@@ -426,6 +437,7 @@ export const ACTIVITY_ACTIONS = [
   "rsvp.deadline",
   "rsvp.song",
   "rsvp.per_item",
+  "rsvp.contact",
   "rsvp.companion_approval",
   "waiting.set",
   "platform.open",

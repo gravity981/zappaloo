@@ -89,6 +89,7 @@ function state(changes: Record<string, unknown> = {}) {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     answer: null,
@@ -157,9 +158,16 @@ describe("the RSVP wizard", () => {
 
     // Step 1: the deadline is shown up front; every program item needs an answer before it goes on.
     expect(
-      await screen.findByRole("heading", { name: "Bist du dabei, Erika?" }),
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Du kannst deine Antwort bis 1. Mai 2027 ändern.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am 1. Mai 2027 möglich.",
+      ),
+    ).toBeInTheDocument();
+    // No × in the header, and "Später" only in the footer of step 1 (Q86).
+    expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Später" })).toBeInTheDocument();
     // The step counter of the flow frame.
     expect(screen.getByText("1/3")).toBeInTheDocument();
     const next = screen.getByRole("button", { name: "Weiter" });
@@ -204,8 +212,12 @@ describe("the RSVP wizard", () => {
     });
     // The summary shows what was answered; the allergies are only named, not repeated.
     expect(screen.getByText("Vegetarisch · Allergien angegeben")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ändern" })).toBeInTheDocument();
-    expect(screen.getByText("Änderbar bis 1. Mai 2027.")).toBeInTheDocument();
+    // The summary is shown once and ends with "Fertig": no ×, no "Später", no "Ändern" (RSVP-26).
+    expect(screen.getByRole("button", { name: "Fertig" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Später" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
+    expect(screen.getByText("Änderbar bis 1. Mai 2027, in deinem Profil.")).toBeInTheDocument();
   });
 
   it("[RSVP-03] without the meal program item there is no menu question, only allergies", async () => {
@@ -261,7 +273,7 @@ describe("the RSVP wizard", () => {
     });
   });
 
-  it("[RSVP-04] an answered RSVP opens as the summary and can be changed until the deadline", async () => {
+  it("[RSVP-04][RSVP-26] an answered RSVP leads to the profile section and can be changed there until the deadline", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({
@@ -270,9 +282,10 @@ describe("the RSVP wizard", () => {
       }),
     });
     renderAt("/rsvp");
+    expect(await screen.findByRole("heading", { name: "Mein Profil" })).toBeInTheDocument();
     expect(await screen.findByText("Fleisch")).toBeInTheDocument();
     expect(screen.getByText("Queen")).toBeInTheDocument();
-    user.click(screen.getByRole("button", { name: "Ändern" }));
+    user.click(screen.getByRole("link", { name: "Ändern" }));
     // The saved answer is pre-filled.
     expect(await screen.findByRole("button", { name: "Trauung: Dabei" })).toHaveAttribute(
       "aria-pressed",
@@ -325,7 +338,7 @@ describe("the RSVP wizard", () => {
     expect(await screen.findByText("Noch offen")).toBeInTheDocument();
   });
 
-  it("[RSVP-04] after the deadline the summary is read-only with a hint to contact the hosts", async () => {
+  it("[RSVP-04][RSVP-26] after the deadline the profile section is read-only with a hint to contact the hosts", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({
@@ -339,7 +352,7 @@ describe("the RSVP wizard", () => {
         "Die Frist ist vorbei. Für Änderungen melde dich bei den Gastgebern.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ändern" })).not.toBeInTheDocument();
   });
 
   it("[RSVP-04] a server refusal is shown and the answer stays on screen", async () => {
@@ -459,6 +472,7 @@ describe("Anmeldungen", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     totals: [
@@ -702,6 +716,7 @@ describe("Einstellungen › Anmeldung", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     pendingCount: 0,
     programItems: PARTS,
     menus: MENUS,
@@ -1103,6 +1118,7 @@ describe("invited program items", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     pendingCount: 0,
     programItems: PARTS,
     menus: [],
@@ -1332,6 +1348,7 @@ describe("Übersicht", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     totals: [],
@@ -1420,9 +1437,9 @@ describe("the song wish switch", () => {
     });
     renderAt("/rsvp");
     // The summary does not show an earlier wish.
-    await screen.findByRole("button", { name: "Ändern" });
+    await screen.findByRole("link", { name: "Ändern" });
     expect(screen.queryByText("ABBA")).not.toBeInTheDocument();
-    user.click(screen.getByRole("button", { name: "Ändern" }));
+    user.click(screen.getByRole("link", { name: "Ändern" }));
     user.click(await screen.findByRole("button", { name: "Weiter" }));
     user.click(await screen.findByRole("button", { name: "Weiter" }));
     await screen.findByRole("heading", { name: "Sonstiges" });
@@ -1445,6 +1462,7 @@ describe("the song wish switch", () => {
           perItem: true,
           personType: "adult",
           companionApproval: true,
+          contact: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,
@@ -1476,6 +1494,7 @@ describe("the song wish switch", () => {
           perItem: true,
           personType: "adult",
           companionApproval: true,
+          contact: "",
           programItems: PARTS,
           menus: MENUS,
           totals: [],
@@ -1499,7 +1518,7 @@ describe("the song wish switch", () => {
   });
 });
 
-describe("activities in the wizard (RSVP-16)", () => {
+describe("program items only in the wizard (RSVP-16 withdrawn, epic 6.5)", () => {
   /** Trauung with two activities, then Apéro. */
   const multi = [
     {
@@ -1519,7 +1538,7 @@ describe("activities in the wizard (RSVP-16)", () => {
     PARTS[1],
   ];
 
-  it("[RSVP-16] each program item lists its activities with their start times, per program item and in the summary", async () => {
+  it("[RSVP-01] step 1 per program item and the summary list the program items by name, without their activities", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({
@@ -1528,16 +1547,17 @@ describe("activities in the wizard (RSVP-16)", () => {
       }),
     });
     renderAt("/rsvp");
-    // The summary: a small line below each program item's name (times in the event's time zone).
-    expect(await screen.findByText("Eintreffen 13:30, Trauung 14:00")).toBeInTheDocument();
-    expect(screen.getByText("Apéro 15:30")).toBeInTheDocument();
-    // Step 1, one yes or no per program item: the same lines.
-    user.click(screen.getByRole("button", { name: "Ändern" }));
-    expect(await screen.findByText("Eintreffen 13:30, Trauung 14:00")).toBeInTheDocument();
-    expect(screen.getByText("Apéro 15:30")).toBeInTheDocument();
+    // The profile section shows the answer; the activities of the program items are not part of it.
+    expect(await screen.findByText("Trauung")).toBeInTheDocument();
+    expect(screen.getByText("Apéro")).toBeInTheDocument();
+    expect(screen.queryByText(/Eintreffen/)).not.toBeInTheDocument();
+    user.click(screen.getByRole("link", { name: "Ändern" }));
+    expect(await screen.findByRole("button", { name: "Trauung: Dabei" })).toBeInTheDocument();
+    expect(screen.queryByText(/Eintreffen/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/13:30/)).not.toBeInTheDocument();
   });
 
-  it("[RSVP-16] with one answer for all the program items are listed with their activities", async () => {
+  it("[RSVP-11] with one answer for all the program items are named in one line", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({
@@ -1546,10 +1566,8 @@ describe("activities in the wizard (RSVP-16)", () => {
       }),
     });
     renderAt("/rsvp");
-    expect(
-      await screen.findByText("Trauung – Eintreffen 13:30, Trauung 14:00"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Apéro – Apéro 15:30")).toBeInTheDocument();
+    expect(await screen.findByText("Trauung · Apéro")).toBeInTheDocument();
+    expect(screen.queryByText(/Eintreffen/)).not.toBeInTheDocument();
   });
 });
 
@@ -1575,6 +1593,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           perItem: false,
           personType: "adult",
           companionApproval: false,
+          contact: "",
           companions: [approvedMia],
         }),
       }),
@@ -1589,11 +1608,12 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
       }),
     });
     renderAt("/rsvp");
-    await screen.findByRole("heading", { name: "Bist du dabei, Erika?" });
-    expect(screen.getByText(/Sag uns, ob du kommst/)).toBeInTheDocument();
-    // The program items are listed, but nobody is asked per program item.
-    expect(screen.getAllByText("Trauung – Trauung 14:00")).toHaveLength(2);
-    expect(screen.getAllByText("Dinner – Dinner 18:30")).toHaveLength(2);
+    await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" });
+    expect(
+      screen.getByText(/Bitte teile uns mit, ob du mit uns feiern kannst/),
+    ).toBeInTheDocument();
+    // The program items are named, but nobody is asked per program item.
+    expect(screen.getAllByText("Trauung · Apéro · Dinner")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Trauung: Dabei" })).not.toBeInTheDocument();
     const next = screen.getByRole("button", { name: "Weiter" });
     expect(next).toBeDisabled();
@@ -1647,7 +1667,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
     renderAt("/rsvp");
     // The summary shows the person as attending every program item.
     expect(await screen.findAllByText("Dabei")).toHaveLength(3);
-    user.click(screen.getByRole("button", { name: "Ändern" }));
+    user.click(screen.getByRole("link", { name: "Ändern" }));
     const yes = await screen.findByRole("button", { name: "Ja" });
     expect(yes).toHaveAttribute("aria-pressed", "true");
     user.click(screen.getByRole("button", { name: "Weiter" }));
@@ -1676,6 +1696,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
         perItem: true,
         personType: "adult",
         companionApproval: true,
+        contact: "",
         pendingCount: 3,
         programItems: PARTS,
         menus: MENUS,
@@ -1735,6 +1756,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           perItem: false,
           personType: "adult",
           companionApproval: true,
+          contact: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,
@@ -1757,6 +1779,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
     songEnabled: true,
     perItem: true,
     companionApproval: false,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     personTotals: { yes: 0, no: 0, yesByType: { adult: 0, child: 0 } },
@@ -1831,8 +1854,8 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
       }),
     });
     renderAt("/rsvp");
-    user.click(await screen.findByRole("button", { name: "Ändern" }));
-    await screen.findByRole("heading", { name: "Bist du dabei, Erika?" });
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
+    await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" });
     user.click(screen.getByRole("button", { name: "Weiter" }));
     await screen.findByRole("heading", { name: "Essen & Allergien" });
     expect(screen.getByText("Menü (Dinner)")).toBeInTheDocument();
@@ -1852,8 +1875,8 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
       }),
     });
     renderAt("/rsvp");
-    user.click(await screen.findByRole("button", { name: "Ändern" }));
-    await screen.findByRole("heading", { name: "Bist du dabei, Erika?" });
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
+    await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" });
     user.click(screen.getByRole("button", { name: "Weiter" }));
     await screen.findByRole("heading", { name: "Essen & Allergien" });
     expect(screen.getByRole("button", { name: "Weiter" })).toBeDisabled();
@@ -1883,6 +1906,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           songEnabled: true,
           perItem: true,
           companionApproval: false,
+          contact: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: [],
@@ -1927,6 +1951,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           songEnabled: true,
           perItem: true,
           companionApproval: false,
+          contact: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: [],
@@ -1993,7 +2018,7 @@ describe("landing on the Anmeldung after redeeming (RSVP-24)", () => {
   it("[RSVP-24] a new guest who has not answered lands on the Anmeldung", async () => {
     await registerAs(state());
     expect(
-      await screen.findByRole("heading", { name: "Bist du dabei, Erika?" }),
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).toBeInTheDocument();
   });
 
@@ -2001,7 +2026,7 @@ describe("landing on the Anmeldung after redeeming (RSVP-24)", () => {
     await registerAs(state({ answer: answered([1, 3]) }));
     expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Bist du dabei, Erika?" }),
+      screen.queryByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2026,18 +2051,259 @@ describe("landing on the Anmeldung after redeeming (RSVP-24)", () => {
     renderAt("/invite/K7QMX4");
     user.click(await screen.findByRole("button", { name: "Zu meinem Konto hinzufügen" }));
     expect(
-      await screen.findByRole("heading", { name: "Bist du dabei, Erika?" }),
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).toBeInTheDocument();
   });
 
-  it('[RSVP-24] after the summary "Weiter" leads to the start', async () => {
+  it('[RSVP-24] after the first answer the summary ends with "Fertig", which leads to the start', async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+      "PUT /api/rsvp": () => ({ status: 200, body: state({ answer: answered([]) }) }),
+    });
+    renderAt("/rsvp");
+    for (const programItem of ["Trauung", "Apéro", "Dinner"]) {
+      user.click(await screen.findByRole("button", { name: `${programItem}: Nicht dabei` }));
+    }
+    user.click(screen.getByRole("button", { name: "Antwort senden" }));
+    await screen.findByRole("heading", { name: /Schade, dass du nicht dabei sein kannst/ });
+    user.click(screen.getByRole("button", { name: "Fertig" }));
+    expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
+  });
+});
+
+describe("the wizard's buttons and texts (epic 6.5)", () => {
+  it('[RSVP-01] "Später" in the footer of step 1 leads to the start and stores nothing', async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+    });
+    renderAt("/rsvp");
+    user.click(await screen.findByRole("button", { name: "Später" }));
+    expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it('[RSVP-01] steps 2 and 3 have a help text and only "Zurück" and "Weiter" or "Antwort senden"', async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+    });
+    renderAt("/rsvp");
+    user.click(await screen.findByRole("button", { name: "Trauung: Dabei" }));
+    user.click(screen.getByRole("button", { name: "Apéro: Nicht dabei" }));
+    user.click(screen.getByRole("button", { name: "Dinner: Nicht dabei" }));
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    await screen.findByRole("heading", { name: "Essen & Allergien" });
+    expect(
+      screen.getByText(
+        "Damit wir kulinarisch bestens für dich sorgen können, gib uns bitte deine Präferenzen an.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Später" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    await screen.findByRole("heading", { name: "Sonstiges" });
+    expect(
+      screen.getByText("Hier ist Platz für alles, was du uns noch mitteilen möchtest."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Bitte melde zusätzliche Personen an, die dich begleiten und keine eigene Einladung erhalten haben, z. B. Partner/in oder Kind(er).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Später" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Antwort senden" })).toBeInTheDocument();
+  });
+
+  it("[RSVP-01] one answer for all has the same title and text, and no deadline line without a deadline", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state({ perItem: false, deadline: null }) }),
+    });
+    renderAt("/rsvp");
+    expect(
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Bitte teile uns mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("contact information after the RSVP (RSVP-25)", () => {
+  const answeredState = (changes: Record<string, unknown> = {}) =>
+    state({ answer: answered([1, 3]), ...changes });
+
+  it("[RSVP-25] the summary shows the contact information as sanitised Markdown", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: state({
+          contact: "**Fragen?** Melde dich bei uns.\n\n<script>window.x = 1</script>",
+        }),
+      }),
+      "PUT /api/rsvp": () => ({
+        status: 200,
+        body: answeredState({
+          contact: "**Fragen?** Melde dich bei uns.\n\n<script>window.x = 1</script>",
+        }),
+      }),
+    });
+    renderAt("/rsvp");
+    for (const programItem of ["Trauung", "Apéro", "Dinner"]) {
+      user.click(await screen.findByRole("button", { name: `${programItem}: Nicht dabei` }));
+    }
+    user.click(screen.getByRole("button", { name: "Antwort senden" }));
+    const contact = await screen.findByTestId("rsvp-contact");
+    expect(within(contact).getByText("Fragen?").tagName).toBe("STRONG");
+    expect(contact.querySelector("script")).toBeNull();
+  });
+
+  it("[RSVP-25] the summary shows nothing while the contact information is empty", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+      "PUT /api/rsvp": () => ({ status: 200, body: answeredState({ contact: "  " }) }),
+    });
+    renderAt("/rsvp");
+    for (const programItem of ["Trauung", "Apéro", "Dinner"]) {
+      user.click(await screen.findByRole("button", { name: `${programItem}: Nicht dabei` }));
+    }
+    user.click(screen.getByRole("button", { name: "Antwort senden" }));
+    await screen.findByRole("button", { name: "Fertig" });
+    expect(screen.queryByTestId("rsvp-contact")).not.toBeInTheDocument();
+  });
+
+  it("[RSVP-25] the admin saves the contact information in the card Anmeldung", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => asAdmin,
+      "GET /api/admin/rsvp/config": () => ({
+        status: 200,
+        body: {
+          deadline: null,
+          songEnabled: true,
+          perItem: false,
+          companionApproval: false,
+          contact: "Lea: 079 123 45 67",
+          pendingCount: 0,
+          programItems: PARTS,
+          menus: MENUS,
+        },
+      }),
+      "PUT /api/admin/rsvp/contact": () => ({ status: 204 }),
+    });
+    renderAt("/admin/settings");
+    const field = await screen.findByLabelText(/Kontakt nach der Anmeldung/);
+    expect(field).toHaveValue("Lea: 079 123 45 67");
+    expect(field).toHaveAttribute("maxlength", "2000");
+    user.clear(field);
+    user.type(field, "Fragen? Ruf an.");
+    user.click(screen.getByRole("button", { name: "Kontakt speichern" }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "PUT")).toBe(true);
+    });
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ contact: "Fragen? Ruf an." });
+  });
+});
+
+describe("the answer in the profile (RSVP-26)", () => {
+  it("[RSVP-26] a guest who has answered sees the answer and the contact information in the profile", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: state({
+          answer: answered([1, 3], { menuId: 1 }),
+          contact: "Fragen? Ruf an.",
+        }),
+      }),
+    });
+    renderAt("/profile");
+    const section = (await screen.findByText("Deine Anmeldung")).closest("section");
+    if (!section) throw new Error("no section");
+    expect(within(section).getByText("Trauung")).toBeInTheDocument();
+    expect(within(section).getAllByText("Dabei")).toHaveLength(2);
+    expect(within(section).getByText("Fragen? Ruf an.")).toBeInTheDocument();
+    expect(within(section).getByText("Änderbar bis 1. Mai 2027.")).toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: "Ändern" })).toBeInTheDocument();
+  });
+
+  it('[RSVP-26] a guest who has not answered sees "Jetzt anmelden", which opens the wizard', async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+    });
+    renderAt("/profile");
+    user.click(await screen.findByRole("link", { name: "Jetzt anmelden" }));
+    expect(
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
+    ).toBeInTheDocument();
+  });
+
+  it('[RSVP-26] after the deadline the section is read-only with the hint and no "Ändern"', async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: state({ closed: true, answer: answered([1]), contact: "Ruf an." }),
+      }),
+    });
+    renderAt("/profile");
+    expect(
+      await screen.findByText(
+        "Die Frist ist vorbei. Für Änderungen melde dich bei uns (Kontakt oben).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ändern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Jetzt anmelden" })).not.toBeInTheDocument();
+  });
+
+  it('[RSVP-26] "Ändern" opens the wizard at step 1 and "Fertig" leads back to the profile', async () => {
+    let current = state({ answer: answered([1, 3], { menuId: 1 }) });
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: current }),
+      "PUT /api/rsvp": () => {
+        current = state({
+          answer: answered([1], { menuId: 1, answeredAt: "2027-01-02T10:00:00.000Z" }),
+        });
+        return { status: 200, body: current };
+      },
+    });
+    renderAt("/profile");
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
+    await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" });
+    user.click(screen.getByRole("button", { name: "Dinner: Nicht dabei" }));
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    user.click(await screen.findByRole("button", { name: "Weiter" }));
+    user.click(await screen.findByRole("button", { name: "Antwort senden" }));
+    user.click(await screen.findByRole("button", { name: "Fertig" }));
+    expect(await screen.findByRole("heading", { name: "Mein Profil" })).toBeInTheDocument();
+    expect(screen.getByText("Deine Anmeldung")).toBeInTheDocument();
+  });
+
+  it('[RSVP-26] the start page\'s "Ansehen oder ändern" leads a guest who has answered to the profile section', async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({ status: 200, body: state({ answer: answered([1, 3]) }) }),
     });
-    renderAt("/rsvp");
-    await screen.findByRole("heading", { name: /Danke, Erika/ });
-    user.click(screen.getByRole("button", { name: "Weiter" }));
-    expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
+    renderAt("/");
+    const link = await screen.findByRole("link", { name: "Ansehen oder ändern" });
+    expect(link).toHaveAttribute("href", "/profile#anmeldung");
+  });
+
+  it("[RSVP-26] the start page leads a guest who has not answered to the wizard", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: state() }),
+    });
+    renderAt("/");
+    const link = await screen.findByRole("link", { name: "Ansehen oder ändern" });
+    expect(link).toHaveAttribute("href", "/rsvp");
   });
 });

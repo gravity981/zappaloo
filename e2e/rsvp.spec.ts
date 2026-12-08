@@ -56,10 +56,12 @@ test(
       guest.getByRole("heading", { name: de.rsvp.greeting.replace("{{name}}", name) }),
     ).toBeVisible();
     // One answer for the invited program items (the default, RSVP-11); the party is not among them.
-    // Each program item lists its activities with their start times (RSVP-16).
-    await expect(guest.getByText("Trauung – Eintreffen 13:30, Trauung 14:00")).toBeVisible();
-    await expect(guest.getByText("Dinner – Dinner 18:30, Paar-Quiz 20:30")).toBeVisible();
-    await expect(guest.getByText("Party – Party 22:00")).toHaveCount(0);
+    // The program items are named, without their activities (decision 2 of epic 6.5).
+    await expect(guest.getByText("Trauung · Apéro · Dinner")).toBeVisible();
+    await expect(guest.getByText("Party")).toHaveCount(0);
+    await expect(guest.getByText("Eintreffen")).toHaveCount(0);
+    // No × in the header; "Später" is in the footer of step 1 only.
+    await expect(guest.getByRole("button", { name: de.rsvp.later })).toBeVisible();
     await expect(guest.getByRole("button", { name: `Trauung: ${de.rsvp.attending}` })).toHaveCount(
       0,
     );
@@ -77,8 +79,13 @@ test(
       guest.getByRole("heading", { name: de.rsvp.done.replace("{{name}}", name) }),
     ).toBeVisible();
 
-    // The answer is on the server: a reload shows the summary, not the wizard.
-    await guest.reload();
+    // The summary ends with "Fertig" and leads to the start (RSVP-24).
+    await guest.getByRole("button", { name: de.rsvp.finish }).click();
+    await expect(guest).toHaveURL(/\/$/);
+
+    // The answer is on the server: `/rsvp` leads to the section "Deine Anmeldung" of the profile (RSVP-26).
+    await guest.goto("/rsvp");
+    await expect(guest).toHaveURL(/\/profile#anmeldung$/);
     await expect(guest.getByText("ABBA – Dancing Queen")).toBeVisible();
 
     // The admin sees the answer with the allergies, and the guest counts as answered.
@@ -109,9 +116,8 @@ test(
     await page.getByRole("button", { name: de.rsvp.send }).click();
     await expect(page.getByRole("button", { name: de.rsvp.change })).toBeVisible();
     await guest.reload();
-    await expect(
-      guest.getByRole("heading", { name: de.rsvp.declined.replace("{{name}}", name) }),
-    ).toBeVisible();
+    await expect(guest.getByText(de.rsvp.notAttending).first()).toBeVisible();
+    await expect(guest.getByText(de.rsvp.attending, { exact: true })).toHaveCount(0);
 
     // The card "Zuletzt" tells about it.
     await page.goto("/admin");

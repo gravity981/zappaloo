@@ -19,6 +19,7 @@ import { useRestricted } from "../app/restricted.ts";
 import { useSession } from "../app/session.ts";
 import { hasVisitedWebsite, useWorldActive } from "../app/gameEntry.ts";
 import { useEventFormat } from "../rsvp/format.ts";
+import { RSVP_PROFILE } from "../rsvp/landing.ts";
 import { SITE_ICON_PATHS } from "../app/siteIconPaths.ts";
 import { SiteIcon } from "../app/siteIcons.tsx";
 import SeatCard from "./SeatCard.tsx";
@@ -64,7 +65,8 @@ function RsvpCard({ state }: { state: RsvpState }) {
         <span className="tag">{t(`website.rsvpStatus.${status}`)}</span>
       </div>
       {names !== "" && <span className="hint">{names}</span>}
-      <Link to="/rsvp">{t("website.rsvpOpen")}</Link>
+      {/* A guest who has answered goes to the profile's section (RSVP-26). */}
+      <Link to={answer ? RSVP_PROFILE : "/rsvp"}>{t("website.rsvpOpen")}</Link>
     </section>
   );
 }

@@ -98,6 +98,7 @@ const rsvpState = (answered: boolean) => ({
   perItem: false,
   personType: "adult",
   companionApproval: false,
+  contact: "",
   programItems: [
     {
       id: 1,

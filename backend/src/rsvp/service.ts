@@ -288,6 +288,29 @@ export class RsvpService {
     );
   }
 
+  /** The contact information after the RSVP, Markdown, empty for none (RSVP-25). */
+  contact(reader: Reader = this.#database.db): string {
+    return (
+      reader
+        .select({ contact: rsvpConfig.contact })
+        .from(rsvpConfig)
+        .where(eq(rsvpConfig.eventId, this.#event.eventId))
+        .get()?.contact ?? ""
+    );
+  }
+
+  /** Sets the contact information (RSVP-25); the audit entry does not carry the text. */
+  setContact(contact: string, actor: Actor): void {
+    this.#database.db.transaction((tx) => {
+      if (this.contact(tx) === contact) return;
+      tx.insert(rsvpConfig)
+        .values({ eventId: this.#event.eventId, contact })
+        .onConflictDoUpdate({ target: rsvpConfig.eventId, set: { contact } })
+        .run();
+      this.#event.audit(actor, "rsvp.contact", { empty: contact.trim() === "" }, tx);
+    });
+  }
+
   /** Switches between one answer per person and yes or no per program item (RSVP-11). */
   setPerItem(enabled: boolean, actor: Actor): void {
     this.#database.db.transaction((tx) => {
@@ -342,6 +365,7 @@ export class RsvpService {
       songEnabled: this.#songEnabled(),
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
+      contact: this.contact(),
       pendingCount: this.pendingCount(),
       programItems: this.#programItems(),
       menus: this.#menus(),
@@ -769,6 +793,7 @@ export class RsvpService {
       personType: this.#personTypeOf(db, userId),
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
+      contact: this.contact(),
       programItems: this.#programItems().filter((programItem) => invited.has(programItem.id)),
       menus: this.#menus(),
       answer: this.#answer(db, userId),

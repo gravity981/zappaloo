@@ -288,6 +288,7 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: [
       {
         id: 1,
@@ -311,16 +312,17 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     companions: [],
   };
 
-  it("[RSVP-01] has a close button, the title, the step counter with a progress bar and a sticky action bar", async () => {
+  it("[RSVP-01] has no close button, Später in the footer, the title, the step counter with a progress bar and a sticky action bar", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({ status: 200, body: state }),
     });
     renderAt("/rsvp");
     expect(
-      await screen.findByRole("heading", { name: "Bist du dabei, Erika?" }),
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Schliessen" })).toHaveAttribute("href", "/");
+    // No × in the header (Q86); "Später" sits in the footer of step 1.
+    expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
     expect(screen.getByText("1/3")).toBeInTheDocument();
     expect(document.querySelectorAll(".guest-flow-progress i")).toHaveLength(3);
     expect(document.querySelectorAll(".guest-flow-progress i.on")).toHaveLength(1);
@@ -328,6 +330,7 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     const footer = document.querySelector(".guest-flow-foot");
     expect(footer).not.toBeNull();
     expect(within(footer as HTMLElement).getByRole("button", { name: "Weiter" })).toBeDisabled();
+    expect(within(footer as HTMLElement).getByRole("button", { name: "Später" })).toBeEnabled();
     // The privacy link is on the page.
     expect(screen.getByRole("link", { name: "Datenschutz" })).toBeInTheDocument();
   });

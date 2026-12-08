@@ -351,6 +351,13 @@
       "when": 1796722929594,
       "tag": "0049_unknown_nemesis",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796757619660,
+      "tag": "0050_rsvp_contact",
+      "breakpoints": true
     }
   ]
 }

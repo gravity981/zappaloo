@@ -87,6 +87,7 @@ function state(changes: Record<string, unknown> = {}) {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     answer: {
@@ -105,7 +106,7 @@ function state(changes: Record<string, unknown> = {}) {
 
 /** Opens the RSVP of a guest who has answered and goes to step 3 (companions and song). */
 async function toStepThree() {
-  user.click(await screen.findByRole("button", { name: "Ändern" }));
+  user.click(await screen.findByRole("link", { name: "Ändern" }));
   user.click(await screen.findByRole("button", { name: "Weiter" }));
   const next = await screen.findAllByRole("button", { name: "Weiter" });
   user.click(must(next[0]));
@@ -322,7 +323,7 @@ describe("accompanying persons in the wizard", () => {
       "GET /api/rsvp": () => ({ status: 200, body: state() }),
     });
     renderAt("/rsvp");
-    user.click(await screen.findByRole("button", { name: "Ändern" }));
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
     user.click(await screen.findByRole("button", { name: "Dinner: Dabei" }));
     user.click(screen.getByRole("button", { name: "Weiter" }));
     user.click(await screen.findByRole("button", { name: "Fleisch" }));
@@ -359,7 +360,7 @@ describe("accompanying persons in the wizard", () => {
       "PUT /api/rsvp": () => ({ status: 200, body: state({ answer, companions: [mia] }) }),
     });
     renderAt("/rsvp");
-    user.click(await screen.findByRole("button", { name: "Ändern" }));
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
     user.click(await screen.findByRole("button", { name: "Weiter" }));
     // Step 2: the guest picks another menu for Mia ...
     user.click(await screen.findByRole("button", { name: "Mia Huber: Fleisch" }));
@@ -392,7 +393,7 @@ describe("accompanying persons in the wizard", () => {
       "PUT /api/rsvp": () => ({ status: 200, body: state({ companions: [noah] }) }),
     });
     renderAt("/rsvp");
-    user.click(await screen.findByRole("button", { name: "Ändern" }));
+    user.click(await screen.findByRole("link", { name: "Ändern" }));
     // Step 1: a block for the approved person under the guest's own.
     expect(await screen.findByText("Noah Huber")).toBeInTheDocument();
     // The guest's own buttons come first, then Noah's.
@@ -500,7 +501,7 @@ describe("accompanying persons in the wizard", () => {
     expect(await screen.findByText("Mia Huber")).toBeInTheDocument();
     expect(screen.getByText("Wartet auf Bestätigung")).toBeInTheDocument();
     expect(screen.getByText("Bestätigt")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ändern" })).not.toBeInTheDocument();
   });
 
   it("[RSVP-09] in admin mode the admin renames an approved person and cannot request or withdraw", async () => {
@@ -556,6 +557,7 @@ describe("Anmeldungen: companion requests", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
     programItems: PARTS,
     menus: MENUS,
     totals: [],
@@ -672,6 +674,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
   it("[RSVP-12] an added person has no status tag; the guest removes them with one click until the deadline", async () => {
     let current = state({
       companionApproval: false,
+      contact: "",
       companions: [companion({ status: "approved" })],
     });
     const calls = fakeBackend({
@@ -721,6 +724,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
         body: state({
           closed: true,
           companionApproval: false,
+          contact: "",
           companions: [companion({ status: "approved" })],
         }),
       }),
@@ -737,6 +741,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
       perItem: true,
       personType: "adult",
       companionApproval: false,
+      contact: "",
       pendingCount: 0,
       programItems: PARTS,
       menus: MENUS,
@@ -812,6 +817,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
           perItem: true,
           personType: "adult",
           companionApproval: false,
+          contact: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,

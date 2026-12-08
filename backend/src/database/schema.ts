@@ -404,6 +404,8 @@ export const rsvpConfig = sqliteTable("rsvp_config", {
   perItem: integer("per_item", { mode: "boolean" }).notNull().default(false),
   /** Whether an added accompanying person waits for the admin's approval (RSVP-12). */
   companionApproval: integer("companion_approval", { mode: "boolean" }).notNull().default(false),
+  /** Markdown: the contact information guests see after the RSVP (RSVP-25); empty shows nothing. */
+  contact: text("contact").notNull().default(""),
 });
 
 /** The program items a `vip` is invited to (RSVP-02). */

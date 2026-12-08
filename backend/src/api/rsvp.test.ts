@@ -1164,6 +1164,52 @@ describe("the song wish switch", () => {
   });
 });
 
+describe("contact information after the RSVP (RSVP-25)", () => {
+  it("[RSVP-25] the admin sets it, guests and the config carry it, empty removes it", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe("");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toBe("");
+
+    const text = "**Fragen?** Melde dich bei [uns](https://example.ch).";
+    expect((await call(root, "PUT", "/api/admin/rsvp/contact", { contact: text })).status).toBe(
+      204,
+    );
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe(text);
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toBe(text);
+
+    expect((await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "" })).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe("");
+  });
+
+  it("[RSVP-25] takes at most 2000 characters and only from an admin", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    const put = (who: typeof root, contact: unknown) =>
+      call(who, "PUT", "/api/admin/rsvp/contact", { contact });
+    expect((await put(root, "x".repeat(2000))).status).toBe(204);
+    expect((await put(root, "x".repeat(2001))).status).toBe(400);
+    expect((await put(root, 5)).status).toBe(400);
+    expect((await put(erika, "hi")).status).toBe(403);
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toHaveLength(2000);
+  });
+
+  it("[RSVP-25][DATA-05] changing it is audited without the text", async () => {
+    const { ctx, root, call } = await setup();
+    await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "Lea: 079 123 45 67" });
+    // The same text again changes and logs nothing.
+    await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "Lea: 079 123 45 67" });
+    const entries = ctx.event.auditEntries().filter((e) => e.action === "rsvp.contact");
+    expect(entries).toHaveLength(1);
+    expect(JSON.stringify(entries[0])).not.toContain("079");
+    const response = await ctx.app.inject({
+      url: "/api/admin/activity",
+      headers: { cookie: root.cookie },
+    });
+    expect(response.json<{ entries: ActivityEntry[] }>().entries[0]?.action).toBe("rsvp.contact");
+  });
+});
+
 describe("answers after the invitation changes (7.4.1, decided 2026-11-11)", () => {
   const guestRow = (overview: RsvpOverview, userId: number) =>
     must(overview.guests.find((g) => g.userId === userId));
