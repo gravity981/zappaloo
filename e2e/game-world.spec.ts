@@ -1260,10 +1260,15 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
 
   await button.click();
   await expect(page.getByRole("button", { name: "Ton ausschalten" })).toBeVisible();
-  // The church's music is loaded and decoded, and the tap started the sound.
+  // The church's music and the flyers' sounds (6.5a: served by the platform since then) are loaded and decoded, and the tap started the sound.
   await expect
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
-    .toMatchObject({ on: true, audible: true, music: "musik.mp3", loaded: ["musik.mp3"] });
+    .toMatchObject({
+      on: true,
+      audible: true,
+      music: "musik.mp3",
+      loaded: ["ambient/flyers/airplane/sound.mp3", "musik.mp3"],
+    });
 
   // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
@@ -1272,7 +1277,13 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
     .toMatchObject({
       music: "musik.mp3",
-      loaded: ["brunnen.mp3", "fund.mp3", "glocke.mp3", "musik.mp3"],
+      loaded: [
+        "ambient/flyers/airplane/sound.mp3",
+        "brunnen.mp3",
+        "fund.mp3",
+        "glocke.mp3",
+        "musik.mp3",
+      ],
       sounds: [
         { name: "brunnen", playing: true },
         { name: "glocke", gain: 0, playing: false },

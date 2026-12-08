@@ -264,6 +264,22 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(frame.headers["content-type"]).toBe("image/png");
   });
 
+  it("[GAME-32][GAME-48] a flyer's sound.mp3 of the active world is served as audio/mpeg", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const sound = await ctx.app.inject({
+      url: `/api/world/${id}/ambient/flyers/airplane/sound.mp3`,
+      headers: player,
+    });
+    expect(sound.statusCode).toBe(200);
+    expect(sound.headers["content-type"]).toBe("audio/mpeg");
+  });
+
   it("[MAP-29] the loading animation of the world is served as PNG frames and named in the public world", async () => {
     context = await createTestApp();
     const ctx = context;
