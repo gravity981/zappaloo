@@ -1146,8 +1146,8 @@ export const achievements = sqliteTable(
     hint: text("hint"),
     icon: blob("icon", { mode: "buffer" }),
     iconMime: text("icon_mime"),
-    triggerKind: text("trigger_kind").notNull(),
-    triggerTarget: text("trigger_target").notNull(),
+    triggerKind: text("trigger_kind"),
+    triggerTarget: text("trigger_target"),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

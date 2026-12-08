@@ -344,6 +344,13 @@
       "when": 1796316007937,
       "tag": "0048_red_electro",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796722929594,
+      "tag": "0049_unknown_nemesis",
+      "breakpoints": true
     }
   ]
 }

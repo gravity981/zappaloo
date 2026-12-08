@@ -843,7 +843,7 @@ export class WorldService {
           eventId: this.#event.eventId,
           userId,
           achievementId: item.id,
-          unlockedAt: completed.get(item.trigger.target) ?? this.#now(),
+          unlockedAt: completed.get(item.trigger?.target ?? "") ?? this.#now(),
         })
         .onConflictDoNothing()
         .run();
@@ -886,7 +886,7 @@ export class WorldService {
       (item) => !stored.has(item.id),
     );
     for (const item of fresh) {
-      const items = sets.find((set) => set.id === item.trigger.target)?.items ?? [];
+      const items = sets.find((set) => set.id === item.trigger?.target)?.items ?? [];
       const last = Math.max(...items.map((key) => foundAt.get(key)?.getTime() ?? 0));
       tx.insert(achievementUnlocks)
         .values({
@@ -926,7 +926,10 @@ export class WorldService {
         text: row.text,
         hint: row.hint,
         iconVersion: row.hasIcon ? row.updatedAt.getTime() : null,
-        trigger: { kind: row.kind === "quest" ? "quest" : "collectibles", target: row.target },
+        trigger:
+          row.kind === null || row.target === null
+            ? null
+            : { kind: row.kind === "quest" ? "quest" : "collectibles", target: row.target },
       }));
   }
 
