@@ -67,6 +67,14 @@ describe("the dialogue box", () => {
     expect(box.querySelector("img")).toBeNull();
   });
 
+  it("[GAME-37] its layer carries the class that turns off the tap highlight and the text selection", async () => {
+    reduceMotion();
+    backend(dialogue());
+    render(<DialogueBox id="pfarrer" onClose={vi.fn()} />);
+    await screen.findByRole("dialog", { name: "Pfarrer Keller" });
+    expect(screen.getByTestId("dialogue-layer")).toHaveClass("game-tap-layer");
+  });
+
   it("[CNT-02] a tap goes on line by line, Markdown is shown formatted, and the last tap closes", async () => {
     reduceMotion();
     backend(dialogue());

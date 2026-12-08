@@ -63,7 +63,7 @@ export default function AchievementCard({
 
   return (
     <div
-      className="achievement-layer"
+      className="achievement-layer game-tap-layer"
       data-testid="achievement-layer"
       data-settled={ready}
       onClick={() => {

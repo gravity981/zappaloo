@@ -1750,6 +1750,13 @@ button {
   align-self: flex-end;
 }
 
+/* The layers over the game that take a tap: no blue tap highlight (Android Chrome) and no text selection from repeated taps. */
+.game-tap-layer {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 /* The dialogue box of the game (CNT-02, CNT-08): over the paused game, at the bottom; a tap anywhere goes on. */
 .dialogue-layer {
   position: absolute;
