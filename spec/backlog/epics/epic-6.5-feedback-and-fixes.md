@@ -37,7 +37,8 @@ Added 2026-12-08 at the project owner's request, after the Quests release (v4.0.
    - An object whose action is the RSVP page (the mailbox) still opens it in the overlay; "Später" closes the overlay without an answer, the summary's "Fertig" closes it. The overlay keeps its own × (it closes from every step, like any page in the game, and does not count as "Später").
    Considered and rejected: a badge on the "Mehr" tab and a row in "Mehr", a popup at most once a day, a reminder by an NPC, "Später" per device, and dropping the overlay (the game would reload after the RSVP).
 4a. **The summary is shown once, and the answer lives in the profile** (the mock, questions 80, 82, 83). The summary ends with "Fertig" (no ×, no "Später"), which leads to the start after the first answer. Afterwards the guest's answer is a section "Deine Anmeldung" of the profile, with the summary's content and "Ändern" (the wizard from step 1 while the RSVP is open, the read-only hint after the deadline); "Fertig" after "Ändern" leads back to it. `/rsvp`, the closed platform's "Anmeldung" and the start page's "Ansehen oder ändern" lead a guest who has answered to that section.
-5. **Titles and help texts are proposed in the mock** (story 6.5b), two variants each, for: "Bist du dabei" (one answer per program item, and one answer for all), "Sonstiges", "Wie siehst du aus?" and "Sag hallo". The project owner picks or edits them there.
+5. **Titles and help texts were written by the project owner** (2026-12-08, mock question 79; the proposed variants were dropped); the texts are in `spec/mocks/README.md` («Titles and help texts»). Step 1 is "Feierst du mit uns, {name}?" with one text for both modes, ending with "Die Anmeldung ist bis am {date} möglich." when there is a deadline; the game's RSVP overlay shows only the first sentence, without the deadline (question 88). Step 2 and step 3 get a help text, step 3 also a hint under "Begleitpersonen". The avatar step is now "Figur auswählen". "Sag hallo" keeps its title and gets a longer text, with "Festgesellschaft" instead of "Hochzeitsgesellschaft" so it fits other events too.
+5a. **Contact information after the RSVP** (2026-12-08, the project owner, mock question 87): the admin enters it as Markdown (at most 2000 characters) in the card "Anmeldung" of the RSVP settings; guests see it under the summary and in the profile section "Deine Anmeldung"; empty shows nothing. A new requirement, built in story 6.5c.
 6. **An achievement may have no trigger.** It can be saved without one; the editor marks it ("Kein Auslöser", a warning like that of a quest's talk to an NPC without a dialogue), and guests do not see it, like an achievement whose trigger points to nothing.
 7. **A quest stage takes up to 20 tasks** (was 10). The other limits stay.
 8. **Date and time fields use the normal keyboard** on phones (the project owner: the number pad cannot type the format). Every field that takes a date or a time in this format is checked.
@@ -55,7 +56,7 @@ Built: the cause was confirmed: the pattern of the served paths (`backend/src/wo
 Requirements: none new.
 Re-verified: GAME-32, GAME-48.
 
-### Story 6.5b – UX mocks: "Später", the RSVP reminder, titles and help texts
+### Story 6.5b – UX mocks: "Später", the RSVP reminder, titles and help texts — Done (2026-12-08)
 
 Mock screens: RSVP step 1 (per program item and one answer for all), step 3 "Sonstiges", the summary, the game's first entry ("Wie siehst du aus?", "Sag hallo"), the game's menu button, the website's navigation and start page.
 - The RSVP wizard's frame gets a button "Später" in place of the ×; step 1 and the summary list the program items without their activities (decision 2).
@@ -64,20 +65,22 @@ Mock screens: RSVP step 1 (per program item and one answer for all), step 3 "Son
 - Open questions for the project owner, each with a recommendation in `spec/mocks/README.md`: where "Später" is remembered (recommended: per account, so a second device does not ask again), and whether the badge disappears after the deadline (recommended: yes, as the RSVP is closed then).
 - The project owner confirms the mock before stories 6.5c – 6.5e are built; the decisions go into `spec/mocks/README.md`.
 
+Built: the mock was drawn and decided with the project owner in questions 76 – 88 (`spec/mocks/README.md`, «UX decisions for epic 6.5»); several answers went wider than the plan above (decisions 3, 4, 4a, 5 and 5a). The texts were written by the project owner instead of picked from the variants.
+
 Requirements: none new.
 
 ### Story 6.5c – RSVP wizard: "Später", program items only, new texts
 
 Depends on 6.5b (the confirmed mock).
-Waits for the project owner's texts (mock question 79).
 - The button "Später" in the footer of step 1 (left, as "Zurück" on steps 2 and 3) leads to the start, or closes the game's overlay; the header loses its × on every step (decision 3; storing "Später" is story 6.5d).
 - Step 1 and the summary list the program items only; `activities()` and its tests go. RSVP-16 is withdrawn in the spec (7.4, the requirement table).
 - The summary is shown once and ends with "Fertig" (decision 4a): to the start after the first answer, back to the profile after "Ändern".
 - The profile gets the section "Deine Anmeldung" (the summary's content, "Ändern", the read-only hint after the deadline); `/rsvp`, the closed platform's "Anmeldung" and the start page's "Ansehen oder ändern" lead a guest who has answered there (a new requirement, added to the spec and to the line below in this story).
-- The confirmed title and help text of step 1 (per program item and one answer for all) and the help text of "Sonstiges".
-- Tests: the wizard's component tests (the button, no activities, "Fertig", the texts in both modes), the profile section; the e2e tests of the RSVP follow the buttons and the new place of the answer.
+- The texts of decision 5 for steps 1 – 3 (one text for both modes of step 1, the deadline line, the short text in the game's overlay; the hint under "Begleitpersonen").
+- The contact information (decision 5a): a Markdown field in the RSVP settings (the setting, the API, the audit entry), shown under the summary and in the profile section. A new requirement, added to the spec and to the line below in this story.
+- Tests: the wizard's component tests (the button, no activities, "Fertig", the texts in both modes and in the overlay), the profile section, the contact field (backend: setting and limit; component: shown when set, nothing when empty); the e2e tests of the RSVP follow the buttons and the new place of the answer.
 
-Requirements: RSVP-16 (withdrawn); the new requirement of the profile section is added here when it is in the spec.
+Requirements: RSVP-16 (withdrawn); the new requirements of the profile section and the contact information are added here when they are in the spec.
 Re-verified: RSVP-06, RSVP-20, RSVP-24.
 
 ### Story 6.5d – A quiet reminder for an unanswered RSVP
@@ -90,10 +93,10 @@ Depends on 6.5b (the confirmed mock) and 6.5c ("Später").
 Requirements: GAME-13 (changed); the new reminder requirement is added here when it is in the spec.
 Re-verified: RSVP-24.
 
-### Story 6.5e – First entry: titles and help texts of "Wie siehst du aus?" and "Sag hallo"
+### Story 6.5e – First entry: titles and help texts of "Figur auswählen" (was "Wie siehst du aus?") and "Sag hallo"
 
 Depends on 6.5b (the confirmed mock).
-- The confirmed title and help text of the avatar step and of the "Sag hallo" step (`avatar.*`, `game.first.hello.*`, the profile card's text where it is shared); the profile page keeps its own texts if the mock says so.
+- The texts of decision 5: the avatar step's title "Figur auswählen" and its one help text (in place of `avatar.hintKind` and `avatar.hintFigure`), and the help text of the "Sag hallo" step (`avatar.*`, `game.first.hello.*`, the profile card's text where it is shared); the profile page keeps its own texts if the mock says so.
 - Tests: the component tests that look for the titles follow.
 
 Requirements: none new.
