@@ -2,7 +2,7 @@
 # browser layer below is rebuilt only when that version changes, not on every
 # change of the dependencies. Until the project has a package-lock.json (stage 1
 # creates it), PLAYWRIGHT_FALLBACK_VERSION is used.
-FROM node:26.13.1-bookworm-slim AS playwright-version
+FROM node:26.14.0-bookworm-slim AS playwright-version
 ARG PLAYWRIGHT_FALLBACK_VERSION=1.65.1
 # .devcontainer/Dockerfile always exists, so the wildcard may match no lock file yet
 COPY .devcontainer/Dockerfile package-lock.jso[n] /tmp/ctx/
