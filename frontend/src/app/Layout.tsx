@@ -11,6 +11,8 @@ import { websiteResponseSchema } from "@zappaloo/shared";
 import { markWebsiteVisit, useWorldActive } from "./gameEntry.ts";
 import { useSiteName } from "../guest/site.ts";
 import { useEventFormat } from "../rsvp/format.ts";
+import { reminderBadgeShown, useRsvpState } from "../rsvp/reminder.ts";
+import { RsvpReminder } from "../rsvp/RsvpReminder.tsx";
 import { useFeature } from "./event.ts";
 import { useApiData } from "./useApi.ts";
 import { useRestricted } from "./restricted.ts";
@@ -43,13 +45,15 @@ export default function Layout() {
     restricted || !session.user ? undefined : "/api/website",
     websiteResponseSchema,
   );
+  // The reminder's badge (RSVP-27): read again on every page, so that "Später" and the answer show at once.
+  const vip = session.user?.roles.includes("vip") ?? false;
+  const rsvpState = useRsvpState(rsvp && vip && !restricted, pathname);
   // A website page other than the start page: from here on `/` is the start page, not the game (GAME-12).
   useEffect(() => {
     if (pathname !== "/") markWebsiteVisit();
   }, [pathname]);
   // The waiting page is a full-screen scene of its own.
   if (restricted && pathname === "/") return <Outlet />;
-  const vip = session.user?.roles.includes("vip") ?? false;
   return (
     <div className="guest guest-site">
       <header className="guest-site-head">
@@ -85,6 +89,7 @@ export default function Layout() {
         </nav>
         {!restricted && (
           <div className="site-head-r">
+            {reminderBadgeShown(rsvpState) && <RsvpReminder variant="site" />}
             {world && (
               // A page load, not a client-side step: iOS Safari colours the areas behind its bars from the page it
               // loaded, and after a step inside the page they stayed the website's cream instead of the game's black.

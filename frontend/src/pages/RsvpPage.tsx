@@ -4,6 +4,7 @@
 // `state.change`, and its "Fertig" leads back.
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate } from "react-router";
+import { apiRequest } from "../app/api.ts";
 import { FeatureGate } from "../app/FeatureGate.tsx";
 import { useSession } from "../app/session.ts";
 import { RSVP_PROFILE } from "../rsvp/landing.ts";
@@ -11,6 +12,8 @@ import RsvpWizard from "../rsvp/RsvpWizard.tsx";
 
 const FEATURE = "rsvp";
 const GUEST = { kind: "guest" } as const;
+/** "Später" is stored per account (RSVP-27). */
+const LATER_PATH = "/api/rsvp/later";
 
 /** `overlay`: the page runs in the game's overlay, which shows the short help text (Q88). */
 export default function RsvpPage({ overlay = false }: { overlay?: boolean }) {
@@ -31,7 +34,10 @@ export default function RsvpPage({ overlay = false }: { overlay?: boolean }) {
         whenAnswered={RSVP_PROFILE}
         {...(overlay ? { short: true } : {})}
         onLater={() => {
-          void navigate("/");
+          // Stored per account (RSVP-27); the guest leaves whether or not it worked: the RSVP stays open.
+          void apiRequest("PUT", LATER_PATH, { csrfToken: session.csrfToken }).finally(() => {
+            void navigate("/");
+          });
         }}
         onFinish={() => {
           void navigate(done);

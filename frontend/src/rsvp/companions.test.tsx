@@ -88,6 +88,7 @@ function state(changes: Record<string, unknown> = {}) {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     answer: {
@@ -558,6 +559,7 @@ describe("Anmeldungen: companion requests", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     totals: [],
@@ -675,6 +677,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
     let current = state({
       companionApproval: false,
       contact: "",
+      later: false,
       companions: [companion({ status: "approved" })],
     });
     const calls = fakeBackend({
@@ -725,6 +728,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
           closed: true,
           companionApproval: false,
           contact: "",
+          later: false,
           companions: [companion({ status: "approved" })],
         }),
       }),
@@ -742,6 +746,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
       personType: "adult",
       companionApproval: false,
       contact: "",
+      later: false,
       pendingCount: 0,
       programItems: PARTS,
       menus: MENUS,
@@ -818,6 +823,7 @@ describe("companion approval off (RSVP-12, 7.4.2)", () => {
           personType: "adult",
           companionApproval: false,
           contact: "",
+          later: false,
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,

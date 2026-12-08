@@ -240,11 +240,109 @@ body {
   white-space: nowrap;
   pointer-events: auto;
 }
-/* The speaker button (GAME-48, mock `game`): a square pill like "Webseite", left of it. */
+/* The right side (GAME-14, GAME-48, RSVP-27, mock `game`, Q85): "Webseite" with the reminder's badge button left of it while it
+   shows, and the speaker button below, right-aligned, in every state. */
 .game-bar .game-bar-end {
   display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
+}
+.game-bar .game-bar-row {
+  display: flex;
+  gap: 8px;
+}
+/* The reminder's badge button (RSVP-27, Q78): a letter with a red badge «1»; it wiggles for a moment every 30 seconds and
+   stands still with reduced motion (Q81). */
+.rsvp-reminder {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transform-origin: 50% 20%;
+  animation: rsvp-shake 30s infinite;
+}
+.rsvp-reminder .rsvp-reminder-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #c4422e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.game-bar .rsvp-reminder-game {
+  width: 40px;
+  height: 40px;
+  border: 1.5px solid #fff;
+  border-radius: 12px;
+  background: rgba(18, 18, 18, 0.45);
+  color: #fff;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+.game-bar .rsvp-reminder-game .rsvp-reminder-dot {
+  border: 2px solid #fff;
+}
+.rsvp-reminder-site {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--a-fill, #e8e8e2);
+  color: inherit;
+}
+.rsvp-reminder-site .rsvp-reminder-dot {
+  top: -4px;
+  right: -5px;
+  border: 2px solid var(--a-card, #fff);
+}
+.rsvp-reminder .site-icon {
+  width: 18px;
+  height: 18px;
+}
+@keyframes rsvp-shake {
+  0%,
+  3.5%,
+  100% {
+    transform: none;
+  }
+  0.5% {
+    transform: rotate(-14deg);
+  }
+  1% {
+    transform: rotate(12deg);
+  }
+  1.5% {
+    transform: rotate(-10deg);
+  }
+  2% {
+    transform: rotate(8deg);
+  }
+  2.5% {
+    transform: rotate(-4deg);
+  }
+  3% {
+    transform: rotate(2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rsvp-reminder {
+    animation: none;
+  }
 }
 .game-bar .game-bar-sound {
   display: inline-grid;

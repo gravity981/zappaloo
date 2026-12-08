@@ -256,6 +256,7 @@ describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
       perItem: false,
       companionApproval: false,
       contact: "",
+      later: false,
       programItems: [{ id: 1, name: "Trauung", shortCode: null, hasMeal: false, activities: [] }],
       menus: [],
       answer,
@@ -264,10 +265,11 @@ describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
     },
   });
 
-  it('[GAME-11][RSVP-01] the overlay shows the short text without the deadline, keeps its own × and "Später" closes it', async () => {
+  it('[GAME-11][RSVP-01][RSVP-27] the overlay shows the short text without the deadline, keeps its own × (which stores nothing) and "Später" stores it and closes it', async () => {
     const calls = fakeBackend({
       "GET /api/session": () => signedIn,
       "GET /api/rsvp": () => rsvp(),
+      "PUT /api/rsvp/later": () => ({ status: 204 }),
     });
     const onClose = vi.fn();
     renderOverlay({ action: { kind: "page", page: "rsvp" }, label: "Anmeldung" }, onClose);
@@ -279,9 +281,13 @@ describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
     expect(screen.queryByText(/Die Anmeldung ist bis am/)).toBeNull();
     expect(screen.queryByText(/Das hilft uns bei der Planung/)).toBeNull();
     expect(screen.getByRole("button", { name: "Schliessen" })).toBeVisible();
-    user.click(screen.getByRole("button", { name: "Später" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    // The overlay's own × is not "Später": nothing is stored (and it is the page's job to close, not tested here).
     expect(calls.every((c) => c.method === "GET")).toBe(true);
+    user.click(screen.getByRole("button", { name: "Später" }));
+    await vi.waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual(["/api/rsvp/later"]);
   });
 
   it('[GAME-11][RSVP-26] the summary\'s "Fertig" closes the overlay', async () => {

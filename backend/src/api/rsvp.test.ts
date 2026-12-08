@@ -1210,6 +1210,51 @@ describe("contact information after the RSVP (RSVP-25)", () => {
   });
 });
 
+describe('"Später" and the reminder (RSVP-27)', () => {
+  it('[RSVP-27] "Später" is stored per account, shows in the state, and the answer clears it', async () => {
+    const { call, get, programItems, guest } = await setup();
+    const erika = await guest("erika");
+    const lea = await guest("lea");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+
+    expect((await call(erika, "PUT", "/api/rsvp/later")).status).toBe(204);
+    // Stored on the account: a new request (another device) sees it; another guest does not.
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(true);
+    expect((await get<RsvpState>(lea, "/api/rsvp")).body.later).toBe(false);
+    // Twice changes nothing.
+    expect((await call(erika, "PUT", "/api/rsvp/later")).status).toBe(204);
+
+    const answered = await call<RsvpState>(erika, "PUT", "/api/rsvp", {
+      attendance: yes(programItems, "Trauung"),
+    });
+    expect(answered.body?.later).toBe(false);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+  });
+
+  it("[RSVP-27] stores nothing for a guest who has answered, and nothing after the deadline", async () => {
+    const { call, get, programItems, guest, root } = await setup();
+    const anna = await guest("anna");
+    const erika = await guest("erika");
+    await call(anna, "PUT", "/api/rsvp", { attendance: yes(programItems, "Trauung") });
+    expect((await call(anna, "PUT", "/api/rsvp/later")).status).toBe(204);
+    expect((await get<RsvpState>(anna, "/api/rsvp")).body.later).toBe(false);
+
+    await call(root, "PUT", "/api/admin/rsvp/deadline", { deadline: "2020-01-01" });
+    const refused = await call(erika, "PUT", "/api/rsvp/later");
+    expect(refused.status).toBe(403);
+    expect((refused.body as { error: { code: string } }).error.code).toBe("rsvp_closed");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+  });
+
+  it("[RSVP-27] only a guest can choose it", async () => {
+    const { ctx, call } = await setup();
+    const staff = await makeUser(ctx, "staffer", ["staff"]);
+    expect((await call(staff, "PUT", "/api/rsvp/later")).status).toBe(403);
+    const response = await ctx.app.inject({ method: "PUT", url: "/api/rsvp/later" });
+    expect(response.statusCode).toBe(401);
+  });
+});
+
 describe("answers after the invitation changes (7.4.1, decided 2026-11-11)", () => {
   const guestRow = (overview: RsvpOverview, userId: number) =>
     must(overview.guests.find((g) => g.userId === userId));

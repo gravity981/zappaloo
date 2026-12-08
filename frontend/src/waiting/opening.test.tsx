@@ -114,6 +114,7 @@ describe("the privacy notice page (SEC-09)", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          later: false,
           programItems: [],
           menus: [],
           answer: null,

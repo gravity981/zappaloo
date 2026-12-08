@@ -133,6 +133,8 @@ export const memberships = sqliteTable(
       .default("adult"),
     /** The id of the figure the user chose in the avatar editor (AVA-02); null until chosen. */
     avatarFigure: text("avatar_figure"),
+    /** The guest chose "Später" in the RSVP: the reminder's badge shows until they answer (RSVP-27). Cleared by the answer. */
+    rsvpLater: integer("rsvp_later", { mode: "boolean" }).notNull().default(false),
     /** For `invitation_code`: the invitation that was redeemed. */
     vipInvitationId: integer("vip_invitation_id").references(
       (): AnySQLiteColumn => invitations.id,

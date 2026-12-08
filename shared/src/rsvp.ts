@@ -269,6 +269,8 @@ export const rsvpStateSchema = z.object({
   programItems: z.array(programItemSchema),
   menus: z.array(menuOptionSchema),
   answer: rsvpAnswerSchema.nullable(),
+  /** The guest chose "Später" and has not answered since: the reminder's badge shows (RSVP-27). */
+  later: z.boolean(),
   /** The guest's accompanying persons, all statuses. */
   companions: z.array(companionSchema),
 });

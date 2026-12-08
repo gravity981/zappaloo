@@ -601,7 +601,7 @@ test("[GAME-11] Enter on the close button of an object's page closes it, and the
   await expect(overlay).toHaveCount(0);
 });
 
-test("[GAME-11][GAME-13] on the first entry with an open RSVP, typing into the RSVP's field types there and the avatar stays where it is", async ({
+test('[GAME-11][GAME-13][RSVP-27] after "Später" the first entry has no RSVP step, the badge in the game opens the RSVP in the overlay, and typing into its field types there and the avatar stays where it is', async ({
   page,
   context,
   browser,
@@ -640,6 +640,9 @@ test("[GAME-11][GAME-13] on the first entry with an open RSVP, typing into the R
   await guest.getByRole("button", { name: de.invite.register }).click();
   // The guest is signed in on the closed platform and lands on the Anmeldung, as in the RSVP test (RSVP-24).
   await expect(guest).toHaveURL(/\/rsvp$/);
+  // "Später" is stored on the account and leads to the start (RSVP-27).
+  await guest.getByRole("button", { name: de.rsvp.later }).click();
+  await expect(guest).not.toHaveURL(/\/rsvp$/);
   // The platform opens for guests now; it is closed again at the end, as the other tests expect it.
   await page.goto("/admin/settings");
   const opening = page.getByRole("region", { name: de.admin.waiting.openingTitle });
@@ -651,6 +654,12 @@ test("[GAME-11][GAME-13] on the first entry with an open RSVP, typing into the R
   // The second step of the first entry is the profile ("Sag hallo"); it is skipped here.
   await guest.getByRole("button", { name: de.game.first.hello.skip }).click();
 
+  // The first entry has no RSVP step: the game opens without it, and the badge in the bar opens it (RSVP-27).
+  await expect(guest.getByTestId("game-boot")).toHaveCount(0);
+  const badge = guest.getByRole("button", { name: de.rsvp.reminder });
+  await expect(badge).toBeVisible();
+  await expect(guest.getByRole("dialog", { name: de.nav.rsvp })).toHaveCount(0);
+  await badge.click();
   // The RSVP opens above the game; the answer leads to the text field of the allergies.
   const rsvp = guest.getByRole("dialog", { name: de.nav.rsvp });
   await expect(rsvp).toBeVisible();

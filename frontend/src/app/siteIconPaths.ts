@@ -7,4 +7,6 @@ export const SITE_ICON_PATHS = {
   calendar: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4",
   menu: "M4 7h16M4 12h16M4 17h16",
   play: "M7 4l13 8-13 8z",
+  /** The letter of the reminder's badge button (RSVP-27). */
+  mail: "M3 6h18v12H3z M3 7l9 7 9-7",
 };

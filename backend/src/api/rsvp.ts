@@ -113,6 +113,20 @@ const rsvpPlugin: FastifyPluginAsyncZod<AuthOptions> = (app, options) => {
     },
   );
 
+  // "Später" in the wizard: the reminder's badge shows until the guest answers (RSVP-27).
+  app.put(
+    "/api/rsvp/later",
+    { ...guest, schema: { querystring: noQuery, body: noBody } },
+    async (request, reply) => {
+      try {
+        rsvp.setLater(signedIn(request).user.id);
+        return await reply.status(204).send();
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
   // --- Accompanying persons of the guest (RSVP-08 – RSVP-10) --------------------------------
   app.post(
     "/api/rsvp/companions",

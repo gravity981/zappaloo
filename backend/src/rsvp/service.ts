@@ -797,8 +797,38 @@ export class RsvpService {
       programItems: this.#programItems().filter((programItem) => invited.has(programItem.id)),
       menus: this.#menus(),
       answer: this.#answer(db, userId),
+      later: this.#later(db, userId),
       companions: this.#companionsOf(db, userId),
     };
+  }
+
+  /** Whether the guest chose "Später" and has not answered since (RSVP-27). */
+  #later(reader: Reader, userId: number): boolean {
+    return (
+      reader
+        .select({ later: memberships.rsvpLater })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get()?.later ?? false
+    );
+  }
+
+  /**
+   * "Später" in the wizard (RSVP-27): the guest leaves the RSVP without an answer, and the reminder's badge
+   * shows until they answer. Stored per account; nothing is stored for a guest who has answered, and not
+   * after the deadline (the RSVP is closed then, RSVP-04).
+   */
+  setLater(userId: number): void {
+    this.#database.db.transaction((tx) => {
+      this.#guest(tx, userId);
+      if (this.isClosed())
+        throw new RsvpError("rsvp_closed", "the deadline for the RSVP has passed");
+      if (this.guestStatus(userId, tx) !== "none") return;
+      tx.update(memberships)
+        .set({ rsvpLater: true })
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .run();
+    });
   }
 
   // --- Accompanying persons (RSVP-08 – RSVP-10) ---------------------------------------------
@@ -1137,6 +1167,11 @@ export class RsvpService {
           : {}),
         answeredAt: this.#now(),
       };
+      // The answer ends the reminder (RSVP-27).
+      tx.update(memberships)
+        .set({ rsvpLater: false })
+        .where(and(eq(memberships.eventId, eventId), eq(memberships.userId, userId)))
+        .run();
       tx.insert(rsvpAnswers)
         .values({ eventId, userId, ...values })
         .onConflictDoUpdate({ target: [rsvpAnswers.eventId, rsvpAnswers.userId], set: values })

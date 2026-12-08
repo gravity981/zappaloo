@@ -1,14 +1,12 @@
 // The game page (GAME-12 – GAME-14, GAME-17; UX mocks `game`, `onboard-avatar`). On the first entry the
-// guest first chooses the avatar of everybody who has none (the same editor as in the profile), then answers the
-// RSVP in an overlay if it is still open, then plays freely; the welcome dialogue the admin picked opens once, when
+// guest first chooses the avatar of everybody who has none (the same editor as in the profile), then says hello
+// (a guest only), then plays freely; the RSVP is not part of it (GAME-13). The welcome dialogue the admin picked opens once, when
 // those steps are done. In the game: the bar at the top. Pages open as an overlay above the paused game.
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
-import { rsvpStateSchema } from "@zappaloo/shared";
 import type { GuestFigure } from "@zappaloo/shared";
 import AvatarEditor from "../avatar/AvatarEditor.tsx";
-import { apiRequest } from "../app/api.ts";
 import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
 import { useFirstEntry, useWorldEntry } from "../app/gameEntry.ts";
@@ -22,7 +20,7 @@ import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import type { Overlay } from "../game/GameOverlay.tsx";
 import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
-import { rsvpUnanswered } from "../rsvp/landing.ts";
+import { reminderBadgeShown, useRsvpState } from "../rsvp/reminder.ts";
 import { useHoldUpdate } from "../app/updateCheck.ts";
 
 const RSVP_PAGE = "rsvp";
@@ -56,25 +54,6 @@ function useGameBackground(): void {
 // Phaser is only downloaded when the game is opened, so the website stays light.
 const GameCanvas = lazy(() => import("../game/GameCanvas.tsx"));
 
-/** Whether the guest's RSVP is not answered yet: undefined while unknown or when the guest does not answer. */
-function useRsvpOpen(enabled: boolean, reload: unknown): boolean | undefined {
-  const [open, setOpen] = useState<boolean>();
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let cancelled = false;
-    void apiRequest("GET", "/api/rsvp").then((result) => {
-      if (cancelled) return;
-      const parsed = rsvpStateSchema.safeParse(result.body);
-      // A failed request is an answer of "no RSVP to do" here: the guest is not held back by it.
-      setOpen(result.ok && parsed.success ? rsvpUnanswered(parsed.data) : false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, reload]);
-  return enabled ? open : undefined;
-}
-
 export default function GamePage() {
   const { t } = useTranslation();
   useGameBackground();
@@ -92,7 +71,8 @@ export default function GamePage() {
   const [welcomePending, setWelcomePending] = useState(false);
   /** The game is entered: its loading screens are gone and the flash of the entry has played (GAME-17, GAME-30). */
   const [entered, setEntered] = useState(false);
-  const rsvpOpen = useRsvpOpen(rsvpEnabled, overlay);
+  // The reminder's badge in the bar (RSVP-27): read again when an overlay closes, so "Später" and the answer show at once.
+  const rsvpState = useRsvpState(rsvpEnabled, overlay);
   /** The second step of the first entry, "Sag hallo": the profile of a guest (GAME-13, PRES-09). */
   const [hello, setHello] = useState(false);
   const isVip = session.user?.roles.includes("vip") ?? false;
@@ -107,7 +87,7 @@ export default function GamePage() {
   };
 
   const welcome = worldEntry?.welcomeDialogue ?? null;
-  // The welcome opens once, after the guided steps: the RSVP overlay of the first entry closes first (GAME-13, GAME-17).
+  // The welcome opens once, after the guided steps (GAME-13, GAME-17).
   const welcomeOpen =
     welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
@@ -134,11 +114,10 @@ export default function GamePage() {
   if (world === false) return <Navigate to="/" replace />;
   if (world === undefined || firstEntry === undefined)
     return <div className="game-boot" aria-busy="true" data-testid="game-boot" />;
-  // Right after the first-entry steps, the RSVP opens in an overlay if it is not answered yet (GAME-13).
+  // The first entry never opens the RSVP by itself (GAME-13, RSVP-27): the badge in the bar does, for a guest who chose "Später".
   const finishFirstEntry = () => {
     finishEntry();
     setWelcomePending(true);
-    if (rsvpOpen === true) openPage(RSVP_PAGE, t("nav.rsvp"));
   };
   if (firstEntry && hello) {
     return (
@@ -163,8 +142,6 @@ export default function GamePage() {
         <h1 className="h1">{t("avatar.title")}</h1>
         <AvatarEditor
           continueLabel={t("game.first.continue")}
-          // "Weiter" waits for the RSVP state, so that the RSVP overlay can open right after it (GAME-13).
-          continueWaiting={rsvpEnabled && rsvpOpen === undefined}
           onContinue={() => {
             // A guest says hello next; staff and admins have no profile and go on.
             if (isVip) setHello(true);
@@ -178,7 +155,14 @@ export default function GamePage() {
   return (
     <div className="game-page">
       <div className="game-window guest">
-        <GameBar sound={sound} onSound={toggleSound} />
+        <GameBar
+          sound={sound}
+          onSound={toggleSound}
+          reminder={reminderBadgeShown(rsvpState)}
+          onReminder={() => {
+            openPage(RSVP_PAGE, t("nav.rsvp"));
+          }}
+        />
         <div className="game-stage">
           <Suspense fallback={<GameLoading />}>
             <GameCanvas

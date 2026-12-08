@@ -289,6 +289,7 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: [
       {
         id: 1,

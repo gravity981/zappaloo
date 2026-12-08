@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ad56c6c3-6621-40ec-bc8d-8a7551063967",
-  "prevId": "913c8405-4292-443f-a6bb-fc68521ada47",
+  "id": "94437b5c-4f83-4d3d-8714-324720ebf7c8",
+  "prevId": "ad56c6c3-6621-40ec-bc8d-8a7551063967",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -1981,6 +1981,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "rsvp_later": {
+          "name": "rsvp_later",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "vip_invitation_id": {
           "name": "vip_invitation_id",

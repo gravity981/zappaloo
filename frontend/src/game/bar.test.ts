@@ -74,7 +74,7 @@ describe("the bar floats over the game (GAME-14)", () => {
 });
 
 describe("the speaker button of the bar (GAME-48)", () => {
-  it("[GAME-48] is a square translucent box with a white border, left of Webseite, and takes taps", () => {
+  it("[GAME-48][GAME-14] is a square translucent box with a white border, below Webseite and right-aligned, and takes taps", () => {
     const sound = rule(styles, ".game-bar .game-bar-sound");
     expect(sound).toContain("width: 40px");
     expect(sound).toContain("height: 40px");
@@ -83,8 +83,12 @@ describe("the speaker button of the bar (GAME-48)", () => {
     expect(sound).toContain("border: 1.5px solid #fff");
     expect(sound).toContain("pointer-events: auto");
     const bar = read("GameBar.tsx");
-    expect(bar.indexOf('className="game-bar-sound"')).toBeLessThan(
+    // Below "Webseite", right-aligned (Q85, story 6.5d): in the column on the right, after the row of "Webseite".
+    expect(bar.indexOf('className="game-bar-sound"')).toBeGreaterThan(
       bar.indexOf('className="game-bar-web"'),
     );
+    const end = rule(styles, ".game-bar .game-bar-end");
+    expect(end).toContain("flex-direction: column");
+    expect(end).toContain("align-items: flex-end");
   });
 });

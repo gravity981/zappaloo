@@ -90,6 +90,7 @@ function state(changes: Record<string, unknown> = {}) {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     answer: null,
@@ -426,8 +427,8 @@ describe("the RSVP wizard", () => {
       "GET /api/rsvp": () => ({ status: 200, body: state() }),
     });
     renderAt("/");
-    // The RSVP is a card on the start page (UX mock home).
-    expect(await screen.findByRole("link", { name: "Ansehen oder ändern" })).toHaveAttribute(
+    // The RSVP is a card on the start page (UX mock home); unanswered, it is the reminder (RSVP-27).
+    expect(await screen.findByRole("link", { name: "Jetzt anmelden" })).toHaveAttribute(
       "href",
       "/rsvp",
     );
@@ -473,6 +474,7 @@ describe("Anmeldungen", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     totals: [
@@ -717,6 +719,7 @@ describe("Einstellungen › Anmeldung", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     pendingCount: 0,
     programItems: PARTS,
     menus: MENUS,
@@ -1119,6 +1122,7 @@ describe("invited program items", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     pendingCount: 0,
     programItems: PARTS,
     menus: [],
@@ -1349,6 +1353,7 @@ describe("Übersicht", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     totals: [],
@@ -1463,6 +1468,7 @@ describe("the song wish switch", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          later: false,
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,
@@ -1495,6 +1501,7 @@ describe("the song wish switch", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          later: false,
           programItems: PARTS,
           menus: MENUS,
           totals: [],
@@ -1594,6 +1601,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           personType: "adult",
           companionApproval: false,
           contact: "",
+          later: false,
           companions: [approvedMia],
         }),
       }),
@@ -1697,6 +1705,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
         personType: "adult",
         companionApproval: true,
         contact: "",
+        later: false,
         pendingCount: 3,
         programItems: PARTS,
         menus: MENUS,
@@ -1757,6 +1766,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          later: false,
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,
@@ -1780,6 +1790,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
     perItem: true,
     companionApproval: false,
     contact: "",
+    later: false,
     programItems: PARTS,
     menus: MENUS,
     personTotals: { yes: 0, no: 0, yesByType: { adult: 0, child: 0 } },
@@ -1907,6 +1918,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           perItem: true,
           companionApproval: false,
           contact: "",
+          later: false,
           pendingCount: 0,
           programItems: PARTS,
           menus: [],
@@ -1952,6 +1964,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           perItem: true,
           companionApproval: false,
           contact: "",
+          later: false,
           pendingCount: 0,
           programItems: PARTS,
           menus: [],
@@ -2073,15 +2086,18 @@ describe("landing on the Anmeldung after redeeming (RSVP-24)", () => {
 });
 
 describe("the wizard's buttons and texts (epic 6.5)", () => {
-  it('[RSVP-01] "Später" in the footer of step 1 leads to the start and stores nothing', async () => {
+  it('[RSVP-01][RSVP-27] "Später" in the footer of step 1 stores no answer, only "Später", and leads to the start', async () => {
     const calls = fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({ status: 200, body: state() }),
+      "PUT /api/rsvp/later": () => ({ status: 204 }),
     });
     renderAt("/rsvp");
     user.click(await screen.findByRole("button", { name: "Später" }));
     expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
-    expect(calls.every((c) => c.method === "GET")).toBe(true);
+    expect(calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual([
+      "PUT /api/rsvp/later",
+    ]);
   });
 
   it('[RSVP-01] steps 2 and 3 have a help text and only "Zurück" and "Weiter" or "Antwort senden"', async () => {
@@ -2301,7 +2317,8 @@ describe("the answer in the profile (RSVP-26)", () => {
       "GET /api/rsvp": () => ({ status: 200, body: state() }),
     });
     renderAt("/");
-    const link = await screen.findByRole("link", { name: "Ansehen oder ändern" });
+    // The reminder's card (RSVP-27) is the way in for a guest who has not answered.
+    const link = await screen.findByRole("link", { name: "Jetzt anmelden" });
     expect(link).toHaveAttribute("href", "/rsvp");
   });
 });

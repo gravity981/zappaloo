@@ -1429,6 +1429,7 @@
     "closed": "Die Frist ist vorbei. Für Änderungen melde dich bei den Gastgebern.",
     "change": "Ändern",
     "later": "Später",
+    "reminder": "Anmeldung offen",
     "finish": "Fertig",
     "allergiesGiven": "Allergien angegeben",
     "songWish": "Songwunsch",
@@ -1501,6 +1502,10 @@
       "none": "Noch keine Antwort"
     },
     "rsvpOpen": "Ansehen oder ändern",
+    "rsvpOpenTag": "Offen",
+    "rsvpRemind": "Du hast noch nicht geantwortet. Wir freuen uns auf deine Antwort.",
+    "rsvpRemindUntil": "Du hast noch nicht geantwortet. Wir freuen uns auf deine Antwort bis {{date}}.",
+    "rsvpNow": "Jetzt anmelden",
     "shortcuts": "Abkürzungen",
     "myProfile": "Mein Profil",
     "adminOnly": "nur für Admins",

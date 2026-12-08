@@ -45,16 +45,8 @@ vi.mock("./GameCanvas.tsx", () => ({
   ),
 }));
 vi.mock("../avatar/AvatarEditor.tsx", () => ({
-  default: ({
-    continueLabel,
-    continueWaiting,
-    onContinue,
-  }: {
-    continueLabel: string;
-    continueWaiting?: boolean;
-    onContinue: () => void;
-  }) => (
-    <button type="button" disabled={continueWaiting === true} onClick={onContinue}>
+  default: ({ continueLabel, onContinue }: { continueLabel: string; onContinue: () => void }) => (
+    <button type="button" onClick={onContinue}>
       {continueLabel}
     </button>
   ),
@@ -90,7 +82,7 @@ const person = (chosen: boolean) => ({
   figures: [{ id: "a", type: "female" }],
 });
 const programme = { eventDay: false, eventDate: null, items: [] };
-const rsvpState = (answered: boolean) => ({
+const rsvpState = (answered: boolean, later = false) => ({
   name: "Anna",
   deadline: null,
   closed: false,
@@ -99,6 +91,7 @@ const rsvpState = (answered: boolean) => ({
   personType: "adult",
   companionApproval: false,
   contact: "",
+  later,
   programItems: [
     {
       id: 1,
@@ -150,7 +143,13 @@ const profiles = {
 };
 
 function setup(
-  options: { chosen?: boolean; answered?: boolean; world?: boolean; eventDate?: string } = {},
+  options: {
+    chosen?: boolean;
+    answered?: boolean;
+    later?: boolean;
+    world?: boolean;
+    eventDate?: string;
+  } = {},
 ) {
   return fakeBackend({
     ...(options.eventDate === undefined
@@ -171,7 +170,10 @@ function setup(
     "GET /api/world": () => ({ status: 200, body: options.world === false ? null : world }),
     "GET /api/avatar": () => ({ status: 200, body: { persons: [person(options.chosen ?? true)] } }),
     "GET /api/profile/people": () => ({ status: 200, body: profiles }),
-    "GET /api/rsvp": () => ({ status: 200, body: rsvpState(options.answered ?? true) }),
+    "GET /api/rsvp": () => ({
+      status: 200,
+      body: rsvpState(options.answered ?? true, options.later ?? false),
+    }),
     "GET /api/programme": () => ({ status: 200, body: programme }),
   });
 }
@@ -252,22 +254,21 @@ describe("entering the game", () => {
     expect(screen.queryByRole("link", { name: "Erlebniswelt betreten" })).toBeNull();
   });
 
-  it("[GAME-13] the first entry starts with the avatar, and the RSVP opens in an overlay when it is still open", async () => {
-    setup({ chosen: false, answered: false });
-    renderAt("/game");
-    expect(await screen.findByRole("heading", { name: "Figur auswählen" })).toBeVisible();
-    expect(screen.queryByTestId("game-canvas")).toBeNull();
-    // The RSVP state is known before the guest is through the avatar step.
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
-    });
-    user.click(screen.getByRole("button", { name: "Weiter" }));
-    // Then the guest says hello (profile photo, greeting, relation); skipping goes on.
-    expect(await screen.findByRole("heading", { name: "Sag hallo" })).toBeVisible();
-    expect(screen.queryByTestId("game-canvas")).toBeNull();
-    user.click(screen.getByRole("button", { name: "Überspringen" }));
-    expect(await screen.findByTestId("game-canvas")).toBeVisible();
-    expect(await screen.findByRole("dialog", { name: "Anmeldung" })).toBeVisible();
+  it('[GAME-13][RSVP-27] the first entry is the avatar and "Sag hallo", and it never opens the RSVP, whatever the guest did', async () => {
+    for (const later of [false, true]) {
+      setup({ chosen: false, answered: false, later });
+      renderAt("/game");
+      expect(await screen.findByRole("heading", { name: "Figur auswählen" })).toBeVisible();
+      expect(screen.queryByTestId("game-canvas")).toBeNull();
+      user.click(await screen.findByRole("button", { name: "Weiter" }));
+      // Then the guest says hello (profile photo, greeting, relation); skipping goes on.
+      expect(await screen.findByRole("heading", { name: "Sag hallo" })).toBeVisible();
+      expect(screen.queryByTestId("game-canvas")).toBeNull();
+      user.click(screen.getByRole("button", { name: "Überspringen" }));
+      expect(await screen.findByTestId("game-canvas")).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+    }
   });
 
   it("[GAME-13][PRES-09][PRES-13][PRES-15] the step «Sag hallo» stores the greeting and the chosen relation and shows the bubble preview", async () => {
@@ -326,7 +327,7 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open or answered", async () => {
+  it('[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open, answered or open without "Später"', async () => {
     for (const answered of [false, true]) {
       setup({ chosen: true, answered });
       renderAt("/game");
@@ -341,6 +342,58 @@ describe("entering the game", () => {
       ).toEqual(["Ton einschalten"]);
       expect(within(bar).queryByRole("navigation")).toBeNull();
       expect(within(bar).queryByRole("status")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('[GAME-14][RSVP-27] after "Später" the badge sits left of Webseite and the speaker button below it, and the badge opens the RSVP in the overlay', async () => {
+    setup({ chosen: true, answered: false, later: true });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    const badge = await within(bar).findByRole("button", { name: "Anmeldung offen" });
+    expect(badge).toHaveTextContent("1");
+    const row = badge.closest<HTMLElement>(".game-bar-row");
+    if (!row) throw new Error("the badge is not in the row of Webseite");
+    // The badge and Webseite share a row; the speaker button is in the column below.
+    expect(row).toHaveClass("game-bar-row");
+    expect(within(row).getByRole("link", { name: "Webseite" })).toBeVisible();
+    const end = row.parentElement;
+    expect(end?.lastElementChild).toBe(
+      within(bar).getByRole("button", { name: "Ton einschalten" }),
+    );
+    user.click(badge);
+    const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
+    expect(rsvp).toBeVisible();
+    // The overlay is the short text of the game (Q88).
+    expect(await within(rsvp).findByText(/Feierst du mit uns/)).toBeVisible();
+  });
+
+  it('[RSVP-27] no badge in the game for a guest who did not choose "Später", who has answered, or after the deadline', async () => {
+    const cases: { answered: boolean; later: boolean; closed?: boolean }[] = [
+      { answered: false, later: false },
+      { answered: true, later: false },
+      { answered: true, later: true },
+      { answered: false, later: true, closed: true },
+    ];
+    for (const { answered, later, closed } of cases) {
+      fakeBackend({
+        "GET /api/session": () => signedIn,
+        "GET /api/world": () => ({ status: 200, body: world }),
+        "GET /api/avatar": () => ({ status: 200, body: { persons: [person(true)] } }),
+        "GET /api/rsvp": () => ({
+          status: 200,
+          body: { ...rsvpState(answered, later), closed: closed === true },
+        }),
+        "GET /api/programme": () => ({ status: 200, body: programme }),
+      });
+      renderAt("/game");
+      const bar = await screen.findByRole("banner");
+      await screen.findByTestId("game-canvas");
+      // The state is read after the bar shows: give it its turn.
+      await waitFor(() => {
+        expect(within(bar).getByRole("button", { name: "Ton einschalten" })).toBeVisible();
+      });
+      expect(within(bar).queryByRole("button", { name: "Anmeldung offen" })).toBeNull();
       cleanup();
     }
   });
@@ -410,14 +463,12 @@ describe("entering the game", () => {
     expect(screen.queryByText(/die funkeln/)).toBeNull();
   });
 
-  it("[GAME-13][GAME-17] an open RSVP comes first: the welcome opens when its overlay is closed", async () => {
+  it("[GAME-13][GAME-17] an open RSVP does not hold the welcome back: it opens at once", async () => {
     welcomeSetup({ welcome: "willkommen", answered: false });
     renderAt("/game");
     await throughFirstEntry();
-    const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
-    expect(screen.queryByRole("dialog", { name: "Brautpaar" })).toBeNull();
-    user.click(within(rsvp).getByRole("button", { name: /schliessen/i }));
     expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Anmeldung" })).toBeNull();
   });
 
   it("[GAME-17] a guest who already has a figure enters without the welcome", async () => {

@@ -20,6 +20,7 @@ import { useSession } from "../app/session.ts";
 import { hasVisitedWebsite, useWorldActive } from "../app/gameEntry.ts";
 import { useEventFormat } from "../rsvp/format.ts";
 import { RSVP_PROFILE } from "../rsvp/landing.ts";
+import { rsvpOpenAndUnanswered } from "../rsvp/reminder.ts";
 import { SITE_ICON_PATHS } from "../app/siteIconPaths.ts";
 import { SiteIcon } from "../app/siteIcons.tsx";
 import SeatCard from "./SeatCard.tsx";
@@ -46,6 +47,7 @@ function CountdownCard({ countdown }: { countdown: Countdown }) {
 /** The RSVP card: the guest's status and the program items they attend (RSVP-01). */
 function RsvpCard({ state }: { state: RsvpState }) {
   const { t } = useTranslation();
+  const format = useEventFormat();
   const answer = state.answer;
   const attendingIds = answer?.attendingItemIds ?? [];
   const status = rsvpStatus(
@@ -58,6 +60,25 @@ function RsvpCard({ state }: { state: RsvpState }) {
     .filter((item) => attendingIds.includes(item.id))
     .map((item) => item.name)
     .join(", ");
+  // The reminder (RSVP-27): the card asks for the answer, for every guest who has not given it while the RSVP is open.
+  if (rsvpOpenAndUnanswered(state)) {
+    return (
+      <section className="card remind" data-testid="rsvp-reminder-card">
+        <div className="row">
+          <b className="grow">{t("website.rsvpTitle")}</b>
+          <span className="tag warn">{t("website.rsvpOpenTag")}</span>
+        </div>
+        <span className="hint">
+          {state.deadline
+            ? t("website.rsvpRemindUntil", { date: format.day(state.deadline) })
+            : t("website.rsvpRemind")}
+        </span>
+        <Link className="btn block" to="/rsvp">
+          {t("website.rsvpNow")}
+        </Link>
+      </section>
+    );
+  }
   return (
     <section className="card">
       <div className="row">

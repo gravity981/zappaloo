@@ -16,12 +16,9 @@ import { FigureImage, FigurePreview } from "./FigurePreview.tsx";
 
 export default function AvatarEditor({
   continueLabel,
-  continueWaiting = false,
   onContinue,
 }: {
   continueLabel: string;
-  /** Holds "Weiter" back while something it leads to is not known yet (the RSVP state, GAME-13). */
-  continueWaiting?: boolean;
   onContinue: () => void;
 }) {
   const { t } = useTranslation();
@@ -194,12 +191,7 @@ export default function AvatarEditor({
         </div>
       </div>
       {!everyoneChosen && <p className="hint">{t("avatar.everyone")}</p>}
-      <button
-        type="button"
-        className="btn"
-        disabled={!everyoneChosen || continueWaiting}
-        onClick={onContinue}
-      >
+      <button type="button" className="btn" disabled={!everyoneChosen} onClick={onContinue}>
         {continueLabel}
       </button>
     </div>

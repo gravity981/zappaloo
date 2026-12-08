@@ -85,15 +85,17 @@ Built: the wizard's header has no × on any step, and step 1 has "Später" in it
 Requirements: RSVP-25, RSVP-26 (new; the requirement of the activities in the wizard, added in epic 5.3, is withdrawn).
 Re-verified: RSVP-06, RSVP-20, RSVP-24.
 
-### Story 6.5d – A quiet reminder for an unanswered RSVP
+### Story 6.5d – A quiet reminder for an unanswered RSVP — Done (2026-12-08)
 
 Depends on 6.5b (the confirmed mock) and 6.5c ("Später").
 - "Später" is stored per account (a column and an API call; a migration marks the unanswered guests who redeemed before it). The first entry of the game loses its RSVP step (GAME-13 changed).
 - While the RSVP is open and not answered, for a guest who chose "Später": the badge button in the top bar of the website and of the game (shaking briefly every 30 seconds, not with reduced motion), opening the RSVP (in the game, in the overlay); the game's mute button moves below "Webseite". For every unanswered guest: the card on the start page. A new requirement (the next free RSVP id), added to the spec and to the line below in this story.
 - Tests: backend (storing "Später", the migration's marks), component tests of the badge and the card (shown while unanswered and open, gone after the answer or the deadline, the badge only after "Später"); an e2e test: redeem, "Später", the first entry has no RSVP step, the badge opens the RSVP in the overlay.
 
-Requirements: GAME-13 (changed); the new reminder requirement is added here when it is in the spec.
-Re-verified: RSVP-24.
+Built: "Später" is stored per account and event in `memberships.rsvp_later` (migration `0051`; `rsvp_answers` has no row before the answer). The migration marks every guest who redeemed an invitation (an account no longer inactive, since an invited guest's account exists before the code is redeemed, ACC-17) and has not answered. `PUT /api/rsvp/later` sets it for a guest who has not answered and refuses with `rsvp_closed` after the deadline; the answer clears it; `GET /api/rsvp` carries `later`. The wizard's "Später" calls it before leading to the start or closing the overlay; the overlay's × stores nothing. The badge (`frontend/src/rsvp/RsvpReminder.tsx`, rules in `reminder.ts`) shows while the RSVP is open, unanswered and "Später" was chosen: in the website's top bar on every page of the open platform (a link to `/rsvp`) and in the game's bar left of "Webseite" (it opens the overlay); it wiggles every 30 seconds (CSS), not with reduced motion. The game's speaker button is below "Webseite", right-aligned (Q85). The start page's card "Deine Anmeldung · Offen" with "Jetzt anmelden" shows for every unanswered guest while the RSVP is open. The first entry has no RSVP step and the welcome dialogue no longer waits for an RSVP overlay (GAME-13 changed); GAME-14 names the badge as the bar's one further button. Not audited (a guest's own choice, nothing an admin acts on). The closed platform's pages show no badge: the waiting page has its own "Jetzt anmelden".
+
+Requirements: GAME-13 (changed), GAME-14 (changed), RSVP-27 (new).
+Re-verified: RSVP-24, GAME-48.
 
 ### Story 6.5e – First entry: titles and help texts of "Figur auswählen" (was "Wie siehst du aus?") and "Sag hallo" — Done (2026-12-08)
 
