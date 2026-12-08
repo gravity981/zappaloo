@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| ready | Feedback and fixes (version not set yet) | 6.4 | `feature/epic-6.5-feedback-and-fixes` |
+| in progress | Feedback and fixes (version not set yet) | 6.4 | `feature/epic-6.5-feedback-and-fixes` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -28,19 +28,29 @@ Added 2026-12-08 at the project owner's request, after the Quests release (v4.0.
 **Decisions** (2026-12-08, with the project owner):
 1. **UX mocks first** for everything guests see differently: the "Später" button, the reminder, and the new titles and help texts (story 6.5b). The frontend stories start after the project owner has confirmed the mock.
 2. **"Bist du dabei" lists only the program items**, in step 1 and in the summary; their activities and start times are no longer shown in the RSVP (RSVP-16 is withdrawn; the programme page keeps them).
-3. **"Später" instead of the ×** in the RSVP wizard: it leaves the RSVP without an answer, as the × did.
-4. **A quiet reminder instead of a second prompt.** "Später" counts as the answer to the prompt: the first entry of the game does not open the RSVP again for a guest who chose "Später". While the RSVP is open and not answered, a badge shows on the game's menu button and next to "Anmeldung" in the website's navigation, and a card on the start page leads to it. No further automatic prompt. The look and where "Später" is remembered (per account or per device) are settled with the mock (story 6.5b).
+3. **"Später" instead of the ×** in the RSVP wizard: it leaves the RSVP without an answer, as the × did. It sits in the footer of step 1, on the left, where "Zurück" sits on steps 2 and 3; the header has no button on any step, and steps 2 and 3 have only "Zurück" and "Weiter" (changed the same day, the project owner: the footer is under the thumb, an × reads as cancel).
+4. **A quiet reminder instead of a second prompt** (changed the same day with the mock, story 6.5b, questions 76 – 85 in `spec/mocks/README.md`):
+   - **The first entry of the game has no RSVP step any more** (GAME-13 changed): it is "Wie siehst du aus?" and "Sag hallo", and the game never opens the RSVP by itself. Every unanswered guest already sees the wizard right after redeeming (RSVP-24).
+   - **"Später" is stored per account.** While the RSVP is open and unanswered, a guest who chose "Später" gets a badge button in the **top bar of the website and of the game**, which opens the RSVP (in the game, in the overlay, so the guest stays in the game) and shakes briefly every 30 seconds, not with reduced motion. Answering or the deadline removes it. A migration marks the guests who redeemed before this release and have not answered as having chosen "Später"; a guest who leaves the wizard another way (browser back) gets no badge.
+   - **The start page's card "Deine Anmeldung · Offen"** shows for every unanswered guest while the RSVP is open.
+   - **The game's top bar:** the mute button moves to the right, below "Webseite"; the badge button takes its place.
+   - An object whose action is the RSVP page (the mailbox) still opens it in the overlay; "Später" closes the overlay without an answer, the summary's "Fertig" closes it. The overlay keeps its own × (it closes from every step, like any page in the game, and does not count as "Später").
+   Considered and rejected: a badge on the "Mehr" tab and a row in "Mehr", a popup at most once a day, a reminder by an NPC, "Später" per device, and dropping the overlay (the game would reload after the RSVP).
+4a. **The summary is shown once, and the answer lives in the profile** (the mock, questions 80, 82, 83). The summary ends with "Fertig" (no ×, no "Später"), which leads to the start after the first answer. Afterwards the guest's answer is a section "Deine Anmeldung" of the profile, with the summary's content and "Ändern" (the wizard from step 1 while the RSVP is open, the read-only hint after the deadline); "Fertig" after "Ändern" leads back to it. `/rsvp`, the closed platform's "Anmeldung" and the start page's "Ansehen oder ändern" lead a guest who has answered to that section.
 5. **Titles and help texts are proposed in the mock** (story 6.5b), two variants each, for: "Bist du dabei" (one answer per program item, and one answer for all), "Sonstiges", "Wie siehst du aus?" and "Sag hallo". The project owner picks or edits them there.
 6. **An achievement may have no trigger.** It can be saved without one; the editor marks it ("Kein Auslöser", a warning like that of a quest's talk to an NPC without a dialogue), and guests do not see it, like an achievement whose trigger points to nothing.
 7. **A quest stage takes up to 20 tasks** (was 10). The other limits stay.
 8. **Date and time fields use the normal keyboard** on phones (the project owner: the number pad cannot type the format). Every field that takes a date or a time in this format is checked.
+9. **Stories in parallel, as an exception for this epic** (2026-12-08, the project owner; the backlog policy builds one story at a time on a clean working tree). Subagents build the stories in three waves in the epic's working tree: wave 1 the stories without a dependency (6.5a, 6.5b, 6.5f – 6.5j), wave 2 after the confirmed mock (6.5c, 6.5e), wave 3 6.5d. Stories of a wave change different files, only 6.5a uses the dev server, the e2e tests run one story at a time, and the project owner still commits each story on its own (`git add` of its files). The coordinating agent alone edits this file, the roadmap and the "not yet implemented" list.
 
 ## Stories
 
-### Story 6.5a – The banner plane's sound plays in the platform
+### Story 6.5a – The banner plane's sound plays in the platform — Done (2026-12-08)
 
 - Reproduce against the world of the dev server: the flyer with a `sound.mp3` (radius 30, volume 1) is silent in the game, and its sound file is refused by the platform's asset route. Fix the cause (likely the pattern of the served paths, which allows `ambient/flyers/…` only as `.png` and `.json`), then check that the sound plays in the dev server.
 - Tests: a backend test that a flyer's `sound.mp3` of the active world is served; the test world's airplane already has one (`backend/src/world/build.ts`).
+
+Built: the cause was confirmed: the pattern of the served paths (`backend/src/world/service.ts`) allowed `ambient/flyers/…` only as `.png` and `.json`, so the platform answered 404 for a flyer's `sound.mp3`, while the game preview reads the local files. The pattern allows `.mp3` too; no further cause in the engine, the validator or the storage. A route test (GAME-32, GAME-48) failed with 404 before the fix; the e2e test of the game's sound (GAME-48) expected the flyer's sound to be missing and now lists it among the loaded files. Not heard in the dev server (no audio in the devcontainer, and the asset route needs a signed-in guest): the project owner listens to the dev world's plane.
 
 Requirements: none new.
 Re-verified: GAME-32, GAME-48.
@@ -59,20 +69,23 @@ Requirements: none new.
 ### Story 6.5c – RSVP wizard: "Später", program items only, new texts
 
 Depends on 6.5b (the confirmed mock).
-- The button "Später" replaces the × of the wizard's frame and leads to the start, as the × did.
+Waits for the project owner's texts (mock question 79).
+- The button "Später" in the footer of step 1 (left, as "Zurück" on steps 2 and 3) leads to the start, or closes the game's overlay; the header loses its × on every step (decision 3; storing "Später" is story 6.5d).
 - Step 1 and the summary list the program items only; `activities()` and its tests go. RSVP-16 is withdrawn in the spec (7.4, the requirement table).
+- The summary is shown once and ends with "Fertig" (decision 4a): to the start after the first answer, back to the profile after "Ändern".
+- The profile gets the section "Deine Anmeldung" (the summary's content, "Ändern", the read-only hint after the deadline); `/rsvp`, the closed platform's "Anmeldung" and the start page's "Ansehen oder ändern" lead a guest who has answered there (a new requirement, added to the spec and to the line below in this story).
 - The confirmed title and help text of step 1 (per program item and one answer for all) and the help text of "Sonstiges".
-- Tests: the wizard's component tests (the button, no activities, the texts in both modes); the e2e test of the RSVP follows the button.
+- Tests: the wizard's component tests (the button, no activities, "Fertig", the texts in both modes), the profile section; the e2e tests of the RSVP follow the buttons and the new place of the answer.
 
-Requirements: RSVP-16 (withdrawn).
+Requirements: RSVP-16 (withdrawn); the new requirement of the profile section is added here when it is in the spec.
 Re-verified: RSVP-06, RSVP-20, RSVP-24.
 
 ### Story 6.5d – A quiet reminder for an unanswered RSVP
 
 Depends on 6.5b (the confirmed mock) and 6.5c ("Später").
-- "Später" is remembered as the mock decided; the first entry of the game opens the RSVP overlay only for a guest who has not chosen "Später" (GAME-13 changed).
-- While the RSVP is open and not answered: the badge on the game's menu button and on "Anmeldung" in the navigation, and the card on the start page: a new requirement (the next free RSVP id, today RSVP-25), added to the spec and to the line below in this story.
-- Tests: component tests of the badge and the card (shown while unanswered and open, gone after the answer or the deadline); an e2e test: redeem, "Später", enter the game without a second prompt, the badge leads to the RSVP.
+- "Später" is stored per account (a column and an API call; a migration marks the unanswered guests who redeemed before it). The first entry of the game loses its RSVP step (GAME-13 changed).
+- While the RSVP is open and not answered, for a guest who chose "Später": the badge button in the top bar of the website and of the game (shaking briefly every 30 seconds, not with reduced motion), opening the RSVP (in the game, in the overlay); the game's mute button moves below "Webseite". For every unanswered guest: the card on the start page. A new requirement (the next free RSVP id), added to the spec and to the line below in this story.
+- Tests: backend (storing "Später", the migration's marks), component tests of the badge and the card (shown while unanswered and open, gone after the answer or the deadline, the badge only after "Später"); an e2e test: redeem, "Später", the first entry has no RSVP step, the badge opens the RSVP in the overlay.
 
 Requirements: GAME-13 (changed); the new reminder requirement is added here when it is in the spec.
 Re-verified: RSVP-24.
@@ -86,44 +99,54 @@ Depends on 6.5b (the confirmed mock).
 Requirements: none new.
 Re-verified: GAME-13, PRES-09.
 
-### Story 6.5f – Achievements without a trigger
+### Story 6.5f – Achievements without a trigger — Done (2026-12-08)
 
 - A migration makes `trigger_kind` and `trigger_target` of `achievements` nullable (the unique index stays: SQLite treats nulls as distinct); the shared schema and the API take an achievement without a trigger.
 - The editor offers "– kein Auslöser –", marks such an achievement in the list and in the editor with a warning "Kein Auslöser" and a hint (as the quest editor's talk to an NPC without a dialogue); guests do not see it (decision 6).
 - Spec: ACH-06 changed (the trigger is optional), 3.9; mock 44c gets the mark.
 - Tests: backend (save and edit without a trigger, not listed for guests, never unlocked), the editor's component tests.
 
+Built: migration `0049` makes `trigger_kind` and `trigger_target` nullable (the table is rebuilt, the unique index kept; nulls are distinct); the API takes `trigger: null`; the editor's default for a new achievement is "– kein Auslöser –", and the list and the editor show the warning "Kein Auslöser" with a hint, also while a new one is made; guests do not see it and nothing unlocks it; taking the trigger away frees the set or quest. ACH-06 and 3.9 changed in the spec. The mark in mock 44c follows with the mock (story 6.5b).
+
 Requirements: ACH-06 (changed).
 Re-verified: ACH-01, ACH-02, ACH-03.
 
-### Story 6.5g – Up to 20 tasks per quest stage
+### Story 6.5g – Up to 20 tasks per quest stage — Done (2026-12-08)
 
 - `QUEST_LIMITS.tasks` becomes 20; the editor's limit message and mock question 72 (`spec/mocks/README.md`) follow.
 - Tests: the shared schema and the editor at the new limit (20 taken, 21 refused).
 
+Built: `QUEST_LIMITS.tasks` is 20; the backend validates with the shared schema and the editor reads the constant, so neither changed; the limit message (`admin.world.quests.errors.limit`) was the only hard-coded 10. Tests in `shared/src/quests.test.ts`, `backend/src/api/quests.test.ts` and `frontend/src/admin/quests.test.tsx`.
+
 Requirements: none new.
 Re-verified: QST-01.
 
-### Story 6.5h – Portraits: "Hinzufügen" after adding a portrait shows an empty form
+### Story 6.5h – Portraits: "Hinzufügen" after adding a portrait shows an empty form — Done (2026-12-08)
 
 - Fix in `AdminPortraits.tsx`: the portrait just made is used only while it is the one being edited, and "Hinzufügen" and "Zurück" clear it.
 - Tests: a component test adds two portraits in a row without leaving the tab (it failed before the fix).
 
+Built: `AdminPortraits` uses the portrait just made only while it is the one being edited, and "Hinzufügen" and "‹ Porträts" clear it. The test adds two portraits in a row without leaving the tab; it failed before the fix. The editors of dialogues, achievements and quests look their item up by id only and do not have the bug.
+
 Requirements: none new.
 Re-verified: CNT-11.
 
-### Story 6.5i – Android: no blue highlight over the game while a dialogue is open
+### Story 6.5i – Android: no blue highlight over the game while a dialogue is open — Done (2026-12-08)
 
 - The layers over the game that take a tap (the dialogue's layer, the guest dialogue, the cards over the game) get `-webkit-tap-highlight-color: transparent` and no text selection (`user-select: none`), so a tap does not paint the screen blue; the texts of a page in the overlay stay selectable.
 - Tests: a component test checks the class of the layers; the project owner checks it on an Android phone (no browser in the devcontainer shows the highlight).
 
+Built: the layers over the game (the dialogue, the guest dialogue, the achievement card, the game canvas) share the class `game-tap-layer`: a transparent tap highlight, no text selection, no touch callout; pages in the overlay and forms keep selectable text. Component tests check the class (GAME-37, PRES-10, ACH-04); the check on an Android phone is the project owner's.
+
 Requirements: none new.
 Re-verified: GAME-37, PRES-10.
 
-### Story 6.5j – Date and time fields with the normal keyboard on phones
+### Story 6.5j – Date and time fields with the normal keyboard on phones — Done (2026-12-08)
 
 - `DateField` and `DateTimeField` drop `inputMode="numeric"`, so phones show the normal keyboard with `.`, space and `:` (decision 8). Every field that takes a date or a time is checked (Sitzplan, Einladungen, RSVP settings, the waiting page's settings, and any time field of the programme); a field of digits only, like the number of places at a table, keeps its number pad.
 - Tests: a component test that no date or time field asks for the number pad; the project owner checks the seating plan's field on an iPhone.
+
+Built: `DateField` and `DateTimeField` no longer ask for the number pad; every date and time field of the frontend uses one of them (Sitzplan, Einladungen, the RSVP settings' activities and deadline, the waiting page's opening date); the places at a table keep the number pad. The test (`frontend/src/admin/date-fields.test.tsx`) is tagged with the fields' requirements (PRES-05, INV-04, RSVP-04, ACS-13); the check on an iPhone is the project owner's.
 
 Requirements: none new.
 
