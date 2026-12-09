@@ -74,8 +74,8 @@ RUN npx --yes "playwright@$(cat /tmp/playwright-version)" install --with-deps ch
 # Mailpit publishes no checksums; these were computed from the release archives.
 ARG MAILPIT_VERSION=1.34.1
 RUN case "$(dpkg --print-architecture)" in \
-        amd64) sha=af236b42f171b1c74f0ac5ff444f44d36f2f2ecc0134f5a2f1d4e307e56a0d2c ;; \
-        arm64) sha=179f3fe9642edb3a123edc613003e45641869c5b2728c2076c7bef1c3e09dd01 ;; \
+        amd64) sha=018fb5d931f8d3725ea46839622fcb89ab2440a104186c7f410a74ada04895cc ;; \
+        arm64) sha=0561a0dd94fa42836854c10eaadce02d176e8ff0cbfb556243d92ccc5dbf473b ;; \
         *) echo "unsupported architecture" >&2; exit 1 ;; \
     esac \
     && archive="mailpit-linux-$(dpkg --print-architecture).tar.gz" \
