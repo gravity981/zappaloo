@@ -5,7 +5,7 @@
 #     --build-arg APP_VERSION=<version> --build-arg APP_COMMIT=<commit> .
 # Version and commit are set exactly once, here (23.6); the deployment never overrides them.
 
-ARG NODE_IMAGE=node:26.13.1-bookworm-slim
+ARG NODE_IMAGE=node:26.14.0-bookworm-slim
 
 # --- Frontend build (needs all dependencies) ---------------------------------
 FROM ${NODE_IMAGE} AS frontend

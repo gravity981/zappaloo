@@ -46,7 +46,7 @@ RUN curl -fsSL https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg \
 # because the Playwright browsers below need node while the image is built.
 # Keep in sync with .node-version (CI) and infrastructure/docker/Dockerfile (image);
 # scripts/ci/workflows.test.ts checks this.
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.14.0
 RUN case "$(dpkg --print-architecture)" in \
         amd64) arch=x64 ;; \
         arm64) arch=arm64 ;; \
