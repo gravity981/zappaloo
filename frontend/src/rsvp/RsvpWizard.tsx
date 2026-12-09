@@ -15,6 +15,7 @@ import { useSession } from "../app/session.ts";
 import { useAdminData, useErrorText } from "../admin/data.ts";
 import { FlowShell } from "../guest/Shells.tsx";
 import { AnswerCards, Contact } from "./Answer.tsx";
+import { useInvitationTitle } from "./invitationTitle.ts";
 import { AttendanceBlock, CompanionForm, CompanionsCard, MenuFields } from "./Companions.tsx";
 import { answerOf, answeredAll, attendanceOf, attendsAny, needsMenu, personOf } from "./person.ts";
 import type { PersonValue } from "./person.ts";
@@ -163,6 +164,7 @@ function WizardForm({
   const session = useSession();
   const errorText = useErrorText();
   const format = useEventFormat();
+  const invitationTitle = useInvitationTitle(state.invitationTitle);
   const answer = state.answer;
   const initial: PersonValue = {
     attendance: answer ? attendanceOf(answer, state.programItems, state.perItem) : {},
@@ -404,6 +406,7 @@ function WizardForm({
             {help}
             <AttendanceBlock
               perItem={state.perItem}
+              title={invitationTitle}
               programItems={programItems}
               value={own.attendance}
               onChange={(attendance) => {
@@ -415,6 +418,7 @@ function WizardForm({
                 <b className="sm">{companion.name}</b>
                 <AttendanceBlock
                   perItem={state.perItem}
+                  title={invitationTitle}
                   name={companion.name}
                   programItems={programItems}
                   value={valueOf(companion).attendance}

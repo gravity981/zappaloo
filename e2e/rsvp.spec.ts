@@ -2,7 +2,7 @@ import { clientAddress, expect, PASSWORD, signInAsAdmin, stayOnWebsite, test } f
 import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json" };
 
 test(
-  "[RSVP-01][RSVP-02][RSVP-03][RSVP-04][RSVP-05][RSVP-06][RSVP-11][ACC-17][SEC-11][DATA-05] a guest answers the RSVP once for the invited program items; the admin sees it and changes it @flaky",
+  "[RSVP-01][RSVP-02][RSVP-28][RSVP-03][RSVP-04][RSVP-05][RSVP-06][RSVP-11][ACC-17][SEC-11][DATA-05] a guest answers the RSVP once for the invited program items; the admin sees it and changes it @flaky",
   { tag: "@smoke" },
   async ({ page, context, browser, baseURL }) => {
     // Two browsers, many steps, and the other browser profiles run at the same time.
@@ -19,6 +19,14 @@ test(
     await expect(
       page.getByRole("status").filter({ hasText: de.admin.rsvpSettings.saved }),
     ).toBeVisible();
+    // The invitation's title (RSVP-28).
+    await page.getByLabel(de.admin.rsvpSettings.invitationTitle).fill("Wir heiraten!");
+    const titleSaved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/admin/rsvp/invitation-title") && response.status() === 204,
+    );
+    await page.getByRole("button", { name: de.admin.rsvpSettings.saveInvitationTitle }).click();
+    await titleSaved;
     // The example program items and menus of the seeded event are there, one program item has the meal.
     await expect(page.getByText(de.admin.rsvpSettings.mealTag, { exact: true })).toBeVisible();
 
@@ -58,6 +66,8 @@ test(
     // One answer for the invited program items (the default, RSVP-11); the party is not among them.
     // The program items are named, without their activities (decision 2 of epic 6.5).
     await expect(guest.getByText("Trauung · Apéro · Dinner")).toBeVisible();
+    // The title stands in bold next to the yes and no (RSVP-28).
+    await expect(guest.getByTestId("invitation-title")).toHaveText("Wir heiraten!");
     await expect(guest.getByText("Party")).toHaveCount(0);
     await expect(guest.getByText("Eintreffen")).toHaveCount(0);
     // No × in the header; "Später" is in the footer of step 1 only.
@@ -87,6 +97,9 @@ test(
     await guest.goto("/rsvp");
     await expect(guest).toHaveURL(/\/profile#anmeldung$/);
     await expect(guest.getByText("ABBA – Dancing Queen")).toBeVisible();
+    // One row with the title and the program items, instead of the program items one by one (RSVP-28).
+    await expect(guest.getByText("Wir heiraten!")).toBeVisible();
+    await expect(guest.getByText("Trauung · Apéro · Dinner")).toBeVisible();
 
     // The admin sees the answer with the allergies, and the guest counts as answered.
     await page.goto("/admin/rsvp");

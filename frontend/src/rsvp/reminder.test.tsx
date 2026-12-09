@@ -1,12 +1,12 @@
-// The quiet reminder for an unanswered RSVP (RSVP-27): "Später" is stored, the badge in the website's top bar, the start
-// page's card, and the badge's wiggle that stands still with reduced motion. The badge in the game's bar is tested with the game
-// (game/entry.test.tsx).
+// The quiet reminder for an unanswered RSVP (RSVP-27): "Später" is stored, the red «!» on the title in the website's header,
+// the start page's card, and the title's shake that stands still with reduced motion. The title in the game's bar is
+// tested with the game (game/entry.test.tsx).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
-import { fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
+import { anna, event, fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
 
 beforeAll(async () => {
   await initI18n();
@@ -54,6 +54,7 @@ const state = (options: {
   personType: "adult",
   companionApproval: false,
   contact: "",
+  invitationTitle: "",
   later: options.later ?? false,
   programItems: [programItem],
   menus: [],
@@ -74,38 +75,71 @@ function setup(rsvp: ReturnType<typeof state>) {
   });
 }
 
-const badge = () => screen.queryByRole("link", { name: "Anmeldung offen" });
+const title = () => screen.queryByRole("link", { name: "Anmeldung offen" });
 
-describe("the badge in the website's top bar (RSVP-27)", () => {
-  it('[RSVP-27] shows after "Später" while the RSVP is open and unanswered, on every page, and a tap opens the RSVP', async () => {
-    setup(state({ later: true }));
-    for (const path of ["/", "/programme"]) {
-      renderAt(path);
-      const link = await screen.findByRole("link", { name: "Anmeldung offen" });
-      expect(link).toHaveAttribute("href", "/rsvp");
-      expect(link).toHaveTextContent("1");
-      expect(link.closest("header")).toHaveClass("guest-site-head");
-      cleanup();
+describe("the title in the website's header (RSVP-27)", () => {
+  it('[RSVP-27] shows a red «!» and leads to the RSVP while it is open and unanswered, on every page, whether or not the guest chose "Später"', async () => {
+    for (const later of [false, true]) {
+      setup(state({ later }));
+      for (const path of ["/", "/programme"]) {
+        renderAt(path);
+        const link = await screen.findByRole("link", { name: "Anmeldung offen" });
+        expect(link).toHaveAttribute("href", "/rsvp");
+        expect(link).toHaveTextContent("!");
+        expect(link).toHaveClass("site-brand");
+        expect(link.closest("header")).toHaveClass("guest-site-head");
+        cleanup();
+      }
     }
   });
 
-  it('[RSVP-27] is not there without "Später", after the answer, or after the deadline', async () => {
-    for (const rsvp of [
-      state({}),
-      state({ answered: true }),
-      state({ answered: true, later: true }),
-      state({ later: true, closed: true, deadline: "2020-01-01" }),
-    ]) {
-      setup(rsvp);
+  it("[RSVP-27] is plain text without a link after the answer, after the deadline, with the feature off and for a guest who does not answer", async () => {
+    const plain = async () => {
       renderAt("/programme");
       await screen.findByRole("heading", { name: "Programm" });
       // The state is read after the page: wait until the profile link of the bar is there, then check.
       await waitFor(() => {
         expect(screen.getByRole("link", { name: "Profil" })).toBeVisible();
       });
-      expect(badge()).toBeNull();
+      expect(title()).toBeNull();
+      expect(document.querySelector(".guest-site-head div.site-brand")).not.toBeNull();
+      expect(document.querySelector(".rsvp-reminder-dot")).toBeNull();
       cleanup();
+    };
+    for (const rsvp of [
+      state({ answered: true }),
+      state({ answered: true, later: true }),
+      state({ closed: true, deadline: "2020-01-01" }),
+    ]) {
+      setup(rsvp);
+      await plain();
     }
+    // The feature off, and a guest without the role "vip" are not asked at all.
+    const base = {
+      "GET /api/world": () => ({ status: 200, body: null }),
+      "GET /api/rsvp": () => ({ status: 200, body: state({}) }),
+      "GET /api/programme": () => ({
+        status: 200,
+        body: { eventDay: false, eventDate: null, items: [] },
+      }),
+    };
+    fakeBackend({
+      ...base,
+      "GET /api/session": () => signedIn,
+      "GET /api/event": () => ({
+        status: 200,
+        body: { ...event, features: { ...event.features, rsvp: false } },
+      }),
+    });
+    await plain();
+    fakeBackend({
+      ...base,
+      "GET /api/session": () => ({
+        status: 200,
+        body: { user: { ...anna, roles: ["staff"] }, csrfToken: "csrf-1" },
+      }),
+    });
+    await plain();
   });
 
   it('[RSVP-27] "Später" in the wizard is stored through the API and leads to the start', async () => {
@@ -120,12 +154,13 @@ describe("the badge in the website's top bar (RSVP-27)", () => {
     expect(await screen.findByText("Willkommen!")).toBeVisible();
   });
 
-  it("[RSVP-27] the wiggle runs every 30 seconds and stands still with reduced motion", () => {
+  it("[RSVP-27] the title shakes every 15 seconds and stands still with reduced motion; the outline is slight", () => {
     const css = readFileSync(join(import.meta.dirname, "../app/styles.css"), "utf8");
-    expect(css).toMatch(/\.rsvp-reminder \{[^}]*animation: rsvp-shake 30s infinite;/);
+    expect(css).toMatch(/\.rsvp-reminder \{[^}]*animation: rsvp-shake 15s infinite;/);
     const reduced =
       /@media \(prefers-reduced-motion: reduce\) \{\s*\.rsvp-reminder \{\s*animation: none;/;
     expect(css).toMatch(reduced);
+    expect(css).toMatch(/\.site-brand\.rsvp-reminder \{[^}]*box-shadow: 0 0 0 1px/);
   });
 });
 

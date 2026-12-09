@@ -20,7 +20,7 @@ import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import type { Overlay } from "../game/GameOverlay.tsx";
 import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
-import { reminderBadgeShown, useRsvpState } from "../rsvp/reminder.ts";
+import { reminderShown, useRsvpState } from "../rsvp/reminder.ts";
 import { useHoldUpdate } from "../app/updateCheck.ts";
 
 const RSVP_PAGE = "rsvp";
@@ -71,7 +71,7 @@ export default function GamePage() {
   const [welcomePending, setWelcomePending] = useState(false);
   /** The game is entered: its loading screens are gone and the flash of the entry has played (GAME-17, GAME-30). */
   const [entered, setEntered] = useState(false);
-  // The reminder's badge in the bar (RSVP-27): read again when an overlay closes, so "Später" and the answer show at once.
+  // The reminder on the title in the bar (RSVP-27): read again when an overlay closes, so the answer shows at once.
   const rsvpState = useRsvpState(rsvpEnabled, overlay);
   /** The second step of the first entry, "Sag hallo": the profile of a guest (GAME-13, PRES-09). */
   const [hello, setHello] = useState(false);
@@ -114,7 +114,7 @@ export default function GamePage() {
   if (world === false) return <Navigate to="/" replace />;
   if (world === undefined || firstEntry === undefined)
     return <div className="game-boot" aria-busy="true" data-testid="game-boot" />;
-  // The first entry never opens the RSVP by itself (GAME-13, RSVP-27): the badge in the bar does, for a guest who chose "Später".
+  // The first entry never opens the RSVP by itself (GAME-13, RSVP-27): the title in the bar does, while it is open and unanswered.
   const finishFirstEntry = () => {
     finishEntry();
     setWelcomePending(true);
@@ -158,7 +158,7 @@ export default function GamePage() {
         <GameBar
           sound={sound}
           onSound={toggleSound}
-          reminder={reminderBadgeShown(rsvpState)}
+          reminder={reminderShown(rsvpState)}
           onReminder={() => {
             openPage(RSVP_PAGE, t("nav.rsvp"));
           }}

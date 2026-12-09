@@ -75,12 +75,15 @@ export function AttendanceBlock({
   onChange,
   perItem,
   name,
+  title,
 }: {
   programItems: ProgramItem[];
   value: Record<number, boolean>;
   onChange: (next: Record<number, boolean>) => void;
   perItem: boolean;
   name?: string;
+  /** The invitation's title shown in bold next to the yes and no (RSVP-28); only without per-item answers. */
+  title?: string;
 }) {
   const { t } = useTranslation();
   if (perItem) {
@@ -89,27 +92,34 @@ export function AttendanceBlock({
   const current = programItems.length > 0 ? value[programItems[0]?.id ?? 0] : undefined;
   return (
     <div className="card">
-      <div className="chips" role="group" aria-label={name ?? t("rsvp.attendanceOnce")}>
-        {[true, false].map((yes) => {
-          const text = t(yes ? "rsvp.yes" : "rsvp.no");
-          return (
-            <button
-              key={String(yes)}
-              type="button"
-              className="chip"
-              aria-pressed={current === yes}
-              // Several persons answer on one page: the name tells the buttons apart.
-              aria-label={name === undefined ? text : `${name}: ${text}`}
-              onClick={() => {
-                onChange(
-                  Object.fromEntries(programItems.map((programItem) => [programItem.id, yes])),
-                );
-              }}
-            >
-              {text}
-            </button>
-          );
-        })}
+      <div className="row">
+        {title !== undefined && title !== "" && (
+          <div className="grow">
+            <b data-testid="invitation-title">{title}</b>
+          </div>
+        )}
+        <div className="chips" role="group" aria-label={name ?? t("rsvp.attendanceOnce")}>
+          {[true, false].map((yes) => {
+            const text = t(yes ? "rsvp.yes" : "rsvp.no");
+            return (
+              <button
+                key={String(yes)}
+                type="button"
+                className="chip"
+                aria-pressed={current === yes}
+                // Several persons answer on one page: the name tells the buttons apart.
+                aria-label={name === undefined ? text : `${name}: ${text}`}
+                onClick={() => {
+                  onChange(
+                    Object.fromEntries(programItems.map((programItem) => [programItem.id, yes])),
+                  );
+                }}
+              >
+                {text}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <span className="hint">
         {programItems.map((programItem) => programItem.name).join(" · ")}

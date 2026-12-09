@@ -10,6 +10,7 @@ import {
   instantToLocal,
   localToInstant,
   RSVP_CONTACT_MAX,
+  RSVP_INVITATION_TITLE_MAX,
   rsvpConfigSchema,
   shortCodeOf,
 } from "@zappaloo/shared";
@@ -37,6 +38,9 @@ const APPROVAL_PATH = "/api/admin/rsvp/companion-approval";
 const CONTACT_PATH = "/api/admin/rsvp/contact";
 /** The form field of the contact information after the RSVP (RSVP-25). */
 const CONTACT = "contact";
+const INVITATION_TITLE_PATH = "/api/admin/rsvp/invitation-title";
+/** The form field of the invitation's title (RSVP-28). */
+const INVITATION_TITLE = "invitationTitle";
 
 /** An activity as the form sends it (the request of RSVP-17). */
 interface ActivityBody {
@@ -250,6 +254,7 @@ export default function RsvpSettingsCard() {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [contactSaved, setContactSaved] = useState(false);
+  const [titleSaved, setTitleSaved] = useState(false);
   /** The program item being edited, "new" for the add form, or undefined. */
   const [editing, setEditing] = useState<number | "new">();
   /** The activity being edited, or the program item that gets a new one. */
@@ -290,6 +295,12 @@ export default function RsvpSettingsCard() {
     event.preventDefault();
     const contact = fieldText(new FormData(event.currentTarget), CONTACT).trim();
     if (await run("PUT", CONTACT_PATH, { contact })) setContactSaved(true);
+  }
+
+  async function saveTitle(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const invitationTitle = fieldText(new FormData(event.currentTarget), INVITATION_TITLE).trim();
+    if (await run("PUT", INVITATION_TITLE_PATH, { invitationTitle })) setTitleSaved(true);
   }
 
   if (!data) return null;
@@ -523,6 +534,33 @@ export default function RsvpSettingsCard() {
           </div>
         </div>
       )}
+
+      <form className="stack" onSubmit={(event) => void saveTitle(event)}>
+        <label className="field">
+          <span>{t("admin.rsvpSettings.invitationTitle")}</span>
+          <input
+            className="input"
+            name={INVITATION_TITLE}
+            key={data.invitationTitle}
+            defaultValue={data.invitationTitle}
+            maxLength={RSVP_INVITATION_TITLE_MAX}
+            onChange={() => {
+              setTitleSaved(false);
+            }}
+          />
+          <span className="hint">{t("admin.rsvpSettings.invitationTitleHint")}</span>
+        </label>
+        <div className="row">
+          <button type="submit" className="btn soft sm">
+            {t("admin.rsvpSettings.saveInvitationTitle")}
+          </button>
+          {titleSaved && (
+            <span role="status" className="hint">
+              {t("admin.rsvpSettings.saved")}
+            </span>
+          )}
+        </div>
+      </form>
 
       <form className="stack" onSubmit={(event) => void saveContact(event)}>
         <label className="field">

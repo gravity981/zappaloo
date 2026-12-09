@@ -90,6 +90,7 @@ function state(changes: Record<string, unknown> = {}) {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     programItems: PARTS,
     menus: MENUS,
@@ -474,6 +475,7 @@ describe("Anmeldungen", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     programItems: PARTS,
     menus: MENUS,
@@ -719,6 +721,7 @@ describe("Einstellungen › Anmeldung", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     pendingCount: 0,
     programItems: PARTS,
@@ -1122,6 +1125,7 @@ describe("invited program items", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     pendingCount: 0,
     programItems: PARTS,
@@ -1353,6 +1357,7 @@ describe("Übersicht", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     programItems: PARTS,
     menus: MENUS,
@@ -1468,6 +1473,7 @@ describe("the song wish switch", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          invitationTitle: "",
           later: false,
           pendingCount: 0,
           programItems: PARTS,
@@ -1501,6 +1507,7 @@ describe("the song wish switch", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          invitationTitle: "",
           later: false,
           programItems: PARTS,
           menus: MENUS,
@@ -1601,6 +1608,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           personType: "adult",
           companionApproval: false,
           contact: "",
+          invitationTitle: "",
           later: false,
           companions: [approvedMia],
         }),
@@ -1673,8 +1681,8 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
       }),
     });
     renderAt("/rsvp");
-    // The summary shows the person as attending every program item.
-    expect(await screen.findAllByText("Dabei")).toHaveLength(3);
+    // The summary shows the person as attending (one row for all the program items, RSVP-28).
+    expect(await screen.findAllByText("Dabei")).toHaveLength(1);
     user.click(screen.getByRole("link", { name: "Ändern" }));
     const yes = await screen.findByRole("button", { name: "Ja" });
     expect(yes).toHaveAttribute("aria-pressed", "true");
@@ -1705,6 +1713,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
         personType: "adult",
         companionApproval: true,
         contact: "",
+        invitationTitle: "",
         later: false,
         pendingCount: 3,
         programItems: PARTS,
@@ -1766,6 +1775,7 @@ describe("one answer per person (RSVP-11, 7.4.2)", () => {
           personType: "adult",
           companionApproval: true,
           contact: "",
+          invitationTitle: "",
           later: false,
           pendingCount: 0,
           programItems: PARTS,
@@ -1790,6 +1800,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
     perItem: true,
     companionApproval: false,
     contact: "",
+    invitationTitle: "",
     later: false,
     programItems: PARTS,
     menus: MENUS,
@@ -1918,6 +1929,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           perItem: true,
           companionApproval: false,
           contact: "",
+          invitationTitle: "",
           later: false,
           pendingCount: 0,
           programItems: PARTS,
@@ -1964,6 +1976,7 @@ describe("person types (RSVP-13, RSVP-14, RSVP-15)", () => {
           perItem: true,
           companionApproval: false,
           contact: "",
+          invitationTitle: "",
           later: false,
           pendingCount: 0,
           programItems: PARTS,
@@ -2206,6 +2219,7 @@ describe("contact information after the RSVP (RSVP-25)", () => {
           perItem: false,
           companionApproval: false,
           contact: "Lea: 079 123 45 67",
+          invitationTitle: "",
           pendingCount: 0,
           programItems: PARTS,
           menus: MENUS,
@@ -2320,5 +2334,140 @@ describe("the answer in the profile (RSVP-26)", () => {
     // The reminder's card (RSVP-27) is the way in for a guest who has not answered.
     const link = await screen.findByRole("link", { name: "Jetzt anmelden" });
     expect(link).toHaveAttribute("href", "/rsvp");
+  });
+});
+
+describe("the invitation's title (RSVP-28)", () => {
+  const approvedMia = {
+    id: 7,
+    name: "Mia Huber",
+    personType: "adult",
+    note: null,
+    status: "approved",
+    attendingItemIds: [] as number[],
+    declinedItemIds: [] as number[],
+    menuId: null,
+    allergies: null,
+  };
+  const global = (changes: Record<string, unknown> = {}) =>
+    state({ perItem: false, companionApproval: false, ...changes });
+
+  it("[RSVP-28] step 1 in the global mode shows the title in bold next to the yes and no, the items muted", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: global({ invitationTitle: "Wir heiraten!" }),
+      }),
+    });
+    renderAt("/rsvp");
+    const title = await screen.findByText("Wir heiraten!");
+    expect(title.tagName).toBe("B");
+    expect(screen.getByText("Trauung · Apéro · Dinner")).toBeInTheDocument();
+  });
+
+  it("[RSVP-28] without a title step 1 shows the site's name", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({ status: 200, body: global({ invitationTitle: "  " }) }),
+    });
+    renderAt("/rsvp");
+    const title = await screen.findByTestId("invitation-title");
+    expect(title).toHaveTextContent("Event Muster");
+  });
+
+  it("[RSVP-28] per program item step 1 shows no title", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: state({ invitationTitle: "Wir heiraten!" }),
+      }),
+    });
+    renderAt("/rsvp");
+    await screen.findByRole("button", { name: "Trauung: Dabei" });
+    expect(screen.queryByText("Wir heiraten!")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("invitation-title")).not.toBeInTheDocument();
+  });
+
+  it("[RSVP-28][RSVP-26] the profile shows the title with the items muted for the guest and each companion, with their answer", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: global({
+          invitationTitle: "Wir heiraten!",
+          answer: answered([1, 2, 3]),
+          companions: [
+            {
+              ...approvedMia,
+              attendingItemIds: [] as number[],
+              declinedItemIds: [1, 2, 3],
+            },
+          ],
+        }),
+      }),
+    });
+    renderAt("/profile");
+    const section = (await screen.findByText("Deine Anmeldung")).closest("section");
+    if (!section) throw new Error("no section");
+    const rows = within(section).getAllByText("Wir heiraten!");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.tagName).toBe("B");
+    expect(within(section).getAllByText("Trauung · Apéro · Dinner")).toHaveLength(2);
+    // The program items are no longer listed one by one.
+    expect(within(section).queryByText("Trauung")).not.toBeInTheDocument();
+    expect(within(section).getAllByText("Dabei")).toHaveLength(1);
+    expect(within(section).getAllByText("Nicht dabei")).toHaveLength(1);
+    expect(within(section).getAllByText("Mia Huber").length).toBeGreaterThan(0);
+  });
+
+  it("[RSVP-28] the summary without a title falls back to the site's name; per program item it still lists the items", async () => {
+    fakeBackend({
+      "GET /api/session": () => asGuest,
+      "GET /api/rsvp": () => ({
+        status: 200,
+        body: global({ answer: answered([]) }),
+      }),
+    });
+    renderAt("/profile");
+    const section = (await screen.findByText("Deine Anmeldung")).closest("section");
+    if (!section) throw new Error("no section");
+    expect(within(section).getByText("Event Muster")).toBeInTheDocument();
+    expect(within(section).getByText("Nicht dabei")).toBeInTheDocument();
+  });
+
+  it("[RSVP-28] the admin saves the invitation's title in the card Anmeldung", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": () => asAdmin,
+      "GET /api/admin/rsvp/config": () => ({
+        status: 200,
+        body: {
+          deadline: null,
+          songEnabled: true,
+          perItem: false,
+          companionApproval: false,
+          contact: "",
+          invitationTitle: "Wir heiraten!",
+          pendingCount: 0,
+          programItems: PARTS,
+          menus: MENUS,
+        },
+      }),
+      "PUT /api/admin/rsvp/invitation-title": () => ({ status: 204 }),
+    });
+    renderAt("/admin/settings");
+    const field = await screen.findByLabelText(/Einladungstitel/);
+    expect(field).toHaveValue("Wir heiraten!");
+    expect(field).toHaveAttribute("maxlength", "80");
+    user.clear(field);
+    user.type(field, "Komm zu uns");
+    user.click(screen.getByRole("button", { name: "Titel speichern" }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "PUT")).toBe(true);
+    });
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+      invitationTitle: "Komm zu uns",
+    });
   });
 });

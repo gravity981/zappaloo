@@ -252,6 +252,29 @@ describe("the registration form (UX mock invite-register)", () => {
     });
   });
 
+  it("[INV-07] a signed-in guest holding someone else's card is told who is signed in and can log out to register with it", async () => {
+    let current: { status: number; body: unknown } = asGuest;
+    fakeBackend({
+      "GET /api/session": () => current,
+      "DELETE /api/session": () => {
+        current = anonymous;
+        return { status: 204, body: null };
+      },
+      "GET /api/invitations/K7QMX4": () => preview,
+    });
+    renderAt("/invite/K7QMX4");
+    expect(
+      await screen.findByText(
+        "Du bist als «anna» eingeloggt, und dein Konto ist schon eingeladen.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zu meinem Konto hinzufügen" })).toBeNull();
+    expect(screen.getByText(/Ist das die Einladung einer anderen Person\?/)).toBeInTheDocument();
+    user.click(screen.getByRole("button", { name: "Ausloggen" }));
+    // The card's own registration follows.
+    expect(await screen.findByLabelText("Anzeigename")).toHaveValue("Erika Huber");
+  });
+
   it("[INV-03][INV-04] an unusable code shows a card with the reason and the ways on", async () => {
     for (const [code, title] of [
       ["invitation_redeemed", "Diese Einladung wurde schon eingelöst."],
@@ -289,6 +312,7 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     personType: "adult",
     companionApproval: true,
     contact: "",
+    invitationTitle: "",
     later: false,
     programItems: [
       {

@@ -196,7 +196,7 @@ function Redeem({ code }: { code: string }) {
         {invitation}
         <h1 className="h1">{t("invite.welcome", { name: guestName })}</h1>
         {alreadyVip ? (
-          <p className="muted">{t("invite.alreadyVip")}</p>
+          <p className="muted">{t("invite.alreadyVip", { user: session.user.username })}</p>
         ) : (
           <>
             <p className="muted">
@@ -218,22 +218,23 @@ function Redeem({ code }: { code: string }) {
             >
               {t("invite.redeem")}
             </button>
-            <p className="sm">
-              {t("invite.notYou")}{" "}
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  // The message of a failed attempt belongs to the account that is leaving.
-                  setError(undefined);
-                  void session.logout();
-                }}
-              >
-                {t("invite.logout")}
-              </button>
-            </p>
           </>
         )}
+        {/* A signed-in guest may hold someone else's card: logging out shows its registration (story 6.5l). */}
+        <p className="sm">
+          {t(alreadyVip ? "invite.otherPerson" : "invite.notYou")}{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              // The message of a failed attempt belongs to the account that is leaving.
+              setError(undefined);
+              void session.logout();
+            }}
+          >
+            {t("invite.logout")}
+          </button>
+        </p>
       </BareShell>
     );
   }

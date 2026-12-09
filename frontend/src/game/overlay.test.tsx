@@ -256,6 +256,7 @@ describe("the RSVP above the game (GAME-11, RSVP-01)", () => {
       perItem: false,
       companionApproval: false,
       contact: "",
+      invitationTitle: "",
       later: false,
       programItems: [{ id: 1, name: "Trauung", shortCode: null, hasMeal: false, activities: [] }],
       menus: [],

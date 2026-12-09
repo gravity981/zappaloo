@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "94437b5c-4f83-4d3d-8714-324720ebf7c8",
-  "prevId": "ad56c6c3-6621-40ec-bc8d-8a7551063967",
+  "id": "38243ac8-80dc-4948-bb96-db4ec713e3c8",
+  "prevId": "94437b5c-4f83-4d3d-8714-324720ebf7c8",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -3193,6 +3193,14 @@
         },
         "contact": {
           "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "invitation_title": {
+          "name": "invitation_title",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

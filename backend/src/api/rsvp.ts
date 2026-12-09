@@ -26,6 +26,7 @@ import {
   songEnabledRequestSchema,
   perItemRequestSchema,
   contactRequestSchema,
+  invitationTitleRequestSchema,
   companionApprovalRequestSchema,
   rsvpStateSchema,
 } from "@zappaloo/shared";
@@ -281,6 +282,15 @@ const rsvpPlugin: FastifyPluginAsyncZod<AuthOptions> = (app, options) => {
     { ...admin, schema: { querystring: noQuery, body: contactRequestSchema } },
     async (request, reply) => {
       rsvp.setContact(request.body.contact, actor(request));
+      return await reply.status(204).send();
+    },
+  );
+
+  app.put(
+    "/api/admin/rsvp/invitation-title",
+    { ...admin, schema: { querystring: noQuery, body: invitationTitleRequestSchema } },
+    async (request, reply) => {
+      rsvp.setInvitationTitle(request.body.invitationTitle, actor(request));
       return await reply.status(204).send();
     },
   );

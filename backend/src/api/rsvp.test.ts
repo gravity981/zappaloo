@@ -1567,3 +1567,53 @@ describe("one answer or one per program item (RSVP-11, 7.4.2)", () => {
     expect(entry?.details).toEqual({ to: false });
   });
 });
+
+describe("the invitation's title (RSVP-28)", () => {
+  it("[RSVP-28] the admin sets it, guests and the config carry it, empty removes it", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle).toBe("");
+
+    const put = (invitationTitle: string) =>
+      call(root, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    expect((await put("Wir heiraten!")).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("Wir heiraten!");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle).toBe(
+      "Wir heiraten!",
+    );
+    expect((await put("")).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("");
+  });
+
+  it("[RSVP-28] takes at most 80 characters and only from an admin", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    const put = (who: typeof root, invitationTitle: unknown) =>
+      call(who, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    expect((await put(root, "x".repeat(80))).status).toBe(204);
+    expect((await put(root, "x".repeat(81))).status).toBe(400);
+    expect((await put(root, 5)).status).toBe(400);
+    expect((await put(erika, "hi")).status).toBe(403);
+    expect(
+      (await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle,
+    ).toHaveLength(80);
+  });
+
+  it("[RSVP-28][DATA-05] changing it is audited, an unchanged title is not", async () => {
+    const { ctx, root, call } = await setup();
+    const put = (invitationTitle: string) =>
+      call(root, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    await put("Wir heiraten!");
+    await put("Wir heiraten!");
+    const entries = ctx.event.auditEntries().filter((e) => e.action === "rsvp.invitation_title");
+    expect(entries).toHaveLength(1);
+    const response = await ctx.app.inject({
+      url: "/api/admin/activity",
+      headers: { cookie: root.cookie },
+    });
+    expect(response.json<{ entries: ActivityEntry[] }>().entries[0]?.action).toBe(
+      "rsvp.invitation_title",
+    );
+  });
+});

@@ -144,6 +144,15 @@ export const RSVP_CONTACT_MAX = 2000;
 export const contactRequestSchema = z.strictObject({ contact: z.string().max(RSVP_CONTACT_MAX) });
 export type ContactRequest = z.infer<typeof contactRequestSchema>;
 
+/** The longest invitation title (RSVP-28). */
+export const RSVP_INVITATION_TITLE_MAX = 80;
+
+/** `PUT /api/admin/rsvp/invitation-title`: the title shown with the yes or no; empty: the site's name. */
+export const invitationTitleRequestSchema = z.strictObject({
+  invitationTitle: z.string().max(RSVP_INVITATION_TITLE_MAX),
+});
+export type InvitationTitleRequest = z.infer<typeof invitationTitleRequestSchema>;
+
 /** `PUT /api/admin/rsvp/companion-approval`: whether added persons need the admin's approval. */
 export const companionApprovalRequestSchema = z.strictObject({ enabled: z.boolean() });
 
@@ -158,6 +167,8 @@ export const rsvpConfigSchema = z.object({
   companionApproval: z.boolean(),
   /** The contact information after the RSVP as Markdown, empty for none (RSVP-25). */
   contact: z.string(),
+  /** The invitation's title in the global mode, empty for the site's name (RSVP-28). */
+  invitationTitle: z.string(),
   /** Requests waiting for a decision: shown when switching the approval off. */
   pendingCount: z.number().int(),
   programItems: z.array(programItemSchema),
@@ -265,6 +276,8 @@ export const rsvpStateSchema = z.object({
   companionApproval: z.boolean(),
   /** The contact information after the RSVP as Markdown, empty for none (RSVP-25). */
   contact: z.string(),
+  /** The invitation's title in the global mode, empty for the site's name (RSVP-28). */
+  invitationTitle: z.string(),
   /** The program items the guest is invited to. */
   programItems: z.array(programItemSchema),
   menus: z.array(menuOptionSchema),
@@ -440,6 +453,7 @@ export const ACTIVITY_ACTIONS = [
   "rsvp.song",
   "rsvp.per_item",
   "rsvp.contact",
+  "rsvp.invitation_title",
   "rsvp.companion_approval",
   "waiting.set",
   "platform.open",

@@ -408,6 +408,8 @@ export const rsvpConfig = sqliteTable("rsvp_config", {
   companionApproval: integer("companion_approval", { mode: "boolean" }).notNull().default(false),
   /** Markdown: the contact information guests see after the RSVP (RSVP-25); empty shows nothing. */
   contact: text("contact").notNull().default(""),
+  /** The invitation's title shown with the yes or no in the global mode (RSVP-28); empty: the site's name. */
+  invitationTitle: text("invitation_title").notNull().default(""),
 });
 
 /** The program items a `vip` is invited to (RSVP-02). */

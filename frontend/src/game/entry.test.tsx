@@ -3,6 +3,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
+import { hasVisitedWebsite, markWebsiteVisit } from "../app/gameEntry.ts";
 import { fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
 
 /** The stand-in tells the page that the game is entered, unless a test holds it back (GAME-17). */
@@ -91,6 +92,7 @@ const rsvpState = (answered: boolean, later = false) => ({
   personType: "adult",
   companionApproval: false,
   contact: "",
+  invitationTitle: "",
   later,
   programItems: [
     {
@@ -220,6 +222,27 @@ describe("entering the game", () => {
     expect(bar.querySelector("small")).toBeNull();
   });
 
+  it("[GAME-12][RSVP-24] logging out forgets that the website was chosen, so the next account in this tab lands in the game", async () => {
+    let current: { status: number; body: unknown } = signedIn;
+    const calls = fakeBackend({
+      "GET /api/session": () => current,
+      "DELETE /api/session": () => {
+        current = { status: 200, body: { user: null, csrfToken: null } };
+        return { status: 204 };
+      },
+      "GET /api/world": () => ({ status: 200, body: world }),
+    });
+    markWebsiteVisit();
+    renderAt("/profile");
+    user.click(await screen.findByRole("button", { name: "Ausloggen" }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+    });
+    await waitFor(() => {
+      expect(hasVisitedWebsite()).toBe(false);
+    });
+  });
+
   it("[GAME-12] a direct link opens its target, and without a world the start page stays", async () => {
     setup();
     renderAt("/programme");
@@ -327,62 +350,60 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it('[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open, answered or open without "Später"', async () => {
-    for (const answered of [false, true]) {
-      setup({ chosen: true, answered });
+  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button; with the RSVP answered the title is plain", async () => {
+    setup({ chosen: true, answered: true });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    expect(bar).toBeVisible();
+    expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
+    // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Ton einschalten"]);
+    expect(within(bar).queryByRole("navigation")).toBeNull();
+    expect(within(bar).queryByRole("status")).toBeNull();
+  });
+
+  it('[GAME-14][RSVP-27] while the RSVP is open the title has a red «!» and opens it in the overlay, whether or not the guest chose "Später"; the speaker button stays left of Webseite', async () => {
+    for (const later of [false, true]) {
+      setup({ chosen: true, answered: false, later });
       renderAt("/game");
       const bar = await screen.findByRole("banner");
-      expect(bar).toBeVisible();
-      expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
-      // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
+      const title = await within(bar).findByRole("button", { name: "Anmeldung offen" });
+      expect(title).toHaveClass("game-bar-name");
+      expect(title).toHaveTextContent("!");
+      // The speaker button and Webseite are in the end column, the speaker button first, no further button.
       expect(
         within(bar)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Ton einschalten"]);
-      expect(within(bar).queryByRole("navigation")).toBeNull();
-      expect(within(bar).queryByRole("status")).toBeNull();
+      ).toEqual(["Anmeldung offen", "Ton einschalten"]);
+      const sound = within(bar).getByRole("button", { name: "Ton einschalten" });
+      expect(sound.nextElementSibling).toBe(within(bar).getByRole("link", { name: "Webseite" }));
+      user.click(title);
+      const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
+      expect(rsvp).toBeVisible();
+      // The overlay is the short text of the game (Q88).
+      expect(await within(rsvp).findByText(/Feierst du mit uns/)).toBeVisible();
       cleanup();
     }
   });
 
-  it('[GAME-14][RSVP-27] after "Später" the badge sits left of Webseite and the speaker button below it, and the badge opens the RSVP in the overlay', async () => {
-    setup({ chosen: true, answered: false, later: true });
-    renderAt("/game");
-    const bar = await screen.findByRole("banner");
-    const badge = await within(bar).findByRole("button", { name: "Anmeldung offen" });
-    expect(badge).toHaveTextContent("1");
-    const row = badge.closest<HTMLElement>(".game-bar-row");
-    if (!row) throw new Error("the badge is not in the row of Webseite");
-    // The badge and Webseite share a row; the speaker button is in the column below.
-    expect(row).toHaveClass("game-bar-row");
-    expect(within(row).getByRole("link", { name: "Webseite" })).toBeVisible();
-    const end = row.parentElement;
-    expect(end?.lastElementChild).toBe(
-      within(bar).getByRole("button", { name: "Ton einschalten" }),
-    );
-    user.click(badge);
-    const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
-    expect(rsvp).toBeVisible();
-    // The overlay is the short text of the game (Q88).
-    expect(await within(rsvp).findByText(/Feierst du mit uns/)).toBeVisible();
-  });
-
-  it('[RSVP-27] no badge in the game for a guest who did not choose "Später", who has answered, or after the deadline', async () => {
-    const cases: { answered: boolean; later: boolean; closed?: boolean }[] = [
-      { answered: false, later: false },
-      { answered: true, later: false },
-      { answered: true, later: true },
-      { answered: false, later: true, closed: true },
+  it("[RSVP-27] no reminder on the title in the game for a guest who has answered, or after the deadline", async () => {
+    const cases: { answered: boolean; closed?: boolean }[] = [
+      { answered: true },
+      { answered: false, closed: true },
     ];
-    for (const { answered, later, closed } of cases) {
+    for (const { answered, closed } of cases) {
       fakeBackend({
         "GET /api/session": () => signedIn,
         "GET /api/world": () => ({ status: 200, body: world }),
         "GET /api/avatar": () => ({ status: 200, body: { persons: [person(true)] } }),
         "GET /api/rsvp": () => ({
           status: 200,
-          body: { ...rsvpState(answered, later), closed: closed === true },
+          body: { ...rsvpState(answered), closed: closed === true },
         }),
         "GET /api/programme": () => ({ status: 200, body: programme }),
       });

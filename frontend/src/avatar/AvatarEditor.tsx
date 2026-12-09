@@ -100,6 +100,8 @@ export default function AvatarEditor({
 
   return (
     <div className="avatar-root">
+      {/* Right under the screen's title, like the help text of "Sag hallo" (story 6.5e). */}
+      <p className="hint">{t("avatar.hint")}</p>
       <div className="chips" role="group" aria-label={t("avatar.persons")}>
         {data.persons.map((item) => (
           <button
@@ -187,7 +189,6 @@ export default function AvatarEditor({
               </div>
             </div>
           )}
-          <span className="hint">{t("avatar.hint")}</span>
         </div>
       </div>
       {!everyoneChosen && <p className="hint">{t("avatar.everyone")}</p>}

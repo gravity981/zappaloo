@@ -311,6 +311,34 @@ export class RsvpService {
     });
   }
 
+  /** The invitation's title, a short line, empty for the site's name (RSVP-28). */
+  invitationTitle(reader: Reader = this.#database.db): string {
+    return (
+      reader
+        .select({ title: rsvpConfig.invitationTitle })
+        .from(rsvpConfig)
+        .where(eq(rsvpConfig.eventId, this.#event.eventId))
+        .get()?.title ?? ""
+    );
+  }
+
+  /** Sets the invitation's title (RSVP-28); the audit entry says only whether it is empty. */
+  setInvitationTitle(invitationTitle: string, actor: Actor): void {
+    this.#database.db.transaction((tx) => {
+      if (this.invitationTitle(tx) === invitationTitle) return;
+      tx.insert(rsvpConfig)
+        .values({ eventId: this.#event.eventId, invitationTitle })
+        .onConflictDoUpdate({ target: rsvpConfig.eventId, set: { invitationTitle } })
+        .run();
+      this.#event.audit(
+        actor,
+        "rsvp.invitation_title",
+        { empty: invitationTitle.trim() === "" },
+        tx,
+      );
+    });
+  }
+
   /** Switches between one answer per person and yes or no per program item (RSVP-11). */
   setPerItem(enabled: boolean, actor: Actor): void {
     this.#database.db.transaction((tx) => {
@@ -366,6 +394,7 @@ export class RsvpService {
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
       contact: this.contact(),
+      invitationTitle: this.invitationTitle(),
       pendingCount: this.pendingCount(),
       programItems: this.#programItems(),
       menus: this.#menus(),
@@ -794,6 +823,7 @@ export class RsvpService {
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
       contact: this.contact(),
+      invitationTitle: this.invitationTitle(),
       programItems: this.#programItems().filter((programItem) => invited.has(programItem.id)),
       menus: this.#menus(),
       answer: this.#answer(db, userId),
