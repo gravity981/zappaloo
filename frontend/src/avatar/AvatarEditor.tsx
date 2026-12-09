@@ -16,12 +16,9 @@ import { FigureImage, FigurePreview } from "./FigurePreview.tsx";
 
 export default function AvatarEditor({
   continueLabel,
-  continueWaiting = false,
   onContinue,
 }: {
   continueLabel: string;
-  /** Holds "Weiter" back while something it leads to is not known yet (the RSVP state, GAME-13). */
-  continueWaiting?: boolean;
   onContinue: () => void;
 }) {
   const { t } = useTranslation();
@@ -103,6 +100,8 @@ export default function AvatarEditor({
 
   return (
     <div className="avatar-root">
+      {/* Right under the screen's title, like the help text of "Sag hallo" (story 6.5e). */}
+      <p className="hint">{t("avatar.hint")}</p>
       <div className="chips" role="group" aria-label={t("avatar.persons")}>
         {data.persons.map((item) => (
           <button
@@ -190,18 +189,10 @@ export default function AvatarEditor({
               </div>
             </div>
           )}
-          <span className="hint">
-            {current === null ? t("avatar.hintKind") : t("avatar.hintFigure")}
-          </span>
         </div>
       </div>
       {!everyoneChosen && <p className="hint">{t("avatar.everyone")}</p>}
-      <button
-        type="button"
-        className="btn"
-        disabled={!everyoneChosen || continueWaiting}
-        onClick={onContinue}
-      >
+      <button type="button" className="btn" disabled={!everyoneChosen} onClick={onContinue}>
         {continueLabel}
       </button>
     </div>

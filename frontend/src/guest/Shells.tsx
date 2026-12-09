@@ -42,8 +42,9 @@ export function FlowShell({
   /** The current step and the number of steps; without them there is no progress bar. */
   step?: number;
   total?: number;
-  closeTo: string;
-  closeLabel: string;
+  /** Where the close button leads; without it the header has no button (the RSVP wizard). */
+  closeTo?: string;
+  closeLabel?: string;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -52,9 +53,13 @@ export function FlowShell({
     <div className="guest guest-flow">
       <header className="guest-flow-head">
         <div className="guest-flow-top">
-          <Link className="iconbtn" to={closeTo} aria-label={closeLabel}>
-            ×
-          </Link>
+          {closeTo !== undefined && closeLabel !== undefined ? (
+            <Link className="iconbtn" to={closeTo} aria-label={closeLabel}>
+              ×
+            </Link>
+          ) : (
+            <span className="count" />
+          )}
           <b>{title}</b>
           <span className="count">{progress ? `${String(step)}/${String(total)}` : ""}</span>
         </div>

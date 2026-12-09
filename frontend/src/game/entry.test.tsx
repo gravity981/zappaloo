@@ -3,6 +3,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
+import { hasVisitedWebsite, markWebsiteVisit } from "../app/gameEntry.ts";
 import { fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
 
 /** The stand-in tells the page that the game is entered, unless a test holds it back (GAME-17). */
@@ -45,16 +46,8 @@ vi.mock("./GameCanvas.tsx", () => ({
   ),
 }));
 vi.mock("../avatar/AvatarEditor.tsx", () => ({
-  default: ({
-    continueLabel,
-    continueWaiting,
-    onContinue,
-  }: {
-    continueLabel: string;
-    continueWaiting?: boolean;
-    onContinue: () => void;
-  }) => (
-    <button type="button" disabled={continueWaiting === true} onClick={onContinue}>
+  default: ({ continueLabel, onContinue }: { continueLabel: string; onContinue: () => void }) => (
+    <button type="button" onClick={onContinue}>
       {continueLabel}
     </button>
   ),
@@ -90,7 +83,7 @@ const person = (chosen: boolean) => ({
   figures: [{ id: "a", type: "female" }],
 });
 const programme = { eventDay: false, eventDate: null, items: [] };
-const rsvpState = (answered: boolean) => ({
+const rsvpState = (answered: boolean, later = false) => ({
   name: "Anna",
   deadline: null,
   closed: false,
@@ -98,6 +91,9 @@ const rsvpState = (answered: boolean) => ({
   perItem: false,
   personType: "adult",
   companionApproval: false,
+  contact: "",
+  invitationTitle: "",
+  later,
   programItems: [
     {
       id: 1,
@@ -149,7 +145,13 @@ const profiles = {
 };
 
 function setup(
-  options: { chosen?: boolean; answered?: boolean; world?: boolean; eventDate?: string } = {},
+  options: {
+    chosen?: boolean;
+    answered?: boolean;
+    later?: boolean;
+    world?: boolean;
+    eventDate?: string;
+  } = {},
 ) {
   return fakeBackend({
     ...(options.eventDate === undefined
@@ -170,7 +172,10 @@ function setup(
     "GET /api/world": () => ({ status: 200, body: options.world === false ? null : world }),
     "GET /api/avatar": () => ({ status: 200, body: { persons: [person(options.chosen ?? true)] } }),
     "GET /api/profile/people": () => ({ status: 200, body: profiles }),
-    "GET /api/rsvp": () => ({ status: 200, body: rsvpState(options.answered ?? true) }),
+    "GET /api/rsvp": () => ({
+      status: 200,
+      body: rsvpState(options.answered ?? true, options.later ?? false),
+    }),
     "GET /api/programme": () => ({ status: 200, body: programme }),
   });
 }
@@ -217,6 +222,27 @@ describe("entering the game", () => {
     expect(bar.querySelector("small")).toBeNull();
   });
 
+  it("[GAME-12][RSVP-24] logging out forgets that the website was chosen, so the next account in this tab lands in the game", async () => {
+    let current: { status: number; body: unknown } = signedIn;
+    const calls = fakeBackend({
+      "GET /api/session": () => current,
+      "DELETE /api/session": () => {
+        current = { status: 200, body: { user: null, csrfToken: null } };
+        return { status: 204 };
+      },
+      "GET /api/world": () => ({ status: 200, body: world }),
+    });
+    markWebsiteVisit();
+    renderAt("/profile");
+    user.click(await screen.findByRole("button", { name: "Ausloggen" }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+    });
+    await waitFor(() => {
+      expect(hasVisitedWebsite()).toBe(false);
+    });
+  });
+
   it("[GAME-12] a direct link opens its target, and without a world the start page stays", async () => {
     setup();
     renderAt("/programme");
@@ -251,22 +277,21 @@ describe("entering the game", () => {
     expect(screen.queryByRole("link", { name: "Erlebniswelt betreten" })).toBeNull();
   });
 
-  it("[GAME-13] the first entry starts with the avatar, and the RSVP opens in an overlay when it is still open", async () => {
-    setup({ chosen: false, answered: false });
-    renderAt("/game");
-    expect(await screen.findByRole("heading", { name: "Wie siehst du aus?" })).toBeVisible();
-    expect(screen.queryByTestId("game-canvas")).toBeNull();
-    // The RSVP state is known before the guest is through the avatar step.
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
-    });
-    user.click(screen.getByRole("button", { name: "Weiter" }));
-    // Then the guest says hello (profile photo, greeting, relation); skipping goes on.
-    expect(await screen.findByRole("heading", { name: "Sag hallo" })).toBeVisible();
-    expect(screen.queryByTestId("game-canvas")).toBeNull();
-    user.click(screen.getByRole("button", { name: "Überspringen" }));
-    expect(await screen.findByTestId("game-canvas")).toBeVisible();
-    expect(await screen.findByRole("dialog", { name: "Anmeldung" })).toBeVisible();
+  it('[GAME-13][RSVP-27] the first entry is the avatar and "Sag hallo", and it never opens the RSVP, whatever the guest did', async () => {
+    for (const later of [false, true]) {
+      setup({ chosen: false, answered: false, later });
+      renderAt("/game");
+      expect(await screen.findByRole("heading", { name: "Figur auswählen" })).toBeVisible();
+      expect(screen.queryByTestId("game-canvas")).toBeNull();
+      user.click(await screen.findByRole("button", { name: "Weiter" }));
+      // Then the guest says hello (profile photo, greeting, relation); skipping goes on.
+      expect(await screen.findByRole("heading", { name: "Sag hallo" })).toBeVisible();
+      expect(screen.queryByTestId("game-canvas")).toBeNull();
+      user.click(screen.getByRole("button", { name: "Überspringen" }));
+      expect(await screen.findByTestId("game-canvas")).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+    }
   });
 
   it("[GAME-13][PRES-09][PRES-13][PRES-15] the step «Sag hallo» stores the greeting and the chosen relation and shows the bubble preview", async () => {
@@ -297,7 +322,7 @@ describe("entering the game", () => {
       "GET /api/programme": () => ({ status: 200, body: programme }),
     });
     renderAt("/game");
-    await screen.findByRole("heading", { name: "Wie siehst du aus?" });
+    await screen.findByRole("heading", { name: "Figur auswählen" });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
     });
@@ -325,21 +350,71 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button, whether the RSVP is open or answered", async () => {
-    for (const answered of [false, true]) {
-      setup({ chosen: true, answered });
+  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button; with the RSVP answered the title is plain", async () => {
+    setup({ chosen: true, answered: true });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    expect(bar).toBeVisible();
+    expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
+    // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Ton einschalten"]);
+    expect(within(bar).queryByRole("navigation")).toBeNull();
+    expect(within(bar).queryByRole("status")).toBeNull();
+  });
+
+  it('[GAME-14][RSVP-27] while the RSVP is open the title has a red «!» and opens it in the overlay, whether or not the guest chose "Später"; the speaker button stays left of Webseite', async () => {
+    for (const later of [false, true]) {
+      setup({ chosen: true, answered: false, later });
       renderAt("/game");
       const bar = await screen.findByRole("banner");
-      expect(bar).toBeVisible();
-      expect(within(bar).getByRole("link", { name: "Webseite" })).toBeVisible();
-      // No Programm or Anmeldung button, no badge, no navigation: they are reached through the objects.
+      const title = await within(bar).findByRole("button", { name: "Anmeldung offen" });
+      expect(title).toHaveClass("game-bar-name");
+      expect(title).toHaveTextContent("!");
+      // The speaker button and Webseite are in the end column, the speaker button first, no further button.
       expect(
         within(bar)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Ton einschalten"]);
-      expect(within(bar).queryByRole("navigation")).toBeNull();
-      expect(within(bar).queryByRole("status")).toBeNull();
+      ).toEqual(["Anmeldung offen", "Ton einschalten"]);
+      const sound = within(bar).getByRole("button", { name: "Ton einschalten" });
+      expect(sound.nextElementSibling).toBe(within(bar).getByRole("link", { name: "Webseite" }));
+      user.click(title);
+      const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
+      expect(rsvp).toBeVisible();
+      // The overlay is the short text of the game (Q88).
+      expect(await within(rsvp).findByText(/Feierst du mit uns/)).toBeVisible();
+      cleanup();
+    }
+  });
+
+  it("[RSVP-27] no reminder on the title in the game for a guest who has answered, or after the deadline", async () => {
+    const cases: { answered: boolean; closed?: boolean }[] = [
+      { answered: true },
+      { answered: false, closed: true },
+    ];
+    for (const { answered, closed } of cases) {
+      fakeBackend({
+        "GET /api/session": () => signedIn,
+        "GET /api/world": () => ({ status: 200, body: world }),
+        "GET /api/avatar": () => ({ status: 200, body: { persons: [person(true)] } }),
+        "GET /api/rsvp": () => ({
+          status: 200,
+          body: { ...rsvpState(answered), closed: closed === true },
+        }),
+        "GET /api/programme": () => ({ status: 200, body: programme }),
+      });
+      renderAt("/game");
+      const bar = await screen.findByRole("banner");
+      await screen.findByTestId("game-canvas");
+      // The state is read after the bar shows: give it its turn.
+      await waitFor(() => {
+        expect(within(bar).getByRole("button", { name: "Ton einschalten" })).toBeVisible();
+      });
+      expect(within(bar).queryByRole("button", { name: "Anmeldung offen" })).toBeNull();
       cleanup();
     }
   });
@@ -368,7 +443,7 @@ describe("entering the game", () => {
     });
   }
   const throughFirstEntry = async () => {
-    await screen.findByRole("heading", { name: "Wie siehst du aus?" });
+    await screen.findByRole("heading", { name: "Figur auswählen" });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
     });
@@ -409,14 +484,12 @@ describe("entering the game", () => {
     expect(screen.queryByText(/die funkeln/)).toBeNull();
   });
 
-  it("[GAME-13][GAME-17] an open RSVP comes first: the welcome opens when its overlay is closed", async () => {
+  it("[GAME-13][GAME-17] an open RSVP does not hold the welcome back: it opens at once", async () => {
     welcomeSetup({ welcome: "willkommen", answered: false });
     renderAt("/game");
     await throughFirstEntry();
-    const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
-    expect(screen.queryByRole("dialog", { name: "Brautpaar" })).toBeNull();
-    user.click(within(rsvp).getByRole("button", { name: /schliessen/i }));
     expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Anmeldung" })).toBeNull();
   });
 
   it("[GAME-17] a guest who already has a figure enters without the welcome", async () => {

@@ -531,6 +531,8 @@ describe("accounts, roles and groups", () => {
           perItem: false,
           personType: "adult",
           companionApproval: false,
+          contact: "",
+          invitationTitle: "",
           pendingCount: 0,
           programItems: [],
           menus: [],
@@ -579,6 +581,8 @@ describe("accounts, roles and groups", () => {
           perItem: false,
           personType: "adult",
           companionApproval: false,
+          contact: "",
+          invitationTitle: "",
           pendingCount: 0,
           programItems: [],
           menus: [],
@@ -738,6 +742,8 @@ describe("accounts, roles and groups", () => {
           perItem: false,
           personType: "adult",
           companionApproval: false,
+          contact: "",
+          invitationTitle: "",
           pendingCount: 0,
           programItems: [
             {

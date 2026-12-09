@@ -288,6 +288,57 @@ export class RsvpService {
     );
   }
 
+  /** The contact information after the RSVP, Markdown, empty for none (RSVP-25). */
+  contact(reader: Reader = this.#database.db): string {
+    return (
+      reader
+        .select({ contact: rsvpConfig.contact })
+        .from(rsvpConfig)
+        .where(eq(rsvpConfig.eventId, this.#event.eventId))
+        .get()?.contact ?? ""
+    );
+  }
+
+  /** Sets the contact information (RSVP-25); the audit entry does not carry the text. */
+  setContact(contact: string, actor: Actor): void {
+    this.#database.db.transaction((tx) => {
+      if (this.contact(tx) === contact) return;
+      tx.insert(rsvpConfig)
+        .values({ eventId: this.#event.eventId, contact })
+        .onConflictDoUpdate({ target: rsvpConfig.eventId, set: { contact } })
+        .run();
+      this.#event.audit(actor, "rsvp.contact", { empty: contact.trim() === "" }, tx);
+    });
+  }
+
+  /** The invitation's title, a short line, empty for the site's name (RSVP-28). */
+  invitationTitle(reader: Reader = this.#database.db): string {
+    return (
+      reader
+        .select({ title: rsvpConfig.invitationTitle })
+        .from(rsvpConfig)
+        .where(eq(rsvpConfig.eventId, this.#event.eventId))
+        .get()?.title ?? ""
+    );
+  }
+
+  /** Sets the invitation's title (RSVP-28); the audit entry says only whether it is empty. */
+  setInvitationTitle(invitationTitle: string, actor: Actor): void {
+    this.#database.db.transaction((tx) => {
+      if (this.invitationTitle(tx) === invitationTitle) return;
+      tx.insert(rsvpConfig)
+        .values({ eventId: this.#event.eventId, invitationTitle })
+        .onConflictDoUpdate({ target: rsvpConfig.eventId, set: { invitationTitle } })
+        .run();
+      this.#event.audit(
+        actor,
+        "rsvp.invitation_title",
+        { empty: invitationTitle.trim() === "" },
+        tx,
+      );
+    });
+  }
+
   /** Switches between one answer per person and yes or no per program item (RSVP-11). */
   setPerItem(enabled: boolean, actor: Actor): void {
     this.#database.db.transaction((tx) => {
@@ -342,6 +393,8 @@ export class RsvpService {
       songEnabled: this.#songEnabled(),
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
+      contact: this.contact(),
+      invitationTitle: this.invitationTitle(),
       pendingCount: this.pendingCount(),
       programItems: this.#programItems(),
       menus: this.#menus(),
@@ -769,11 +822,43 @@ export class RsvpService {
       personType: this.#personTypeOf(db, userId),
       perItem: this.perItem(),
       companionApproval: this.companionApproval(),
+      contact: this.contact(),
+      invitationTitle: this.invitationTitle(),
       programItems: this.#programItems().filter((programItem) => invited.has(programItem.id)),
       menus: this.#menus(),
       answer: this.#answer(db, userId),
+      later: this.#later(db, userId),
       companions: this.#companionsOf(db, userId),
     };
+  }
+
+  /** Whether the guest chose "Später" and has not answered since (RSVP-27). */
+  #later(reader: Reader, userId: number): boolean {
+    return (
+      reader
+        .select({ later: memberships.rsvpLater })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get()?.later ?? false
+    );
+  }
+
+  /**
+   * "Später" in the wizard (RSVP-27): the guest leaves the RSVP without an answer, and the reminder's badge
+   * shows until they answer. Stored per account; nothing is stored for a guest who has answered, and not
+   * after the deadline (the RSVP is closed then, RSVP-04).
+   */
+  setLater(userId: number): void {
+    this.#database.db.transaction((tx) => {
+      this.#guest(tx, userId);
+      if (this.isClosed())
+        throw new RsvpError("rsvp_closed", "the deadline for the RSVP has passed");
+      if (this.guestStatus(userId, tx) !== "none") return;
+      tx.update(memberships)
+        .set({ rsvpLater: true })
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .run();
+    });
   }
 
   // --- Accompanying persons (RSVP-08 – RSVP-10) ---------------------------------------------
@@ -1112,6 +1197,11 @@ export class RsvpService {
           : {}),
         answeredAt: this.#now(),
       };
+      // The answer ends the reminder (RSVP-27).
+      tx.update(memberships)
+        .set({ rsvpLater: false })
+        .where(and(eq(memberships.eventId, eventId), eq(memberships.userId, userId)))
+        .run();
       tx.insert(rsvpAnswers)
         .values({ eventId, userId, ...values })
         .onConflictDoUpdate({ target: [rsvpAnswers.eventId, rsvpAnswers.userId], set: values })

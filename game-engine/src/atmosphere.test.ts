@@ -14,12 +14,14 @@ import {
   FLIGHT_HEIGHT,
   FLIGHT_SPEED,
   FlightSchedule,
+  HEARING_MARGIN,
   flightGone,
   flyerFrame,
   flyFlight,
   makeFlight,
   nextFlightIn,
 } from "./flyers.ts";
+import { flyerSoundGain, groundDistance } from "./sound-mix.ts";
 
 /** A random number generator that gives these numbers in turn, and 0.5 afterwards. */
 const sequence = (...values: number[]) => {
@@ -281,6 +283,77 @@ describe("the flyers (GAME-32)", () => {
     const empty = new FlightSchedule([], () => 0);
     empty.update(FLIGHT_EVERY_MS.max * 2, view);
     expect(empty.flight).toBeUndefined();
+  });
+});
+
+describe("a flyer with a sound comes and goes out of earshot (GAME-32, story 6.5k)", () => {
+  const view = { x: 1000, y: 500, width: 400, height: 300 };
+  const size = { width: 64, height: 32 };
+  // The player in the middle of the view; the radius of the sound is 12 tiles, as for the airplane of the test world.
+  const listener = { player: { x: 1200, y: 650 }, size };
+  const radius = 12;
+  const plane = { directions: ["east", "west"], margin: 136, soundRadius: radius } as const;
+  const grid = { ...plane, path: "grid" } as const;
+
+  it("[GAME-32][GAME-48] it starts 30 % beyond its radius from the player, so its sound starts at silence", () => {
+    for (const shape of [plane, grid]) {
+      for (const draw of [0, 0.5, 0.999999]) {
+        const flight = makeFlight(view, [shape], () => draw, 0.5, listener);
+        expect(flight.hearing).toBeCloseTo(radius * HEARING_MARGIN);
+        expect(groundDistance(flight, listener.player, size)).toBeCloseTo(
+          radius * HEARING_MARGIN,
+          6,
+        );
+        expect(flyerSoundGain(flight, listener.player, size, radius, 1)).toBe(0);
+        // It starts on the side it comes from, far outside the view.
+        if (flight.direction === "east") expect(flight.x).toBeLessThan(view.x - shape.margin);
+        else expect(flight.x).toBeGreaterThan(view.x + view.width + shape.margin);
+      }
+    }
+  });
+
+  it("[GAME-32][GAME-48] it grows louder step by step up to the player and softer after, and is gone out of earshot on the other side", () => {
+    for (const shape of [plane, grid]) {
+      const flight = makeFlight(view, [shape], () => 0, 0.5, listener);
+      const gains: number[] = [];
+      let steps = 0;
+      while (!flightGone(flight, view, listener) && steps < 100_000) {
+        gains.push(flyerSoundGain(flight, listener.player, size, radius, 1));
+        flyFlight(flight, 100);
+        steps += 1;
+      }
+      expect(flightGone(flight, view, listener)).toBe(true);
+      expect(flyerSoundGain(flight, listener.player, size, radius, 1)).toBe(0);
+      const loudest = Math.max(...gains);
+      const peak = gains.indexOf(loudest);
+      expect(gains[0]).toBe(0);
+      expect(loudest).toBeGreaterThan(0.5);
+      for (let i = 1; i <= peak; i += 1) expect(gains[i]).toBeGreaterThanOrEqual(gains[i - 1] ?? 0);
+      for (let i = peak + 1; i < gains.length; i += 1) {
+        expect(gains[i]).toBeLessThanOrEqual(gains[i - 1] ?? 1);
+      }
+      // At the slowest speed it takes well over ten seconds from silence to its loudest.
+      expect(peak * 100).toBeGreaterThan(10_000);
+    }
+  });
+
+  it("[GAME-32] it is not gone while it is still in earshot, even outside the view, and stays while the player follows it", () => {
+    const flight = makeFlight(view, [plane], () => 0, 0.5, listener);
+    while (flight.x <= listener.player.x + 300) flyFlight(flight, 100);
+    expect(flightGone(flight, view, listener)).toBe(false);
+    const follower = { player: { x: flight.x - 100, y: flight.y }, size };
+    for (let i = 0; i < 200; i += 1) {
+      flyFlight(flight, 100);
+      follower.player.x = flight.x - 100;
+      expect(flightGone(flight, view, follower)).toBe(false);
+    }
+  });
+
+  it("[GAME-32] a silent flyer keeps the short flight across the view", () => {
+    const bird = { directions: ["east"], margin: 20 } as const;
+    const flight = makeFlight(view, [bird], () => 0, 0.5, listener);
+    expect(flight.hearing).toBeUndefined();
+    expect(flight.x).toBe(view.x - 20);
   });
 });
 

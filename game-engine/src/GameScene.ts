@@ -1953,7 +1953,7 @@ export class WorldScene extends Phaser.Scene {
       this.#debugObjectsHidden = true;
       for (const picture of this.#objectSprites.values()) picture.setVisible(false);
     }
-    this.#atmosphere?.update(delta);
+    this.#atmosphere?.update(delta, this.#position);
     if (!this.#debug.off.has("tiles")) this.#tileAnimations?.update(delta);
     this.#special?.update(delta);
     this.#updateWalls(map);

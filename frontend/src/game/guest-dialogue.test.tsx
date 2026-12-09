@@ -35,6 +35,11 @@ describe("the guest dialogue", () => {
     expect(dialog.querySelector("img")).toHaveAttribute("src", "/api/world/guests/u7/photo?v=3");
   });
 
+  it("[PRES-10] its layer carries the class that turns off the tap highlight and the text selection", () => {
+    render(<GuestDialogue guest={guest()} onClose={vi.fn()} />);
+    expect(screen.getByTestId("guest-dialogue-layer")).toHaveClass("game-tap-layer");
+  });
+
   it("[PRES-10] shows the initials without a photo, and «Hallo 🙂» without a greeting", () => {
     render(
       <GuestDialogue
@@ -64,5 +69,12 @@ describe("the guest dialogue", () => {
     await settled();
     fireEvent.keyDown(window, { key });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the tap layers over the game", () => {
+  it("[PRES-10] the guest dialogue's layer carries the class that turns off the tap highlight and the text selection", () => {
+    render(<GuestDialogue guest={guest()} onClose={vi.fn()} />);
+    expect(screen.getByTestId("guest-dialogue-layer")).toHaveClass("game-tap-layer");
   });
 });

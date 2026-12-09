@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "564ca55a-d399-4a36-8c89-c3041bd21a1e",
-  "prevId": "924e338a-1aeb-4998-bd04-2aa5ba25a072",
+  "id": "38243ac8-80dc-4948-bb96-db4ec713e3c8",
+  "prevId": "94437b5c-4f83-4d3d-8714-324720ebf7c8",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -244,14 +244,14 @@
           "name": "trigger_kind",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "trigger_target": {
           "name": "trigger_target",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "updated_at": {
@@ -1982,6 +1982,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "rsvp_later": {
+          "name": "rsvp_later",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "vip_invitation_id": {
           "name": "vip_invitation_id",
           "type": "integer",
@@ -3182,6 +3190,22 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "invitation_title": {
+          "name": "invitation_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
         }
       },
       "indexes": {},

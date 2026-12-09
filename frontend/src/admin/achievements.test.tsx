@@ -172,6 +172,34 @@ describe("admin › Erfolge", () => {
     expect(screen.getByRole("combobox", { name: /Auslöser/ })).toHaveValue("collectibles:sterne");
   });
 
+  it("[ACH-06] an achievement without a trigger is marked in the list and in the editor, and saves with trigger null (story 6.5f)", async () => {
+    const bare = { ...rings, id: "b", title: "Ohne Auslöser", trigger: null, triggerLabel: null };
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": list([bare]),
+      "PUT /api/admin/achievements/b": () => ({
+        status: 200,
+        body: { achievements: [bare], triggers },
+      }),
+    });
+    renderAt("/admin/achievements");
+    const row = await screen.findByRole("button", { name: "Ohne Auslöser bearbeiten" });
+    expect(within(row).getByText("Kein Auslöser")).toBeVisible();
+    user.click(row);
+    const trigger = await screen.findByRole("combobox", { name: /Auslöser/ });
+    expect(trigger).toHaveValue("");
+    expect(within(trigger).getByRole("option", { name: "– kein Auslöser –" })).toBeVisible();
+    expect(screen.getByText("Kein Auslöser")).toBeVisible();
+    expect(screen.getByText(/nie freigeschaltet und Gäste sehen ihn nicht/)).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => {
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({ trigger: null });
+    });
+    // Picking a trigger removes the warning.
+    fireEvent.change(trigger, { target: { value: "collectibles:muscheln" } });
+    expect(screen.queryByText("Kein Auslöser")).toBeNull();
+  });
+
   it("[ACH-06] holding «Erfolg löschen» deletes the achievement and returns to the list", async () => {
     const calls = fakeBackend({
       "GET /api/session": asAdmin,

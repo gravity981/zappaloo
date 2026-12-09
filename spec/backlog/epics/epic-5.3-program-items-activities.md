@@ -58,7 +58,7 @@ Re-verified: WEB-07, WEB-09, WEB-10, WEB-11.
 
 Mock screen: `rsvp-parts`.
 - Each program item lists its activities with their start times, in one answer for all (RSVP-11 off) and per program item; the summary too.
-Requirements: RSVP-16.
+Requirements: none (the requirement of this story was withdrawn in epic 6.5, story 6.5c).
 Re-verified: RSVP-01, RSVP-03, RSVP-05, RSVP-11.
 
 ### Story 5.3f – Epic report

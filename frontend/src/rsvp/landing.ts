@@ -6,6 +6,8 @@ import type { RsvpState } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 
 const START = "/";
+/** The profile's section of the answer (RSVP-26): where a guest who has answered goes to see or change it. */
+export const RSVP_PROFILE = "/profile#anmeldung";
 const RSVP = "/rsvp";
 
 /** The guest has not answered (yet) for the program items they are invited to. */
