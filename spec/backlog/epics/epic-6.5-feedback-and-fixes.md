@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Feedback and fixes (version not set yet) | 6.4 | `feature/epic-6.5-feedback-and-fixes` |
+| done | Feedback and fixes (version not set yet) | 6.4 | `feature/epic-6.5-feedback-and-fixes` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -190,4 +190,37 @@ Re-verified: RSVP-24, GAME-12, GAME-48, RSVP-25, RSVP-26, INV-07, AVA-01.
 
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-09)
+
+**Summary:** Guests answer a clearer RSVP: one question "Feierst du mit uns?" with the invitation's title, "Später" on the first step, a quiet reminder (a red «!» on the event's name that opens the RSVP) instead of a second prompt in the game, and their answer in the profile with the hosts' contact information. Hosts can define achievements without a trigger and quest stages with up to 20 tasks; several fixes (portraits, the Android tap highlight, date fields on phones, the airplane's sound, landing in the game after the RSVP, redeeming someone else's card while signed in) remove friction found after the Quests release.
+
+**Stories:**
+- 6.5a – The banner plane's sound plays in the platform – done.
+- 6.5b – UX mocks for "Später", the reminder, titles and help texts – done.
+- 6.5c – RSVP wizard: "Später", program items only, new texts, the answer in the profile, contact information – done.
+- 6.5d – A quiet reminder for an unanswered RSVP – changed: its letter badge in the top bar was replaced in 6.5l by the «!» on the title (no room in the bar, the letter misled).
+- 6.5e – First entry: "Figur auswählen" and "Sag hallo" with new help texts – done (the help text's place fixed in 6.5l).
+- 6.5f – Achievements without a trigger – done.
+- 6.5g – Up to 20 tasks per quest stage – done.
+- 6.5h – Portraits: an empty form after adding – done.
+- 6.5i – Android: no blue highlight over the game while a dialogue is open – done.
+- 6.5j – Date and time fields with the normal keyboard on phones – done.
+- 6.5k – A flyer's sound comes and goes with the distance – done (added during the epic).
+- 6.5l – The reminder on the title, the invitation's title, into the game after the RSVP, the invitation page for a signed-in guest – done (added during the epic, after the project owner's review).
+
+**Requirements:** 4 of 4 new requirements of this epic (RSVP-25, RSVP-26, RSVP-27, RSVP-28) implemented, all with passing tests; changed and re-verified: GAME-13, GAME-14, GAME-32, ACH-06, RSVP-24, GAME-12, GAME-48, INV-07, AVA-01. Overall: 289 of 348 active requirements implemented (requirement report of 2026-12-09).
+
+**Tests:** full Vitest run: 2253 of 2253 passed. Full Playwright run (without `@flaky`): 100 passed, 0 failed; the 33 `@flaky` tests run apart all passed. The companions test (RSVP-08 …) failed its first attempt in all four browsers because the summary of 6.5l names an accompanying person twice (her row of attendance and her card); its locator was fixed and it passes at the first attempt. The requirement report's only errors are the deployment test's (`deploy.test.ts`), which runs on CI only and whose local results are old. Manual checks: the airplane's sound in the dev server and the date field on an iPhone confirmed by the project owner; the Android tap through a dialogue approved without a check.
+
+**Spec changes and deviations:**
+- RSVP: RSVP-16 (the activities in the wizard, epic 5.3) withdrawn; RSVP-25 (contact information), RSVP-26 (the answer in the profile), RSVP-27 (the reminder) and RSVP-28 (the invitation's title) added; the texts of the wizard (UX decisions Q79 – Q89).
+- GAME-13 (the first entry has no RSVP step), GAME-14 (the bar: the title carries the reminder), GAME-32 (a flyer with a sound starts and ends 30 % beyond its radius), ACH-06 (achievements without a trigger) changed.
+- RSVP-27 changed within the epic (6.5l): the reminder shows for every unanswered guest, not only after "Später"; "Später" is still stored.
+- 7.1.2: a signed-in guest on someone else's invitation is offered to log out; no automatic logout.
+- GAME-12: the "website chosen" note of a tab is forgotten on logout, so the next account lands in the game.
+
+**Remaining requirements by epic:** 1 → 1, 7 → 14, 8 → 2, 9 → 31, 10 → 7, 11 → 1, 12 → 3.
+
+**Waiting on the project owner:** the review and merge of the pull request; the release "Feedback and fixes" (its version is not set yet; migrations 0049 – 0052 are new since v4.0.0 (0049 rebuilds the achievements table so a trigger can be empty; 0050 – 0052 add columns), all backwards compatible for the data, so a minor release unless a package format changed). No epic depends on 6.5, so none becomes ready.
+
+**Risks and notes:** the companions test stays tagged `@flaky` (its earlier cause, load, is unchanged). The Android tap fix (6.5i) was not checked on a device.
