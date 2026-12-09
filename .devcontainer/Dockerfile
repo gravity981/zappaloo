@@ -72,7 +72,7 @@ RUN npx --yes "playwright@$(cat /tmp/playwright-version)" install --with-deps ch
 # Mailpit: local SMTP server that catches all outgoing mail (verification,
 # password reset, "the door is open", shutdown notice). Web UI on port 8025.
 # Mailpit publishes no checksums; these were computed from the release archives.
-ARG MAILPIT_VERSION=1.34.0
+ARG MAILPIT_VERSION=1.34.1
 RUN case "$(dpkg --print-architecture)" in \
         amd64) sha=af236b42f171b1c74f0ac5ff444f44d36f2f2ecc0134f5a2f1d4e307e56a0d2c ;; \
         arm64) sha=179f3fe9642edb3a123edc613003e45641869c5b2728c2076c7bef1c3e09dd01 ;; \
