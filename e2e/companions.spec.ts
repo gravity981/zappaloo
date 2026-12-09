@@ -73,7 +73,8 @@ test("[RSVP-08][RSVP-10][RSVP-12][RSVP-13][RSVP-15][SEC-11] a guest adds an acco
     added.getByRole("button", { name: `${de.rsvp.companions.remove}: ${mia}` }),
   ).toBeVisible();
   await guest.getByRole("button", { name: de.rsvp.send }).click();
-  await expect(guest.getByText(mia)).toBeVisible();
+  // The summary names Mia in her card, and in the global mode also in her row of attendance (story 6.5l).
+  await expect(guest.getByText(mia).first()).toBeVisible();
 
   // The admin sees the person in the table under the guest, with the allergies (admins only);
   // there is no card with requests.

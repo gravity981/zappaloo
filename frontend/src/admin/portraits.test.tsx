@@ -94,6 +94,26 @@ describe("a new portrait", () => {
     expect(await screen.findByRole("button", { name: "Bild ersetzen" })).toBeVisible();
   });
 
+  it("[CNT-11] opens an empty form for a second new portrait after the first one was made", async () => {
+    backend({
+      "POST /api/admin/portraits?name=Br%C3%A4utigam": () => ({
+        status: 201,
+        body: { id: 8, name: "Bräutigam", version: 3000, usedBy: [] },
+      }),
+    });
+    await openTab();
+    user.click(await screen.findByRole("button", { name: "+ Porträt" }));
+    user.type(await screen.findByLabelText(/^Name/), "Bräutigam");
+    fireEvent.change(screen.getByLabelText("Bild auswählen"), { target: { files: [png()] } });
+    user.click(screen.getByRole("button", { name: "Porträt anlegen" }));
+    expect(await screen.findByRole("button", { name: "Bild ersetzen" })).toBeVisible();
+    user.click(screen.getByRole("button", { name: "‹ Porträts" }));
+    user.click(await screen.findByRole("button", { name: "+ Porträt" }));
+    expect(await screen.findByRole("heading", { name: "Neues Porträt" })).toBeVisible();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Bild ersetzen" })).not.toBeInTheDocument();
+  });
+
   it("[CNT-08] a file that is no JPEG, PNG or WebP is refused in the browser, nothing is sent", async () => {
     const calls = backend();
     await openTab();

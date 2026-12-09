@@ -71,7 +71,6 @@ export function DateTimeField({
           ref={input}
           className="input auto"
           type="text"
-          inputMode="numeric"
           autoComplete="off"
           required={required}
           placeholder={t("admin.dateTime.placeholder")}

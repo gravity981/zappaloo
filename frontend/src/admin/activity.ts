@@ -7,6 +7,8 @@ const NAMELESS = [
   "rsvp.deadline",
   "rsvp.song",
   "rsvp.per_item",
+  "rsvp.contact",
+  "rsvp.invitation_title",
   "rsvp.companion_approval",
   "waiting.set",
   "platform.open",

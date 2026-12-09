@@ -1,6 +1,7 @@
 // The admin page "Erfolge" (sw-architecture.md 3.9, ACH-06; UX mock `admin-achievements`): the achievements in the
-// admin's order, and an editor with the icon (a required PNG up to 128 × 128 pixels), title, text, hint and exactly one
-// trigger (a complete collectible set or a completed quest). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
+// admin's order, and an editor with the icon (a required PNG up to 128 × 128 pixels), title, text, hint and at most one
+// trigger (a complete collectible set or a completed quest; none is allowed, the achievement is then marked and hidden
+// from guests). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
 // nothing is marked. Deleting needs the hold-button; the guests' unlocks go with it.
 import { useState } from "react";
 import type { SubmitEvent } from "react";
@@ -162,9 +163,17 @@ export default function AdminAchievementsPage() {
                         <span className="tag warn">{t("admin.achievements.triggerMissing")}</span>
                       </>
                     )}
+                    {item.trigger === null && (
+                      <>
+                        {" "}
+                        <span className="tag warn">{t("admin.achievements.noTrigger")}</span>
+                      </>
+                    )}
                     <span className="hint">
-                      {t(triggerKey(item.trigger.kind), { name: item.triggerLabel })} ·{" "}
-                      {t("admin.achievements.unlocked", { count: item.unlocked })}
+                      {item.trigger === null
+                        ? t("admin.achievements.noTriggerList")
+                        : t(triggerKey(item.trigger.kind), { name: item.triggerLabel })}{" "}
+                      · {t("admin.achievements.unlocked", { count: item.unlocked })}
                     </span>
                   </span>
                 </button>
@@ -230,9 +239,9 @@ function Editor({
   const [title, setTitle] = useState(item?.title ?? "");
   const [text, setText] = useState(item?.text ?? "");
   const [hint, setHint] = useState(item?.hint ?? "");
-  /** The trigger that unlocks it as `<kind>:<target>`, or "" while none is picked. */
+  /** The trigger that unlocks it as `<kind>:<target>`, or "" for none. */
   const [choice, setChoice] = useState(
-    item === undefined ? "" : choiceOf(item.trigger.kind, item.trigger.target),
+    item?.trigger == null ? "" : choiceOf(item.trigger.kind, item.trigger.target),
   );
   /** The picture just picked: the Base64 to send and a preview address. */
   const [picked, setPicked] = useState<{ base64: string; preview: string }>();
@@ -242,7 +251,7 @@ function Editor({
 
   const picture = picked?.preview ?? item?.picture ?? null;
   // A trigger the achievement has stays on offer even when the active world lacks it (it is marked, not lost).
-  const missingOwn = item?.missing === true ? item.trigger : undefined;
+  const missingOwn = item?.missing === true ? (item.trigger ?? undefined) : undefined;
 
   async function pick(file: File | undefined) {
     if (file === undefined) return;
@@ -260,11 +269,8 @@ function Editor({
     form.preventDefault();
     setError(undefined);
     setSaved(false);
-    const trigger = triggerOf(choice);
-    if (trigger === undefined) {
-      setError(t("admin.achievements.errors.triggerRequired"));
-      return;
-    }
+    // "" is no trigger: the achievement is saved, marked and hidden from guests (ACH-06).
+    const trigger = triggerOf(choice) ?? null;
     if (picture === null) {
       setError(t("admin.achievements.errors.iconRequired"));
       return;
@@ -327,7 +333,7 @@ function Editor({
           </span>
         )}
       </div>
-      {item?.missing === true && (
+      {item?.missing === true && item.trigger !== null && (
         <div className="card flat" role="status">
           <b className="sm">{t("admin.achievements.missingTitle")}</b>
           <span className="hint">
@@ -409,12 +415,11 @@ function Editor({
           <select
             className="input"
             value={choice}
-            required
             onChange={(event) => {
               setChoice(event.target.value);
             }}
           >
-            <option value="">{t("admin.achievements.triggerPick")}</option>
+            <option value="">{t("admin.achievements.triggerNone")}</option>
             {missingOwn !== undefined && (
               <option value={choiceOf(missingOwn.kind, missingOwn.target)}>
                 {t(
@@ -441,6 +446,12 @@ function Editor({
               );
             })}
           </select>
+          {choice === "" && (
+            <span className="row">
+              <span className="tag warn">{t("admin.achievements.noTrigger")}</span>
+              <span className="hint">{t("admin.achievements.noTriggerHint")}</span>
+            </span>
+          )}
           <small className="hint">{t("admin.achievements.triggerHint")}</small>
         </label>
       </div>

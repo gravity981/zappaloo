@@ -133,6 +133,8 @@ export const memberships = sqliteTable(
       .default("adult"),
     /** The id of the figure the user chose in the avatar editor (AVA-02); null until chosen. */
     avatarFigure: text("avatar_figure"),
+    /** The guest chose "Später" in the RSVP: the reminder's badge shows until they answer (RSVP-27). Cleared by the answer. */
+    rsvpLater: integer("rsvp_later", { mode: "boolean" }).notNull().default(false),
     /** For `invitation_code`: the invitation that was redeemed. */
     vipInvitationId: integer("vip_invitation_id").references(
       (): AnySQLiteColumn => invitations.id,
@@ -404,6 +406,10 @@ export const rsvpConfig = sqliteTable("rsvp_config", {
   perItem: integer("per_item", { mode: "boolean" }).notNull().default(false),
   /** Whether an added accompanying person waits for the admin's approval (RSVP-12). */
   companionApproval: integer("companion_approval", { mode: "boolean" }).notNull().default(false),
+  /** Markdown: the contact information guests see after the RSVP (RSVP-25); empty shows nothing. */
+  contact: text("contact").notNull().default(""),
+  /** The invitation's title shown with the yes or no in the global mode (RSVP-28); empty: the site's name. */
+  invitationTitle: text("invitation_title").notNull().default(""),
 });
 
 /** The program items a `vip` is invited to (RSVP-02). */
@@ -1146,8 +1152,8 @@ export const achievements = sqliteTable(
     hint: text("hint"),
     icon: blob("icon", { mode: "buffer" }),
     iconMime: text("icon_mime"),
-    triggerKind: text("trigger_kind").notNull(),
-    triggerTarget: text("trigger_target").notNull(),
+    triggerKind: text("trigger_kind"),
+    triggerTarget: text("trigger_target"),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

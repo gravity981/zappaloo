@@ -29,7 +29,9 @@ export default function AdminPortraits() {
   const [made, setMade] = useState<Portrait>();
   if (!data) return null;
   if (editing !== undefined) {
-    const portrait = data.portraits.find((item) => item.id === editing) ?? made;
+    const portrait =
+      data.portraits.find((item) => item.id === editing) ??
+      (made?.id === editing ? made : undefined);
     return (
       <PortraitEditor
         key={editing}
@@ -40,6 +42,7 @@ export default function AdminPortraits() {
           setEditing(next.id);
         }}
         onBack={() => {
+          setMade(undefined);
           setEditing(undefined);
           reload();
         }}
@@ -56,6 +59,7 @@ export default function AdminPortraits() {
           type="button"
           className="btn soft sm"
           onClick={() => {
+            setMade(undefined);
             setEditing("new");
           }}
         >

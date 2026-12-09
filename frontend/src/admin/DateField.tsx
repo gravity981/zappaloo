@@ -62,7 +62,6 @@ export function DateField({
           ref={input}
           className="input auto"
           type="text"
-          inputMode="numeric"
           autoComplete="off"
           required={required}
           placeholder={t("admin.date.placeholder")}

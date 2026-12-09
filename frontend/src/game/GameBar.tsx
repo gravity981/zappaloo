@@ -1,6 +1,7 @@
-// The bar over the top of the game (GAME-14, UX mock `game`): the event's name, the speaker button (GAME-48) and "Webseite", which leaves the game, as translucent rounded pills. There
-// are no further buttons on top of the game: the programme, the RSVP and the upload are reached through the objects
-// of the world (GAME-16).
+// The bar over the top of the game (GAME-14, UX mock `game`): the event's name at the left and, at the right, the speaker
+// button (GAME-48) and "Webseite", which leaves the game, as translucent rounded pills. While the RSVP is open and
+// unanswered the name carries a red «!» and opens the RSVP (RSVP-27). There are no further buttons on top of the game:
+// the programme, the RSVP and the upload are reached through the objects of the world (GAME-16).
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { markWebsiteVisit } from "../app/gameEntry.ts";
@@ -14,25 +15,50 @@ import { SiteIcon } from "../app/siteIcons.tsx";
 export default function GameBar({
   sound,
   onSound,
+  reminder = false,
+  onReminder,
 }: {
   /** Whether the game's sound is on (GAME-48). */
   sound: boolean;
   /** The speaker button was pressed; called inside the click, as browsers start sound only there. */
   onSound: () => void;
+  /** The reminder shows on the name: the RSVP is open and unanswered (RSVP-27). */
+  reminder?: boolean;
+  /** The name was pressed while the reminder shows: the RSVP opens in the overlay. */
+  onReminder?: () => void;
 }) {
   const { t } = useTranslation();
   const name = useSiteName();
   const format = useEventFormat();
   const website = useApiData("/api/website", websiteResponseSchema);
-  // Two translucent pills over the world: the event's name with its date under it at the top left, "Webseite" at the top right.
+  const title = (
+    <>
+      <b>
+        <span>{name ?? t("app.name")}</span>
+      </b>
+      {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
+    </>
+  );
+  // Translucent pills over the world: the event's name with its date under it at the top left, the speaker button and
+  // "Webseite" at the top right.
   return (
     <header className="game-bar">
-      <div className="game-bar-name">
-        <b>
-          <span>{name ?? t("app.name")}</span>
-        </b>
-        {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
-      </div>
+      {reminder ? (
+        <button
+          type="button"
+          className="game-bar-name rsvp-reminder"
+          aria-label={t("rsvp.reminder")}
+          title={t("rsvp.reminder")}
+          onClick={onReminder}
+        >
+          {title}
+          <span className="rsvp-reminder-dot" aria-hidden>
+            !
+          </span>
+        </button>
+      ) : (
+        <div className="game-bar-name">{title}</div>
+      )}
       <div className="game-bar-end">
         <button
           type="button"

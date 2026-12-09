@@ -252,6 +252,29 @@ describe("the registration form (UX mock invite-register)", () => {
     });
   });
 
+  it("[INV-07] a signed-in guest holding someone else's card is told who is signed in and can log out to register with it", async () => {
+    let current: { status: number; body: unknown } = asGuest;
+    fakeBackend({
+      "GET /api/session": () => current,
+      "DELETE /api/session": () => {
+        current = anonymous;
+        return { status: 204, body: null };
+      },
+      "GET /api/invitations/K7QMX4": () => preview,
+    });
+    renderAt("/invite/K7QMX4");
+    expect(
+      await screen.findByText(
+        "Du bist als «anna» eingeloggt, und dein Konto ist schon eingeladen.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zu meinem Konto hinzufügen" })).toBeNull();
+    expect(screen.getByText(/Ist das die Einladung einer anderen Person\?/)).toBeInTheDocument();
+    user.click(screen.getByRole("button", { name: "Ausloggen" }));
+    // The card's own registration follows.
+    expect(await screen.findByLabelText("Anzeigename")).toHaveValue("Erika Huber");
+  });
+
   it("[INV-03][INV-04] an unusable code shows a card with the reason and the ways on", async () => {
     for (const [code, title] of [
       ["invitation_redeemed", "Diese Einladung wurde schon eingelöst."],
@@ -288,6 +311,9 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     perItem: true,
     personType: "adult",
     companionApproval: true,
+    contact: "",
+    invitationTitle: "",
+    later: false,
     programItems: [
       {
         id: 1,
@@ -311,16 +337,17 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     companions: [],
   };
 
-  it("[RSVP-01] has a close button, the title, the step counter with a progress bar and a sticky action bar", async () => {
+  it("[RSVP-01] has no close button, Später in the footer, the title, the step counter with a progress bar and a sticky action bar", async () => {
     fakeBackend({
       "GET /api/session": () => asGuest,
       "GET /api/rsvp": () => ({ status: 200, body: state }),
     });
     renderAt("/rsvp");
     expect(
-      await screen.findByRole("heading", { name: "Bist du dabei, Erika?" }),
+      await screen.findByRole("heading", { name: "Feierst du mit uns, Erika?" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Schliessen" })).toHaveAttribute("href", "/");
+    // No × in the header (Q86); "Später" sits in the footer of step 1.
+    expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
     expect(screen.getByText("1/3")).toBeInTheDocument();
     expect(document.querySelectorAll(".guest-flow-progress i")).toHaveLength(3);
     expect(document.querySelectorAll(".guest-flow-progress i.on")).toHaveLength(1);
@@ -328,6 +355,7 @@ describe("the RSVP in the flow frame (UX mock rsvp-parts)", () => {
     const footer = document.querySelector(".guest-flow-foot");
     expect(footer).not.toBeNull();
     expect(within(footer as HTMLElement).getByRole("button", { name: "Weiter" })).toBeDisabled();
+    expect(within(footer as HTMLElement).getByRole("button", { name: "Später" })).toBeEnabled();
     // The privacy link is on the page.
     expect(screen.getByRole("link", { name: "Datenschutz" })).toBeInTheDocument();
   });

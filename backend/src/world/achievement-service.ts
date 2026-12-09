@@ -97,7 +97,9 @@ export class AchievementService {
       quest: new Map(questRows.map((quest) => [quest.id, quest.title])),
     };
     const owner = new Map(
-      rows.map((row) => [`${row.kind}\n${row.target}`, { id: row.id, title: row.title }]),
+      rows
+        .filter((row) => row.kind !== null && row.target !== null)
+        .map((row) => [`${row.kind}\n${row.target}`, { id: row.id, title: row.title }]),
     );
     const items: AchievementAdmin[] = rows.map((row) => ({
       id: row.id,
@@ -108,9 +110,13 @@ export class AchievementService {
         row.hasIcon === null
           ? null
           : `/api/achievements/${encodeURIComponent(row.id)}/icon?v=${String(row.updatedAt.getTime())}`,
-      trigger: { kind: kindOf(row.kind), target: row.target },
-      triggerLabel: labels[kindOf(row.kind)].get(row.target) ?? row.target,
-      missing: !labels[kindOf(row.kind)].has(row.target),
+      trigger: triggerOf(row),
+      triggerLabel:
+        row.kind === null || row.target === null
+          ? null
+          : (labels[kindOf(row.kind)].get(row.target) ?? row.target),
+      missing:
+        row.kind !== null && row.target !== null && !labels[kindOf(row.kind)].has(row.target),
       unlocked: unlocked.get(row.id) ?? 0,
     }));
     const triggers: AchievementTriggerChoice[] = [
@@ -150,7 +156,7 @@ export class AchievementService {
     const icon = await this.#checkIcon(input.icon);
     const id = randomUUID();
     this.#database.db.transaction((tx) => {
-      this.#checkTrigger(tx, input.trigger, undefined, undefined);
+      if (input.trigger !== null) this.#checkTrigger(tx, input.trigger, undefined, undefined);
       const last = tx
         .select({ position: achievements.position })
         .from(achievements)
@@ -167,8 +173,8 @@ export class AchievementService {
           hint: blank(input.hint),
           icon: icon.bytes,
           iconMime: icon.mime,
-          triggerKind: input.trigger.kind,
-          triggerTarget: input.trigger.target,
+          triggerKind: input.trigger?.kind ?? null,
+          triggerTarget: input.trigger?.target ?? null,
           updatedAt: this.#now(),
         })
         .run();
@@ -193,17 +199,21 @@ export class AchievementService {
     }
     const icon = input.icon === undefined ? undefined : await this.#checkIcon(input.icon);
     this.#database.db.transaction((tx) => {
-      this.#checkTrigger(tx, input.trigger, id, {
-        kind: kindOf(current.triggerKind),
-        target: current.triggerTarget,
-      });
+      if (input.trigger !== null) {
+        this.#checkTrigger(
+          tx,
+          input.trigger,
+          id,
+          triggerOf({ kind: current.triggerKind, target: current.triggerTarget }) ?? undefined,
+        );
+      }
       tx.update(achievements)
         .set({
           title: input.title.trim(),
           text: blank(input.text),
           hint: blank(input.hint),
-          triggerKind: input.trigger.kind,
-          triggerTarget: input.trigger.target,
+          triggerKind: input.trigger?.kind ?? null,
+          triggerTarget: input.trigger?.target ?? null,
           ...(icon === undefined ? {} : { icon: icon.bytes, iconMime: icon.mime }),
           updatedAt: this.#now(),
         })
@@ -337,6 +347,13 @@ export class AchievementService {
     }
     return { bytes, mime: "image/png" };
   }
+}
+
+/** The trigger a row stores; null when it has none (ACH-06, story 6.5f). */
+function triggerOf(row: { kind: string | null; target: string | null }): AchievementTrigger | null {
+  return row.kind === null || row.target === null
+    ? null
+    : { kind: kindOf(row.kind), target: row.target };
 }
 
 /** The trigger kind a row stores (the column is free text). */

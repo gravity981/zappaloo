@@ -6,11 +6,12 @@
 import "./ui.css";
 import { useTranslation } from "react-i18next";
 import { useEffect } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { websiteResponseSchema } from "@zappaloo/shared";
 import { markWebsiteVisit, useWorldActive } from "./gameEntry.ts";
 import { useSiteName } from "../guest/site.ts";
 import { useEventFormat } from "../rsvp/format.ts";
+import { reminderShown, useRsvpState } from "../rsvp/reminder.ts";
 import { useFeature } from "./event.ts";
 import { useApiData } from "./useApi.ts";
 import { useRestricted } from "./restricted.ts";
@@ -43,20 +44,38 @@ export default function Layout() {
     restricted || !session.user ? undefined : "/api/website",
     websiteResponseSchema,
   );
+  // The reminder on the title (RSVP-27): read again on every page, so that the answer shows at once.
+  const vip = session.user?.roles.includes("vip") ?? false;
+  const rsvpState = useRsvpState(rsvp && vip && !restricted, pathname);
   // A website page other than the start page: from here on `/` is the start page, not the game (GAME-12).
   useEffect(() => {
     if (pathname !== "/") markWebsiteVisit();
   }, [pathname]);
   // The waiting page is a full-screen scene of its own.
   if (restricted && pathname === "/") return <Outlet />;
-  const vip = session.user?.roles.includes("vip") ?? false;
   return (
     <div className="guest guest-site">
       <header className="guest-site-head">
-        <div className="site-brand">
-          <b>{name ?? t("app.name")}</b>
-          {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
-        </div>
+        {reminderShown(rsvpState) ? (
+          // Open and unanswered: the title is the way to the RSVP, with a red «!» (RSVP-27, Q78).
+          <Link
+            className="site-brand rsvp-reminder"
+            to="/rsvp"
+            aria-label={t("rsvp.reminder")}
+            title={t("rsvp.reminder")}
+          >
+            <b>{name ?? t("app.name")}</b>
+            {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
+            <span className="rsvp-reminder-dot" aria-hidden>
+              !
+            </span>
+          </Link>
+        ) : (
+          <div className="site-brand">
+            <b>{name ?? t("app.name")}</b>
+            {website?.eventDate && <small>{format.dayShort(website.eventDate)}</small>}
+          </div>
+        )}
         <nav className="site-nav" aria-label={t("nav.site")}>
           {restricted ? (
             <>

@@ -24,13 +24,10 @@ export function ProgramItemsBlock({
   programItems,
   value,
   onChange,
-  activities,
 }: {
   programItems: ProgramItem[];
   value: Record<number, boolean>;
   onChange: (next: Record<number, boolean>) => void;
-  /** The activities of a program item with their start times, one line (RSVP-16). */
-  activities: (programItem: ProgramItem) => string;
 }) {
   const { t } = useTranslation();
   return (
@@ -43,7 +40,7 @@ export function ProgramItemsBlock({
           aria-label={programItem.name}
         >
           <div className="grow">
-            <b>{programItem.name}</b> <span className="muted sm">{activities(programItem)}</span>
+            <b>{programItem.name}</b>
           </div>
           <div className="chips">
             {[true, false].map((yes) => (
@@ -76,59 +73,57 @@ export function AttendanceBlock({
   programItems,
   value,
   onChange,
-  activities,
   perItem,
   name,
+  title,
 }: {
   programItems: ProgramItem[];
   value: Record<number, boolean>;
   onChange: (next: Record<number, boolean>) => void;
-  /** The activities of a program item with their start times, one line (RSVP-16). */
-  activities: (programItem: ProgramItem) => string;
   perItem: boolean;
   name?: string;
+  /** The invitation's title shown in bold next to the yes and no (RSVP-28); only without per-item answers. */
+  title?: string;
 }) {
   const { t } = useTranslation();
   if (perItem) {
-    return (
-      <ProgramItemsBlock
-        programItems={programItems}
-        value={value}
-        onChange={onChange}
-        activities={activities}
-      />
-    );
+    return <ProgramItemsBlock programItems={programItems} value={value} onChange={onChange} />;
   }
   const current = programItems.length > 0 ? value[programItems[0]?.id ?? 0] : undefined;
   return (
     <div className="card">
-      <div className="chips" role="group" aria-label={name ?? t("rsvp.attendanceOnce")}>
-        {[true, false].map((yes) => {
-          const text = t(yes ? "rsvp.yes" : "rsvp.no");
-          return (
-            <button
-              key={String(yes)}
-              type="button"
-              className="chip"
-              aria-pressed={current === yes}
-              // Several persons answer on one page: the name tells the buttons apart.
-              aria-label={name === undefined ? text : `${name}: ${text}`}
-              onClick={() => {
-                onChange(
-                  Object.fromEntries(programItems.map((programItem) => [programItem.id, yes])),
-                );
-              }}
-            >
-              {text}
-            </button>
-          );
-        })}
+      <div className="row">
+        {title !== undefined && title !== "" && (
+          <div className="grow">
+            <b data-testid="invitation-title">{title}</b>
+          </div>
+        )}
+        <div className="chips" role="group" aria-label={name ?? t("rsvp.attendanceOnce")}>
+          {[true, false].map((yes) => {
+            const text = t(yes ? "rsvp.yes" : "rsvp.no");
+            return (
+              <button
+                key={String(yes)}
+                type="button"
+                className="chip"
+                aria-pressed={current === yes}
+                // Several persons answer on one page: the name tells the buttons apart.
+                aria-label={name === undefined ? text : `${name}: ${text}`}
+                onClick={() => {
+                  onChange(
+                    Object.fromEntries(programItems.map((programItem) => [programItem.id, yes])),
+                  );
+                }}
+              >
+                {text}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      {programItems.map((programItem) => (
-        <span key={programItem.id} className="hint">
-          {programItem.name} – {activities(programItem)}
-        </span>
-      ))}
+      <span className="hint">
+        {programItems.map((programItem) => programItem.name).join(" · ")}
+      </span>
     </div>
   );
 }
@@ -206,7 +201,6 @@ export function CompanionForm({
   perItem,
   programItems,
   menus,
-  activities,
   frame,
   onSaved,
   onCancel,
@@ -219,8 +213,6 @@ export function CompanionForm({
   frame: (body: ReactNode, footer: ReactNode) => ReactNode;
   programItems: ProgramItem[];
   menus: MenuOption[];
-  /** The activities of a program item with their start times, one line (RSVP-16). */
-  activities: (programItem: ProgramItem) => string;
   onSaved: (state: RsvpState) => void;
   onCancel: () => void;
 }) {
@@ -320,7 +312,6 @@ export function CompanionForm({
         {...(name.trim() === "" ? {} : { name: name.trim() })}
         programItems={programItems}
         value={value.attendance}
-        activities={activities}
         onChange={(attendance) => {
           setValue({ ...value, attendance });
         }}
@@ -429,6 +420,7 @@ export function CompanionsCard({
   return (
     <div className="card">
       <b>{t("rsvp.companions.title")}</b>
+      <span className="hint">{t("rsvp.companions.peopleHint")}</span>
       {error && (
         <p role="alert" className="error">
           {error}

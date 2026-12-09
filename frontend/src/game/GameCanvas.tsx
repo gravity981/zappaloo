@@ -342,7 +342,7 @@ export default function GameCanvas({
   };
   return (
     <>
-      <div ref={parent} className="game-canvas" data-testid="game-canvas" />
+      <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
       {card !== undefined && !paused && (
         <AchievementCard
           key={card.id}

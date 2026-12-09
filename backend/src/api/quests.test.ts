@@ -276,7 +276,7 @@ describe("the quest editor (QST-01)", () => {
     expect((await create(ctx, admin, rings({ title: " " }))).statusCode).toBe(400);
   });
 
-  it("[QST-01] the editor allows 20 quests, 10 stages and 10 tasks per stage", async () => {
+  it("[QST-01] the editor allows 20 quests, 10 stages and 20 tasks per stage", async () => {
     const { ctx, admin } = await setup();
     const talkStage = {
       name: "",
@@ -290,7 +290,16 @@ describe("the quest editor (QST-01)", () => {
     const id = (await list(ctx, admin)).quests[0]?.id ?? "";
     const stages = Array.from({ length: QUEST_LIMITS.stages + 1 }, () => talkStage);
     expect((await update(ctx, admin, id, { ...plain, stages })).statusCode).toBe(400);
-    const tooManyTasks = Array.from({ length: QUEST_LIMITS.tasks + 1 }, () => talkStage.tasks[0]);
+    // The test world has only a few objects: 20 distinct unknown ones pass the schema (no 400) and are
+    // refused for their objects (422), 21 are refused by the schema (400).
+    const tasksOf = (count: number) =>
+      Array.from({ length: count }, (_, index) => collect(`ring-${String(index + 1)}`));
+    expect(QUEST_LIMITS.tasks).toBe(20);
+    expect(
+      (await update(ctx, admin, id, { ...plain, stages: [{ name: "", tasks: tasksOf(20) }] }))
+        .statusCode,
+    ).toBe(422);
+    const tooManyTasks = tasksOf(QUEST_LIMITS.tasks + 1);
     expect(
       (await update(ctx, admin, id, { ...plain, stages: [{ name: "", tasks: tooManyTasks }] }))
         .statusCode,

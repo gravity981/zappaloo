@@ -15,7 +15,6 @@ import {
   PASSWORD,
   PIXEL_PNG,
   signInAsAdmin,
-  stayOnWebsite,
 } from "./support.ts";
 import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json" };
 
@@ -601,7 +600,7 @@ test("[GAME-11] Enter on the close button of an object's page closes it, and the
   await expect(overlay).toHaveCount(0);
 });
 
-test("[GAME-11][GAME-13] on the first entry with an open RSVP, typing into the RSVP's field types there and the avatar stays where it is", async ({
+test('[GAME-11][GAME-13][GAME-12][GAME-14][RSVP-24][RSVP-27] after "Später" the guest lands in the game, the first entry has no RSVP step, the title in the game opens the RSVP in the overlay, and typing into its field types there and the avatar stays where it is', async ({
   page,
   context,
   browser,
@@ -626,31 +625,38 @@ test("[GAME-11][GAME-13] on the first entry with an open RSVP, typing into the R
   const codeCell = page.locator(".invitation-code");
   await expect(codeCell).toHaveText(/^[A-Z0-9]{6}$/);
   const code = (await codeCell.textContent()) ?? "";
+  // The platform opens for guests now; it is closed again at the end, as the other tests expect it.
+  await page.goto("/admin/settings");
+  const opening = page.getByRole("region", { name: de.admin.waiting.openingTitle });
+  await holdButton(page, opening.getByRole("button", { name: de.admin.waiting.openNow }));
+  await expect(opening.getByText(de.admin.waiting.opened, { exact: true })).toBeVisible();
 
   // The guest redeems the invitation in a browser of their own and enters the game for the first time.
   const guestContext = await browser.newContext({
     ...(baseURL ? { baseURL } : {}),
     extraHTTPHeaders: { "x-forwarded-for": clientAddress() },
   });
-  await stayOnWebsite(guestContext);
   const guest = await guestContext.newPage();
   await guest.goto(`/invite/${code}`);
   await guest.getByLabel(de.invite.username).fill(username);
   await guest.getByLabel(de.setPassword.password, { exact: true }).fill(PASSWORD);
   await guest.getByRole("button", { name: de.invite.register }).click();
-  // The guest is signed in on the closed platform and lands on the Anmeldung, as in the RSVP test (RSVP-24).
+  // The guest is signed in and lands on the Anmeldung (RSVP-24).
   await expect(guest).toHaveURL(/\/rsvp$/);
-  // The platform opens for guests now; it is closed again at the end, as the other tests expect it.
-  await page.goto("/admin/settings");
-  const opening = page.getByRole("region", { name: de.admin.waiting.openingTitle });
-  await holdButton(page, opening.getByRole("button", { name: de.admin.waiting.openNow }));
-  await expect(opening.getByText(de.admin.waiting.opened, { exact: true })).toBeVisible();
-  await guest.goto("/game");
+  // "Später" is stored on the account and leads to the start, which leads into the game, not to the website (GAME-12).
+  await guest.getByRole("button", { name: de.rsvp.later }).click();
+  await expect(guest).toHaveURL(/\/game$/);
   await guest.getByRole("group", { name: de.avatar.kind }).getByRole("button").first().click();
   await guest.getByRole("button", { name: de.game.first.continue }).click();
   // The second step of the first entry is the profile ("Sag hallo"); it is skipped here.
   await guest.getByRole("button", { name: de.game.first.hello.skip }).click();
 
+  // The first entry has no RSVP step: the game opens without it, and the title in the bar opens it (RSVP-27).
+  await expect(guest.getByTestId("game-boot")).toHaveCount(0);
+  const title = guest.getByRole("button", { name: de.rsvp.reminder });
+  await expect(title).toBeVisible();
+  await expect(guest.getByRole("dialog", { name: de.nav.rsvp })).toHaveCount(0);
+  await title.click();
   // The RSVP opens above the game; the answer leads to the text field of the allergies.
   const rsvp = guest.getByRole("dialog", { name: de.nav.rsvp });
   await expect(rsvp).toBeVisible();
@@ -1157,11 +1163,12 @@ test("[GAME-32][MAP-20] now and then one of the world's flyers crosses the view,
   const run = (later?.x ?? 0) - (first?.x ?? 0);
   expect(run).toBeGreaterThan(30);
   expect(((later?.y ?? 0) - (first?.y ?? 0)) / run).toBeCloseTo(32 / 64, 2);
-  // The flight leaves the view on the other side, and then there are none until the next one.
+  // The airplane has a sound, so it is gone once it has passed the player and is out of earshot again: 30 % beyond the
+  // radius of 12 tiles of its sound, on the ground (6.5k); then there are none until the next flight.
   await advanceUntil(
     page,
     async () => (await gameState(page)).atmosphere.flyers === 0,
-    40_000,
+    90_000,
     500,
   );
 });
@@ -1260,10 +1267,15 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
 
   await button.click();
   await expect(page.getByRole("button", { name: "Ton ausschalten" })).toBeVisible();
-  // The church's music is loaded and decoded, and the tap started the sound.
+  // The church's music and the flyers' sounds (6.5a: served by the platform since then) are loaded and decoded, and the tap started the sound.
   await expect
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
-    .toMatchObject({ on: true, audible: true, music: "musik.mp3", loaded: ["musik.mp3"] });
+    .toMatchObject({
+      on: true,
+      audible: true,
+      music: "musik.mp3",
+      loaded: ["ambient/flyers/airplane/sound.mp3", "musik.mp3"],
+    });
 
   // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("garten", "start"));
@@ -1272,7 +1284,13 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
     .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
     .toMatchObject({
       music: "musik.mp3",
-      loaded: ["brunnen.mp3", "fund.mp3", "glocke.mp3", "musik.mp3"],
+      loaded: [
+        "ambient/flyers/airplane/sound.mp3",
+        "brunnen.mp3",
+        "fund.mp3",
+        "glocke.mp3",
+        "musik.mp3",
+      ],
       sounds: [
         { name: "brunnen", playing: true },
         { name: "glocke", gain: 0, playing: false },

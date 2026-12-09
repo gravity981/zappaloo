@@ -6,15 +6,21 @@
 // sees when it starts and is gone when it has left the view on the other side. A flyer with the path `grid` (story 6.4o)
 // does not fly level but along the grid axis of the map that runs downward in its direction: at the slope
 // `tileHeight / tileWidth`, to the right and down (east) or to the left and down (west), at the same horizontal speed.
+// A flyer with a sound (story 6.5k) flies a longer way, so that its sound comes and goes with the distance alone: it
+// starts 30 % beyond its sound's radius from the player, on the ground, and is gone when it has passed the player and is
+// that far again. Its height is drawn from the view as for any flight, so it passes the player.
 // This is the schedule and the flight; the sprite is drawn in atmosphere.ts.
 import { gameRandom } from "./random.ts";
-import type { Rectangle } from "./geometry.ts";
+import type { Point, Rectangle, TileSize } from "./geometry.ts";
+import { groundDistance } from "./sound-mix.ts";
 
 export const FLIGHT_EVERY_MS = { min: 20_000, max: 60_000 } as const;
 /** The speed of a flight, in map pixels per second (the world is drawn at twice that on the screen). */
 export const FLIGHT_SPEED = { min: 45, max: 70 } as const;
 /** The flight starts at this part of the view's height, from the top. */
 export const FLIGHT_HEIGHT = { min: 0.08, max: 0.7 } as const;
+/** A flyer with a sound starts and ends this many times its sound's radius from the player, on the ground (story 6.5k). */
+export const HEARING_MARGIN = 1.3;
 /** An animated flyer plays at this many frames per second (14.4). */
 export const FLYER_FRAMES_PER_SECOND = 8;
 
@@ -33,6 +39,14 @@ export interface FlyerShape {
   marginY?: number;
   /** How the flyer flies; `level` when omitted. */
   path?: FlightPath;
+  /** The radius of the flyer's sound in tiles on the ground, when it has a sound (story 6.5k). */
+  soundRadius?: number;
+}
+
+/** Where the player is (map pixels) and the map's tile size: what a flight with a sound is measured against. */
+export interface Listener {
+  player: Point;
+  size: TileSize;
 }
 
 export interface Flight {
@@ -48,6 +62,8 @@ export interface Flight {
   x: number;
   y: number;
   speed: number;
+  /** For a flyer with a sound: the distance on the ground, in tiles, at which it starts and is gone (story 6.5k). */
+  hearing?: number;
 }
 
 /** The time to the next flight, in milliseconds. */
@@ -76,6 +92,7 @@ export function makeFlight(
   flyers: readonly FlyerShape[],
   random: () => number = gameRandom,
   slope: number = DEFAULT_SLOPE,
+  listener?: Listener,
 ): Flight {
   const at = Math.min(flyers.length - 1, Math.floor(random() * flyers.length));
   const shape = flyers[at];
@@ -88,7 +105,7 @@ export function makeFlight(
   const sink = shape.path === "grid" ? slope : 0;
   const drop = (sink * (view.width + 2 * margin)) / view.height;
   const highest = Math.max(FLIGHT_HEIGHT.min, FLIGHT_HEIGHT.max - drop);
-  return {
+  const flight: Flight = {
     flyer: at,
     direction,
     margin,
@@ -98,6 +115,39 @@ export function makeFlight(
     y: view.y + (FLIGHT_HEIGHT.min + random() * (highest - FLIGHT_HEIGHT.min)) * view.height,
     speed: FLIGHT_SPEED.min + random() * (FLIGHT_SPEED.max - FLIGHT_SPEED.min),
   };
+  if (shape.soundRadius === undefined || shape.soundRadius <= 0 || listener === undefined)
+    return flight;
+  // A flyer with a sound: the drawn height is where it passes the player; it starts back along its way, out of earshot.
+  const hearing = shape.soundRadius * HEARING_MARGIN;
+  const back = startBack(
+    { x: listener.player.x, y: flight.y },
+    { x: direction === "east" ? 1 : -1, y: sink },
+    listener,
+    hearing,
+  );
+  return {
+    ...flight,
+    x: listener.player.x - back * (direction === "east" ? 1 : -1),
+    y: flight.y - back * sink,
+    hearing,
+  };
+}
+
+/**
+ * How far back along its way (`step`, per map pixel along x) from `pass` a flight must start to be `hearing` tiles from
+ * the player on the ground: the larger root of |pass − t·step − player|_ground = hearing, in map pixels along x.
+ */
+function startBack(pass: Point, step: Point, listener: Listener, hearing: number): number {
+  const half = { x: listener.size.width / 2, y: listener.size.height / 2 };
+  // On the ground, 2·distance² = across² + down² (groundDistance), each linear in t.
+  const cx = (pass.x - listener.player.x) / half.x;
+  const cy = (pass.y - listener.player.y) / half.y;
+  const ax = -step.x / half.x;
+  const ay = -step.y / half.y;
+  const a = ax * ax + ay * ay;
+  const b = 2 * (cx * ax + cy * ay);
+  const c = cx * cx + cy * cy - 2 * hearing * hearing;
+  return (-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
 }
 
 /** Flies the flight by `delta` milliseconds, to the right or to the left, and down along its slope. */
@@ -107,8 +157,17 @@ export function flyFlight(flight: Flight, delta: number): void {
   flight.y += flight.slope * step;
 }
 
-/** Whether a flight has left the view on the other side, or below it (a grid flight sinks). */
-export function flightGone(flight: Flight, view: Rectangle): boolean {
+/**
+ * Whether a flight has left the view on the other side, or below it (a grid flight sinks). A flight with a sound is gone
+ * when it has passed the player and is out of earshot again (`hearing` tiles on the ground, story 6.5k), wherever the
+ * view is.
+ */
+export function flightGone(flight: Flight, view: Rectangle, listener?: Listener): boolean {
+  if (flight.hearing !== undefined && listener !== undefined) {
+    const passed =
+      flight.direction === "east" ? flight.x > listener.player.x : flight.x < listener.player.x;
+    return passed && groundDistance(flight, listener.player, listener.size) >= flight.hearing;
+  }
   if (flight.y - flight.marginY > view.y + view.height) return true;
   return flight.direction === "east"
     ? flight.x - flight.margin > view.x + view.width
@@ -141,19 +200,20 @@ export class FlightSchedule {
   /**
    * Advances by `delta` milliseconds. `view` is what the camera sees in map pixels; a new flight starts at its edge,
    * outside it by the flyer's margin, and the flight is gone when it has left the view on the other side. Without a
-   * flyer there is never a flight.
+   * flyer there is never a flight. A flyer with a sound is measured against `listener` instead (story 6.5k).
    */
-  update(delta: number, view: Rectangle): void {
+  update(delta: number, view: Rectangle, listener?: Listener): void {
     if (this.#flyers.length === 0) return;
     if (this.flight !== undefined) {
       flyFlight(this.flight, delta);
-      if (flightGone(this.flight, view)) {
+      if (flightGone(this.flight, view, listener)) {
         this.flight = undefined;
         this.#wait = nextFlightIn(this.#random);
       }
       return;
     }
     this.#wait -= delta;
-    if (this.#wait <= 0) this.flight = makeFlight(view, this.#flyers, this.#random, this.#slope);
+    if (this.#wait <= 0)
+      this.flight = makeFlight(view, this.#flyers, this.#random, this.#slope, listener);
   }
 }

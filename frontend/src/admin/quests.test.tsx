@@ -257,6 +257,23 @@ describe("game world › Quests (QST-01)", () => {
     ).toBeVisible();
   });
 
+  it("[QST-01] a stage takes 20 tasks: «Aufgabe hinzufügen» is disabled at 20 and the hint says so", async () => {
+    const task = { kind: "talk", map: "kirche", object: "pfarrer", missing: false };
+    const full = {
+      ...greet,
+      stages: [{ name: null, tasks: Array.from({ length: 20 }, () => task) }],
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([full]),
+      "GET /api/admin/world/quests/q2/guests": () => ({ status: 200, body: { guests: [] } }),
+    });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "Quest Alle begrüssen bearbeiten" }));
+    expect(await screen.findByRole("button", { name: "+ Aufgabe hinzufügen" })).toBeDisabled();
+    expect(screen.getByText(/20 von höchstens 20 Aufgaben/)).toBeVisible();
+  });
+
   it("[QST-01] a talk to an NPC that shows no dialogue at its stage is marked, and the quest is still saved", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,

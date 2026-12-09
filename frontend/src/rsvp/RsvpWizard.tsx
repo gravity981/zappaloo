@@ -5,20 +5,17 @@
 // mode for a guest (RSVP-04): the deadline does not apply there.
 import "../app/ui.css";
 import { useState } from "react";
+import { Navigate } from "react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { rsvpStateSchema, rsvpStatus } from "@zappaloo/shared";
-import type {
-  Companion,
-  PersonType,
-  ProgramItem,
-  RsvpAnswerRequest,
-  RsvpState,
-} from "@zappaloo/shared";
+import type { Companion, PersonType, RsvpAnswerRequest, RsvpState } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import { useAdminData, useErrorText } from "../admin/data.ts";
 import { FlowShell } from "../guest/Shells.tsx";
+import { AnswerCards, Contact } from "./Answer.tsx";
+import { useInvitationTitle } from "./invitationTitle.ts";
 import { AttendanceBlock, CompanionForm, CompanionsCard, MenuFields } from "./Companions.tsx";
 import { answerOf, answeredAll, attendanceOf, attendsAny, needsMenu, personOf } from "./person.ts";
 import type { PersonValue } from "./person.ts";
@@ -33,21 +30,19 @@ const TOTAL_STEPS = 3;
 const WIZARD: View = { kind: "wizard" };
 
 /**
- * The page frame: the guest's wizard sits in the flow frame of the mock (close button, title,
- * progress, sticky actions); the admin mode inside the admin area has no frame of its own.
+ * The page frame: the guest's wizard sits in the flow frame of the mock (title, progress, sticky
+ * actions; no button in the header, Q86); the admin mode inside the admin area has no frame of its own.
  */
 function Frame({
   flow,
   step,
   title,
-  closeLabel,
   footer,
   children,
 }: {
   flow: boolean;
   step: number | undefined;
   title: string;
-  closeLabel: string;
   footer: ReactNode;
   children: ReactNode;
 }) {
@@ -60,20 +55,43 @@ function Frame({
     );
   }
   return (
-    <FlowShell
-      title={title}
-      closeTo="/"
-      closeLabel={closeLabel}
-      footer={footer}
-      {...(step ? { step, total: TOTAL_STEPS } : {})}
-    >
+    <FlowShell title={title} footer={footer} {...(step ? { step, total: TOTAL_STEPS } : {})}>
       {children}
     </FlowShell>
   );
 }
 
+/** What the page around the wizard tells it (the guest's RSVP page, the game's overlay, the admin). */
+export interface WizardOptions {
+  /** "Fertig" of the summary. */
+  onFinish?: () => void;
+  /** "Später" in the footer of step 1: leaves without an answer (guest only). */
+  onLater?: () => void;
+  /** The game's overlay shows the short help text of step 1, without the deadline (Q88). */
+  short?: boolean;
+  /** The guest comes from "Ändern" in the profile: start at step 1 although the answer is complete. */
+  change?: boolean;
+  /** A guest who has answered is led here instead of to the wizard (RSVP-26), unless `change` is set. */
+  whenAnswered?: string;
+}
+
+/** The wizard opens at the summary: the answer is complete, or the deadline has passed (7.4.1). */
+function startsWithSummary(state: RsvpState): boolean {
+  const { answer } = state;
+  if (!answer) return false;
+  const attendance = attendanceOf(answer, state.programItems, state.perItem);
+  return state.closed || state.programItems.every((item) => attendance[item.id] !== undefined);
+}
+
 /** Loads the guest's RSVP; the form below starts from it and is rebuilt after each save. */
-export default function RsvpWizard({ mode, onFinish }: { mode: Mode; onFinish?: () => void }) {
+export default function RsvpWizard({
+  mode,
+  onFinish,
+  onLater,
+  short,
+  change,
+  whenAnswered,
+}: { mode: Mode } & WizardOptions) {
   const errorText = useErrorText();
   const path =
     mode.kind === "admin" ? `/api/admin/rsvp/guests/${String(mode.userId)}` : "/api/rsvp";
@@ -81,6 +99,11 @@ export default function RsvpWizard({ mode, onFinish }: { mode: Mode; onFinish?: 
   /** The state a save answered with; it replaces the loaded one. */
   const [saved, setSaved] = useState<{ path: string; state: RsvpState }>();
   const state = saved?.path === path ? saved.state : data;
+  // Decided once, on the first load: after the guest's own save the wizard goes on to the summary.
+  const [answeredAtStart, setAnsweredAtStart] = useState<boolean>();
+  if (answeredAtStart === undefined && data) setAnsweredAtStart(startsWithSummary(data));
+  /** "Ändern" in the profile starts at step 1; after the guest's own save the summary follows. */
+  const [changing, setChanging] = useState(change === true);
   if (failed) {
     return (
       <p role="alert" className="error">
@@ -89,6 +112,9 @@ export default function RsvpWizard({ mode, onFinish }: { mode: Mode; onFinish?: 
     );
   }
   if (!state) return null;
+  if (whenAnswered !== undefined && !change && answeredAtStart === true) {
+    return <Navigate to={whenAnswered} replace />;
+  }
   return (
     <WizardForm
       // The answer's time changes with every save of the guest's own answer; a change of the
@@ -97,7 +123,9 @@ export default function RsvpWizard({ mode, onFinish }: { mode: Mode; onFinish?: 
       mode={mode}
       path={path}
       state={state}
+      changing={changing}
       onSaved={(next) => {
+        setChanging(false);
         setSaved({ path, state: next });
       }}
       onRefresh={() => {
@@ -105,6 +133,8 @@ export default function RsvpWizard({ mode, onFinish }: { mode: Mode; onFinish?: 
         reload();
       }}
       {...(onFinish ? { onFinish } : {})}
+      {...(onLater ? { onLater } : {})}
+      {...(short ? { short } : {})}
     />
   );
 }
@@ -116,18 +146,25 @@ function WizardForm({
   onSaved,
   onRefresh,
   onFinish,
+  onLater,
+  short,
+  changing,
 }: {
   mode: Mode;
   path: string;
   state: RsvpState;
+  changing: boolean;
   onSaved: (state: RsvpState) => void;
   onRefresh: () => void;
   onFinish?: () => void;
+  onLater?: () => void;
+  short?: boolean;
 }) {
   const { t } = useTranslation();
   const session = useSession();
   const errorText = useErrorText();
   const format = useEventFormat();
+  const invitationTitle = useInvitationTitle(state.invitationTitle);
   const answer = state.answer;
   const initial: PersonValue = {
     attendance: answer ? attendanceOf(answer, state.programItems, state.perItem) : {},
@@ -137,7 +174,9 @@ function WizardForm({
   };
   // A program item added after the answer is open: the wizard starts at the attendance again.
   const [step, setStep] = useState<Step>(
-    answer && (state.closed || answeredAll(initial, state.programItems)) ? "summary" : 1,
+    answer && (state.closed || (!changing && answeredAll(initial, state.programItems)))
+      ? "summary"
+      : 1,
   );
   const [view, setView] = useState<View>(WIZARD);
   const [own, setOwn] = useState<PersonValue>(initial);
@@ -151,11 +190,6 @@ function WizardForm({
   const admin = mode.kind === "admin";
   const locked = state.closed && !admin;
   const { programItems, menus } = state;
-  /** The activities of a program item with their start times: "Name 13:30, Name 14:00" (RSVP-16). */
-  const activities = (programItem: ProgramItem) =>
-    programItem.activities
-      .map((activity) => `${activity.name} ${format.time(activity.startsAt)}`)
-      .join(", ");
 
   const valueOf = (companion: Companion): PersonValue =>
     edits[companion.id] ?? personOf(companion, programItems, state.perItem);
@@ -224,8 +258,15 @@ function WizardForm({
       {error}
     </p>
   );
-  const deadline = state.deadline && (
-    <p className="muted sm">{t("rsvp.deadline", { date: format.day(state.deadline) })}</p>
+  /** One help text for both modes (Q79); the overlay in the game shows the short one without the deadline (Q88). */
+  const help = (
+    <p className="muted">
+      {short
+        ? t("rsvp.helpShort")
+        : state.deadline
+          ? `${t("rsvp.help")} ${t("rsvp.deadline", { date: format.day(state.deadline) })}`
+          : t("rsvp.help")}
+    </p>
   );
 
   // --- The request form of a companion -----------------------------------------------------
@@ -237,13 +278,11 @@ function WizardForm({
         perItem={state.perItem}
         programItems={programItems}
         menus={menus}
-        activities={activities}
         frame={(body, footer) => (
           <Frame
             flow={!admin}
             step={undefined}
             title={t("rsvp.companions.formTitle")}
-            closeLabel={t("rsvp.close")}
             footer={footer}
           >
             {body}
@@ -270,6 +309,7 @@ function WizardForm({
   }
 
   // --- Summary ---------------------------------------------------------------------------
+  // Shown once, at the end of the RSVP; afterwards the answer lives in the profile (RSVP-26).
   if (step === "summary" || (locked && !answer)) {
     const status = rsvpStatus(
       answer !== null,
@@ -277,19 +317,14 @@ function WizardForm({
       answer?.attendingItemIds ?? [],
       answer?.declinedItemIds ?? [],
     );
-    const attending = status === "attending";
-    // With one answer per person a person with a yes anywhere is shown as attending everywhere.
-    const summaryAttendance = answer ? attendanceOf(answer, programItems, state.perItem) : {};
-    const menuName = (id: number | null) => menus.find((menu) => menu.id === id)?.name;
     return (
       <Frame
         flow={!admin}
         step={undefined}
         title={t("rsvp.title")}
-        closeLabel={t("rsvp.close")}
         footer={
           <>
-            {!locked && programItems.length > 0 && (
+            {admin && !locked && programItems.length > 0 && (
               <button
                 type="button"
                 className="btn ghost"
@@ -302,8 +337,7 @@ function WizardForm({
             )}
             {onFinish && (
               <button type="button" className="btn" onClick={onFinish}>
-                {/* "Weiter" leads a guest to the start, "Fertig" ends the admin's change. */}
-                {t(admin ? "rsvp.finish" : "rsvp.next")}
+                {t("rsvp.finish")}
               </button>
             )}
           </>
@@ -317,94 +351,17 @@ function WizardForm({
               ? t("rsvp.declined", { name: state.name })
               : t("rsvp.notAnswered")}
         </h1>
-        {answer && (
-          <>
-            <div className="card">
-              <ul className="list">
-                {programItems.map((programItem) => (
-                  <li key={programItem.id} className="li">
-                    <div className="grow">
-                      <b>{programItem.name}</b>
-                      <span className="muted sm">{activities(programItem)}</span>
-                    </div>
-                    {summaryAttendance[programItem.id] === true ? (
-                      <span className="tag ok">{t("rsvp.attending")}</span>
-                    ) : summaryAttendance[programItem.id] === false ? (
-                      <span className="tag">{t("rsvp.notAttending")}</span>
-                    ) : (
-                      <span className="tag warn">{t("rsvp.openProgramItem")}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {(attending ||
-              state.companions.length > 0 ||
-              (state.songEnabled && answer.songWish)) && (
-              <div className="card">
-                <ul className="list">
-                  {attending && (
-                    <li className="li">
-                      <div className="grow">
-                        <b>{state.name}</b>
-                        <span className="muted sm">
-                          {[
-                            menuName(answer.menuId),
-                            answer.allergies ? t("rsvp.allergiesGiven") : undefined,
-                            answer.remarks ? t("rsvp.remarksGiven") : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </div>
-                    </li>
-                  )}
-                  {state.companions.map((companion) => (
-                    <li key={companion.id} className="li">
-                      <div className="grow">
-                        <b>{companion.name}</b>
-                        <span className="muted sm">
-                          {[
-                            menuName(companion.menuId),
-                            companion.allergies ? t("rsvp.allergiesGiven") : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </div>
-                      {(state.companionApproval || companion.status !== "approved") && (
-                        <span
-                          className={
-                            companion.status === "approved"
-                              ? "tag ok"
-                              : companion.status === "pending"
-                                ? "tag warn"
-                                : "tag bad"
-                          }
-                        >
-                          {t(`rsvp.companions.status.${companion.status}`)}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                  {state.songEnabled && answer.songWish && (
-                    <li className="li">
-                      <div className="grow">
-                        <b>{t("rsvp.songWish")}</b>
-                        <span className="muted sm">{answer.songWish}</span>
-                      </div>
-                    </li>
-                  )}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
+        <AnswerCards state={state} />
+        <Contact text={state.contact} />
         {locked ? (
           <div className="card flat sm">{t("rsvp.closed")}</div>
         ) : (
           state.deadline && (
-            <p className="muted sm">{t("rsvp.editUntil", { date: format.day(state.deadline) })}</p>
+            <p className="muted sm">
+              {t(admin ? "rsvp.editUntil" : "rsvp.editUntilProfile", {
+                date: format.day(state.deadline),
+              })}
+            </p>
           )
         )}
       </Frame>
@@ -418,9 +375,13 @@ function WizardForm({
         flow={!admin}
         step={1}
         title={t("rsvp.title")}
-        closeLabel={t("rsvp.close")}
         footer={
           <>
+            {onLater && (
+              <button type="button" className="btn ghost" onClick={onLater}>
+                {t("rsvp.later")}
+              </button>
+            )}
             <button
               type="button"
               className="btn"
@@ -442,13 +403,12 @@ function WizardForm({
           <p className="muted">{t("rsvp.noProgramItems")}</p>
         ) : (
           <>
-            <p className="muted">{t(state.perItem ? "rsvp.intro" : "rsvp.introOnce")}</p>
-            {deadline}
+            {help}
             <AttendanceBlock
               perItem={state.perItem}
+              title={invitationTitle}
               programItems={programItems}
               value={own.attendance}
-              activities={activities}
               onChange={(attendance) => {
                 setOwn({ ...own, attendance });
               }}
@@ -458,10 +418,10 @@ function WizardForm({
                 <b className="sm">{companion.name}</b>
                 <AttendanceBlock
                   perItem={state.perItem}
+                  title={invitationTitle}
                   name={companion.name}
                   programItems={programItems}
                   value={valueOf(companion).attendance}
-                  activities={activities}
                   onChange={(attendance) => {
                     setEdits({ ...edits, [companion.id]: { ...valueOf(companion), attendance } });
                   }}
@@ -482,7 +442,6 @@ function WizardForm({
         flow={!admin}
         step={2}
         title={t("rsvp.title")}
-        closeLabel={t("rsvp.close")}
         footer={
           <>
             <button
@@ -509,6 +468,7 @@ function WizardForm({
       >
         {header(2)}
         <h1 className="h1">{t("rsvp.food.title")}</h1>
+        <p className="muted">{t("rsvp.food.help")}</p>
         {attendsAny(own) && (
           <div className="card">
             <div className="row">
@@ -550,7 +510,6 @@ function WizardForm({
       flow={!admin}
       step={3}
       title={t("rsvp.title")}
-      closeLabel={t("rsvp.close")}
       footer={
         <>
           <button
@@ -570,6 +529,7 @@ function WizardForm({
     >
       {header(3)}
       <h1 className="h1">{t("rsvp.companions.stepTitle")}</h1>
+      <p className="muted">{t("rsvp.companions.stepHelp")}</p>
       <CompanionsCard
         companions={state.companions}
         approval={state.companionApproval}
