@@ -74,7 +74,8 @@ export const achievementRequestSchema = z.strictObject({
   title: z.string().trim().min(1).max(ACHIEVEMENT_LIMITS.title),
   text: textField(ACHIEVEMENT_LIMITS.text),
   hint: textField(ACHIEVEMENT_LIMITS.hint),
-  trigger: achievementTriggerSchema,
+  /** Null: no trigger, the achievement is never unlocked and guests do not see it (ACH-06, changed story 6.5f). */
+  trigger: achievementTriggerSchema.nullable(),
   icon: z
     .string()
     .max(Math.ceil((ACHIEVEMENT_ICON.bytes * 4) / 3) + 8)
@@ -95,9 +96,10 @@ export const achievementAdminSchema = z.object({
   hint: z.string().nullable(),
   /** The address of the picture; null while it has none (a set without an icon in the package, story 6.4d.1). */
   picture: z.string().nullable(),
-  trigger: achievementTriggerSchema,
-  /** The trigger's name for the list: the set's label, or its id when the active world has no such set. */
-  triggerLabel: z.string(),
+  /** Null without a trigger (ACH-06, story 6.5f). */
+  trigger: achievementTriggerSchema.nullable(),
+  /** The trigger's name for the list: the set's label, or its id when the active world has no such set; null without a trigger. */
+  triggerLabel: z.string().nullable(),
   /** True when the trigger points to nothing (the active world has no such set): guests do not see the achievement. */
   missing: z.boolean(),
   /** How many guests have unlocked it. */

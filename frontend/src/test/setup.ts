@@ -12,3 +12,6 @@ configure({ asyncUtilTimeout: 15_000 });
 afterEach(() => {
   cleanup();
 });
+
+// jsdom does not scroll; a page that scrolls a section into view (the profile's "#anmeldung", "#erfolge") does nothing there.
+if (typeof Element !== "undefined") Element.prototype.scrollIntoView = () => undefined;

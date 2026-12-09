@@ -71,7 +71,7 @@ export default function GuestDialogue({
 
   return (
     <div
-      className="dialogue-layer"
+      className="dialogue-layer game-tap-layer"
       data-testid="guest-dialogue-layer"
       data-settled={ready}
       onClick={() => {

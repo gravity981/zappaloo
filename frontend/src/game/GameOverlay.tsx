@@ -61,7 +61,7 @@ function OverlayRoutes({
     { path: "mehr", element: <MorePage /> },
     { path: "profile", element: <ProfilePage /> },
     { path: "avatar", element: <AvatarPage /> },
-    { path: "rsvp", element: <RsvpPage /> },
+    { path: "rsvp", element: <RsvpPage overlay /> },
     // A sign-out in the profile ends in the login page, which is outside the game.
     { path: "login", element: <LeaveToPage to="/login" onLeave={onLeave} /> },
     { path: "*", element: <NotFoundPage /> },

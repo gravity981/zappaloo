@@ -344,6 +344,34 @@
       "when": 1796316007937,
       "tag": "0048_red_electro",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796722929594,
+      "tag": "0049_unknown_nemesis",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796757619660,
+      "tag": "0050_rsvp_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1796765366641,
+      "tag": "0051_rsvp_later",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1796827431294,
+      "tag": "0052_rsvp_invitation_title",
+      "breakpoints": true
     }
   ]
 }

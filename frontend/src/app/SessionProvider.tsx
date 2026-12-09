@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { sessionResponseSchema } from "@zappaloo/shared";
 import type { SessionResponse, User } from "@zappaloo/shared";
 import { apiRequest, onSessionEnded } from "./api.ts";
+import { forgetWebsiteVisit } from "./gameEntry.ts";
 import { SessionContext } from "./session.ts";
 import type { SessionState } from "./session.ts";
 
@@ -33,6 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSessionEnded(() => {
+        forgetWebsiteVisit();
         setSession({ user: null, csrfToken: null });
       }),
     [],
@@ -48,6 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await apiRequest("DELETE", "/api/session", { csrfToken: session.csrfToken });
+    forgetWebsiteVisit();
     setSession({ user: null, csrfToken: null });
   }, [session.csrfToken]);
 

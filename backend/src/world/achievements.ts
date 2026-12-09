@@ -24,7 +24,7 @@ export interface AchievementInfo {
   /** Changes with the picture (its address carries it), null without one. */
   iconVersion: number | null;
   /** What unlocks it: a complete set (`collectibles`) or a completed quest (`quest`), by the id `target`. */
-  trigger: { kind: AchievementTriggerKind; target: string };
+  trigger: { kind: AchievementTriggerKind; target: string } | null;
 }
 
 /** The sets whose every item is among the found ones (ACH-03). A set without items is never complete. */
@@ -48,7 +48,7 @@ export function unlockedByFinds(
 ): AchievementInfo[] {
   const complete = new Set(completeSets(sets, found));
   return achievements.filter(
-    (item) => item.trigger.kind === "collectibles" && complete.has(item.trigger.target),
+    (item) => item.trigger?.kind === "collectibles" && complete.has(item.trigger.target),
   );
 }
 
@@ -58,14 +58,14 @@ export function unlockedByQuests(
   completed: ReadonlySet<string>,
 ): AchievementInfo[] {
   return achievements.filter(
-    (item) => item.trigger.kind === "quest" && completed.has(item.trigger.target),
+    (item) => item.trigger?.kind === "quest" && completed.has(item.trigger.target),
   );
 }
 
 /**
  * The achievements as the guest sees them (ACH-01): the unlocked ones first, in the order they were unlocked, then the
  * locked ones in the admin's order. One whose trigger points to nothing (a set the world no longer has, a deleted
- * quest) is left out.
+ * quest) or has no trigger is left out.
  */
 export function listAchievements(
   achievements: readonly AchievementInfo[],
@@ -77,9 +77,11 @@ export function listAchievements(
   const present = new Set(sets.map((set) => set.id));
   return achievements
     .filter((item) =>
-      item.trigger.kind === "quest"
-        ? quests.has(item.trigger.target)
-        : present.has(item.trigger.target),
+      item.trigger === null
+        ? false
+        : item.trigger.kind === "quest"
+          ? quests.has(item.trigger.target)
+          : present.has(item.trigger.target),
     )
     .map((item) => ({ item, at: unlocked.get(item.id) }))
     .sort((a, b) => {

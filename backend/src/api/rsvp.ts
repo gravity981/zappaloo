@@ -25,6 +25,8 @@ import {
   rsvpPendingSchema,
   songEnabledRequestSchema,
   perItemRequestSchema,
+  contactRequestSchema,
+  invitationTitleRequestSchema,
   companionApprovalRequestSchema,
   rsvpStateSchema,
 } from "@zappaloo/shared";
@@ -106,6 +108,20 @@ const rsvpPlugin: FastifyPluginAsyncZod<AuthOptions> = (app, options) => {
       try {
         const userId = signedIn(request).user.id;
         return await reply.send(rsvp.answer(userId, request.body, actor(request)));
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
+  // "Später" in the wizard: the reminder's badge shows until the guest answers (RSVP-27).
+  app.put(
+    "/api/rsvp/later",
+    { ...guest, schema: { querystring: noQuery, body: noBody } },
+    async (request, reply) => {
+      try {
+        rsvp.setLater(signedIn(request).user.id);
+        return await reply.status(204).send();
       } catch (error) {
         return fail(reply, error);
       }
@@ -257,6 +273,24 @@ const rsvpPlugin: FastifyPluginAsyncZod<AuthOptions> = (app, options) => {
     { ...admin, schema: { querystring: noQuery, body: perItemRequestSchema } },
     async (request, reply) => {
       rsvp.setPerItem(request.body.enabled, actor(request));
+      return await reply.status(204).send();
+    },
+  );
+
+  app.put(
+    "/api/admin/rsvp/contact",
+    { ...admin, schema: { querystring: noQuery, body: contactRequestSchema } },
+    async (request, reply) => {
+      rsvp.setContact(request.body.contact, actor(request));
+      return await reply.status(204).send();
+    },
+  );
+
+  app.put(
+    "/api/admin/rsvp/invitation-title",
+    { ...admin, schema: { querystring: noQuery, body: invitationTitleRequestSchema } },
+    async (request, reply) => {
+      rsvp.setInvitationTitle(request.body.invitationTitle, actor(request));
       return await reply.status(204).send();
     },
   );

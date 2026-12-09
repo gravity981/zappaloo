@@ -1,0 +1,1 @@
+ALTER TABLE `rsvp_config` ADD `invitation_title` text DEFAULT '' NOT NULL;

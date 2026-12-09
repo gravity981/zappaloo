@@ -42,6 +42,11 @@ describe("the card of an unlocked achievement", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("[ACH-04] its layer carries the class that turns off the tap highlight and the text selection", () => {
+    show();
+    expect(screen.getByTestId("achievement-layer")).toHaveClass("game-tap-layer");
+  });
+
   it("[ACH-04] Escape, Enter and Space close it", async () => {
     const { onClose } = show();
     await settled();

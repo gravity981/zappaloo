@@ -23,6 +23,18 @@ export function markWebsiteVisit(): void {
   }
 }
 
+/**
+ * The choice belongs to the account that made it: logging out forgets it, so that the next account to sign in
+ * or redeem an invitation in this tab lands in the game (GAME-12, RSVP-24; story 6.5l).
+ */
+export function forgetWebsiteVisit(): void {
+  try {
+    sessionStore()?.removeItem(WEBSITE_KEY);
+  } catch {
+    // Without storage there is nothing to forget.
+  }
+}
+
 export function hasVisitedWebsite(): boolean {
   try {
     return sessionStore()?.getItem(WEBSITE_KEY) === "1";

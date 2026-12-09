@@ -1164,6 +1164,97 @@ describe("the song wish switch", () => {
   });
 });
 
+describe("contact information after the RSVP (RSVP-25)", () => {
+  it("[RSVP-25] the admin sets it, guests and the config carry it, empty removes it", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe("");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toBe("");
+
+    const text = "**Fragen?** Melde dich bei [uns](https://example.ch).";
+    expect((await call(root, "PUT", "/api/admin/rsvp/contact", { contact: text })).status).toBe(
+      204,
+    );
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe(text);
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toBe(text);
+
+    expect((await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "" })).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.contact).toBe("");
+  });
+
+  it("[RSVP-25] takes at most 2000 characters and only from an admin", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    const put = (who: typeof root, contact: unknown) =>
+      call(who, "PUT", "/api/admin/rsvp/contact", { contact });
+    expect((await put(root, "x".repeat(2000))).status).toBe(204);
+    expect((await put(root, "x".repeat(2001))).status).toBe(400);
+    expect((await put(root, 5)).status).toBe(400);
+    expect((await put(erika, "hi")).status).toBe(403);
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.contact).toHaveLength(2000);
+  });
+
+  it("[RSVP-25][DATA-05] changing it is audited without the text", async () => {
+    const { ctx, root, call } = await setup();
+    await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "Lea: 079 123 45 67" });
+    // The same text again changes and logs nothing.
+    await call(root, "PUT", "/api/admin/rsvp/contact", { contact: "Lea: 079 123 45 67" });
+    const entries = ctx.event.auditEntries().filter((e) => e.action === "rsvp.contact");
+    expect(entries).toHaveLength(1);
+    expect(JSON.stringify(entries[0])).not.toContain("079");
+    const response = await ctx.app.inject({
+      url: "/api/admin/activity",
+      headers: { cookie: root.cookie },
+    });
+    expect(response.json<{ entries: ActivityEntry[] }>().entries[0]?.action).toBe("rsvp.contact");
+  });
+});
+
+describe('"Später" and the reminder (RSVP-27)', () => {
+  it('[RSVP-27] "Später" is stored per account, shows in the state, and the answer clears it', async () => {
+    const { call, get, programItems, guest } = await setup();
+    const erika = await guest("erika");
+    const lea = await guest("lea");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+
+    expect((await call(erika, "PUT", "/api/rsvp/later")).status).toBe(204);
+    // Stored on the account: a new request (another device) sees it; another guest does not.
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(true);
+    expect((await get<RsvpState>(lea, "/api/rsvp")).body.later).toBe(false);
+    // Twice changes nothing.
+    expect((await call(erika, "PUT", "/api/rsvp/later")).status).toBe(204);
+
+    const answered = await call<RsvpState>(erika, "PUT", "/api/rsvp", {
+      attendance: yes(programItems, "Trauung"),
+    });
+    expect(answered.body?.later).toBe(false);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+  });
+
+  it("[RSVP-27] stores nothing for a guest who has answered, and nothing after the deadline", async () => {
+    const { call, get, programItems, guest, root } = await setup();
+    const anna = await guest("anna");
+    const erika = await guest("erika");
+    await call(anna, "PUT", "/api/rsvp", { attendance: yes(programItems, "Trauung") });
+    expect((await call(anna, "PUT", "/api/rsvp/later")).status).toBe(204);
+    expect((await get<RsvpState>(anna, "/api/rsvp")).body.later).toBe(false);
+
+    await call(root, "PUT", "/api/admin/rsvp/deadline", { deadline: "2020-01-01" });
+    const refused = await call(erika, "PUT", "/api/rsvp/later");
+    expect(refused.status).toBe(403);
+    expect((refused.body as { error: { code: string } }).error.code).toBe("rsvp_closed");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.later).toBe(false);
+  });
+
+  it("[RSVP-27] only a guest can choose it", async () => {
+    const { ctx, call } = await setup();
+    const staff = await makeUser(ctx, "staffer", ["staff"]);
+    expect((await call(staff, "PUT", "/api/rsvp/later")).status).toBe(403);
+    const response = await ctx.app.inject({ method: "PUT", url: "/api/rsvp/later" });
+    expect(response.statusCode).toBe(401);
+  });
+});
+
 describe("answers after the invitation changes (7.4.1, decided 2026-11-11)", () => {
   const guestRow = (overview: RsvpOverview, userId: number) =>
     must(overview.guests.find((g) => g.userId === userId));
@@ -1474,5 +1565,55 @@ describe("one answer or one per program item (RSVP-11, 7.4.2)", () => {
     expect(next.body?.answer?.attendingItemIds).toHaveLength(4);
     const entry = ctx.event.auditEntries().find((e) => e.action === "rsvp.per_item");
     expect(entry?.details).toEqual({ to: false });
+  });
+});
+
+describe("the invitation's title (RSVP-28)", () => {
+  it("[RSVP-28] the admin sets it, guests and the config carry it, empty removes it", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle).toBe("");
+
+    const put = (invitationTitle: string) =>
+      call(root, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    expect((await put("Wir heiraten!")).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("Wir heiraten!");
+    expect((await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle).toBe(
+      "Wir heiraten!",
+    );
+    expect((await put("")).status).toBe(204);
+    expect((await get<RsvpState>(erika, "/api/rsvp")).body.invitationTitle).toBe("");
+  });
+
+  it("[RSVP-28] takes at most 80 characters and only from an admin", async () => {
+    const { root, call, get, guest } = await setup();
+    const erika = await guest("erika");
+    const put = (who: typeof root, invitationTitle: unknown) =>
+      call(who, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    expect((await put(root, "x".repeat(80))).status).toBe(204);
+    expect((await put(root, "x".repeat(81))).status).toBe(400);
+    expect((await put(root, 5)).status).toBe(400);
+    expect((await put(erika, "hi")).status).toBe(403);
+    expect(
+      (await get<RsvpConfig>(root, "/api/admin/rsvp/config")).body.invitationTitle,
+    ).toHaveLength(80);
+  });
+
+  it("[RSVP-28][DATA-05] changing it is audited, an unchanged title is not", async () => {
+    const { ctx, root, call } = await setup();
+    const put = (invitationTitle: string) =>
+      call(root, "PUT", "/api/admin/rsvp/invitation-title", { invitationTitle });
+    await put("Wir heiraten!");
+    await put("Wir heiraten!");
+    const entries = ctx.event.auditEntries().filter((e) => e.action === "rsvp.invitation_title");
+    expect(entries).toHaveLength(1);
+    const response = await ctx.app.inject({
+      url: "/api/admin/activity",
+      headers: { cookie: root.cookie },
+    });
+    expect(response.json<{ entries: ActivityEntry[] }>().entries[0]?.action).toBe(
+      "rsvp.invitation_title",
+    );
   });
 });

@@ -10,7 +10,7 @@ import { gameAudioOf } from "./game-audio.ts";
 import { FlightSchedule, flyerFrame } from "./flyers.ts";
 import { bankPuffs, bankSteps, clearDiamond, type TilePicture } from "./cloud-bank.ts";
 import { CLOUD_OPACITY, CloudField } from "./clouds.ts";
-import { mapBounds, tileToPixel } from "./geometry.ts";
+import { mapBounds, tileToPixel, type Point, type TileSize } from "./geometry.ts";
 import type { ParsedMap } from "./map-model.ts";
 import { pictureRegion, pictureSprite, showPicture } from "./pictures.ts";
 import type { LoadedWorld } from "./world-data.ts";
@@ -89,12 +89,14 @@ export class Atmosphere {
   readonly #field: CloudField | undefined;
   readonly #cloudSprites: Phaser.GameObjects.Image[] = [];
   readonly #schedule: FlightSchedule | undefined;
+  readonly #size: TileSize;
   #flyerSprite: Phaser.GameObjects.Sprite | undefined;
   #clock = 0;
 
   constructor(scene: Phaser.Scene, map: ParsedMap, world: LoadedWorld, plan: AtmospherePlan) {
     this.#scene = scene;
     this.#world = world;
+    this.#size = map.size;
     const bounds = mapBounds(map.columns, map.rows, map.size);
     // The banks are part of the cliffs' look: the map switch `clouds` and reduced motion do not apply (GAME-54).
     const puffs = bankPuffs(map.id, map.cloudBanks, map.size);
@@ -119,6 +121,8 @@ export class Atmosphere {
         margin: flyer.size.width / 2 + 8,
         marginY: flyer.size.height / 2 + 8,
         path: flyer.path,
+        // A flyer with a sound flies in and out of earshot (story 6.5k).
+        ...(flyer.sound === undefined ? {} : { soundRadius: flyer.soundRadius }),
       }));
       // A grid flight follows the grid axis of the map: its slope is the tile's height over its width.
       this.#schedule = new FlightSchedule(shapes, undefined, map.size.height / map.size.width);
@@ -288,22 +292,23 @@ export class Atmosphere {
     };
   }
 
-  update(delta: number): void {
+  /** `player` is where the player is, in map pixels: a flyer with a sound comes and goes by its distance (story 6.5k). */
+  update(delta: number, player?: Point): void {
     const dt = Math.min(delta, MAX_DELTA_MS);
     this.#clock += dt;
     if (this.#field !== undefined) {
       this.#field.update(dt);
       this.#placeClouds();
     }
-    if (this.#schedule !== undefined) this.#fly(dt);
+    if (this.#schedule !== undefined) this.#fly(dt, player);
   }
 
   /** The flyers: one sprite of a flight that goes through the world, at its own place in it. */
-  #fly(delta: number): void {
+  #fly(delta: number, player: Point | undefined): void {
     const schedule = this.#schedule;
     if (schedule === undefined) return;
     const view = this.#scene.cameras.main.worldView;
-    schedule.update(delta, view);
+    schedule.update(delta, view, player === undefined ? undefined : { player, size: this.#size });
     const flight = schedule.flight;
     const frames =
       flight === undefined

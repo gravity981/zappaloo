@@ -93,7 +93,7 @@ export default function DialogueBox({ id, onClose }: { id: string; onClose: () =
 
   if (failed) {
     return (
-      <div className="dialogue-layer" onClick={onClose}>
+      <div className="dialogue-layer game-tap-layer" onClick={onClose}>
         <div className="dialogue-box" role="alert" ref={box} tabIndex={-1}>
           <span>{t("game.dialogue.failed")}</span>
           <button type="button" className="btn soft sm" onClick={onClose}>
@@ -108,7 +108,7 @@ export default function DialogueBox({ id, onClose }: { id: string; onClose: () =
   const done = reducedMotion || doneIndex === index;
   return (
     <div
-      className="dialogue-layer"
+      className="dialogue-layer game-tap-layer"
       data-testid="dialogue-layer"
       data-settled={ready}
       data-typing={!done}

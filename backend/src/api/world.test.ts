@@ -264,6 +264,22 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(frame.headers["content-type"]).toBe("image/png");
   });
 
+  it("[GAME-32][GAME-48] a flyer's sound.mp3 of the active world is served as audio/mpeg", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const status = bodyOf<WorldStatus>(await upload(ctx, admin, buildTestWorld()));
+    const id = status.active?.importId ?? "";
+    const player = await signIn(ctx, "gast", ["vip"]);
+    const sound = await ctx.app.inject({
+      url: `/api/world/${id}/ambient/flyers/airplane/sound.mp3`,
+      headers: player,
+    });
+    expect(sound.statusCode).toBe(200);
+    expect(sound.headers["content-type"]).toBe("audio/mpeg");
+  });
+
   it("[MAP-29] the loading animation of the world is served as PNG frames and named in the public world", async () => {
     context = await createTestApp();
     const ctx = context;
@@ -1955,6 +1971,64 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
     expect(
       bodyOf<AchievementsAdmin>(saved).achievements.find((item) => item.id === "weg")?.picture,
     ).toMatch(/icon\?v=\d+$/);
+  });
+
+  it("[ACH-06] saves an achievement without a trigger (also several), marks it in the list, hides it from guests and never unlocks it (story 6.5f)", async () => {
+    const { ctx, admin, guest } = await setUp();
+    const made: string[] = [];
+    for (const title of ["Ohne eins", "Ohne zwei"]) {
+      const created = await editor(
+        ctx,
+        admin,
+        "POST",
+        "",
+        await request({ title, trigger: null, icon: await icon() }),
+      );
+      expect(created.statusCode).toBe(200);
+      made.push(bodyOf<{ id: string }>(created).id);
+    }
+    const listed = (await editorList(ctx, admin)).achievements.filter((item) =>
+      made.includes(item.id),
+    );
+    expect(listed).toHaveLength(2);
+    for (const item of listed) {
+      expect(item).toMatchObject({ trigger: null, triggerLabel: null, missing: false });
+    }
+    const row = ctx.database.sqlite
+      .prepare(
+        "SELECT trigger_kind AS kind, trigger_target AS target FROM achievements WHERE id = ?",
+      )
+      .get(made[0]) as { kind: string | null; target: string | null };
+    expect(row).toEqual({ kind: null, target: null });
+    // Guests do not see them, also not after the set they might have stood for is complete.
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    expect((await achievements(ctx, guest)).map((item) => item.id)).toEqual(["collectibles:ringe"]);
+    const stored = ctx.database.sqlite
+      .prepare("SELECT achievement_id AS id FROM achievement_unlocks")
+      .all() as { id: string }[];
+    expect(stored.map((item) => item.id)).toEqual(["collectibles:ringe"]);
+  });
+
+  it("[ACH-06] an achievement can lose its trigger and get one again; the set is free meanwhile (story 6.5f)", async () => {
+    const { ctx, admin, guest } = await setUp();
+    const bare = await request({ trigger: null, icon: undefined });
+    const cleared = await editor(ctx, admin, "PUT", "/collectibles%3Aringe", bare);
+    expect(cleared.statusCode).toBe(200);
+    const item = bodyOf<AchievementsAdmin>(cleared).achievements.find(
+      (entry) => entry.id === "collectibles:ringe",
+    );
+    expect(item).toMatchObject({ trigger: null, triggerLabel: null, missing: false });
+    expect(bodyOf<AchievementsAdmin>(cleared).triggers[0]?.takenBy).toBeNull();
+    expect(await achievements(ctx, guest)).toEqual([]);
+    await find(ctx, guest, "ring-1");
+    await find(ctx, guest, "ring-2");
+    expect(await achievements(ctx, guest)).toEqual([]);
+    // With its trigger back the complete set unlocks it at the guest's next profile load.
+    const back = await request({ icon: undefined });
+    expect((await editor(ctx, admin, "PUT", "/collectibles%3Aringe", back)).statusCode).toBe(200);
+    expect((await achievements(ctx, guest))[0]).toMatchObject({ id: "collectibles:ringe" });
+    expect((await achievements(ctx, guest))[0]?.unlockedAt).not.toBeNull();
   });
 
   it("[ACH-06] the admin orders the achievements, and the guests' list follows the order; deleting one deletes its unlocks and frees the set", async () => {

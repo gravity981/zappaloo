@@ -96,6 +96,17 @@ const guest: Person = {
 };
 
 describe("the avatar editor (AVA-01, AVA-02)", () => {
+  it("[AVA-01] the help text stands right under the title «Figur auswählen»", async () => {
+    setup([guest]);
+    renderAt("/avatar");
+    const hint = await screen.findByText(
+      "Wähle die Figur aus, die dich in der Erlebniswelt repräsentiert.",
+    );
+    const title = screen.getByRole("heading", { name: "Figur auswählen" });
+    // The editor follows the title, and the hint is its first line (story 6.5e).
+    expect(title.nextElementSibling?.firstElementChild).toBe(hint);
+  });
+
   it("[AVA-01] offers only the kinds that have a figure the person may choose, and no figures before a kind is chosen", async () => {
     setup([guest]);
     renderAt("/avatar");
