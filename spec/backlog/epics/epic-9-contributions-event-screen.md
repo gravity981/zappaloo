@@ -8,7 +8,7 @@
 
 ## Refinement
 
-Numbered 7 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"). Placed after the Opening on 2026-12-02 (Event-ready release): the platform opens without uploads, moderation, gallery and event screen. Story 9e also shows the live leaderboard of the minigames (SCR-05, moved from story 7b of the minigames), so it is built after epic 7, which comes before it in the roadmap.
+Numbered 7 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"). Placed after the Opening on 2026-12-02 (Event-ready release): the platform opens without uploads, moderation, gallery and event screen. Story 9e was to show the live leaderboard of the minigames too (SCR-05, moved from story 7b of the minigames); SCR-05 was withdrawn on 2026-12-10 in the refinement of epic 7 (the couple quiz is played with an external tool), so 9e no longer depends on epic 7.
 
 **Before the epic starts:**
 - Venue locations for the QR codes and their albums.
@@ -41,5 +41,5 @@ Follow-up from stage 4: albums as part of the content base, with a `[CNT-02]` te
 
 ### Story 9e – Event screen
 
-Full-screen panels with rotation, photo wall with captions over Server-Sent Events, read-only screen link, upload QR code shown now and then, and the live leaderboard of the minigames (moved from story 7b on 2026-12-02; depends on story 7b).
-Requirements: SCR-01, SCR-02, SCR-04, SCR-05, SCR-07.
+Full-screen panels with rotation, photo wall with captions over Server-Sent Events, read-only screen link, upload QR code shown now and then. ~~The live leaderboard of the minigames (moved from story 7b on 2026-12-02; depends on story 7b).~~ Withdrawn 2026-12-10 (SCR-05; refinement of epic 7).
+Requirements: SCR-01, SCR-02, SCR-04, SCR-07.

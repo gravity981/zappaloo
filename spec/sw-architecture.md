@@ -27,14 +27,15 @@
   - [3.9 Achievements](#39-achievements)
   - [3.10 Quests](#310-quests)
 - [4. Minigames and Central Result Management](#4-minigames-and-central-result-management)
-  - [4.1 Technical Implementation](#41-technical-implementation)
-  - [4.2 Data Exchange Between Zappaloo and Minigames](#42-data-exchange-between-zappaloo-and-minigames)
-  - [4.3 Central Minigame API](#43-central-minigame-api)
-  - [4.4 Central Highscore Management](#44-central-highscore-management)
-  - [4.5 Result Storage](#45-result-storage)
-  - [4.6 Security and Tamper Protection](#46-security-and-tamper-protection)
-  - [4.7 Playing During the Event](#47-playing-during-the-event)
-  - [4.8 Requirements](#48-requirements)
+  - [4.1 Minigame Package (format version 1)](#41-minigame-package-format-version-1)
+  - [4.2 Running a Minigame](#42-running-a-minigame)
+  - [4.3 Platform SDK (version 1)](#43-platform-sdk-version-1)
+  - [4.4 Attempts, Results and Tamper Protection](#44-attempts-results-and-tamper-protection)
+  - [4.5 Saved Progress (epic 7.1)](#45-saved-progress-epic-71)
+  - [4.6 Highscores and Leaderboards (epic 7.1)](#46-highscores-and-leaderboards-epic-71)
+  - [4.7 Importer and Overview ("Minispiele")](#47-importer-and-overview-minispiele)
+  - [4.8 The Contract for the World Project](#48-the-contract-for-the-world-project)
+  - [4.9 Requirements](#49-requirements)
 - [5. Classic Website](#5-classic-website)
   - [5.1 Possible Pages and Content](#51-possible-pages-and-content)
   - [5.2 Responsive Design](#52-responsive-design)
@@ -147,7 +148,8 @@
   - [Stage 4 – Content and Website](#stage-4--content-and-website)
   - [Stage 5 – Game World and World Importer](#stage-5--game-world-and-world-importer)
   - [Stage 6 – Living World](#stage-6--living-world)
-  - [Stage 7 – Minigames and Highscores](#stage-7--minigames-and-highscores)
+  - [Stage 7 – Minigame Platform](#stage-7--minigame-platform)
+  - [Stage 7.1 – Minigame Progress and Highscores](#stage-71--minigame-progress-and-highscores)
   - [Stage 8 – Opening Readiness](#stage-8--opening-readiness)
   - [Stage 9 – Contributions and Event Screen](#stage-9--contributions-and-event-screen)
   - [Stage 10 – Treasure Hunt](#stage-10--treasure-hunt)
@@ -231,7 +233,7 @@ Guests use the platform most around a few moments. The features are designed aro
 
 1. **Invitation:** the QR code on the printed card leads to redeeming the invitation and answering the RSVP. This works early, before the world is open; until then, guests see a waiting page (sections 7.4, 9, 10.4).
 2. **Before the event:** once the hosts open the world, guests create their avatar and enter it. The world is populated by the figures of all guests who have accepted, walking around. Guests find their table and the programme (section 3.6).
-3. **During the event:** guests share snapshots and keepsakes, also without an account. After a quick swipe moderation, snapshots appear on the event screen. They hunt QR codes hidden at the venue and play the couple quiz, with rankings on the event screen (sections 3.7, 5.4).
+3. **During the event:** guests share snapshots and keepsakes, also without an account. After a quick swipe moderation, snapshots appear on the event screen. They hunt QR codes hidden at the venue, with the ranking on the event screen (sections 3.7, 5.4). The couple quiz is played with an external quiz tool (decided 2026-12-10, section 4).
 4. **After the event:** the gallery and the keepsake page keep the memories until shutdown, and the hosts keep the printable keepsake book (sections 13, 24).
 
 ---
@@ -438,7 +440,7 @@ A treasure hunt connects the real venue with the game world:
 
 Decided 2026-11-30 with the project owner (epic 6.2, story 6.2j). An achievement is a reward a guest unlocks by doing something on the platform. It is separate from the ways of finding things: the collectibles of the game world (MAP-25, GAME-47) and the treasure hunt at the venue (3.7) are two of its sources, not the achievement itself.
 
-- **Triggers.** The platform defines the triggers; each feature brings its own. The first is a complete collectible set (story 6.2j). Later features add theirs, for example the first minigame played (epic 7), one or three treasures of the hunt found (epic 10), or the first snapshot or keepsake uploaded (epic 9). A trigger is a requirement of the feature that brings it.
+- **Triggers.** The platform defines the triggers; each feature brings its own. The first is a complete collectible set (story 6.2j). Later features add theirs, for example a minigame completed for the first time, in one variant, any or all of them (epic 7.1, ACH-07, decided 2026-12-10), one or three treasures of the hunt found (epic 10), or the first snapshot or keepsake uploaded (epic 9). A trigger is a requirement of the feature that brings it.
 - **Changed 2026-12-02 (epic 6.4, stories 6.4d.1 – 6.4d.3):** achievements get an editor of their own, the admin page "Erfolge" (ACH-06): each achievement has an icon, title, text, hint and exactly one trigger, for now a complete collectible set or a completed quest (3.10), later more. Nothing is an achievement automatically any more; the sets that are achievements today become achievements of the editor linked to them (by a migration), and the tab "Sammelobjekte" (MAP-26) stays without its card "Erfolge der Sätze". Stories 6.4d.1 – 6.4d.3 reword this section.
 - **Collectible sets.** (Reworded by story 6.4d.1, 2026-12-02: a set is an achievement only while one is linked to it, see "Implementation (story 6.4d.1)" below; the text that follows describes the sets as they were until then.) Every set of the active world package is one achievement. Its title and picture default to the set's `label` and `icon` from the package; the admin can change title, text and hint in Erlebniswelt (the package's sets carry no reward, 14.4). A reset of a guest's finds (MAP-26) locks the achievement again. Decided 2026-12-01 (story 6.2j): the text and the hint are empty until the admin writes them; there is no standard hint. An unlock is stored per user account with its time and stays when a new package adds items to the set (the new items can still be found); only a reset of the finds deletes it. A set that a new package no longer has is not listed, and its stored unlock is kept, like the finds (14.4).
 - **Profile.** The guest's profile has a section "Erfolge": the unlocked achievements with picture, title, text and date, and the locked ones greyed out with their hint. Achievements are private: only the guest sees their own. The section shows only while the event has at least one achievement and the guest can enter the game world (decided 2026-12-01, story 6.2j); a locked achievement without a hint is greyed out without one.
@@ -456,6 +458,7 @@ Decided 2026-11-30 with the project owner (epic 6.2, story 6.2j). An achievement
 | ACH-04 | When a find in the game unlocks an achievement, a card "Erfolg freigeschaltet" with its picture and title appears after the pickup animation; it closes with a tap and links to the section "Erfolge" of the profile (added 2026-11-30, epic 6.2). | Should |
 | ACH-05 | ~~In "Erlebniswelt" the admin can change the title, text and hint of a set's achievement; the defaults are the set's label and icon from the package, with an empty text and hint (changed 2026-12-01, story 6.2j: no standard hint), the changes survive a new world package while the set's id stays, and they are audited (added 2026-11-30, epic 6.2). To be withdrawn by story 6.4d.2 (decided 2026-12-02): the texts move into the achievements editor, ACH-06.~~ (withdrawn 2026-12-02, story 6.4d.2: the texts moved into the achievements editor, ACH-06) | – |
 | ACH-06 | The admin manages the achievements on an admin page of their own, "Erfolge" (after "Erlebniswelt" in the admin navigation): creates, orders, edits and deletes them, each with a required uploaded icon (a PNG up to 128 × 128 pixels, kept as uploaded; decided 2026-12-02), title, text, hint and at most one trigger, picked from the triggers the platform offers (a complete collectible set or a completed quest, later more; "– kein Auslöser –" is allowed); a set or quest is the trigger of at most one achievement; an achievement whose trigger points to nothing, and one without a trigger, is marked ("Auslöser fehlt", "Kein Auslöser") and not shown to guests, and an achievement without a trigger is never unlocked; the guests' profile lists the unlocked achievements first, in the order they were unlocked, then the locked ones in the admin's order; changes are audited (added 2026-12-02, epic 6.4; the order changed 2026-12-06, story 6.4u, as built). (changed 2026-12-08, story 6.5f: the trigger is optional). | Should |
+| ACH-07 | A minigame can be the trigger of an achievement, with one of three targets: a variant completed, any variant completed, or all variants completed (a game without variants has one); it unlocks at the guest's first completion that fulfils the target (an attempt with `completed`, 4.4), also for completions stored before the achievement was made; a removed game, or a variant a new version dropped, is a trigger that points to nothing (added 2026-12-10, epic 7.1). | Should |
 
 ## 3.10 Quests
 
@@ -487,147 +490,282 @@ Decided 2026-12-02 with the project owner (epic 6.4). A quest is a series of sta
 
 # 4. Minigames and Central Result Management
 
-Minigames are a separate part of Zappaloo. They do not work in isolation; they communicate with the central platform.
+Minigames are a separate part of Zappaloo. They are small, standalone, single-player games that guests play for fun: a nice addition to the event, not its centre. They do not work in isolation; they report to the central platform, which stores their results and builds the leaderboards.
 
-## 4.1 Technical Implementation
+**Changed 2026-12-10 (refinement of epics 7 and 7.1, with the project owner).** Until then minigames were Phaser scenes that shipped with the platform code, and the first one was to be a couple quiz played at the party. Now:
 
-Minigames are implemented as separate Phaser scenes.
+- **Minigames are packages**, one per game, made in another project (the world project) and imported by the admin, like the world and the theme package. The platform is game-agnostic: the game decides what its objective is and when it is reached; the platform records what the game reports.
+- **The couple quiz is not part of the platform.** It is played with an external quiz tool (e.g. Kahoot) at the party. With it went the server-side quiz check (MG-08), the start by QR code (MG-13), the minigame panel of the event screen (SCR-01, SCR-05) and the quiz card of the start page (5.6).
+- **Attempts are unlimited.** A guest plays a game as often as they like; the best result counts.
+- **The contract for the world project** is the package format (4.1) and the platform SDK (4.3), each with its own version, described by documents and types attached to every release (4.8).
+- The first games planned by the world project are a **jigsaw puzzle** and a **2D side-scrolling downhill jump & run**. The format is checked against both (4.1, "Scoring" and "Variants").
+- **Games are different, and the format leaves the differences to the manifest:** how a score is read and ranked (`scoring`) and which difficulty levels, levels or stages a game has (`variants`). The platform reads these declarations; it never needs to understand a game's mechanics.
 
-Minigames ship with the platform: their code and their content (questions, tasks, levels) are part of the platform code and change only with a deployment. Each minigame is registered under a unique `minigameId`. In the game world, a minigame is started through a clickable object whose `minigameId` property names that minigame.
+The platform is built in two epics: **epic 7** (format, SDK, import, running, results) and **epic 7.1** (saved progress, leaderboards, the achievement trigger). The SDK of epic 7 already has the methods of epic 7.1 and reports them as not available (capabilities, 4.3), so neither the format version nor the SDK version changes with epic 7.1.
 
-When a minigame starts:
-1. The current game world is paused.
-2. The minigame is started as its own scene.
-3. Zappaloo provides the necessary data.
-4. The minigame runs independently of the main world movement.
-5. When it ends, the minigame is closed.
-6. The main world resumes at the previous position.
+## 4.1 Minigame Package (format version 1)
 
-This allows different minigames to be developed without changing the underlying game world.
+A minigame is one gzip-compressed tar archive (`tar.gz`). `manifest.json` stands at the root of the archive, without a wrapping folder, as in the world and the theme package. Every other file of the game is in folders the maker chooses.
 
-## 4.2 Data Exchange Between Zappaloo and Minigames
+```text
+manifest.json
+game/index.html          # the entrypoint (any path)
+game/main.js             # the game, with its engine bundled
+game/assets/…            # pictures, sounds, fonts, data
+preview/thumbnail.png    # optional
+docs/…                   # optional: credits, licences
+```
 
-Data exchange must work in both directions.
+**Manifest.** Exactly these fields; an unknown field is refused, like in the other packages.
 
-**Zappaloo passes to a minigame:**
-- User ID.
-- User name.
-- Avatar or relevant profile information.
-- Event ID and event information.
-- Minigame ID.
-- Existing results and progress, where relevant.
+```json
+{
+  "kind": "zappaloo-minigame",
+  "formatVersion": 1,
+  "id": "puzzle",
+  "name": "Hochzeitspuzzle",
+  "version": "1.0.0",
+  "description": "Setz das Bild des Brautpaars zusammen.",
+  "author": "Zappaloo World",
+  "entrypoint": "game/index.html",
+  "engine": { "name": "phaser", "version": "4.2.1", "runtime": "bundled" },
+  "sdkVersion": 1,
+  "scoring": { "type": "time", "ranking": "ascending" },
+  "plausibility": { "minDurationMs": 20000 },
+  "variantLabel": "Schwierigkeit",
+  "variants": [
+    { "id": "leicht", "name": "Leicht" },
+    { "id": "mittel", "name": "Mittel", "plausibility": { "minDurationMs": 60000 } },
+    { "id": "schwer", "name": "Schwer", "plausibility": { "minDurationMs": 120000 } }
+  ],
+  "presentation": { "thumbnail": "preview/thumbnail.png", "orientation": "any" },
+  "credits": "Musik: …"
+}
+```
 
-Only the data that the minigame actually needs is passed.
+| Field | Required | Rule |
+|---|---|---|
+| `kind` | yes | `zappaloo-minigame` |
+| `formatVersion` | yes | The version of this package format: `1`. A package of a version the platform does not read is refused, with a finding that names the version read. |
+| `id` | yes | The stable identity of the game: 1–40 characters, lower-case letters, digits and `-`, starting with a letter. Clickable objects and NPCs of the world name it in `minigameId` (14.2). A new version of a game keeps its `id`. |
+| `name` | yes | The display name, 1–40 characters. |
+| `version` | yes | The version of this release of the game, semantic versioning (`MAJOR.MINOR.PATCH`). Independent of the format version and the SDK version. |
+| `description` | yes | 1–200 characters. |
+| `author` | yes | 1–80 characters. |
+| `entrypoint` | yes | The path of the HTML file that starts the game, relative to the root; the file must exist. |
+| `engine` | yes | `name`: the engine, 1–40 characters of lower-case letters, digits and `-` (e.g. `phaser`, `plain`); `version`: its version, 1–40 characters, informational; `runtime`: `bundled`, the only value of format version 1. The game brings its engine in the package; the platform provides no engine. A runtime `platform` (an engine served by the platform) may come with a later format version. |
+| `sdkVersion` | yes | The major version of the platform SDK the game is written for: `1`. A package that names an SDK version the platform does not serve is refused. |
+| `scoring` | yes | How the platform reads and ranks the score of an attempt (see "Scoring"). |
+| `plausibility` | no | Bounds the server checks for every result (4.4): `minScore`, `maxScore` (numbers), `minDurationMs` (whole milliseconds). Each is optional. |
+| `variants` | no | The game's difficulty levels, levels or stages (see "Variants"): 1–20 entries, each with `id` (1–40 characters, lower-case letters, digits and `-`, starting with a letter, unique in the game), `name` (1–40 characters), optional `plausibility`, whose bounds replace those of the game for this variant, each bound on its own, and optional `requires`, the ids of the variants a guest must have completed before this one is unlocked (see "Variants"). The order of the list is the order in which the platform shows them. |
+| `variantLabel` | with `variants` | What the variants are called, 1–20 characters, e.g. `Schwierigkeit`, `Level` or `Etappe`; shown as the heading of the variants on the website and in the admin's list. Required when `variants` is given, refused without it. |
+| `presentation` | no | `thumbnail`: the path of a PNG, JPEG or WebP picture of the package, at most 512 × 512 pixels, shown in the admin's list and on the website's games page; `orientation`: `landscape`, `portrait` or `any` (default `any`). |
+| `credits` | no | Credits and licences as plain text, at most 2000 characters. |
 
-**A minigame passes to Zappaloo:**
-- Score.
-- Game result.
-- Time taken.
-- Number of attempts.
-- Answers and quiz results.
-- Collected items.
-- Progress.
-- Achievements.
-- Other minigame-specific results.
+**Scoring.** A game has one score, a number, of one of these types:
 
-The platform must not be limited to one particular minigame format. The result structure must therefore be sufficiently flexible.
+| `type` | Value of the score | `ranking` | Example |
+|---|---|---|---|
+| `points` | a whole number ≥ 0 | `descending` | jump & run: points collected |
+| `distance` | a number ≥ 0, in the `unit` the manifest names (e.g. `m`) | `descending` | jump & run: metres downhill |
+| `time` | whole milliseconds ≥ 0; the platform shows them as m:ss.cc | `ascending` | jigsaw puzzle: time to solve |
+| `moves` | a whole number ≥ 0 | `ascending` | jigsaw puzzle: pieces moved |
+| `completion` | none (the attempt has no score) | `none` | a riddle that is solved or not |
 
-## 4.3 Central Minigame API
+`scoring` has `type`, `ranking` (`descending`: higher is better, `ascending`: lower is better, `none`: no leaderboard) and, for `points` and `distance`, an optional `unit` of 1–10 characters shown after the value. `completion` requires `ranking` `none`, the other types require `ascending` or `descending`. Of the planned games, the jigsaw puzzle reports `time` (ascending) and the jump & run `points` or `distance` (descending). `scoring` is the same for all variants of a game.
 
-Communication goes through a central minigame API, i.e. a dedicated backend module.
+**Variants** (decided 2026-12-10). A game may have variants: difficulty levels (the jigsaw puzzle: Leicht, Mittel, Schwer), levels or stages (the jump & run). A game without `variants` has exactly one variant, which is not shown.
 
-This module is responsible for:
+- **One attempt is one variant.** The game names it in `start({ variant })`; the result's `completed`, its score and the plausibility check belong to that variant.
+- **Completion is per variant only.** A game with variants is never "completed" as a whole: the statistics, the website and the SDK show the completion of each variant (e.g. "Schwer: 12 Gäste"). An achievement can target one variant, any variant or all variants (ACH-07).
+- **Each variant has its own leaderboard** (4.6): times of an easy and a hard puzzle are not comparable.
+- **Stages played in a row** are one attempt each: the jump & run calls `finish` at the end of level 1 and `start({ variant: "level-2" })` for the next. "Completed level 3" is the completion of the variant `level-3`.
+- **Unlocking** (decided 2026-12-10). A variant with `requires` is locked for a guest until they have completed every variant it names; a variant without it is always open (the jigsaw's difficulty levels). The validator refuses an id that is not a variant of the game and a cycle. Unlocks are not stored: they follow from the stored completions, so they work without saved progress (from epic 7 on), and a new version with other `requires` applies at once to the completions already stored. `init()` tells the game per variant whether it is unlocked, so it builds its level menu from that; the server refuses `start()` of a locked variant (`locked`). In the mode `test` and in the game preview every variant is open (the preview can simulate locks). What happens inside a variant (checkpoints, a half-solved puzzle) stays the game's business, kept in its saved progress (4.5).
 
-- Providing the required user and event data.
-- Providing existing results and progress.
-- Accepting new results.
-- Validating submitted results on the server.
-- Storing results.
-- Computing personal bests.
-- Building highscore lists and leaderboards.
-- Making results available to other parts of the platform.
+  ```json
+  "variantLabel": "Level",
+  "variants": [
+    { "id": "level-1", "name": "Level 1" },
+    { "id": "level-2", "name": "Level 2", "requires": ["level-1"] },
+    { "id": "level-3", "name": "Level 3", "requires": ["level-2"] },
+    { "id": "bonus", "name": "Bonus", "requires": ["level-1", "level-2", "level-3"] }
+  ]
+  ```
+- **Resuming** (decided 2026-12-10). An attempt stays open when the game is closed, so a half-solved puzzle can be finished another day: `start({ variant, resume: true })` continues the guest's open attempt of that variant (or starts one when there is none). The guest has at most one open attempt per variant; `start()` without `resume` abandons it and starts a new one. The game reports the time it was actually played as its score, and the server's duration runs from the first start to `finish`, so it is never shorter and the plausibility check stays valid. The game keeps the state of the puzzle in its saved progress (4.5).
+- A new version of a game may add, remove or reorder variants. The results of a variant that the new version no longer has are kept, hidden, like those of a removed game, and count again when a later version brings the variant back with the same `id`.
 
-Minigames do not access the database directly. They communicate with the backend through the designated interfaces.
+**Files and limits.** The validator (MG-15) refuses a package unless:
 
-## 4.4 Central Highscore Management
+- The upload is a gzip-compressed tar archive of at most 20 MB, at most 50 MB unpacked, with at most 1000 files and folders, no file larger than 10 MB.
+- It holds only regular files and folders with relative paths: no links, no absolute paths, no `..`. Names consist of letters, digits, `.`, `_` and `-`, do not start with `.`, and are case-sensitive.
+- Every file has one of the types `.html`, `.js`, `.mjs`, `.css`, `.json`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.mp3`, `.woff2`, `.txt` and `.md`, and a PNG, JPEG, WebP or MP3 file is one by its content. Sound is MP3 only, because OGG does not play reliably in Safari on iOS.
+- `manifest.json` is valid against the format, the `entrypoint` and the `thumbnail` exist.
 
-Highscores are managed centrally by Zappaloo and not stored or computed separately by each minigame.
+It warns (and still imports) when the entrypoint does not load the SDK script (`sdk_script_missing`, see 4.3). Nothing of the package is executed during validation.
 
-Leaderboards can therefore be shown in several places:
+**Rules a game must follow** (part of the format document):
 
-- Directly inside a minigame.
-- As a leaderboard on the classic website.
-- On the event screen at the venue, updated live (5.4).
-- As an information panel in the game world.
-- As personal statistics of a user.
+- It runs in a sandboxed frame without an origin of its own (4.2): no cookies, no `localStorage`, `sessionStorage` or `IndexedDB` (they throw), no pop-ups, no navigation of the page, no `alert`. Progress is kept through the SDK (4.5).
+- It loads only files of its own package (relative URLs) and the SDK script; requests to any other address are blocked.
+- It is playable with touch on a smartphone and with mouse or keyboard on a computer, and fits any size of the frame (the platform gives it the whole screen).
+- It starts its sound only after a tap or click inside the game (iOS allows audio per frame only after a gesture in it).
+- It offers its own way to play again; the platform adds only its close button in a corner (4.2).
 
-Possible views:
-- Best results of an event.
-- Personal best.
-- Current rank of a player.
-- Top players of a minigame.
-- Number of attempts played.
-- Further statistics.
+## 4.2 Running a Minigame
 
-The platform should support multiple attempts per user. Both the best result and the individual attempts can be stored.
+A minigame is started from its clickable object or NPC in the game world (action `minigame`, 14.2) and, from epic 7.1, from the website's page "Spiele & Ranglisten" (4.6). Only an **active** game can be started (4.7); an object whose minigame is missing or inactive has no action (no indicator, no label, a tap does nothing).
 
-## 4.5 Result Storage
+- **Confirmation in the game world** (decided 2026-12-10): a tap on a minigame's object or NPC (or Enter, or the arrival at it) does not start the game at once. A dialogue in the style of the game's boxes shows the game's thumbnail, name and description with the buttons "Spielen" and "Abbrechen"; while it is open the player's figure waits. "Abbrechen", Escape or a tap beside the dialogue closes it and the guest stays in the world, which is untouched. Only "Spielen" tears the world down and opens the game. A game can take a while to load, and a misclick happens quickly in the world. On the website, "Jetzt spielen" starts the game without this dialogue, since the button already says what it does.
+- **Full screen.** The game opens in an overlay over the whole screen, in an `iframe` with its entrypoint. The platform puts a close button in a corner, which is there from the first moment, so the guest can abort while the game is still loading; closing then returns to the world (or the page) as after a game. When the game's `orientation` does not fit the phone's (e.g. a landscape game on an upright phone), the overlay asks the guest to turn the phone (iOS cannot lock the orientation).
+- **The world is torn down** (decided 2026-12-10, as a precaution for the memory of phones): when a minigame starts from the game world, the app remembers the map, the position and the direction of the player and destroys the game world, sound included. When the minigame closes, the world is loaded again (with its loading animation) and the player stands on the same map, at the same position, facing the same way. The position is kept in the tab's `sessionStorage` too, so a reload of the page during a minigame returns there. When the map no longer exists (a new world package was imported meanwhile), the usual entry applies (14.4). The world's state comes from the server as on every load: finds, quests, NPCs, guests.
+- **From the website** the game opens the same way, and closing it returns to the page (mock decision 28).
+- **Isolation.** The `iframe` has `sandbox="allow-scripts"` and no `allow-same-origin`, so the game runs without an origin: it has no access to the platform's cookies, session, storage, API or page. It talks to the platform only through the SDK (4.3). The game's files are served without sign-in (like the theme's fonts; they hold nothing private) at `/minigames/<id>/<import id>/<path>`, with `Access-Control-Allow-Origin: *` (a frame without an origin loads them cross-origin) and, on the HTML files, a Content Security Policy that allows scripts, styles, pictures, sound, fonts, workers and requests only from the game's own folder, the SDK and `blob:`/`data:` URLs. The exact headers are decided in story 7c.
+- **Pause.** While the app is hidden (another app, the lock screen) the SDK tells the game to pause, and to resume when it is back (4.3). A game that keeps progress saves it on `pause`, because iOS may end a hidden tab without warning.
+- **Closing.** When the guest closes the game (or the game calls `exit()`), the SDK sends `closing`; the platform waits until the game's SDK calls of the next 2 seconds are answered (e.g. its last `saveProgress`), at most 5 seconds, and then removes the frame. An open attempt stays open (4.4).
 
-A result record must contain at least:
+## 4.3 Platform SDK (version 1)
 
-| Field | Description |
-|---|---|
-| `eventId` | Associated event |
-| `userId` | Player |
-| `minigameId` | Associated minigame |
-| `score` | Score achieved |
-| `duration` | Play time |
-| `resultData` | Further results and metadata |
-| `createdAt` | Time of storage |
+The platform supplies the SDK; a game does not bundle a copy of it. The game's entrypoint loads it with a fixed address:
 
-The structure can be extended with further fields if needed.
+```html
+<script src="/minigame-sdk/1/sdk.js"></script>
+```
 
-The data must be structured so that different minigames can store their own results without a separate database structure per minigame.
+The game preview serves its mock host's SDK at the same address, so one package runs unchanged in the platform and in the preview (MG-20). The script defines `window.zappaloo`. Its TypeScript types (`zappaloo-minigame-sdk.v1.d.ts`) are attached to every release (4.8).
 
-## 4.6 Security and Tamper Protection
+**Methods** (every method returns a promise; illustrative types, the SDK document is binding):
 
-Submitted results must not be accepted blindly as correct.
+```typescript
+interface ZappalooSdk {
+  /** Call once when the game has loaded. */
+  init(): Promise<Session>;
+  /** Starts an attempt of a variant (required when the manifest has variants), or with resume continues the open one. */
+  start(options?: { variant?: string; resume?: boolean }): Promise<{ attemptId: string; resumed: boolean }>;
+  /** Ends the current attempt (the one the last start() gave) with its result. */
+  finish(result: { completed: boolean; score?: number; data?: unknown }): Promise<FinishResult>;
+  /** Replaces the guest's saved progress of this game (≤ 64 KB of JSON). */
+  saveProgress(data: unknown): Promise<{ saved: boolean }>;
+  /** The leaderboard of a variant (required when the manifest has variants), or null where there is none. */
+  getLeaderboard(options?: { variant?: string; limit?: number }): Promise<Leaderboard | null>;
+  /** Asks the platform to close the game. */
+  exit(): void;
+  /** "pause" when the app is hidden, "resume" when it is back, "closing" before the platform removes the game. */
+  on(event: "pause" | "resume" | "closing", listener: () => void): void;
+}
 
-The backend must check at least:
-- Is the user authenticated?
-- Does the user belong to the event?
-- Is the minigame accessible to this user?
-- Is the submitted minigame ID valid?
-- Are score, duration and results plausible?
-- Is the submission allowed for this attempt?
+interface Session {
+  sdkVersion: 1;
+  mode: "play" | "test" | "preview";
+  player: { name: string };
+  game: { id: string; version: string };
+  /** One entry per variant; a game without variants has one entry with the variant id "". */
+  stats: {
+    variant: string;
+    unlocked: boolean;
+    openAttempt: boolean;
+    attempts: number;
+    best: number | null;
+    completed: boolean;
+  }[];
+  progress: { data: unknown; savedByVersion: string } | null;
+  capabilities: { progress: boolean; leaderboard: boolean };
+}
 
-Protection is proportionate to a private event:
+interface FinishResult { best: number | null; newBest: boolean; completed: boolean }
 
-- Every attempt starts with a server-issued attempt ID; a result is accepted only for an open attempt of the same user.
-- Each minigame defines a plausibility profile, e.g. maximum score and minimum duration, which the server checks.
-- For quizzes, answers are checked on the server and the correct answers are never sent to the client.
+interface Leaderboard {
+  entries: { rank: number; name: string; score: number; me: boolean }[];
+  me: { rank: number; score: number } | null;
+}
+```
 
-## 4.7 Playing During the Event
+- **Data passed to the game** (MG-02): the player's display name (as on their figure's name tag), the game's id and version, the mode, the guest's own statistics of this game per variant (unlocked, an open attempt to resume, attempts, personal best, completed once), their saved progress and the capabilities. Nothing else: no user or event id, no email, no figure.
+- **Attempts.** `start()` gets a server-issued attempt id (4.4); a game with variants names the variant, a game without none (`invalid` otherwise). `finish()` ends it with one result: `completed` (the game's objective was reached), `score` as `scoring` declares (left out for `completion`) and optional game-specific `data` of at most 4 KB of JSON. To play again without leaving the game, it calls `start()` again; an attempt that was started and not finished is then closed as **abandoned** (counted as played, without a result). With `resume: true` the open attempt of the variant is continued instead (4.1, "Resuming"). Completion and score are one call, so a completion cannot be stored without its score or the other way round.
+- **Capabilities.** `capabilities.progress` and `capabilities.leaderboard` say whether the platform keeps progress and shows leaderboards. They are `false` until epic 7.1, and `leaderboard` is always `false` for a game with `ranking` `none`. While one is `false`, `saveProgress` answers `{ saved: false }`, `getLeaderboard` answers `null` and `progress` is `null`; the game must work without them (the puzzle starts a fresh picture, the jump & run starts at its first stage).
+- **Modes.** `play`: a guest plays and everything is stored. `test`: the admin's test play (MG-22): the same calls, nothing is stored, the answers are made up from the call. `preview`: the game preview's mock host (MG-20).
+- **Errors.** A promise rejects with an error whose `code` is one of `no_host` (no platform answered within 10 s of `init`), `offline` (the platform could not reach the server, after retries), `not_started` (`finish` without an open attempt), `invalid` (the result does not match the manifest or the limits), `implausible` (outside the plausibility bounds; the attempt is closed without a result), `locked` (the variant is not unlocked for the guest), `unavailable` (the game was switched off or removed meanwhile) and `internal`. The host retries a request that failed for the network three times within about 10 s before it answers `offline`; `finish` is idempotent per attempt, so the game may call it again with the same result after `offline`.
+- **Protocol.** The SDK script and the host (the app around the frame) talk through `postMessage`: on load the SDK sends a greeting to its parent, the host answers with a `MessagePort`, and every call is a request with an id and its answer over that port, each message carrying the protocol version. The host accepts messages only from its own frame. The SDK document describes the messages; games use the methods, not the messages.
+- **Versions.** The SDK has a major version, `sdkVersion` in the manifest. A change that breaks games raises it; the platform then serves the new major version at a new address and keeps the old one as long as it reads packages that name it. New optional methods or fields do not raise it.
 
-Minigames gain most value when many guests play at the same time in the same room, e.g. the couple quiz during the party. Guests then play on their smartphones. During the party they won't walk through the game world to find the portal, so a minigame can also be started directly from a website page or a QR code.
+## 4.4 Attempts, Results and Tamper Protection
 
-## 4.8 Requirements
+Results are not accepted blindly. Protection is proportionate to a private event and to games that are a pastime (MG-07, MG-08):
+
+- **Attempts.** `start()` asks the server for an attempt (`POST /api/minigames/<id>/attempts`); the server stores it with the guest, the game, the variant, the game's version and the time, and answers its id. A guest has at most one open attempt per game and variant; `start()` without `resume` closes the open one as abandoned, and with `resume` continues it. Closing the game leaves an attempt open; it has no expiry, and the statistics count it as played. The server refuses the start of a variant that is locked for the guest (`locked`, 4.1).
+- **Results.** `finish()` sends the result for the attempt. The server accepts it only for an open attempt of the same guest and game, once; it measures the **duration** itself, from the start to the result, and does not take it from the game. It checks the result against the manifest (score type, `completed` for `completion`, the size of `data`) and the `plausibility` bounds of the attempt's variant (those of the game where the variant has none); a result outside them is refused (`implausible`) and the attempt closed without a result.
+- **Checks on every call** (ACS-07): the guest is signed in, belongs to the event, has guest access to the game world (MAP-19), the feature `minigames` is on (CFG-03), the game exists and is active.
+- **Storage.** One generic table for every game: an attempt row holds `eventId`, `userId`, `minigameId`, the variant, the game's version, the start, and once finished `score`, `duration`, `completed`, `resultData` and `createdAt` (the time of the result) (MG-05). Abandoned attempts keep their start only. Attempts and saved progress are minigame results in the sense of DATA-02 and SEC-08.
+- **First completion.** The first attempt of a guest with `completed` = true in a variant is that variant's completion for that guest; completions are the triggers of the achievements of epic 7.1 (ACH-07). Completions are stored from epic 7 on, so the achievement counts them too.
+
+## 4.5 Saved Progress (epic 7.1)
+
+A game can keep one value per guest: the stage reached, unlocked levels, a half-solved puzzle, settings. A game without an origin has no storage of its own, so the platform keeps it.
+
+- `saveProgress(data)` replaces the guest's progress of this game with `data`, at most 64 KB of JSON (enough for a puzzle of several hundred pieces in each difficulty level; changed 2026-12-10, it was 16 KB). It is one value per game: a game with variants keeps the state of each in it. `init()` returns it with the version of the game that saved it.
+- Progress is kept when a new version of the game is imported; the game decides whether to read, migrate or ignore what an older version saved (decided 2026-12-10). It is kept, hidden, when the game is removed, and is there again when the same `id` is imported again.
+- Progress is not a result: it does not count for leaderboards, and the platform does not read it.
+
+## 4.6 Highscores and Leaderboards (epic 7.1)
+
+Highscores are managed centrally by Zappaloo, not by each game (MG-09).
+
+- **Ranking.** Every variant has its own leaderboard (a game without variants has one). Each guest's best result in the variant counts, by the game's `ranking`: of the attempts with a score, the highest (`descending`) or the lowest (`ascending`); a tie is ranked by the earlier result. A game with `ranking` `none` has no leaderboard; the platform counts who completed each variant.
+- **In the game.** `getLeaderboard({ variant })` gives the top entries of the variant (default 10, at most 50) and the guest's own rank and best; `finish()` answers the personal best and whether this was a new one, so the game can show both on its end screen.
+- **On the website.** The page "Spiele & Ranglisten" (mock `highscores`) lists the active games; each has its leaderboard (a game with variants one per variant, chosen with chips under its `variantLabel`) with the guest's own row highlighted, the guest's personal best and number of attempts, and "Jetzt spielen", which starts the game full screen without the game world; closing it returns to the page (MG-13, WEB-05).
+- There is no leaderboard on the event screen and no information panel in the game world (decided 2026-12-10). Leaderboards are read when they are shown, not live.
+
+## 4.7 Importer and Overview ("Minispiele")
+
+The admin page **"Minispiele"** (admins only) is richer than the importers of the world and the theme, because an event has several games:
+
+- **Import.** The admin uploads a package; the validator checks it (MG-15) and lists every finding of a refused package, as for the other packages. A package with a new `id` adds a game, which is **inactive** until the admin switches it on. A package with the `id` of an imported game replaces it (any version, also an older one): its results, progress and switch stay. The files of the replaced version are removed after the database has committed the import.
+- **The list** of all imported games, each with its thumbnail, name, id, version, description, author, engine, scoring (type and ranking), its variants under their `variantLabel`, the time of the import and the size of the package, its statistics (guests who played, attempts, and guests who completed each variant), the world's objects and NPCs that name it in `minigameId`, and the warnings of its import.
+- **"Aktiv" switch** per game. An inactive game is not on the website's games page, its objects in the world have no action, and the server refuses its start; its results stay and count again when it is switched on.
+- **"Testen"** opens a game, also an inactive one, in the same overlay with the real SDK in the mode `test`: nothing is stored (MG-22).
+- **Removing** a game removes its package after a confirmation; its results and progress are kept, hidden, and are there again when a package with the same `id` is imported.
+- **In "Erlebniswelt"** the admin can now assign the action `minigame` to a clickable object or NPC, with any imported game (14.4, MAP-15); a preset `minigame` whose game is not imported stays a warning (MAP-08).
+- Imports, the switch and removals are audited (`minigame.import`, `minigame.enable`, `minigame.disable`, `minigame.remove`) and appear on the card "Zuletzt".
+
+## 4.8 The Contract for the World Project
+
+The minigames are made in the world project. Like the world package (19.7, "Checking a package outside the platform"), every release of the platform attaches the contract as single files, so the world project pins the version it targets:
+
+- **The format document** `minigame-v1.md` (layout, limits, manifest fields, scoring, the rules a game must follow) and the **JSON Schema** `minigame-manifest.v1.schema.json`, both generated from the platform's own definition in `shared/` by `npm run schemas`; a test fails when the committed schema differs from what the platform checks.
+- **The SDK document** `minigame-sdk-v1.md` (methods, modes, capabilities, errors, retries, the protocol, the sandbox and the CSP a game lives in) and the **types** `zappaloo-minigame-sdk.v1.d.ts`.
+- **`zappaloo validate <file>`** checks a minigame package with the platform's whole validator; it tells minigame, world and theme packages apart by `kind` in `manifest.json`.
+- **The game preview** (`game-preview/`) runs a local minigame package (a path that it watches, or an upload) in the same sandboxed frame with the real SDK script and a mock host: it shows the validator's findings and every SDK call with its answer, lets the developer set the player's name and switch the capabilities on and off, and keeps progress and a made-up leaderboard for the session.
+
+The repository builds a small test minigame package for its own tests (`npm run build:test-minigame`); it is not attached to a release.
+
+## 4.9 Requirements
 
 | ID | Requirement | Prio |
 |---|---|---|
-| MG-01 | Minigames run as separate Phaser scenes; the game world is paused when a minigame starts and resumes at the previous position when it ends. | Must |
-| MG-02 | The platform passes to a minigame only the data it needs, from: user ID, user name, avatar/profile info, event ID and info, minigame ID, and existing results/progress. | Must |
-| MG-03 | A minigame submits its results through the central minigame API; the result structure is flexible (score, result, duration, attempts, answers, items, progress, achievements, minigame-specific data). | Must |
-| MG-04 | Minigames never access the database directly; all reads and writes go through backend interfaces. | Must |
-| MG-05 | Each result record contains at least `eventId`, `userId`, `minigameId`, `score`, `duration`, `resultData` and `createdAt`; all minigames share one generic storage structure. | Must |
-| MG-06 | Multiple attempts per user are supported; individual attempts are stored and the personal best is derived from them. | Must |
+| MG-01 | A minigame runs full screen in a sandboxed frame over the game world or the website; when it starts from the game world, the world is torn down, and when it closes the world is loaded again with the player on the same map, at the same position and facing the same way, also after a reload of the page during the minigame (changed 2026-12-10, epic 7: minigames were Phaser scenes and the world was paused). | Must |
+| MG-02 | Through the SDK the platform passes to a minigame only the player's display name, the game's id and version, the mode, the guest's statistics of this game per variant (attempts, personal best, completed), their saved progress and the capabilities (changed 2026-12-10, epic 7). | Must |
+| MG-03 | A minigame reports each attempt through the SDK to the central minigame API: a start, then one result with `completed`, a score as its manifest's `scoring` declares, and optional game-specific data of at most 4 KB of JSON (changed 2026-12-10, epic 7). | Must |
+| MG-04 | Minigames never access the database, the platform's API, its cookies or its storage: they run in a frame sandboxed without an origin and talk to the platform only through the SDK (changed 2026-12-10, epic 7). | Must |
+| MG-05 | Each result record contains at least `eventId`, `userId`, `minigameId`, `score`, `duration`, `resultData` and `createdAt`; all minigames share one generic storage structure; the duration is measured by the server (changed 2026-12-10: the duration). | Must |
+| MG-06 | A guest can play a minigame any number of times and restart it without leaving it (a new start closes an attempt still open as abandoned); an attempt stays open when the game is closed and can be resumed later, at most one open attempt per variant; every attempt is stored and the personal best is derived from them (changed 2026-12-10, epic 7: unlimited attempts, restart, resume). | Must |
 | MG-07 | The server rejects a result submission unless the user is authenticated, belongs to the event, may access the minigame, the minigame ID is valid, score/duration/results are plausible, and the submission is allowed for this attempt. | Must |
-| MG-08 | Each attempt starts with a server-issued attempt ID and a result is accepted only for an open attempt of the same user; the server checks each minigame's plausibility profile (e.g. maximum score, minimum duration); quiz answers are checked on the server and correct answers are never sent to the client. | Must |
-| MG-09 | Highscores are managed centrally: best results of the event, personal best, current rank, top players per minigame and number of attempts. | Must |
-| MG-10 | Leaderboards can be shown inside a minigame, on the website, as an information panel in the game world, and as personal statistics. | Should |
-| MG-11 | Minigames, including their content, ship with the platform code and are registered under a unique `minigameId`; clickable objects reference a minigame by its `minigameId`. | Must |
-| MG-12 | Minigames are playable on smartphones with touch input. | Should |
-| MG-13 | A minigame can be started directly from a website page or a QR code, without walking to its object in the game world. | Should |
+| MG-08 | Each attempt starts with a server-issued attempt ID and a result is accepted only once, for an open attempt of the same user and game; the server checks the plausibility bounds of the game's manifest (minimum and maximum score, minimum duration) (changed 2026-12-10, epic 7: the couple quiz is not part of the platform, so the server-side quiz check is dropped). | Must |
+| MG-09 | Highscores are managed centrally: best results of the event, personal best, current rank, top players per minigame and variant, and number of attempts; every variant has its own leaderboard, each guest's best result in it counts by the game's ranking, and a tie goes to the earlier result (changed 2026-12-10: the ranking rule and the variants). | Must |
+| MG-10 | Leaderboards are shown inside a minigame (through the SDK) and on the website's page "Spiele & Ranglisten" (changed 2026-12-10, epic 7.1: not on the event screen, not as a panel in the game world). | Should |
+| MG-11 | Minigames are imported as packages, one per game, identified by the `id` of their manifest; clickable objects and NPCs reference a minigame by its `minigameId` (changed 2026-12-10, epic 7: minigames shipped with the platform code). | Must |
+| MG-12 | On a smartphone a minigame fills the screen, and the overlay asks to turn the phone when the game's orientation does not fit; the format requires games to be playable with touch (changed 2026-12-10, epic 7). | Should |
+| MG-13 | A minigame can be started from the website's page "Spiele & Ranglisten" without the game world; closing it returns to the page (changed 2026-12-10, epic 7.1: no start by QR code). | Should |
+| MG-14 | A minigame package is a `tar.gz` with `manifest.json` at its root (`kind` `zappaloo-minigame`, a format version, `id`, `name`, `version`, `description`, `author`, `entrypoint`, `engine` with the runtime `bundled`, `sdkVersion`, `scoring`, optional `plausibility`, `variants` with `variantLabel`, `presentation` and `credits`) and the files of the game with its engine; a package of a format or SDK version the platform does not read is refused (added 2026-12-10, epic 7). | Must |
+| MG-15 | A validator checks the whole minigame package without executing it (archive, sizes, paths, links, file types and contents, the manifest, the entrypoint and the thumbnail) and refuses an invalid one with all its findings; an entrypoint that does not load the SDK is a warning (added 2026-12-10, epic 7). | Must |
+| MG-16 | The format document and the JSON Schema of the manifest, generated from the platform's definition and kept equal to its checks by a test, and the SDK document and its TypeScript types are attached to every release; `zappaloo validate` checks a minigame package (added 2026-12-10, epic 7). | Must |
+| MG-17 | The admin imports minigame packages on the page "Minispiele": a new `id` adds a game, a known `id` replaces its version and keeps its results, progress and switch; the page lists every imported game with its metadata, thumbnail, statistics, the world's objects that name it and its import warnings; a game can be removed, its results and progress kept hidden until the same `id` is imported again; imports, switches and removals are audited (added 2026-12-10, epic 7). | Must |
+| MG-18 | A minigame's files are served only from its own folder of the imported package, with headers that let a frame without an origin load them, and with a Content Security Policy that allows the game nothing but its own files, the SDK, `blob:` and `data:` (added 2026-12-10, epic 7). | Must |
+| MG-19 | The platform serves the SDK version 1 at `/minigame-sdk/1/sdk.js`: `init`, `start`, `finish`, `saveProgress`, `getLeaderboard`, `exit` and the events `pause`, `resume` and `closing` (the platform waits for the game's last calls before it removes the frame), with the modes, capabilities, error codes and retries of 4.3, over a versioned message protocol between the frame and the app (added 2026-12-10, epic 7). | Must |
+| MG-20 | The game preview runs a local minigame package (watched for changes) or an uploaded one in the sandboxed frame with the real SDK and a mock host that shows the validator's findings and every SDK call, sets the player's name and the capabilities, and keeps progress and a made-up leaderboard for the session (added 2026-12-10, epic 7). | Should |
+| MG-21 | Each imported minigame has an "Aktiv" switch, off for a newly imported game and kept when a new version is imported; an inactive game is not offered on the website, its objects in the world have no action, and the server refuses its start; its results stay (added 2026-12-10, epic 7). | Must |
+| MG-22 | The admin can play any imported minigame, also an inactive one, from "Minispiele" in the mode `test`, in which nothing is stored (added 2026-12-10, epic 7). | Should |
+| MG-23 | A minigame can save one progress value per guest (at most 64 KB of JSON) and receives it at `init` with the version that saved it; progress is kept when a new version is imported, does not count for leaderboards, and the capability `progress` is on (added 2026-12-10, epic 7.1). | Should |
+| MG-24 | Before a minigame starts from the game world, a confirmation dialogue shows the game's thumbnail, name and description with "Spielen" and "Abbrechen"; aborting (also with Escape or a tap beside it) leaves the world untouched, and only "Spielen" tears the world down; the overlay's close button works from the first moment, also while the game is loading (added 2026-12-10, epic 7). | Must |
+| MG-25 | A minigame can declare variants (difficulty levels, levels or stages) with their own plausibility bounds; each attempt belongs to one variant, and completion and the personal best are kept per variant, never for the game as a whole; the results of a variant that a new version drops are kept hidden until a version brings it back; a variant can require other variants to be completed first, which the server enforces and `init` reports (added 2026-12-10, epic 7). | Must |
 
 ---
 
@@ -677,7 +815,7 @@ The UI is in German. Translation is planned from the start: all UI strings are e
 The event screen is a full-screen page for a projector or TV at the venue. It needs no interaction and rotates between panels:
 
 - **Photo wall:** newly approved snapshots, with their caption if any, appear within seconds of approval. In between, a slideshow of recent snapshots runs. Keepsakes are not shown on the wall.
-- **Minigame leaderboards:** e.g. the couple quiz, updated live while guests play.
+- ~~**Minigame leaderboards:** e.g. the couple quiz, updated live while guests play.~~ (removed 2026-12-10, refinement of epic 7: the couple quiz is not part of the platform, and the minigames' leaderboards are shown in the games and on the website only, 4.6)
 - **Treasure hunt ranking.**
 
 The admin chooses the active panels and the rotation interval. Only approved content appears on the screen (see 13.7).
@@ -705,7 +843,7 @@ The start page has a fixed layout. The hosts edit its content, not its arrangeme
 - **Countdown font.** The number uses the theme's `display` font (19.7). Without one it uses the heading font. The card is calm like the rest of the website and does not take the pixel style of the game world.
 - **RSVP card.** The guest's answer with its status and "Ansehen oder ändern".
 - **Shortcuts.** At most four buttons: "Programm" and the first three pages visible in "Mehr", in the admin's order. They are not picked separately.
-- **On an event day**, every calendar day (in the event's time zone) that has an activity, also each day of a programme over several days (changed 2026-11-18): "now / next" on top (5.5, WEB-07), then the cards of the features that exist (seat, snapshot upload, quiz, each with its stage), then the shortcuts. The hero image, the welcome text, the countdown and the RSVP card are not shown. The welcome text and the pages stay reachable through "Mehr".
+- **On an event day**, every calendar day (in the event's time zone) that has an activity, also each day of a programme over several days (changed 2026-11-18): "now / next" on top (5.5, WEB-07), then the cards of the features that exist (seat, snapshot upload, each with its stage; the quiz card was dropped on 2026-12-10 with the couple quiz, 4), then the shortcuts. The hero image, the welcome text, the countdown and the RSVP card are not shown. The welcome text and the pages stay reachable through "Mehr".
 - **"Erlebniswelt betreten"** below the welcome text comes with the game world (stage 5, GAME-12).
 
 ## 5.7 Requirements
@@ -731,11 +869,11 @@ The start page has a fixed layout. The hosts edit its content, not its arrangeme
 | LANG-01 | All UI strings are externalised through an i18n framework; German is the default and initially only UI language. | Must |
 | LANG-02 | Every content item (pages, dialogues, NPC texts, information objects) is stored with a language key; initially only German (`de`) is maintained. | Must |
 | LANG-03 | The RSVP is called "Anmeldung" in the interface, the emails and the default texts; signing in and out is "Einloggen" / "Ausloggen", so that no word means two things. Texts an admin has edited are not changed (added 2026-11-18, epic 5.4). | Must |
-| SCR-01 | A full-screen event screen rotates between the active panels (photo wall, minigame leaderboards, treasure hunt ranking) without user interaction; the admin chooses the panels and the rotation interval. | Must |
+| SCR-01 | A full-screen event screen rotates between the active panels (photo wall, treasure hunt ranking) without user interaction; the admin chooses the panels and the rotation interval (changed 2026-12-10, refinement of epic 7: no minigame leaderboards). | Must |
 | SCR-02 | The photo wall shows an approved snapshot (with its caption, if any) within a configurable time after approval (default 10 seconds) and otherwise a slideshow of recent approved snapshots; keepsakes are not shown on the wall. | Must |
 | SCR-03 | ~~The admin sets whether photos appear on the photo wall immediately after upload or only after approval.~~ (withdrawn: everything on the screen is moderated, see MOD-01) | – |
 | SCR-04 | The event screen is opened through a read-only screen link created by the admin; the link grants access to nothing but the event screen and can be revoked. | Must |
-| SCR-05 | Minigame leaderboards on the event screen update live while guests play. | Should |
+| SCR-05 | ~~Minigame leaderboards on the event screen update live while guests play.~~ (withdrawn 2026-12-10, refinement of epic 7: the couple quiz is played with an external tool, and the minigames have no panel on the event screen, 4.6) | – |
 | SCR-06 | ~~The event screen can show approved guestbook entries as a panel.~~ (withdrawn: merged into the wall, see SCR-01, PHO-15) | – |
 | SCR-07 | Per screen link, the admin can choose an upload link; the event screen then shows its QR code in the bottom-right corner over every panel for 15 seconds every 2 minutes; without a chosen link no QR code is shown. | Should |
 
@@ -801,7 +939,7 @@ Everything a guest reads on the website is edited in the admin area "Inhalte" an
 - **Portrait library** (CNT-11, story 6.4g, decided 2026-12-02 with the project owner). The portraits of the dialogues are kept once, as places are (CNT-07), in the admin view "Erlebniswelt", tab "Porträts" (after "Dialoge"). A portrait has a name (1–60 characters) and a picture (the checks of CNT-08); a dialogue picks one or none in its editor and does not upload there (decided 2026-12-02: pick only), so one portrait serves several dialogues and can be reassigned. *Implementation:* the table `portraits` (migration `0047`: autoincrement id, event, name, the picture as a BLOB with its media type, the time of the last change, which is the picture's version) and `dialogues.portrait_id` (null: none). The migration makes one portrait per distinct picture of each event (identical bytes and media type are one picture), named after the figure name of the first dialogue (by id) that has it, points the dialogues to it and drops the dialogues' picture columns. API (admins): `GET /api/admin/portraits` (id, name, version, and the dialogues that use it, `usedBy`), `POST /api/admin/portraits?name=` (the image as the body, `201`), `PUT /api/admin/portraits/:id` (the name), `PUT /api/admin/portraits/:id/picture` (the image as the body; `413 portrait_too_large`, `415 portrait_type`, `422 portrait_invalid`, as the upload), `DELETE /api/admin/portraits/:id` (`409 portrait_in_use` names the dialogues, as for places); for signed-in users with world access: `GET /api/portraits/:id/picture?v=`, kept by the browser for a year since a new picture is a new address (the version). Audited as `portrait.create`, `portrait.update`, `portrait.picture` and `portrait.delete` with ids only (never names). The game reads the portrait's id and version from the dialogue (`GET /api/dialogues/:id`) and `GET /api/world` names its address for NPCs, so a replaced picture shows at the next load of the game.
 - **Typing dialogue text** (CNT-10, decided 2026-11-20 with the project owner, epic 6.1 story 6.1o): the Markdown of a page is rendered whole, so the box keeps its final size, then the text of its nodes is cut back and handed out at 40 characters per second (`TypedText`). Formatting is therefore there from the first character; pictures in a line are shown at once. A tap, Enter or Space while a page types completes it (the box says `data-typing`, so a test waits for the end of the typing); the arrow `>` (`.dialogue-next`) takes the place of the hint "Tippen für weiter", which stays in the box as hidden text for screen readers, and bounces sideways with a `transform` animation. The counter "n / m" stays. With `prefers-reduced-motion: reduce` the page is complete at once and the arrow does not move. The box has no cross (changed 2026-11-20: a guest should not be able to skip a dialogue with one tap; Escape still closes it on a keyboard, and the error box, shown when a dialogue cannot be loaded, has a close button). The portrait is centred vertically in the box. The preview of a dialogue in the admin keeps the static box.
 - **Program items** are the schedule (5.5). They stay in Einstellungen and are not edited in Inhalte.
-- **Outside the content base.** The waiting-page texts, the privacy notice and the footer line stay in Einstellungen with their own storage (UX decision 54). Albums (stage 9), treasure hunt items (stage 10) and quiz content (stage 7) are edited with their features.
+- **Outside the content base.** The waiting-page texts, the privacy notice and the footer line stay in Einstellungen with their own storage (UX decision 54). Albums (stage 9) and treasure hunt items (stage 10) are edited with their features; minigames are packages (stage 7, section 4).
 - **Access.** Pages carry no access conditions in stage 4. Every signed-in user reads every page once the platform is open. The switch "In «Mehr» sichtbar" only decides whether a page is listed. A hidden page is still reached by its address, for example from a game object. The admin page for manual releases therefore waits for the first feature that stores access conditions, the treasure hunt (HUNT-05, stage 10; decided 2026-11-14).
 - **Audit.** Changes of pages, places and images are audited with ids only and appear on the card "Zuletzt" (DATA-05).
 
@@ -1755,7 +1893,7 @@ The admin dashboard contains a world importer (decided 2026-11-13, replaces the 
 - the door scene of the waiting page (10.4, ACS-12),
 - the figures of the avatar editor (7.3).
 
-Dialogues and NPC texts are not in the package. They are content, edited by admins in the admin view "Erlebniswelt" (6.2, 14.4 below). Minigames, albums, treasure hunt items and quiz content are separate too.
+Dialogues and NPC texts are not in the package. They are content, edited by admins in the admin view "Erlebniswelt" (6.2, 14.4 below). Minigames (packages of their own, section 4), albums and treasure hunt items are separate too.
 
 The importer brings a package into the running platform:
 
@@ -2312,7 +2450,7 @@ A microservice architecture and Kubernetes are not planned for the first version
 
 ## 17.1 Live Updates
 
-There is no multiplayer server. A few views need live updates from the server: the event screen, the moderation view and the minigame leaderboards. They receive them through **Server-Sent Events (SSE)**: a one-way stream from server to browser over plain HTTPS, which reconnects automatically. Browsers send data through the normal API.
+There is no multiplayer server. A few views need live updates from the server: the event screen and the moderation view (the minigame leaderboards are read when shown, not live, since 2026-12-10, 4.6). They receive them through **Server-Sent Events (SSE)**: a one-way stream from server to browser over plain HTTPS, which reconnects automatically. Browsers send data through the normal API.
 
 `GET /api/events/ping` sends a few heartbeat events and ends. It exists so that the deployment test can check that events pass through Caddy one by one, without buffering (OPS-02), before the first real live view is built.
 
@@ -2453,7 +2591,7 @@ An event is shaped through four channels. Each thing belongs to exactly one of t
 | **Admin area** (database) | Name, time zone, language, feature switches and settings, program items (they are the schedule), menus, RSVP rules, waiting-page texts, privacy notice, footer line, guest groups, invitations. Content (6.2): pages with uploaded images, places, dialogues and NPC texts. The actions of the clickable objects ("Erlebniswelt", 14.4). | Edited in the browser, live at once. |
 | **Theme package** (19.7) | App icons, `theme.json` (colours, fonts), font files. | An admin imports a whole package. A validator accepts or refuses it as a whole. The admin can return to the default theme. |
 | **World package** (14.4, stage 5) | Maps, tilesets, objects, the door scene, the figures of the avatar editor. | An admin imports a whole package. It replaces the whole world. |
-| **Feature data** | Minigames and quiz content, albums, treasure hunt items. | Managed with their features (stages 7, 9 and 10). Minigames ship with the platform (MG-11). |
+| **Feature data** | Minigames, albums, treasure hunt items. | Managed with their features (stages 7, 9 and 10). Minigames are imported packages (MG-11, changed 2026-12-10). |
 
 - Both packages are `tar.gz` files with a defined layout and a format version. Only whole packages are imported, never single files.
 - The two packages are separate because the game world must match in art style across all its parts, and the website theme changes independently of it.
@@ -3259,8 +3397,8 @@ What matters is a clear separation between:
 | Entry point | Once open, sign-in lands in the game; guided first sign-in; button bar; website one click away |
 | Movement | Smooth, all directions; arrow keys on desktop, tap-to-move on touch devices; a held mouse button steers toward the pointer, a long tap or drag on touch shows a joystick |
 | Collisions | With the map only |
-| Minigames | Separate Phaser scenes, shipped with the platform |
-| Minigame communication | Central minigame API |
+| Minigames | Imported packages, one per game, run full screen in a sandboxed frame (changed 2026-12-10) |
+| Minigame communication | Platform SDK over `postMessage`; the app calls the central minigame API |
 | Results | Stored centrally by Zappaloo |
 | Highscores | Centrally managed leaderboards |
 | Roles | VIP (every guest), Staff, Admin |
@@ -3389,14 +3527,18 @@ Requirements: PRES, AVA-04.
 
 **Renumbered on 2026-12-02** (a one-time exception to the rule that numbers are not changed, decided by the project owner; backlog/roadmap.md has the table): the stages after 6.4 follow the order of the releases. Until then stage 7 was the contributions, 8 the minigames with the treasure hunt, 9 the event readiness and 10 the time after the event.
 
-## Stage 7 – Minigames and Highscores
+## Stage 7 – Minigame Platform
 
-- Scene framework, minigame registry, minigame API.
-- Attempt IDs and plausibility profiles.
-- Highscores and leaderboards on the website.
-- Minigames on smartphones, started directly from the website or a QR code.
+Refined 2026-12-10 (section 4): minigames are imported packages made by the world project.
+- The package format and its validator, the platform SDK with the game preview as harness: the contract for the world project.
+- The admin page "Minispiele": import, list, "Aktiv" switch, test play.
+- Running a minigame full screen (the world torn down and rebuilt at the player's place), attempts, results and their checks.
 
-The treasure hunt is stage 10, the live leaderboard on the event screen part of stage 9 (split on 2026-12-02). With stage 8, the minigames complete the Opening release.
+## Stage 7.1 – Minigame Progress and Highscores
+
+- Saved progress, leaderboards in the game and on the website's page "Spiele & Ranglisten", the achievement trigger "minigame completed".
+
+The treasure hunt is stage 10 (split on 2026-12-02). The couple quiz is not part of the platform, and the minigames have no leaderboard on the event screen (decided 2026-12-10). With stage 8, the minigames complete the Opening release.
 
 Requirements: MG, WEB-05.
 
@@ -3473,7 +3615,7 @@ Both worlds belong together and complement each other. The game world makes info
 
 **Before the event**, Zappaloo helps with preparation. Guests redeem their invitation and answer the RSVP early, even before the world is open. Once the hosts open it, guests design their avatar and explore the world. The figures of all attending guests already wander through it, so guests can find out who else is coming and how they know the couple. The hosts get a guest list they can plan with.
 
-**During the event**, Zappaloo becomes a companion at the venue. Guests see what is happening now and next. They share snapshots that appear on the photo wall, hunt QR codes hidden at the venue, play the couple quiz with live rankings, write keepsakes for the hosts, and find out who sits at their table.
+**During the event**, Zappaloo becomes a companion at the venue. Guests see what is happening now and next. They share snapshots that appear on the photo wall, hunt QR codes hidden at the venue, play minigames, write keepsakes for the hosts, and find out who sits at their table.
 
 **After the event**, Zappaloo stays open for a while as a place to look back: gallery, keepsakes and highscores remain accessible. Before the platform shuts down, guests are notified. The hosts keep what lasts: the printable keepsake book and the export of all contributions. Then all personal data is deleted.
 

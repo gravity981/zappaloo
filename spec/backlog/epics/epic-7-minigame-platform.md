@@ -1,0 +1,83 @@
+# Epic 7 – Minigame Platform
+
+| Status | Release | Depends on | Branch |
+|---|---|---|---|
+| ready | Opening | 6.4 | `feature/epic-7-minigame-platform` |
+
+[Roadmap](../roadmap.md) · [How we work on epics](../README.md)
+
+## Refinement
+
+Guests play minigames that the world project makes and the admin imports as packages: a game opens full screen from its object in the game world, runs sandboxed, and reports its attempts and results to the platform through the platform SDK. The most important output is **the contract for the world project**: the minigame package format and the SDK, with their documents, JSON Schema, TypeScript types, `zappaloo validate` and the game preview as a harness (sw-architecture.md 4.8). Saved progress, leaderboards and the achievement trigger follow in epic 7.1, which uses the same contract unchanged.
+
+History: numbered 8 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"), as "Minigames, Treasure Hunt and Highscores". Split the same day: the treasure hunt became epic 10, and the live leaderboard on the event screen (SCR-05) moved to story 9e. Renamed from "Minigames and Highscores" (file `epic-7-minigames-highscores.md`) on 2026-12-10 in this refinement, when the highscores moved to epic 7.1. The project owner's draft "Minigame Platform — Architecture and Package Format Draft" was the starting point; its decisions are in sw-architecture.md, section 4.
+
+**Before the epic starts:**
+- Nothing open. The tests use a test minigame package built in the repository. The first real game of the world project (a jigsaw puzzle; the second is a 2D side-scrolling downhill jump & run) does not block the epic.
+
+**Dependencies:** epic 6.4 (done) for the achievements editor with its trigger kinds, which epic 7.1 extends; epic 5 for the world's `minigame` action. Ready since 2026-12-10.
+
+**Decisions** (2026-12-10, with the project owner; written into sw-architecture.md, section 4):
+1. **One package per game**, a new package kind `zappaloo-minigame`, imported by the admin. It replaces "minigames ship with the platform code as Phaser scenes" (MG-01, MG-11 reworded). The package format and the SDK have versions of their own, independent of each game's version.
+2. **Engines are bundled** in format version 1: a game brings its engine (e.g. Phaser through Vite). The manifest declares `engine` with `runtime: "bundled"`, so a platform-provided engine can come with a later format version.
+3. **The couple quiz is not part of the platform**: it is played with an external quiz tool (e.g. Kahoot). Withdrawn or reworded with it: the quiz check of MG-08, the start by QR code (MG-13), the minigame panel of the event screen (SCR-01 reworded, SCR-05 withdrawn, story 9e), the quiz card of the start page (5.6) and the quiz content (6.2, 19.1).
+4. **Unlimited attempts**; the best result counts (epic 7.1). Minigames are a nice addition, not central to the event.
+5. **Where games are started:** from their clickable object or NPC in the game world (epic 7) and from the website's page "Spiele & Ranglisten" (epic 7.1). No QR code, no event screen, no information panel in the world.
+6. **Tamper protection:** server-issued attempt ids, one result per open attempt of the same guest, plausibility bounds in the manifest (minimum and maximum score, minimum duration), the duration measured by the server.
+7. **The achievement trigger** "minigame completed for the first time", with the game as target (ACH-07, epic 7.1).
+8. **The contract** (attached to every release): the format document and the JSON Schema of the manifest, the SDK document and its TypeScript types, `zappaloo validate` for minigame packages, and the game preview running a local minigame package with a mock host. No example package is released; the repository's test package is for its own tests.
+9. **Restart without leaving:** the game calls `start()` again; an attempt that was started and not finished is closed as abandoned.
+10. **Saved progress** (epic 7.1): `saveProgress(data)`, at most 64 KB of JSON per guest and game (16 KB until decision 20), returned by `init()` with the version that saved it; kept when a new version is imported (the game decides what to do with it); never counted for leaderboards.
+11. **The importer** "Minispiele" lists every imported game with its metadata, thumbnail, statistics, the world's objects that name it and its warnings, and has an **"Aktiv" switch** per game. A new game is imported inactive; a new version keeps the switch. An inactive game is not offered, its world objects have no action, and its start is refused; its results stay.
+12. **Test play:** "Testen" runs any imported game, also an inactive one, in the real overlay with the real SDK in the mode `test`, which stores nothing.
+13. **The world is torn down** while a minigame runs (a precaution for the memory of phones) and loaded again when it closes, with the player on the same map, at the same position, facing the same way, also after a reload during the minigame.
+14. **Capabilities instead of a format change for epic 7.1:** the SDK version 1 already has `saveProgress` and `getLeaderboard`; `init()` reports `capabilities.progress` and `capabilities.leaderboard`, which are `false` in epic 7 (`saveProgress` answers `{ saved: false }`, `getLeaderboard` answers `null`) and become `true` in epic 7.1. Neither the format version nor the SDK version changes in epic 7.1. The game preview's mock host implements both from story 7b on, so the world project can build its resume and end screens right away.
+15. **Completion and score are one call** (`finish({ completed, score?, data? })`), unlike the draft's separate `complete()` and `submitScore()`, so a completion is never stored without its score.
+16. The release plan stays: epics 7 and 7.1 come before the Opening (the project owner, 2026-12-10).
+17. **Confirmation before a game starts from the world** (2026-12-10): a tap on a minigame's object or NPC opens a dialogue with the game's thumbnail, name and description, "Spielen" and "Abbrechen"; aborting leaves the world untouched, and only "Spielen" tears it down. A game can take long to load and misclicks happen quickly in the world. The overlay's close button works from the first moment, so loading can be aborted too. "Jetzt spielen" on the website needs no confirmation (MG-24).
+18. **Variants** (2026-12-10): a game may declare difficulty levels, levels or stages in `variants`, with a `variantLabel` and optional plausibility bounds per variant. One attempt is one variant (`start({ variant })`); completion and the personal best are per variant only, never for the game as a whole; every variant has its own leaderboard (epic 7.1); an achievement targets one variant, any or all (ACH-07). Stages played in a row are one attempt each. Like the scoring, this is a declaration in the manifest: the platform stays game-agnostic (MG-25).
+19. **Unlocking** (2026-12-10, option A): a variant may name in `requires` the variants that must be completed before it is unlocked. Unlocks follow from the stored completions (no state of their own, so they work from epic 7 on, without saved progress); `init()` reports `unlocked` per variant, the server refuses the start of a locked variant (`locked`); test play and the preview open everything (the preview can simulate locks). What happens inside a variant stays in the game's progress (MG-25).
+20. **Resuming** (2026-12-10): an attempt stays open when the game closes, without expiry, at most one per guest, game and variant; `start({ variant, resume: true })` continues it, so a half-solved puzzle can be finished another day and its server-measured duration still passes the plausibility check. The SDK sends `closing` before the frame is removed and waits for the game's last calls (up to 5 s). Saved progress is at most 64 KB (was 16 KB) (MG-06, MG-19, MG-23).
+
+## Stories
+
+### Story 7a – Package format and validator
+
+- The format version 1 of the minigame package as a package definition in `shared/src/packages/` (Zod), like the world and the theme package: layout, limits, manifest fields, scoring, plausibility and variants with `requires` (no unknown id, no cycle) (sw-architecture.md 4.1).
+- The validator in the backend: archive, sizes, paths and links, file types and contents, the manifest, the entrypoint and the thumbnail, the warning `sdk_script_missing`; nothing is executed. Its findings use the codes and the form of the other validators.
+- `npm run schemas` generates `minigame-manifest.v1.schema.json` (committed in `schemas/`, checked by the schema test) and the format document `minigame-v1.md`, with the rules a game must follow (4.1). `zappaloo validate` tells a minigame package apart by `kind` (the first part of MG-16, which story 7b completes).
+- `npm run build:test-minigame` builds the test package (plain JavaScript, a few seconds long, loading the SDK) that the tests use; it is not attached to a release.
+Requirements: MG-14, MG-15, MG-25.
+
+### Story 7b – SDK and preview harness
+
+- The SDK version 1 (sw-architecture.md 4.3): the script served at `/minigame-sdk/1/sdk.js` (built from a workspace module, without Phaser) with `init`, `start` (with `variant` and `resume`), `finish`, `saveProgress`, `getLeaderboard`, `exit` and the events `pause`, `resume` and `closing`; the versioned message protocol (`postMessage` greeting, `MessagePort`, requests with ids); the host side as a module the app and the game preview share, with the retries and error codes.
+- The SDK document `minigame-sdk-v1.md` and the types `zappaloo-minigame-sdk.v1.d.ts`, generated or checked so that they match the code; the release workflow attaches them, the format document and the manifest schema to every release.
+- The game preview runs a minigame package: a local path, watched like a world package, or an upload. It shows the validator's findings, runs the game in the sandboxed frame with the real SDK and a mock host, logs every SDK call with its answer, and sets the player's name and the capabilities; its mock keeps progress, open attempts and a made-up leaderboard for the session, opens every variant and can simulate locks.
+- **After this story the world project can build games** against the contract. The project owner may want to cut a release here so that it gets the contract as release assets (proposal, decided when the story is done).
+Requirements: MG-16, MG-19, MG-20.
+
+### Story 7c – Import and overview
+
+Mock screens: a new admin page "Minispiele" (the mock gets it in this story; UX decisions in spec/mocks/README.md).
+- The tables for the imported games (event, id, the import, manifest, active flag, time of the import, size) and the import: the package is validated in memory, written to a staging folder under `$DATA_DIR`, moved, committed; a new id is inactive, a known id is replaced and keeps its switch; the files of the replaced version are removed after the commit.
+- The admin page "Minispiele": import with the findings of a refused package, the list with thumbnail, metadata, statistics (empty until 7d), the world's objects and NPCs that name the game and the import warnings; the "Aktiv" switch; removing a game after a confirmation. Audited, on the card "Zuletzt".
+- Serving the game's files at `/minigames/<id>/<import id>/…` with the headers of MG-18 (CORS for a frame without an origin, the CSP); the exact CSP is decided here and written into 4.2.
+- "Erlebniswelt": the admin can assign the action `minigame` with any imported game; a preset `minigame` whose game is missing stays a warning, one whose game is imported is no longer reported (MAP-08).
+Requirements: MG-11, MG-17, MG-18, MG-21.
+Re-verified: MAP-08, MAP-15, GAME-06 (its follow-up from step 5f: the action `minigame`).
+
+### Story 7d – Running minigames and results
+
+- **First, a spike on the project owner's iPhone:** the test package and a Phaser test game in the overlay, after the world was torn down: memory, sound after the first tap, orientation, and the time to load the world again. Findings go into the story before the rest is built.
+- The confirmation dialogue in the game world (thumbnail, name, description, "Spielen" / "Abbrechen", the figure held while it is open; the mock gets the dialogue in this story).
+- The overlay: full screen with the platform's close button (working while the game loads; `closing` and the wait for the game's last calls) and the hint to turn the phone; started after the confirmation from a clickable object or NPC with the action `minigame` of an active game (an object whose game is missing or inactive has no action); the world torn down on the start and loaded again on the close at the remembered map, position and direction (an engine option for a start position next to the spawn point; the position kept in `sessionStorage`).
+- The minigame API: attempts (`POST /api/minigames/<id>/attempts`, with the variant and `resume`; open attempts without expiry, one per variant; the start of a locked variant refused), unlocks derived from the completions, results with the checks of 4.4 (attempt, variant, manifest, the variant's plausibility, duration by the server), completion and personal best per variant, abandoned attempts, the statistics for `init` and for the admin's list; the access checks with `[ACS-07]` tests (its follow-up from stage 2: minigame start and result submission). The capabilities answer `false`.
+- "Testen" on "Minispiele" with the mode `test`, which stores nothing.
+- The feature switch `minigames` (CFG-03) turns all of it off.
+Requirements: MG-01, MG-02, MG-03, MG-04, MG-05, MG-06, MG-07, MG-08, MG-12, MG-22, MG-24.
+Re-verified: ACS-07, CFG-03.
+
+## Report
+
+<Added when the epic is complete, from the template in README.md.>

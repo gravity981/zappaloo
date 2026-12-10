@@ -1,0 +1,43 @@
+# Epic 7.1 – Minigame Progress and Highscores
+
+| Status | Release | Depends on | Branch |
+|---|---|---|---|
+| refined | Opening | 7 | `feature/epic-7.1-minigame-progress-highscores` |
+
+[Roadmap](../roadmap.md) · [How we work on epics](../README.md)
+
+## Refinement
+
+Added 2026-12-10 at the project owner's request, in the refinement of epic 7: the minigames get saved progress (for games with stages, such as the planned downhill jump & run, or a half-solved jigsaw puzzle), leaderboards in the game and on the website, and an achievement for a completed game. **The contract of epic 7 stays unchanged:** the SDK version 1 already has `saveProgress` and `getLeaderboard`, and this epic turns the capabilities `progress` and `leaderboard` on (sw-architecture.md 4.3, epic 7 decision 14). Neither the minigame format version nor the SDK version changes.
+
+**Before the epic starts:**
+- Epic 7 is done. Nothing else: the results stored since epic 7 count for the leaderboards and the achievement.
+
+Refined 2026-12-10; waits for epic 7.
+
+**Decisions** (2026-12-10, with the project owner): see the decisions of epic 7 (4, 5, 7, 10, 14, 18, 19, 20) and sw-architecture.md 4.1 ("Variants"), 4.5, 4.6 and 3.9.
+
+## Stories
+
+### Story 7.1a – Saved progress
+
+- Storage of one progress value per guest and game (at most 64 KB of JSON, the version of the game that saved it), kept when a new version is imported and, hidden, when the game is removed; `saveProgress` stores it and `init` returns it; the capability `progress` is `true`. The mode `test` still stores nothing.
+- Progress is personal data: the shutdown deletes it with the minigame results (SEC-08).
+Requirements: MG-23.
+
+### Story 7.1b – Leaderboards
+
+Mock screens: `highscores` ("Spiele & Ranglisten", fixed in this story: no treasure hunt until epic 10, no "live"), the start page's event-day card "Paar-Quiz" (removed in this story, 5.6).
+- The ranking, one leaderboard per variant (each guest's best in the variant by the game's `ranking`, a tie to the earlier result; a game with `ranking` `none` counts the completions of each variant instead) and `getLeaderboard({ variant })` in the SDK (capability `leaderboard` `true`); `finish` answers the personal best and whether it is new.
+- The website page "Spiele & Ranglisten": the active games, each with its leaderboard (chips for the variants under the game's `variantLabel`) and the guest's own row highlighted, the guest's personal best and attempts, locked variants greyed out with what unlocks them, and "Jetzt spielen", which opens the game full screen without the game world and returns to the page when it closes; behind the feature switch `minigames` and guest access.
+Requirements: MG-09, MG-10, MG-13, WEB-05.
+
+### Story 7.1c – Achievement for a completed minigame
+
+- The trigger kind `minigame` in the achievements editor "Erfolge" (ACH-06): a game and a target, one of its variants, any variant or all variants (a game without variants: completed); each such trigger belongs to at most one achievement; a removed game or a dropped variant is a trigger that points to nothing. It unlocks at the guest's first completion that fulfils the target, and completions stored before the achievement was made unlock it at the next profile load (as the sets do). The card "Erfolg freigeschaltet" appears on the page or in the world when the game closes.
+Requirements: ACH-07.
+Re-verified: ACH-02, ACH-06.
+
+## Report
+
+<Added when the epic is complete, from the template in README.md.>
