@@ -41,7 +41,7 @@ History: numbered 8 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"), as 
 
 ## Stories
 
-### Story 7a – Package format and validator
+### Story 7a – Package format and validator — Done (2026-12-10)
 
 - The format version 1 of the minigame package as a package definition in `shared/src/packages/` (Zod), like the world and the theme package: layout, limits, manifest fields, scoring, plausibility and variants with `requires` (no unknown id, no cycle) (sw-architecture.md 4.1).
 - The validator in the backend: archive, sizes, paths and links, file types and contents, the manifest, the entrypoint and the thumbnail, the warning `sdk_script_missing`; nothing is executed. Its findings use the codes and the form of the other validators.

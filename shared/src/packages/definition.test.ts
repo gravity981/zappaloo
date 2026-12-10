@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { THEME_KIND, WORLD_KIND } from "../index.ts";
+import { MINIGAME_FORMAT_VERSIONS, MINIGAME_KIND, THEME_KIND, WORLD_KIND } from "../index.ts";
 import { THEME_FORMAT_VERSIONS, WORLD_FORMAT_VERSIONS } from "../index.ts";
 import {
   PACKAGE_DEFINITIONS,
+  MINIGAME_FINDING_CODES,
   THEME_FINDING_CODES,
   WORLD_FINDING_CODES,
+  minigameV1,
   themeV2,
   worldV4,
 } from "./index.ts";
@@ -134,5 +136,38 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       for (const rule of definition.rules) expect(text, rule.id).toContain(`\`${rule.id}\``);
       for (const entry of definition.layout) expect(text, entry.path).toContain(entry.path);
     }
+  });
+});
+
+describe("the minigame package definition (MG-14, MG-15)", () => {
+  it("[MG-15] every minigame finding code belongs to exactly one rule of the definition", () => {
+    const codes = ruleCodes(minigameV1);
+    expect([...new Set(codes)].length).toBe(codes.length);
+    expect([...codes].sort()).toEqual([...MINIGAME_FINDING_CODES].sort());
+  });
+
+  it("[MG-14] the definition names the kind and the format version the platform reads", () => {
+    expect(minigameV1.kind).toBe(MINIGAME_KIND);
+    expect(MINIGAME_FORMAT_VERSIONS).toEqual([minigameV1.formatVersion]);
+    expect(Object.keys(PACKAGE_DEFINITIONS.minigame)).toEqual(["1"]);
+  });
+
+  it("[MG-15] rule ids are unique, each rule names requirements, and the only warning is the missing SDK script", () => {
+    const ids = minigameV1.rules.map((rule) => rule.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const rule of minigameV1.rules)
+      expect(rule.requirements.length, rule.id).toBeGreaterThan(0);
+    expect(
+      minigameV1.rules.filter((rule) => rule.severity === "warning").flatMap((rule) => rule.codes),
+    ).toEqual(["sdk_script_missing"]);
+  });
+
+  it("[MG-16] the document is rendered from the definition, with its limits and rules", () => {
+    const document = renderPackageDocument(minigameV1);
+    expect(document).toContain("# Minigame package, format version 1");
+    expect(document).toContain('"kind": "zappaloo-minigame"');
+    expect(document).toContain("`sdk_script_missing`");
+    expect(document).toContain("at most 20 MB");
+    expect(document).toContain("/minigame-sdk/1/sdk.js");
   });
 });

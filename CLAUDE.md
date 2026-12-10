@@ -67,6 +67,7 @@ Zappaloo is a reusable event platform (first use: a wedding) that combines a bro
 | `npm run db:generate -w backend` | New Drizzle migration after a change of `backend/src/database/schema.ts` |
 | `npm run schemas` | Regenerates the JSON Schemas (`schemas/`, committed) and the format documents (`dist/formats/`) from the format definitions |
 | `npm run build:test-world` | Builds the test world package (`dist/zappaloo-world-test.tar.gz`) that the validator and the tests use |
+| `npm run build:test-minigame` | Builds the test minigame package (`dist/zappaloo-minigame-test.tar.gz`) that the validator and the tests use; not attached to a release |
 | `npm run migration-check` | Schema has no change without a migration; migrations apply to an empty database and to the latest release's schema; released migrations unchanged |
 | `npm run build:image` | Local image build (`ghcr.io/gravity981/zappaloo:local`, version `<last release>+local.<commit>`) plus smoke test |
 | `npm run test:deploy` | Deployment test: the bundle in `infrastructure/deploy/` with the image (default `:local`, or `ZAPPALOO_TEST_IMAGE`) in Docker; results in `reports/vitest-deploy.json`. Runs on CI only: it does not work in the devcontainer under WSL, so never run it here; the local `npm run req-report` then reads old results and shows their errors |

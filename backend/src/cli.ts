@@ -83,7 +83,7 @@ const commands: Record<string, Command> = {
   },
   validate: {
     summary:
-      "Check a theme or world package with the platform's validator (no installation needed)",
+      "Check a theme, world or minigame package with the platform's validator (no installation needed)",
     usage: "validate [--json] <file>",
     run: (args, io) => {
       const { positionals, values } = parseArgs({
