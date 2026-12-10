@@ -2211,3 +2211,28 @@ button {
   object-fit: contain;
   border-radius: 50%;
 }
+
+/* The admin page "Minispiele" (MG-17): a game's card with its thumbnail and the facts of its manifest. */
+.admin .minigame-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--a-fill);
+  border: 1.5px solid var(--a-line);
+  object-fit: cover;
+}
+.admin .minigame .facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+.admin .minigame .facts dt {
+  color: var(--a-muted);
+}
+.admin .minigame .facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

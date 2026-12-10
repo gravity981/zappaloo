@@ -87,7 +87,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | Prefix | IDs | Count |
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
-| MG | MG-01 – MG-13, MG-17, MG-18, MG-21 – MG-24 | 19 |
+| MG | MG-01 – MG-10, MG-12, MG-13, MG-22 – MG-24 | 15 |
 | WEB | WEB-05, WEB-06 | 2 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-07 | 4 |
 | ACH | ACH-07 | 1 |
@@ -107,7 +107,7 @@ The stage each requirement belongs to is listed in `sw-architecture.md`, section
 - ACS-07: server checks for protected game areas (story 10a; stage 5 checks only sign-in, the open platform and guest access, decided 2026-11-17), contribution upload (9b), moderation (9c), minigame start and result submission (7d).
 - PRES-07 (tagged in `frontend/src/avatar/avatar.test.tsx`): the accompanying persons' figures, chosen by the VIP in the avatar editor, are done in step 5h; their seats and the table finder come with their own steps.
 - AVA-04: the player's own figure in the game is done in step 5h; the wandering figures of the other guests came with story 6a.
-- GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (story 7c, assigning it, and 7d, running it; until then a preset `minigame` is reported at import and does nothing, and the admin cannot assign it). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
+- GAME-06 and MAP-15 (from step 5f on, decided 2026-11-17): the action `minigame` (assigning it came with story 7c; running it comes with 7d, until then it does nothing in the game). A content page is linked as a page and runs from step 5f; the action `dialog` came with story 6d (dialogues moved there on 2026-11-17).
 - GAME-13 and GAME-14 (from step 5i on, decided 2026-11-17): the step "Say hello" (profile photo, greeting, "How I know the couple") came with story 6b; the button "Hochladen" (stage 9).
 - MAP-20 (from story 6e on, decided 2026-11-18): format version 3 with the bird and the map switches (the flyers of format 4, story 6.4f.2: the test world has the animated bird and a still airplane with a banner in `ambient/flyers/`); the tile animations came with story 6f (their tests carry GAME-35; the test world has an animated fountain in the garden), the NPCs came with story 6g (their tests carry GAME-36 and GAME-38; the test world has a sexton who stands and waves, with an action, and a gardener on a path, and a figure of the tier `npc` with a wave). The platform reads version 4 only (epic 6.4; a version 3 package is refused, MAP-31), so the test world exists in that version only (`testWorldFiles()`); the tests of version 2 were removed or ported, and MAP-31 is tested by the refusal of a version-2 manifest and by the schema folder holding version-3 world schemas only. MAP-34 (story 6.4f.3): the test world has a quadruped NPC, the dog `hund` in the church, and the child with a shadow offset.
 - CNT-02 (from stage 4 on, decided 2026-11-13): the dialogues and NPC texts came with story 6d; the photo albums follow in 9d. Unlock conditions are covered by ACS-05.

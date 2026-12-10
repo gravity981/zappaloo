@@ -223,6 +223,7 @@ describe("data model", () => {
       "membership_roles",
       "memberships",
       "menu_options",
+      "minigames",
       "portraits",
       "privacy_notice",
       "profiles",

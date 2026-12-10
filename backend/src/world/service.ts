@@ -23,6 +23,7 @@ import {
   quests,
   users,
   memberships,
+  minigames,
   worldCollectibleFinds,
   worldNpcTalks,
   worldHiddenIndicators,
@@ -44,6 +45,7 @@ import {
   setAchievementId,
 } from "@zappaloo/shared";
 import type {
+  MinigameUsage,
   PublicNpc,
   PublicWorld,
   WorldObjectAction,
@@ -1439,13 +1441,61 @@ export class WorldService {
       });
   }
 
-  /** The pages, content pages and dialogues an action can point to. */
-  #targets(): { pages: string[]; dialogues: string[] } {
-    const slugs = [...this.#installation().pageSlugs].sort();
+  /** The pages, content pages, dialogues and minigames an action can point to. */
+  #targets(): {
+    pages: string[];
+    dialogues: string[];
+    minigames: { id: string; name: string }[];
+  } {
+    const installation = this.#installation();
+    const slugs = [...installation.pageSlugs].sort();
+    const minigameRows = this.#database.db
+      .select({ id: minigames.id, manifest: minigames.manifest })
+      .from(minigames)
+      .where(eq(minigames.eventId, this.#event.eventId))
+      .all();
     return {
       pages: [...WORLD_BUILTIN_PAGES, ...slugs.map((slug) => `p/${slug}`)],
-      dialogues: [...this.#installation().dialogueIds].sort(),
+      dialogues: [...installation.dialogueIds].sort(),
+      minigames: minigameRows
+        .map((row) => ({
+          id: row.id,
+          name: (JSON.parse(row.manifest) as { name: string }).name,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
     };
+  }
+
+  /**
+   * The objects and NPCs of the active world that name each minigame in their effective action, the admin's
+   * assignment or else the preset (MG-17). Keyed by the minigame's id.
+   */
+  minigameUsage(): Map<string, MinigameUsage[]> {
+    const usage = new Map<string, MinigameUsage[]>();
+    const active = this.active();
+    if (active === undefined) return usage;
+    const overrides = new Map(
+      this.#storedOverrides().map((item) => [`${item.map}/${item.object}`, item.action]),
+    );
+    for (const map of this.#objectsOf(active)) {
+      const entries = [
+        ...map.clickables.map((item) => ({ item, kind: "object" as const })),
+        ...map.npcs.map((item) => ({ item, kind: "npc" as const })),
+      ];
+      for (const { item, kind } of entries) {
+        const action = overrides.get(`${map.id}/${item.name}`) ?? item.preset;
+        if (action?.kind !== "minigame") continue;
+        const list = usage.get(action.minigameId) ?? [];
+        list.push({
+          map: map.id,
+          object: item.name,
+          kind,
+          ...(item.label === undefined ? {} : { label: item.label }),
+        });
+        usage.set(action.minigameId, list);
+      }
+    }
+    return usage;
   }
 
   /** The clickable objects and portals of every map, with the presets and the assignments (MAP-15). */
@@ -1463,7 +1513,10 @@ export class WorldService {
       if (action === undefined) return false;
       if (action.kind === "page") return !targets.pages.includes(action.page);
       if (action.kind === "dialog") return !targets.dialogues.includes(action.dialogId);
-      return action.kind === "minigame";
+      if (action.kind === "minigame") {
+        return !targets.minigames.some((game) => game.id === action.minigameId);
+      }
+      return false;
     };
     return {
       startMap: active.startMap,
@@ -1534,7 +1587,9 @@ export class WorldService {
           ? targets.pages.includes(action.page)
           : action.kind === "dialog"
             ? targets.dialogues.includes(action.dialogId)
-            : true;
+            : action.kind === "minigame"
+              ? targets.minigames.some((game) => game.id === action.minigameId)
+              : true;
       if (!known)
         throw new WorldObjectError("target_not_found", "the target of the action does not exist");
     }
@@ -1635,9 +1690,15 @@ export class WorldService {
       .from(dialogues)
       .where(eq(dialogues.eventId, this.#event.eventId))
       .all();
+    const minigameRows = this.#database.db
+      .select({ id: minigames.id })
+      .from(minigames)
+      .where(eq(minigames.eventId, this.#event.eventId))
+      .all();
     return {
       pageSlugs: new Set(pages.map((page) => page.slug)),
       dialogueIds: new Set(dialogueRows.map((row) => row.id)),
+      minigameIds: new Set(minigameRows.map((row) => row.id)),
     };
   }
 

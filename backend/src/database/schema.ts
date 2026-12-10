@@ -1193,3 +1193,31 @@ export const achievementTexts = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.eventId, table.achievementId] })],
 );
+
+/**
+ * The imported minigames of an event (sw-architecture.md 4.7, MG-17, MG-21): one row per game, identified by the
+ * `id` of its manifest. A known id replaces the row's import and keeps its switch. The package's files lie in
+ * `$DATA_DIR/events/<event>/minigames/<id>/<importId>/`. Removing a game deletes the row; its results and progress
+ * (stories 7d and 7.1) are keyed by the id alone, so they stay hidden until the same id is imported again.
+ */
+export const minigames = sqliteTable(
+  "minigames",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    /** The `id` of the manifest. */
+    id: text("id").notNull(),
+    importId: text("import_id").notNull(),
+    /** The manifest of the imported version as JSON. */
+    manifest: text("manifest").notNull(),
+    /** The "Aktiv" switch: off for a new game, kept when a new version is imported (MG-21). */
+    active: integer("active", { mode: "boolean" }).notNull(),
+    importedAt: integer("imported_at", { mode: "timestamp_ms" }).notNull(),
+    /** The size of the unpacked files in bytes. */
+    sizeBytes: integer("size_bytes").notNull(),
+    /** The warnings of the import as JSON. */
+    warnings: text("warnings").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.id] })],
+);

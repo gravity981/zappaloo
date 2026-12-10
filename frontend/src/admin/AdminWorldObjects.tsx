@@ -65,7 +65,10 @@ export default function AdminWorldObjects() {
       case "dialog":
         return t("admin.world.objects.kinds.dialog", { target: action.dialogId });
       case "minigame":
-        return t("admin.world.objects.kinds.minigame", { target: action.minigameId });
+        return t("admin.world.objects.kinds.minigame", {
+          target:
+            data.minigames.find((game) => game.id === action.minigameId)?.name ?? action.minigameId,
+        });
       default:
         return t("admin.world.objects.kinds.none");
     }

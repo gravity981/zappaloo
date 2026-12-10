@@ -789,7 +789,7 @@ function flow(title, step, total, body, foot, closeTo = "waiting", later = false
     ${foot ? `<div class="m-flowfoot"><div class="m-flowfoot-in">${foot}</div></div>` : ""}
   </div>`;
 }
-const ANAV = [["admin-home", "Übersicht"], ["admin-invitations", "Einladungen"], ["admin-users", "Konten & Rollen"], ["admin-rsvp", "Anmeldungen", 3], ["admin-seating", "Sitzplan"], ["admin-content", "Inhalte"], ["admin-world", "Erlebniswelt"], ["admin-achievements", "Erfolge"], ["moderation", "Moderation", 12], ["admin-settings", "Einstellungen"]];
+const ANAV = [["admin-home", "Übersicht"], ["admin-invitations", "Einladungen"], ["admin-users", "Konten & Rollen"], ["admin-rsvp", "Anmeldungen", 3], ["admin-seating", "Sitzplan"], ["admin-content", "Inhalte"], ["admin-world", "Erlebniswelt"], ["admin-minigames", "Minispiele"], ["admin-achievements", "Erfolge"], ["moderation", "Moderation", 12], ["admin-settings", "Einstellungen"]];
 function admin(active, body) {
   return `<div class="m-admin">
     <header class="m-ahead"><b>Verwaltung</b><span class="m-tag">Plattform geschlossen</span><a data-go="home">Zur Webseite</a></header>
@@ -1911,6 +1911,23 @@ add({
         ${field("Auslöser", sel, "Höchstens einer. Ein Set oder eine Quest löst nur einen Erfolg aus.")}${!c.trig ? '<div class="m-stack" style="gap:6px;align-items:flex-start"><span class="m-tag warn">Kein Auslöser</span><span class="m-hint">Ohne Auslöser wird dieser Erfolg nie freigeschaltet und Gäste sehen ihn nicht. Speichern ist trotzdem möglich.</span></div>' : ""}</div>
       <div class="m-row2"><button class="m-btn">${isNew ? "Erfolg anlegen" : "Speichern"}</button><span class="grow"></span>${isNew ? "" : holdBtn("Erfolg löschen", "m-btn ghost sm")}</div>
       <span class="m-hint">${isNew ? "" : "Zum Löschen gedrückt halten. Die Freischaltungen der Gäste werden mit gelöscht, das Set bleibt. "}Änderungen werden protokolliert (ohne Inhalte). Erfolge bleiben bei einem neuen Weltpaket erhalten, solange die Kennung des Sets gleich bleibt.</span>`);
+  },
+});
+add({
+  id: "admin-minigames", group: "admin", title: "Minigames: import & overview", path: "/admin/minigames", reqs: ["MG-11", "MG-17", "MG-18", "MG-21"],
+  variants: [["list", "Liste"], ["list-empty", "Liste: noch keins"], ["refused", "Import abgelehnt"]],
+  shows: ["New admin page «Minispiele» (epic 7, story 7c; sw-architecture.md 4.7), in the admin navigation after «Erlebniswelt». The card «Minispiel importieren» takes a package (.tar.gz, at most 20 MB); the validator checks it without running it. A package with a new id adds a game, which is switched off until the admin switches it on; a package with the id of an imported game replaces its version and keeps its switch and, from story 7d, its results.", "State «Import abgelehnt»: every finding is listed with its file, as for the world and the theme; the imported games stay as they were.", "List: one card per game with the thumbnail (64 px, the game's own picture), name, id and version, a tag («Aktiv» or «Ausgeschaltet») and the switch «Aktiv» (MG-21), then the description and the facts of the manifest (author, engine, scoring, the variants under their label, import time and size), the statistics (empty until story 7d), the objects and NPCs of the world that name the game (their effective action, so an assignment in «Erlebniswelt» counts) and the warnings of the import (e.g. the entrypoint does not load the SDK).", "Removing a game takes the hold-button, like every deletion in the admin area; the package is deleted, results and progress stay hidden and apply again when a package with the same id is imported. Objects of the world that name the game are then marked as missing in «Erlebniswelt». «Testen» (MG-22) comes with story 7d.", "In «Erlebniswelt › Objekte, NPCs & Portale» the select of an action now offers every imported game as «Minispiel: <name>» (MAP-15), also a switched-off one."],
+  qs: [],
+  render: (v) => {
+    const warn = '<div class="m-card flat"><b class="sm">Hinweise zum Import</b><span class="m-hint"><span class="m-tag warn">Hinweis</span> game/index.html: die Einstiegsseite lädt das SDK nicht; das Spiel kann keine Versuche und Ergebnisse melden</span></div>';
+    const card = (name, id, ver, on, extra) => `<div class="m-card"><div class="m-row2"><div class="m-ach-pic" style="width:64px;height:64px"></div><div class="grow" style="flex:1"><b>${name}</b><span class="m-hint" style="display:block">${id} · Version ${ver}</span></div><span class="m-tag ${on ? "ok" : ""}">${on ? "Aktiv" : "Ausgeschaltet"}</span>${sw(on)}</div>
+      <p>Setz das Bild des Brautpaars zusammen.</p>
+      <span class="m-hint">Von Zappaloo World · Engine phaser 4.2.1 · Wertung: Zeit, weniger ist besser · Schwierigkeit: Leicht, Mittel, Schwer · Import am 10.12.2026 um 17:04 · 1,2 MB</span>
+      <div><b class="sm">Statistik</b><span class="m-hint" style="display:block">Noch keine Versuche.</span></div>
+      <div><b class="sm">In der Welt</b><span class="m-hint" style="display:block">Objekt «Puzzle» auf der Karte garten</span></div>${extra}
+      <div class="m-row2"><span class="grow" style="flex:1"></span>${holdBtn("Entfernen")}</div><span class="m-hint">Zum Entfernen gedrückt halten. Das Paket wird gelöscht; Ergebnisse und Fortschritt der Gäste bleiben verborgen erhalten.</span></div>`;
+    const importCard = `<div class="m-card"><b>Minispiel importieren</b><span class="m-hint">Ein Paket als .tar.gz, höchstens 20 MB. Es wird vollständig geprüft, ohne dass etwas davon ausgeführt wird. Ein neues Spiel ist ausgeschaltet, bis du es einschaltest.</span><div class="m-row2"><button class="m-btn soft sm">Paket importieren</button></div>${v === "refused" ? '<div class="m-card flat"><b class="sm">Das Paket wurde abgelehnt</b><span class="m-hint">Die importierten Spiele bleiben unverändert. Alle Befunde:</span><ul class="m-list"><li>game/index.html: Einstiegsseite fehlt oder ist keine .html-Datei</li><li>manifest.json: Feld unbekannt oder ungültig</li></ul></div>' : ""}</div>`;
+    return admin("admin-minigames", `<div class="m-sethead"><h1 class="m-h1 grow">Minispiele</h1></div>${importCard}${v === "list-empty" ? '<p class="m-muted">Noch kein Minispiel importiert. Minispiele entstehen im Weltprojekt und kommen als Paket hierher.</p>' : `<span class="m-eyebrow">Minispiele (2)</span>${card("Hochzeitspuzzle", "puzzle", "1.2.0", true, "")}${card("Tortenturm", "tortenturm", "0.3.0", false, warn)}`}`);
   },
 });
 add({

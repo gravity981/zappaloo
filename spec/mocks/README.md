@@ -282,3 +282,15 @@ Screens: RSVP 1 – 3 and the summary, First entry 1 and 2, Game world, Start pa
 | First entry 2 | Sag hallo (unchanged) | «Wenn andere Gäste deiner Figur in der Erlebniswelt begegnen, sehen sie eine Sprechblase mit deinem Gruss. Für maximalen Spass, füg doch bitte ein Foto von dir hinzu. Ausserhalb der Festgesellschaft wird das Foto niemand sehen, versprochen. Das gibt den anderen Gästen zudem eine Chance, dich bereits im Vorfeld ein kleines bisschen kennenzulernen.» («Festgesellschaft», not «Hochzeitsgesellschaft», so the text fits other events too, decided 2026-12-08.) |
 
 Texts before epic 6.5: «Bist du dabei, {name}?» with «Sag uns für jeden Programmpunkt, ob du kommst.» / «Sag uns, ob du kommst. Du bist zu allen unten genannten Programmpunkten eingeladen.» (`rsvp.greeting`, `rsvp.intro`, `rsvp.introOnce`); «Sonstiges» without a help text; «Wie siehst du aus?» with «Danach wählen wir gleich eine passende Figur für dich aus.» / «Wähle deine Figur für die Erlebniswelt.»; «Sag hallo» with «Andere Gäste sehen diese Sprechblase, wenn sie deiner Figur in der Erlebniswelt begegnen.» (`profileCard.text`).
+
+## UX decisions for epic 7, story 7c (2026-12-10; proposed, to be confirmed by the project owner)
+
+Screen: admin page «Minispiele» (mock `admin-minigames`).
+
+| Topic | Decision or proposal |
+|---|---|
+| Where | A page of its own in the admin navigation, after «Erlebniswelt» (admins only), not a tab: an event has several games and the page is richer than the importers of the world and the theme (sw-architecture.md 4.7). |
+| Import | One card at the top with «Paket importieren» and the findings of a refused package; the list below stays as it was. A new game is added switched off. |
+| Card of a game | Thumbnail, name, id and version, the tag and the switch «Aktiv», the description, the facts of the manifest, the statistics (empty until story 7d), the objects of the world that use it and the warnings of the import. |
+| Removing | The hold-button «Entfernen», as for every deletion; its hint says that results and progress stay hidden. |
+| Not yet | «Testen» (story 7d). |

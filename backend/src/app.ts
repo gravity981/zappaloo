@@ -12,7 +12,9 @@ import { routeTable } from "./api/access.ts";
 import { adminRoutes } from "./api/admin.ts";
 import { authRoutes } from "./api/auth.ts";
 import { contentRoutes } from "./api/content.ts";
+import { minigameRoutes } from "./api/minigames.ts";
 import { themeRoutes } from "./api/theme.ts";
+import { MinigameService } from "./minigame/service.ts";
 import { ThemeService } from "./theme/service.ts";
 import { avatarRoutes } from "./api/avatar.ts";
 import { profileRoutes } from "./api/profile.ts";
@@ -122,6 +124,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const theme = new ThemeService(options.database, options.event, options.eventsDir);
   await app.register(themeRoutes, { theme });
   await app.register(worldRoutes, { world: options.auth.world });
+  await app.register(minigameRoutes, {
+    minigames: new MinigameService(
+      options.database,
+      options.event,
+      options.eventsDir,
+      options.auth.world,
+    ),
+  });
   await app.register(achievementRoutes, {
     achievements: new AchievementService(options.database, options.event, options.auth.world),
   });

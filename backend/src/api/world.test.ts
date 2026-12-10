@@ -149,7 +149,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(imported.statusCode).toBe(200);
     const warnings = bodyOf<WorldStatus>(imported).active?.warnings ?? [];
     const codes = warnings.map((warning) => `${warning.code}:${warning.object ?? ""}`);
-    // "spiel" starts a minigame, which does not exist before stage 7.
+    // "spiel" starts a minigame that is not imported (the import without a warning is tested with the minigames).
     expect(codes).toContain("preset_minigame:spiel");
     // "schild" and "sprecher" show the content page "anreise", which the installation does not have.
     expect(codes).toContain("preset_missing:schild");
@@ -722,7 +722,7 @@ describe("the actions of clickable objects (MAP-15, GAME-06)", () => {
     ).toBe(200);
   });
 
-  it("[MAP-15] an assignment names an existing object and an existing target; a minigame cannot be assigned; only admins assign", async () => {
+  it("[MAP-15] an assignment names an existing object and an existing target; a minigame must be imported; only admins assign", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -742,7 +742,7 @@ describe("the actions of clickable objects (MAP-15, GAME-06)", () => {
     expect(
       (await put(ctx, admin, "kirche", "altar", { kind: "minigame", minigameId: "quiz" }))
         .statusCode,
-    ).toBe(400);
+    ).toBe(422);
     expect((await put(ctx, player, "kirche", "altar", { kind: "none" })).statusCode).toBe(403);
     expect(
       (await ctx.app.inject({ url: "/api/admin/world/objects", headers: player })).statusCode,

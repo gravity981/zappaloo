@@ -57,7 +57,7 @@ Requirements: MG-14, MG-15, MG-25.
 - **After this story the world project can build games** against the contract. The project owner may want to cut a release here so that it gets the contract as release assets (proposal, decided when the story is done).
 Requirements: MG-16, MG-19, MG-20.
 
-### Story 7c – Import and overview
+### Story 7c – Import and overview — Done (2026-12-10)
 
 Mock screens: a new admin page "Minispiele" (the mock gets it in this story; UX decisions in spec/mocks/README.md).
 - The tables for the imported games (event, id, the import, manifest, active flag, time of the import, size) and the import: the package is validated in memory, written to a staging folder under `$DATA_DIR`, moved, committed; a new id is inactive, a known id is replaced and keeps its switch; the files of the replaced version are removed after the commit.
@@ -66,6 +66,13 @@ Mock screens: a new admin page "Minispiele" (the mock gets it in this story; UX 
 - "Erlebniswelt": the admin can assign the action `minigame` with any imported game; a preset `minigame` whose game is missing stays a warning, one whose game is imported is no longer reported (MAP-08).
 Requirements: MG-11, MG-17, MG-18, MG-21.
 Re-verified: MAP-08, MAP-15, GAME-06 (its follow-up from step 5f: the action `minigame`).
+
+Decisions made while building it (2026-12-10):
+- **Upload media type** `application/vnd.zappaloo.minigame` (20 MB), like the world's own type: the theme's `application/gzip` parser is registered for the whole app with a 10 MB limit and cannot be registered twice.
+- **CSP** with absolute, path-scoped sources (the game's import folder and the SDK file) instead of `'self'`, which would allow the API; written into sw-architecture.md 4.2. Applied to HTML and SVG files. Single byte ranges are answered for iOS sounds.
+- A staging folder is named `.staging-<import id>` (no game id starts with a dot); a removal deletes the row and the folder, the results (7d) are keyed by the id and stay.
+- The statistics are all zero until 7d; the world's `GET /api/admin/world/objects` carries `minigames` (id and name) for the action select; imported games, active or not, count as existing for MAP-08.
+- The served game list for the world and the refusal of an inactive game's start are part of 7d (no `GET` for guests exists yet).
 
 ### Story 7d – Running minigames and results
 

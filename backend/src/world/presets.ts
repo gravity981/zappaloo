@@ -8,10 +8,12 @@ import { warningFinding } from "./findings.ts";
 import { flattenLayers } from "./layers.ts";
 import type { WorldFinding } from "./findings.ts";
 
-/** What the installation has: the slugs of its content pages and the ids of its dialogues. */
+/** What the installation has: the slugs of its content pages, the ids of its dialogues and of its minigames. */
 export interface InstallationNames {
   pageSlugs: ReadonlySet<string>;
   dialogueIds: ReadonlySet<string>;
+  /** The imported minigames, active or not (MG-17): a preset that names one is not reported. */
+  minigameIds: ReadonlySet<string>;
 }
 
 /** The properties of an object by name (Tiled's custom properties). */
@@ -20,8 +22,8 @@ function propertyValues(object: TiledObject): Map<string, unknown> {
 }
 
 /**
- * The preset warnings of a package. `maps` holds the bytes of each map by its id. Minigames do not
- * exist before stage 7, so every minigame preset is reported (MAP-08).
+ * The preset warnings of a package. `maps` holds the bytes of each map by its id. A minigame preset is
+ * reported while the game is not imported (MAP-08).
  */
 export function presetWarnings(
   maps: ReadonlyMap<string, Buffer>,
@@ -81,14 +83,16 @@ export function presetWarnings(
           }
         } else if (action === "minigame") {
           const minigameId = String(values.get("minigameId"));
-          findings.push(
-            warningFinding(
-              file,
-              "preset_minigame",
-              `the minigame ${minigameId} cannot be started yet (minigames come with a later stage)`,
-              label,
-            ),
-          );
+          if (!names.minigameIds.has(minigameId)) {
+            findings.push(
+              warningFinding(
+                file,
+                "preset_minigame",
+                `the minigame ${minigameId} is not imported`,
+                label,
+              ),
+            );
+          }
         }
       }
     }

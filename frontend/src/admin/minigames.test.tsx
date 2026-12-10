@@ -1,0 +1,179 @@
+// The admin page "Minispiele" (MG-17, MG-21; sw-architecture.md 4.7).
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { MinigameItem } from "@zappaloo/shared";
+import { initI18n } from "../i18n/i18n.ts";
+import { anna, fakeBackend, hold, renderAt, user } from "../test/backend.tsx";
+
+beforeAll(async () => {
+  await initI18n();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const admin = { ...anna, id: 9, username: "lea", displayName: "Lea", roles: ["admin"] };
+const asAdmin = () => ({ status: 200, body: { user: admin, csrfToken: "csrf-9" } });
+
+const puzzle: MinigameItem = {
+  id: "puzzle",
+  name: "Hochzeitspuzzle",
+  version: "1.2.0",
+  description: "Setz das Bild des Brautpaars zusammen.",
+  author: "Zappaloo World",
+  engine: { name: "phaser", version: "4.2.1" },
+  scoring: { type: "time", ranking: "ascending" },
+  variantLabel: "Schwierigkeit",
+  variants: [
+    { id: "leicht", name: "Leicht", requires: [] },
+    { id: "schwer", name: "Schwer", requires: ["leicht"] },
+  ],
+  orientation: "any",
+  credits: null,
+  thumbnail: "/minigames/puzzle/imp1/preview/thumbnail.png",
+  active: false,
+  importId: "imp1",
+  importedAt: "2026-12-10T17:04:00.000Z",
+  sizeBytes: 1_258_291,
+  warnings: [
+    {
+      file: "game/index.html",
+      code: "sdk_script_missing",
+      severity: "warning",
+      detail: "the entrypoint does not load the SDK",
+    },
+  ],
+  stats: { players: 0, attempts: 0, completions: [] },
+  usedBy: [{ map: "garten", object: "puzzle-tisch", kind: "object", label: "Puzzle" }],
+};
+
+const fileInput = (): HTMLInputElement => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error("no file input on the page");
+  return input;
+};
+
+describe("the page Minispiele", () => {
+  it("[MG-17] lists each game with its metadata, its objects in the world and its import warnings", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+    });
+    renderAt("/admin/minigames");
+    expect(await screen.findByText("Hochzeitspuzzle")).toBeVisible();
+    expect(screen.getByText(/puzzle · Version 1\.2\.0/)).toBeVisible();
+    expect(screen.getByText("Zappaloo World")).toBeVisible();
+    expect(screen.getByText("phaser 4.2.1")).toBeVisible();
+    expect(screen.getByText("Zeit, weniger ist besser")).toBeVisible();
+    expect(screen.getByText("Leicht, Schwer")).toBeVisible();
+    expect(screen.getByText("Noch keine Versuche.")).toBeVisible();
+    expect(screen.getByText("Objekt «Puzzle» auf der Karte garten")).toBeVisible();
+    expect(screen.getByText(/die Einstiegsseite lädt das SDK nicht/)).toBeVisible();
+    expect(screen.getByText("Ausgeschaltet")).toBeVisible();
+    // The thumbnail comes from the game's own folder.
+    expect(document.querySelector("img.minigame-thumb")).toHaveAttribute(
+      "src",
+      "/minigames/puzzle/imp1/preview/thumbnail.png",
+    );
+  });
+
+  it("[MG-17] without a game the page says where games come from", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [] } }),
+    });
+    renderAt("/admin/minigames");
+    expect(await screen.findByText(/Noch kein Minispiel importiert/)).toBeVisible();
+  });
+
+  it("[MG-17] a refused package lists every finding, and the list stays as it was", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+      "POST /api/admin/minigames": () => ({
+        status: 422,
+        body: {
+          error: { code: "minigame_refused", message: "refused" },
+          findings: [
+            {
+              file: "game/index.html",
+              code: "entrypoint_missing",
+              severity: "error",
+              detail: "the entrypoint is not in the package",
+            },
+            { file: "manifest.json", code: "json_field", severity: "error", detail: "id: bad" },
+          ],
+        },
+      }),
+    });
+    renderAt("/admin/minigames");
+    await screen.findByText("Hochzeitspuzzle");
+    fireEvent.change(fileInput(), {
+      target: { files: [new File(["x"], "spiel.tar.gz", { type: "application/gzip" })] },
+    });
+    expect(await screen.findByText("Das Paket wurde abgelehnt")).toBeVisible();
+    expect(screen.getByText(/game\/index\.html: Einstiegsseite fehlt/)).toBeVisible();
+    expect(screen.getByText(/manifest\.json: Feld unbekannt oder ungültig/)).toBeVisible();
+    expect(screen.getByText("Hochzeitspuzzle")).toBeVisible();
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("[MG-17] an imported package is added to the list, inactive", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [] } }),
+      "POST /api/admin/minigames": () => ({
+        status: 200,
+        body: { id: "puzzle", replaced: false, games: [puzzle] },
+      }),
+    });
+    renderAt("/admin/minigames");
+    await screen.findByText(/Noch kein Minispiel importiert/);
+    fireEvent.change(fileInput(), {
+      target: { files: [new File(["x"], "spiel.tar.gz", { type: "application/gzip" })] },
+    });
+    expect(
+      await screen.findByText("«Hochzeitspuzzle» wurde importiert. Das Spiel ist ausgeschaltet."),
+    ).toBeVisible();
+    expect(screen.getByText("Ausgeschaltet")).toBeVisible();
+  });
+
+  it("[MG-21] the switch turns a game on", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+      "PUT /api/admin/minigames/puzzle/active": () => ({
+        status: 200,
+        body: { games: [{ ...puzzle, active: true }] },
+      }),
+    });
+    renderAt("/admin/minigames");
+    const toggle = await screen.findByRole("switch", { name: "«Hochzeitspuzzle» ist aktiv" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    user.click(toggle);
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "«Hochzeitspuzzle» ist aktiv" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ active: true });
+    expect(screen.getByText("Aktiv")).toBeVisible();
+  });
+
+  it("[MG-17] removing a game needs the hold-button", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+      "DELETE /api/admin/minigames/puzzle": () => ({ status: 200, body: { games: [] } }),
+    });
+    renderAt("/admin/minigames");
+    const card = (await screen.findByText("Hochzeitspuzzle")).closest("section");
+    if (!card) throw new Error("no card");
+    user.click(within(card).getByRole("button", { name: "Entfernen" }));
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    hold(within(card).getByRole("button", { name: "Entfernen" }));
+    expect(await screen.findByText(/Noch kein Minispiel importiert/)).toBeVisible();
+    expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
+  });
+});

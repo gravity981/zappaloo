@@ -59,6 +59,7 @@ describe("admin area", () => {
       "Konten & Rollen",
       "Inhalte",
       "Erlebniswelt",
+      "Minispiele",
       "Erfolge",
       "Einstellungen",
     ]);
