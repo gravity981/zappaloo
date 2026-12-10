@@ -286,11 +286,11 @@ describe("release workflows", () => {
     // promotion takes the schemas from the candidate's commit and the documents from its release.
     const candidate = runs(candidateWorkflow.jobs.release).join("\n");
     expect(candidate).toContain("node scripts/schemas/cli.ts schemas dist/formats");
-    expect(candidate).toContain("schemas=(schemas/*.json dist/formats/*.md)");
+    expect(candidate).toContain("schemas=(schemas/*.json dist/formats/*.md dist/formats/*.d.ts)");
     const promote = runs(promoteWorkflow.jobs.promote).join("\n");
     expect(promote).toContain('git ls-tree --name-only "$commit" schemas/');
     expect(promote).toContain(
-      `gh release download "$CANDIDATE_TAG" --pattern '*.md' --dir dist/formats`,
+      `gh release download "$CANDIDATE_TAG" --pattern '*.md' --pattern '*.d.ts' --dir dist/formats`,
     );
 
     const assets = [

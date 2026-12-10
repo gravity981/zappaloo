@@ -15,6 +15,7 @@ import {
 } from "../../shared/src/world.ts";
 import { PACKAGE_DEFINITIONS } from "../../shared/src/packages/index.ts";
 import { renderPackageDocument } from "../../shared/src/packages/markdown.ts";
+import { SDK_DOCUMENT_FILE, SDK_TYPES_FILE, sdkDocument, sdkTypes } from "../minigame-sdk/document.ts";
 
 /** The committed schema files, by name in `schemas/`, with the schema each one describes. */
 export const SCHEMA_FILES: Record<string, z.ZodType> = {
@@ -43,7 +44,7 @@ export function generatedSchemas(): Record<string, string> {
 }
 
 /**
- * The Markdown document of every format version, named `<package>-v<version>.md`, rendered from the
+ * The generated documents of the formats and of the SDK: the Markdown document of every format version, named `<package>-v<version>.md`, rendered from the
  * declarative definitions (shared/src/packages).
  */
 export function generatedDocuments(): Record<string, string> {
@@ -51,6 +52,8 @@ export function generatedDocuments(): Record<string, string> {
   for (const definition of Object.values(PACKAGE_DEFINITIONS.minigame)) {
     documents[`minigame-v${String(definition.formatVersion)}.md`] = renderPackageDocument(definition);
   }
+  documents[SDK_DOCUMENT_FILE] = sdkDocument();
+  documents[SDK_TYPES_FILE] = sdkTypes();
   for (const definition of Object.values(PACKAGE_DEFINITIONS.theme)) {
     documents[`theme-v${String(definition.formatVersion)}.md`] = renderPackageDocument(definition);
   }

@@ -3,30 +3,51 @@ import type { FSWatcher } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { WORLD_LIMITS } from "@zappaloo/shared";
-import { PreviewPackageStore } from "./package-store.ts";
 import type { PreviewPackage } from "./package-store.ts";
 
-interface PreviewError {
-  message: string;
-  findings: PreviewPackage["findings"];
+/** What a local package preview needs of a store: the world store and the minigame store both fit. */
+export interface PreviewSource<Preview extends { token: string; findings: unknown[] }> {
+  upload(
+    archive: Buffer,
+  ): Promise<{ ok: true; preview: Preview } | { ok: false; findings: Preview["findings"] }>;
+  pin(token: string): void;
+  delete(token: string): boolean;
 }
 
-export interface LocalPackagePreviewStatus {
+interface PreviewError<Preview extends { findings: unknown[] }> {
+  message: string;
+  findings: Preview["findings"];
+}
+
+export interface LocalPackagePreviewStatus<
+  Preview extends { token: string; findings: unknown[] } = PreviewPackage,
+> {
   active: boolean;
   loading: boolean;
   revision: number;
   archivePath?: string;
-  snapshot?: PreviewPackage;
-  error?: PreviewError;
+  snapshot?: Preview;
+  error?: PreviewError<Preview>;
 }
 
-export class LocalPackagePreview {
-  #packages: PreviewPackageStore;
+export interface LocalPackagePreviewOptions {
+  /** What the package is called in messages (default "World"). */
+  label?: string;
+  /** The largest archive that is read, in bytes (default that of the world package). */
+  maxBytes?: number;
+}
+
+export class LocalPackagePreview<
+  Preview extends { token: string; findings: unknown[] } = PreviewPackage,
+> {
+  #packages: PreviewSource<Preview>;
+  #label: string;
+  #maxBytes: number;
   #active = false;
   #loading = false;
   #archivePath: string | undefined;
-  #snapshot: PreviewPackage | undefined;
-  #error: PreviewError | undefined;
+  #snapshot: Preview | undefined;
+  #error: PreviewError<Preview> | undefined;
   #revision = 0;
   #generation = 0;
   #watcher: FSWatcher | undefined;
@@ -34,11 +55,13 @@ export class LocalPackagePreview {
   #refreshPromise: Promise<void> | undefined;
   #queued = false;
 
-  constructor(packages: PreviewPackageStore) {
+  constructor(packages: PreviewSource<Preview>, options: LocalPackagePreviewOptions = {}) {
     this.#packages = packages;
+    this.#label = options.label ?? "World";
+    this.#maxBytes = options.maxBytes ?? WORLD_LIMITS.archiveBytes;
   }
 
-  status(): LocalPackagePreviewStatus {
+  status(): LocalPackagePreviewStatus<Preview> {
     return {
       active: this.#active,
       loading: this.#loading,
@@ -49,10 +72,10 @@ export class LocalPackagePreview {
     };
   }
 
-  async start(archivePath: string): Promise<LocalPackagePreviewStatus> {
+  async start(archivePath: string): Promise<LocalPackagePreviewStatus<Preview>> {
     this.stop();
     if (!isAbsolute(archivePath)) {
-      this.#setError(new Error("World package path must be absolute."));
+      this.#setError(new Error(`${this.#label} package path must be absolute.`));
       return this.status();
     }
 
@@ -86,7 +109,7 @@ export class LocalPackagePreview {
     return this.status();
   }
 
-  stop(): LocalPackagePreviewStatus {
+  stop(): LocalPackagePreviewStatus<Preview> {
     this.#generation++;
     this.#active = false;
     this.#loading = false;
@@ -125,7 +148,7 @@ export class LocalPackagePreview {
     return this.#queued;
   }
 
-  #setError(error: unknown, findings: PreviewPackage["findings"] = []): void {
+  #setError(error: unknown, findings: Preview["findings"] = []): void {
     this.#error = {
       message: error instanceof Error ? error.message : String(error),
       findings,
@@ -152,13 +175,14 @@ export class LocalPackagePreview {
       this.#loading = true;
       try {
         const info = await stat(archivePath);
-        if (!info.isFile()) throw new Error("World package path must point to a regular file.");
-        if (info.size > WORLD_LIMITS.archiveBytes) {
-          throw new Error(`World package exceeds ${String(WORLD_LIMITS.archiveBytes)} bytes.`);
+        if (!info.isFile())
+          throw new Error(`${this.#label} package path must point to a regular file.`);
+        if (info.size > this.#maxBytes) {
+          throw new Error(`${this.#label} package exceeds ${String(this.#maxBytes)} bytes.`);
         }
         const archive = await readFile(archivePath);
-        if (archive.length > WORLD_LIMITS.archiveBytes) {
-          throw new Error(`World package exceeds ${String(WORLD_LIMITS.archiveBytes)} bytes.`);
+        if (archive.length > this.#maxBytes) {
+          throw new Error(`${this.#label} package exceeds ${String(this.#maxBytes)} bytes.`);
         }
         if (!this.#isCurrent(archivePath, generation)) continue;
 
@@ -170,7 +194,9 @@ export class LocalPackagePreview {
         }
         if (!uploaded.ok) {
           this.#setError(
-            new Error("The selected world package does not pass validation."),
+            new Error(
+              `The selected ${this.#label.toLowerCase()} package does not pass validation.`,
+            ),
             uploaded.findings,
           );
           continue;

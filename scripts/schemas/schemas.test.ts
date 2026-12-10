@@ -34,8 +34,14 @@ describe("the JSON Schemas and the documents of the package formats (THM-07, MAP
     expect(readdirSync(SCHEMA_DIR).sort()).toEqual(Object.keys(generatedSchemas()).sort());
   });
 
-  it("[MAP-17][THM-07] the Markdown documents are build output: one per format version, none committed", () => {
-    expect(Object.keys(generatedDocuments()).sort()).toEqual(["minigame-v1.md", "theme-v2.md", "world-v4.md"]);
+  it("[MAP-17][THM-07] the Markdown documents are build output: one per format version and the SDK (with its types), none committed", () => {
+    expect(Object.keys(generatedDocuments()).sort()).toEqual([
+      "minigame-sdk-v1.md",
+      "minigame-v1.md",
+      "theme-v2.md",
+      "world-v4.md",
+      "zappaloo-minigame-sdk.v1.d.ts",
+    ]);
     expect(readdirSync(SCHEMA_DIR).filter((name) => name.endsWith(".md"))).toEqual([]);
   });
 

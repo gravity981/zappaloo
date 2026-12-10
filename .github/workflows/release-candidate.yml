@@ -128,7 +128,7 @@ jobs:
           # The JSON Schemas (committed in schemas/) and the format documents (build output, generated
           # into dist/formats) of the packages, both from this commit (THM-07, MAP-17).
           node scripts/schemas/cli.ts schemas dist/formats > /dev/null
-          schemas=(schemas/*.json dist/formats/*.md)
+          schemas=(schemas/*.json dist/formats/*.md dist/formats/*.d.ts)
           # Changelog from the commit messages since the previous release, and the
           # commands to install or update staging with the bundle (OPS-19).
           node scripts/release/cli.ts notes "$TAG" "$GITHUB_REPOSITORY" --ref "$GITHUB_SHA" \

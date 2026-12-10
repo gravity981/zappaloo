@@ -38,6 +38,31 @@ files and starts packages from paths on this machine. Tick **Frame rate and
 canvas** under **Guides and view** (or add `?debug=frames`) to see the frame
 rate on the phone.
 
+## Minigame preview
+
+The tabs **World** and **Minigame** at the top switch the tool (also `?tool=minigame`). The minigame preview runs a
+minigame package (sw-architecture.md, section 4) the way the platform will: in an `iframe` with
+`sandbox="allow-scripts"` (no origin of its own), with the real SDK script served at `/minigame-sdk/1/sdk.js` and a
+mock host behind it.
+
+- Upload a package (**Load package**) or enter its absolute path and select **Preview and watch**; the preview
+  reloads the game after every change of the file and keeps the last valid one when a change is refused. The
+  validator's findings, errors and warnings, are listed above the game.
+- The **mock host** keeps the session of the page: attempts per variant with the open attempt (resume), the
+  personal best, completions, the saved progress and a made-up leaderboard. It answers by the rules the server will
+  apply (variant, scoring, `data` size, plausibility with the duration it measures itself). **Reset session**
+  forgets it; a changed version of the same game keeps it.
+- Set the **player name**, switch the **capabilities** `progress` and `leaderboard` on and off to see how the game
+  behaves without them, and tick **Simulate locks** to lock the variants whose `requires` are not completed yet
+  (off: every variant is open). These are read at `init()`: **Restart game** applies a change.
+- **Send pause**, **Send resume** and **Close game (closing)** send the events as the platform does (pause and resume
+  also follow the visibility of the tab); closing waits for the game's last calls (2 s window, 5 s at most).
+- **SDK calls** lists every call with its arguments, answer, duration and retries, the events sent to the game and
+  `exit()`.
+- The **frame size** previews a phone, upright or landscape.
+
+`npm run build:test-minigame` builds a small test package (`dist/zappaloo-minigame-test.tar.gz`) to try it with.
+
 ## Controls
 
 - Choose a world package and select **Load package**. **Reload** revalidates

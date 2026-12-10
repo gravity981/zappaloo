@@ -1,8 +1,35 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import { WORLD_LIMITS } from "@zappaloo/shared";
+import { MINIGAME_LIMITS, WORLD_LIMITS } from "@zappaloo/shared";
+import { MinigamePackageStore } from "./minigame-store.ts";
+import type { MinigamePreviewPackage } from "./minigame-store.ts";
 import { PreviewPackageStore } from "./package-store.ts";
 import { LocalPackagePreview } from "./source-preview.ts";
+
+/** The preview's servers for the two kinds of package it runs. */
+interface Previews {
+  store: PreviewPackageStore;
+  localPackage: LocalPackagePreview;
+  minigames: MinigamePackageStore;
+  localMinigame: LocalPackagePreview<MinigamePreviewPackage>;
+}
+
+const MINIGAME_CONTENT_TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  mp3: "audio/mpeg",
+  woff2: "font/woff2",
+  txt: "text/plain; charset=utf-8",
+  md: "text/plain; charset=utf-8",
+};
 
 const API_PREFIX = "/__game-preview/api";
 
@@ -24,13 +51,13 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.end(JSON.stringify(body));
 }
 
-async function readArchive(request: IncomingMessage): Promise<Buffer> {
+async function readArchive(
+  request: IncomingMessage,
+  limit: number = WORLD_LIMITS.archiveBytes,
+): Promise<Buffer> {
   const declaredLength = Number(request.headers["content-length"]);
-  if (Number.isFinite(declaredLength) && declaredLength > WORLD_LIMITS.archiveBytes) {
-    throw new RequestError(
-      413,
-      `Package is larger than ${String(WORLD_LIMITS.archiveBytes)} bytes`,
-    );
+  if (Number.isFinite(declaredLength) && declaredLength > limit) {
+    throw new RequestError(413, `Package is larger than ${String(limit)} bytes`);
   }
 
   const chunks: Buffer[] = [];
@@ -38,11 +65,8 @@ async function readArchive(request: IncomingMessage): Promise<Buffer> {
   for await (const chunk of request as AsyncIterable<Buffer | string>) {
     const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     length += data.length;
-    if (length > WORLD_LIMITS.archiveBytes) {
-      throw new RequestError(
-        413,
-        `Package is larger than ${String(WORLD_LIMITS.archiveBytes)} bytes`,
-      );
+    if (length > limit) {
+      throw new RequestError(413, `Package is larger than ${String(limit)} bytes`);
     }
     chunks.push(data);
   }
@@ -65,12 +89,99 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
+/** Only this preview itself may start a package from a path of this machine: not a page of another site. */
+function requireOwnJson(request: IncomingMessage): void {
+  const contentType = request.headers["content-type"] ?? "";
+  if (!/^application\/json(;|$)/i.test(contentType)) {
+    throw new RequestError(415, "Preview request must be application/json");
+  }
+  const origin = request.headers.origin;
+  // The same host, over http or over https (a tailnet proxy such as `tailscale serve` adds TLS).
+  const host = request.headers.host ?? "";
+  if (origin !== undefined && origin !== `http://${host}` && origin !== `https://${host}`) {
+    throw new RequestError(403, "Preview request must come from the preview itself");
+  }
+}
+
+async function readArchivePath(request: IncomingMessage): Promise<string> {
+  requireOwnJson(request);
+  const body = await readJson(request);
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("archivePath" in body) ||
+    typeof body.archivePath !== "string"
+  ) {
+    throw new RequestError(400, "Preview request must include an archivePath string");
+  }
+  return body.archivePath;
+}
+
+/** The minigame routes (MG-20): upload, local path with watching, and the game's files for the sandboxed frame. */
+async function handleMinigameRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+  method: string,
+  previews: Previews,
+): Promise<boolean> {
+  const { minigames, localMinigame } = previews;
+  if (pathname === `${API_PREFIX}/minigames` && method === "POST") {
+    const upload = await minigames.upload(await readArchive(request, MINIGAME_LIMITS.archiveBytes));
+    if (!upload.ok) {
+      sendJson(response, 422, { findings: upload.findings });
+      return true;
+    }
+    sendJson(response, 201, upload.preview);
+    return true;
+  }
+  if (pathname === `${API_PREFIX}/minigame-local/status` && method === "GET") {
+    sendJson(response, 200, localMinigame.status());
+    return true;
+  }
+  if (pathname === `${API_PREFIX}/minigame-local/start` && method === "POST") {
+    sendJson(response, 200, await localMinigame.start(await readArchivePath(request)));
+    return true;
+  }
+  if (pathname === `${API_PREFIX}/minigame-local/stop` && method === "POST") {
+    sendJson(response, 200, localMinigame.stop());
+    return true;
+  }
+  const filePrefix = `${API_PREFIX}/minigame-files/`;
+  if (pathname.startsWith(filePrefix) && method === "GET") {
+    const match = /^([0-9a-f-]+)\/(.+)$/i.exec(pathname.slice(filePrefix.length));
+    let path: string | undefined;
+    try {
+      path = match?.[2] === undefined ? undefined : decodeURIComponent(match[2]);
+    } catch {
+      path = undefined;
+    }
+    const file =
+      match?.[1] === undefined || path === undefined ? undefined : minigames.file(match[1], path);
+    if (file === undefined || path === undefined) {
+      sendJson(response, 404, { error: "Preview minigame file not found" });
+      return true;
+    }
+    const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    response.writeHead(200, {
+      // A frame without an origin loads these files from another origin, like the platform's (MG-18).
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store",
+      "Content-Type": MINIGAME_CONTENT_TYPES[extension] ?? "application/octet-stream",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(file);
+    return true;
+  }
+  return false;
+}
+
 async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  store: PreviewPackageStore,
-  localPackage: LocalPackagePreview,
+  previews: Previews,
 ): Promise<void> {
+  const { store, localPackage } = previews;
   const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
   const method = request.method ?? "GET";
 
@@ -78,6 +189,7 @@ async function handleRequest(
     sendJson(response, 200, { ok: true });
     return;
   }
+  if (await handleMinigameRequest(request, response, pathname, method, previews)) return;
   if (pathname === `${API_PREFIX}/packages` && method === "POST") {
     const upload = await store.upload(await readArchive(request));
     if (!upload.ok) {
@@ -92,27 +204,7 @@ async function handleRequest(
     return;
   }
   if (pathname === `${API_PREFIX}/local-package/start` && method === "POST") {
-    // A page of another site cannot start a package from this machine: the request must be JSON from this preview.
-    const contentType = request.headers["content-type"] ?? "";
-    if (!/^application\/json(;|$)/i.test(contentType)) {
-      throw new RequestError(415, "Preview request must be application/json");
-    }
-    const origin = request.headers.origin;
-    // The same host, over http or over https (a tailnet proxy such as `tailscale serve` adds TLS).
-    const host = request.headers.host ?? "";
-    if (origin !== undefined && origin !== `http://${host}` && origin !== `https://${host}`) {
-      throw new RequestError(403, "Preview request must come from the preview itself");
-    }
-    const body = await readJson(request);
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      !("archivePath" in body) ||
-      typeof body.archivePath !== "string"
-    ) {
-      throw new RequestError(400, "Preview request must include an archivePath string");
-    }
-    sendJson(response, 200, await localPackage.start(body.archivePath));
+    sendJson(response, 200, await localPackage.start(await readArchivePath(request)));
     return;
   }
   if (pathname === `${API_PREFIX}/local-package/stop` && method === "POST") {
@@ -178,6 +270,12 @@ async function handleRequest(
 export function worldPreviewServer(): Plugin {
   const store = new PreviewPackageStore();
   const localPackage = new LocalPackagePreview(store);
+  const minigames = new MinigamePackageStore();
+  const localMinigame = new LocalPackagePreview(minigames, {
+    label: "Minigame",
+    maxBytes: MINIGAME_LIMITS.archiveBytes,
+  });
+  const previews: Previews = { store, localPackage, minigames, localMinigame };
   return {
     name: "zappaloo-game-preview-server",
     apply: "serve",
@@ -187,7 +285,7 @@ export function worldPreviewServer(): Plugin {
           next();
           return;
         }
-        void handleRequest(request, response, store, localPackage).catch((error: unknown) => {
+        void handleRequest(request, response, previews).catch((error: unknown) => {
           if (error instanceof RequestError) {
             sendJson(response, error.status, { error: error.message });
             return;
@@ -203,6 +301,8 @@ export function worldPreviewServer(): Plugin {
       server.httpServer?.once("close", () => {
         store.clear();
         localPackage.stop();
+        minigames.clear();
+        localMinigame.stop();
       });
     },
   };

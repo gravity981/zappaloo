@@ -49,7 +49,7 @@ History: numbered 8 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"), as 
 - `npm run build:test-minigame` builds the test package (plain JavaScript, a few seconds long, loading the SDK) that the tests use; it is not attached to a release.
 Requirements: MG-14, MG-15, MG-25.
 
-### Story 7b – SDK and preview harness
+### Story 7b – SDK and preview harness — Done (2026-12-10)
 
 - The SDK version 1 (sw-architecture.md 4.3): the script served at `/minigame-sdk/1/sdk.js` (built from a workspace module, without Phaser) with `init`, `start` (with `variant` and `resume`), `finish`, `saveProgress`, `getLeaderboard`, `exit` and the events `pause`, `resume` and `closing`; the versioned message protocol (`postMessage` greeting, `MessagePort`, requests with ids); the host side as a module the app and the game preview share, with the retries and error codes.
 - The SDK document `minigame-sdk-v1.md` and the types `zappaloo-minigame-sdk.v1.d.ts`, generated or checked so that they match the code; the release workflow attaches them, the format document and the manifest schema to every release.
