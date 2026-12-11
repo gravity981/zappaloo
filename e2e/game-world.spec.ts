@@ -403,6 +403,32 @@ test("[GAME-30][GAME-11] a page that opens as the white-out is complete holds th
   await expect(page.getByTestId("map-loading")).toHaveCount(0);
 });
 
+test("[GAME-56][MAP-38] with sound on, the world's loading sound plays once when a portal's white screen appears, and not on the first entry", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  // The tap on the speaker button turns the sound on and lets the page play; the loading sound is decoded with the map's.
+  await page.getByRole("button", { name: "Ton einschalten" }).click();
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({ on: true, audible: true, loadingSounds: 0 });
+  await expect
+    .poll(async () => (await gameState(page)).sound.loaded, { timeout: 10_000 })
+    .toContain("loading/sound.mp3");
+  // The game moves only by the time advanced here, so the walk into the portal does not depend on the machine's speed.
+  await advance(page, 0);
+  const target = await pagePoint(page, { x: 32, y: 176 });
+  await page.mouse.click(target.x, target.y);
+  await advanceUntil(page, async () => (await readState(page))?.mapId === "garten", 30_000, 100);
+  expect((await gameState(page)).sound.loadingSounds).toBe(1);
+  // Once on the new map, nothing plays it again.
+  await advance(page, 3_000);
+  expect((await gameState(page)).sound.loadingSounds).toBe(1);
+});
+
 test("[GAME-16] a portal is taken only at its approach point: Enter beside its picture does nothing, and a tap on it from close by walks to the approach point first", async ({
   page,
   context,
@@ -1288,7 +1314,10 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
       on: true,
       audible: true,
       music: "musik.mp3",
-      loaded: ["ambient/flyers/airplane/sound.mp3", "musik.mp3"],
+      // The loading sound of a portal (MAP-38) is decoded with them, so that it is ready at the first portal.
+      loaded: ["ambient/flyers/airplane/sound.mp3", "loading/sound.mp3", "musik.mp3"],
+      // The first entry plays no loading sound (GAME-56).
+      loadingSounds: 0,
     });
 
   // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
@@ -1303,12 +1332,15 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
         "brunnen.mp3",
         "fund.mp3",
         "glocke.mp3",
+        "loading/sound.mp3",
         "musik.mp3",
       ],
       sounds: [
         { name: "brunnen", playing: true },
         { name: "glocke", gain: 0, playing: false },
       ],
+      // A map change without a portal (here the test's own jump) has no white screen and no loading sound (GAME-56).
+      loadingSounds: 0,
     });
   // Near the fountain (volume 0.8), but not on its point: softer than its volume, louder than silence.
   const fountain = (await gameState(page)).sound.sounds[0]?.gain ?? 0;

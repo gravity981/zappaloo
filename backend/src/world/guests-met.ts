@@ -11,10 +11,12 @@ import {
   achievementUnlocks,
   achievements,
   companions,
+  memberships,
   users,
   worldGuestsMet,
 } from "../database/schema.ts";
 import type { Actor, EventService } from "../event/service.ts";
+import { AchievementError } from "./achievement-service.ts";
 import type { AvatarService, AvatarUser } from "./avatar.ts";
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
@@ -158,10 +160,18 @@ export class GuestsMetService {
   /**
    * The admin resets the guests one person has met (ACH-09): they are deleted and the achievements "Gäste
    * kennengelernt" are locked again for the person; other achievements stay. Audited with the account id only.
+   * An account that is not a member of the event is refused (`user_not_found`), as the quest reset does (QST-07).
    */
   reset(userId: number, actor: Actor): void {
     const eventId = this.#event.eventId;
     this.#database.db.transaction((tx) => {
+      const member = tx
+        .select({ id: memberships.userId })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, eventId), eq(memberships.userId, userId)))
+        .get();
+      if (member === undefined)
+        throw new AchievementError("user_not_found", "there is no such person");
       tx.delete(worldGuestsMet)
         .where(and(eq(worldGuestsMet.eventId, eventId), eq(worldGuestsMet.userId, userId)))
         .run();

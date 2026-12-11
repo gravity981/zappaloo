@@ -636,12 +636,13 @@ export const seatingConfig = sqliteTable("seating_config", {
   visibleFrom: integer("visible_from", { mode: "timestamp_ms" }),
 });
 
-// --- Dialogues (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09) -----------------
+// --- Dialogues (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09, CNT-12) -----------------
 
 /**
  * A dialogue of the game world: the name of the figure, a greeting for the speech bubble and lines in Markdown that the
- * guest taps through, with an optional portrait picture. The id is the `contentId` of Tiled presets; it is made from the
- * name when the dialogue is created and never changes. The admin edits the rest in Erlebniswelt › Dialoge.
+ * guest taps through, with an optional portrait picture. The id ("Kennung") is the `contentId` of Tiled presets; it is
+ * suggested from the name when the dialogue is created, and the admin can change it later (CNT-12). The admin edits the
+ * dialogue in Erlebniswelt › Dialoge.
  */
 export const dialogues = sqliteTable(
   "dialogues",

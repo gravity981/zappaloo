@@ -42,7 +42,9 @@ function choiceOf(kind: string, target: string): string {
 
 function triggerOf(choice: string, guests: string): AchievementTrigger | undefined {
   if (choice === GUESTS) {
-    const count = parseGuestsTarget(guests.trim());
+    // The number field may hold leading zeros ("025"), which the browser takes as valid: read it as the number it is.
+    const typed = guests.trim();
+    const count = /^[0-9]+$/.test(typed) ? parseGuestsTarget(String(Number(typed))) : undefined;
     return count === undefined ? undefined : { kind: "guests", target: guestsTarget(count) };
   }
   const parsed = achievementTriggerSchema.safeParse({

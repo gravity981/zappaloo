@@ -1273,7 +1273,8 @@
     "cardButton": "Avatar bearbeiten",
     "showFigure": "Meine Figur in der Welt zeigen",
     "showFigureHint": "Aus: Andere Gäste sehen deine Figur nicht. Deine Begleitpersonen bleiben sichtbar, Sitzplan, Tischfinder und Gästeliste ändern sich nicht.",
-    "showFigureFailed": "Die Einstellung konnte nicht gespeichert werden."
+    "showFigureFailed": "Die Einstellung konnte nicht gespeichert werden.",
+    "showFigureLoadFailed": "Die Einstellung konnte nicht geladen werden. Lade die Seite neu, um es nochmals zu versuchen."
   },
   "notFound": {
     "title": "Seite nicht gefunden",

@@ -91,6 +91,52 @@ describe("the switch for the own figure", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("nicht gespeichert");
     expect(toggle).toHaveAttribute("aria-checked", "true");
   });
+
+  it("[PRES-16] the switch names its explanation and waits while it saves, so a second tap sends nothing", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          puts.push(JSON.parse(init.body as string));
+          return new Promise<Response>((resolve) => {
+            answer = resolve;
+          });
+        }
+        if (path === "/api/profile/figure-visibility")
+          return Promise.resolve(Response.json({ visible: true }));
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }),
+    );
+    show(["admin"]);
+    const toggle = await screen.findByRole("switch", { name: "Meine Figur in der Welt zeigen" });
+    expect(toggle).toHaveAccessibleDescription(/Andere Gäste sehen deine Figur nicht/);
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(toggle).toBeDisabled();
+    });
+    expect(toggle).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(toggle);
+    expect(puts).toEqual([{ visible: false }]);
+    answer(Response.json({ visible: false }));
+    await waitFor(() => {
+      expect(toggle).toHaveAttribute("aria-checked", "false");
+    });
+    expect(toggle).toBeEnabled();
+  });
+
+  it("[PRES-16] says so when the setting could not be read, instead of showing nothing", async () => {
+    fakeBackend({
+      "GET /api/profile/figure-visibility": () => ({
+        status: 500,
+        body: { error: { code: "x", message: "x" } },
+      }),
+    });
+    show(["staff"]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("nicht geladen");
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
 });
 
 function renderOnce(roles: Role[]) {

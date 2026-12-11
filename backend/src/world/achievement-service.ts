@@ -43,7 +43,8 @@ export class AchievementError extends Error {
     | "icon_too_large"
     | "icon_type"
     | "icon_invalid"
-    | "achievement_invalid";
+    | "achievement_invalid"
+    | "user_not_found";
 
   constructor(code: AchievementError["code"], message: string) {
     super(message);

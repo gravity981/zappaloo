@@ -1,5 +1,6 @@
-// The id of a dialogue is made from the figure's name when it is created (CNT-09, CNT-12): the admin can enter another one. It is the
-// `contentId` that Tiled presets name, so it is readable (`pfarrer-keller`) and never changes afterwards.
+// The id of a dialogue ("Kennung", CNT-09, CNT-12) is suggested from the figure's name when it is created; the admin can
+// enter another one and change it later, and the rename follows into the assignments and quest stages. It is the
+// `contentId` that Tiled presets name, so it is readable (`pfarrer-keller`).
 import { DIALOGUE_LIMITS, dialogueSlug } from "@zappaloo/shared";
 
 export { dialogueSlug };

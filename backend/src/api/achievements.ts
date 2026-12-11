@@ -32,6 +32,7 @@ const STATUS = {
   icon_type: 415,
   icon_invalid: 422,
   achievement_invalid: 422,
+  user_not_found: 404,
 } as const;
 
 const PATH = "/api/admin/achievements";
@@ -88,12 +89,16 @@ const achievementPlugin: FastifyPluginAsyncZod<AchievementOptions> = (
         querystring: noQuery,
         params: z.strictObject({ userId: z.coerce.number().int().positive() }),
         body: noBody,
-        response: { 200: guestsMetPeopleSchema },
+        response: { 200: guestsMetPeopleSchema, 404: errorBody },
       },
     },
-    (request) => {
-      guestsMet.reset(request.params.userId, actor(request));
-      return { people: guestsMet.people() };
+    async (request, reply) => {
+      try {
+        guestsMet.reset(request.params.userId, actor(request));
+        return await reply.send({ people: guestsMet.people() });
+      } catch (error) {
+        return await fail(reply, error);
+      }
     },
   );
 

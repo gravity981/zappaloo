@@ -198,7 +198,9 @@ describe("the achievement «Gäste kennengelernt» (ACH-08)", () => {
     const lea = await guest("lea");
     await meet(player.headers, ben.key);
     await meet(player.headers, lea.key);
-    // Lea's account is deleted afterwards: she still counts (ACH-08).
+    expect((await meet(lea.headers, player.key)).statusCode).toBe(200);
+    // Lea's account is deleted afterwards by the admin: she still counts for the player (ACH-08), and the guests she
+    // met herself are deleted with her account (ACH-09).
     expect(
       (
         await ctx.app.inject({
@@ -208,6 +210,9 @@ describe("the achievement «Gäste kennengelernt» (ACH-08)", () => {
         })
       ).statusCode,
     ).toBeLessThan(300);
+    expect(
+      ctx.database.db.select().from(worldGuestsMet).where(eq(worldGuestsMet.userId, lea.id)).all(),
+    ).toEqual([]);
     expect((await achievement("Zwei", "2")).statusCode).toBe(200);
     expect(await unlocked(player.headers)).toEqual(["Zwei"]);
   });
@@ -267,6 +272,20 @@ describe("the admin's reset of the guests met (ACH-09)", () => {
       .auditEntries()
       .find((entry) => entry.action === "achievement.guests_reset");
     expect(audit?.details).toEqual({ userId: player.id });
+  });
+
+  it("[ACH-09] the reset of a person who is not in the event is refused and not audited", async () => {
+    const { ctx, admin } = await setup();
+    const refused = await ctx.app.inject({
+      method: "DELETE",
+      url: "/api/admin/achievements/guests-met/99999",
+      headers: admin,
+    });
+    expect(refused.statusCode).toBe(404);
+    expect(refused.json()).toMatchObject({ error: { code: "user_not_found" } });
+    expect(
+      ctx.event.auditEntries().some((entry) => entry.action === "achievement.guests_reset"),
+    ).toBe(false);
   });
 
   it("[ACH-09] only an admin lists and resets", async () => {

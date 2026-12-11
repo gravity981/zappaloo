@@ -357,14 +357,15 @@ describe("admin › Erfolge › Gäste kennengelernt (ACH-08, ACH-09)", () => {
     expect(count).toBeInvalid();
     user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
-    fireEvent.change(count, { target: { value: "25" } });
+    // Leading zeros, which the field accepts, are read as the number (sent as "25", not refused).
+    fireEvent.change(count, { target: { value: "025" } });
     user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => {
       expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
         trigger: { kind: "guests", target: "25" },
       });
     });
-    // Another trigger hides the number; choosing it again starts at the default for a new achievement.
+    // Another trigger hides the number.
     fireEvent.change(trigger, { target: { value: "" } });
     expect(screen.queryByRole("spinbutton", { name: /^Anzahl Gäste/ })).toBeNull();
   });

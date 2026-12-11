@@ -106,18 +106,29 @@ export class AvatarService {
     );
   }
 
-  /** Whether the account has switched its own figure off and still has `admin` or `staff`, which allow it (PRES-16). */
-  #hidden(userId: number): boolean {
-    if (this.figureVisible(userId)) return false;
-    const roles = this.#database.db
-      .select({ role: membershipRoles.role })
-      .from(membershipRoles)
-      .where(
-        and(eq(membershipRoles.eventId, this.#event.eventId), eq(membershipRoles.userId, userId)),
-      )
+  /**
+   * The accounts whose figure is hidden: switched off and still with `admin` or `staff`, which allow it (PRES-16).
+   * Two queries for all accounts, not one per figure: `guests()` runs on every figure, photo and meeting request.
+   */
+  #hiddenUsers(): Set<number> {
+    const eventId = this.#event.eventId;
+    const { db } = this.#database;
+    const off = db
+      .select({ id: memberships.userId })
+      .from(memberships)
+      .where(and(eq(memberships.eventId, eventId), eq(memberships.showFigure, false)))
       .all()
-      .map((row) => row.role);
-    return canHideFigure(roles);
+      .map((row) => row.id);
+    if (off.length === 0) return new Set();
+    const roles = new Map<number, Role[]>();
+    for (const row of db
+      .select({ id: membershipRoles.userId, role: membershipRoles.role })
+      .from(membershipRoles)
+      .where(and(eq(membershipRoles.eventId, eventId), inArray(membershipRoles.userId, off)))
+      .all()) {
+      roles.set(row.id, [...(roles.get(row.id) ?? []), row.role]);
+    }
+    return new Set(off.filter((id) => canHideFigure(roles.get(id) ?? [])));
   }
 
   /** The figure that applies: the chosen one if it is still allowed, otherwise the first allowed one. */
@@ -159,6 +170,7 @@ export class AvatarService {
     const known = new Set((this.#world.active()?.figures ?? []).map((figure) => figure.id));
     const eventId = this.#event.eventId;
     const { db } = this.#database;
+    const hidden = this.#hiddenUsers();
     const userIds = [
       ...new Set(
         db
@@ -168,7 +180,7 @@ export class AvatarService {
           .all()
           .map((row) => row.id),
       ),
-    ].filter((id) => id !== user.id && !this.#hidden(id));
+    ].filter((id) => id !== user.id && !hidden.has(id));
     const guests: Omit<GuestFigure, "greeting" | "badge" | "line" | "photo">[] =
       userIds.length === 0
         ? []

@@ -12,16 +12,60 @@ vi.mock("./GameCanvas.tsx", () => ({
   default: ({
     onActivate,
     onEntered,
+    onGuestTalk,
+    paused,
   }: {
-    onActivate: (a: { mapId: string; object: string; action: unknown }) => void;
+    onActivate: (a: { mapId: string; object: string; action: unknown }, minigame?: unknown) => void;
     onEntered?: () => void;
+    onGuestTalk?: (guest: unknown) => void;
+    paused?: boolean;
   }) => (
     <div
       data-testid="game-canvas"
+      // The scene waits while paused, a portal's map change too (GAME-30, GAME-57).
+      data-paused={paused === true}
       ref={() => {
         if (!canvas.holdEntered) onEntered?.();
       }}
     >
+      <button
+        type="button"
+        onClick={() => {
+          onGuestTalk?.({
+            id: "u7",
+            name: "Ben",
+            figure: "a",
+            greeting: "Hoi!",
+            badge: null,
+            line: null,
+            photo: null,
+          });
+        }}
+      >
+        talk to guest
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onActivate(
+            { mapId: "kirche", object: "automat", action: { kind: "minigame", game: "memo" } },
+            {
+              game: {
+                id: "memo",
+                name: "Memo",
+                version: "1.0.0",
+                description: null,
+                orientation: "any",
+                thumbnail: null,
+                entrypoint: "/minigames/memo/index.html",
+              },
+              place: { mapId: "kirche", x: 1, y: 1, direction: "down" },
+            },
+          );
+        }}
+      >
+        start minigame
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -533,6 +577,52 @@ describe("entering the game", () => {
     expect(
       within(await screen.findByRole("banner")).queryByRole("button", { name: "Info" }),
     ).toBeNull();
+  });
+
+  it("[GAME-57] Info takes the place of an open guest dialogue and holds the game; over the minigame confirmation it does nothing", async () => {
+    fakeBackend({
+      "GET /api/session": () => signedIn,
+      "GET /api/world": () => ({
+        status: 200,
+        body: { ...world, welcomeDialogue: "willkommen" },
+      }),
+      "GET /api/avatar": () => ({ status: 200, body: { persons: [person(true)] } }),
+      "GET /api/rsvp": () => ({ status: 200, body: rsvpState(true) }),
+      "GET /api/programme": () => ({ status: 200, body: programme }),
+      "GET /api/minigames": () => ({ status: 200, body: { games: [] } }),
+      "GET /api/dialogues/willkommen": () => ({
+        status: 200,
+        body: { id: "willkommen", npcName: "Brautpaar", lines: ["Hallo!"], portrait: null },
+      }),
+    });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    const stage = await screen.findByTestId("game-canvas");
+    const info = within(bar).getByRole("button", { name: "Info" });
+
+    // A guest dialogue is open; Info replaces it, and it does not come back once the welcome is closed.
+    user.click(within(stage).getByRole("button", { name: "talk to guest" }));
+    expect(await screen.findByRole("dialog", { name: "Ben" })).toBeVisible();
+    user.click(info);
+    expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Ben" })).toBeNull();
+    // While the welcome is open the game waits: a portal's map change too.
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("false");
+
+    // The confirmation before a minigame stays in front: Info does nothing (GAME-57).
+    user.click(
+      within(screen.getByTestId("game-canvas")).getByRole("button", { name: "start minigame" }),
+    );
+    expect(await screen.findByRole("dialog", { name: "Memo" })).toBeVisible();
+    user.click(info);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog", { name: "Brautpaar" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Memo" })).toBeVisible();
   });
 
   it("[GAME-17] a guest who already has a figure enters without the welcome", async () => {
