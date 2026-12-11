@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dialogueSlug } from "../backend/src/dialogue/id.ts";
+import { buildTestMinigame } from "../backend/src/minigame/build.ts";
 import { buildTestWorld, TEST_WORLD_NAME } from "../backend/src/world/build.ts";
 import {
   chooseFirstFigure,
@@ -120,7 +121,11 @@ async function assignAction(
   page: Page,
   map: string,
   object: string,
-  action: { kind: "dialog"; dialogId: string } | { kind: "page"; page: string } | null,
+  action:
+    | { kind: "dialog"; dialogId: string }
+    | { kind: "page"; page: string }
+    | { kind: "minigame"; minigameId: string }
+    | null,
 ): Promise<void> {
   const result = await page.request.put(`/api/admin/world/objects/${map}/${object}`, {
     headers: await csrfHeaders(page),
@@ -2577,4 +2582,80 @@ test.describe("on a touch screen", () => {
     expect((await gameState(page)).walk.marker).not.toBeNull();
     await expect(joystick).not.toHaveAttribute("data-shown", "true");
   });
+});
+
+test("[MG-01][MG-24][MG-03][GAME-16][GAME-40] an object with a minigame is named after the game, walks the figure up, asks for confirmation, and the game then runs over the torn-down world; a reload returns to the same spot", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  const imported = await page.request.post("/api/admin/minigames", {
+    headers: { ...headers, "content-type": "application/vnd.zappaloo.minigame" },
+    data: buildTestMinigame(),
+  });
+  if (!imported.ok()) throw new Error(`importing the minigame failed: ${await imported.text()}`);
+  try {
+    const active = await page.request.put("/api/admin/minigames/test-game/active", {
+      headers,
+      data: { active: true },
+    });
+    if (!active.ok()) throw new Error(`activating the minigame failed: ${await active.text()}`);
+    await assignAction(page, "kirche", "altar", { kind: "minigame", minigameId: "test-game" });
+
+    await enterGame(page);
+    await gameState(page);
+    const objects = await page.evaluate(() => window.__zappaloo?.game?.clickables() ?? []);
+    const altar = objects.find((item) => item.name === "altar");
+    if (altar === undefined) throw new Error("the start map has no object altar");
+
+    // A tap walks to the object first; only there the confirmation opens, over the running world (GAME-16, MG-24).
+    const confirm = page.getByRole("dialog", { name: "Testspiel" });
+    await expect(async () => {
+      const target = await pagePoint(page, altar);
+      await page.mouse.click(target.x, target.y);
+      await expect(confirm).toBeVisible({ timeout: 4_000 });
+    }).toPass({ timeout: 40_000 });
+    const arrived = await gameState(page);
+    expect(Math.hypot(arrived.x - altar.ax, arrived.y - altar.ay)).toBeLessThanOrEqual(4);
+    await expect(confirm.getByText("Tippe, sobald der Kreis grün wird.")).toBeVisible();
+
+    // "Abbrechen" leaves the world as it is, and nothing is remembered for a reload.
+    await confirm.getByRole("button", { name: de.game.minigame.confirm.cancel }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId("minigame-overlay")).toHaveCount(0);
+
+    // Walk away and back: the confirmation opens again, "Spielen" starts the game in a frame without an origin.
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeVisible({ timeout: 40_000 });
+    // A tap in the first moments after the box opens is ignored (it could be the tap that opened it), so it is repeated.
+    const overlay = page.getByTestId("minigame-overlay");
+    await expect(async () => {
+      await confirm.getByRole("button", { name: de.game.minigame.confirm.play }).click();
+      await expect(overlay).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 10_000 });
+    await expect(overlay.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
+    await expect(page.getByTestId("game-canvas")).toHaveCount(0);
+    // The platform has no close button; the game talks to the server through the SDK (MG-03).
+    await expect(overlay.getByRole("button", { name: /schliessen/i })).toHaveCount(0);
+    const frame = page.frameLocator('[data-testid="minigame-overlay"] iframe');
+    await expect(frame.locator("#dot.ready")).toBeVisible({ timeout: 15_000 });
+    await frame.locator("#dot").click();
+    await expect(frame.locator("#status")).toContainText("ms", { timeout: 10_000 });
+    const stats = (await (await page.request.get("/api/admin/minigames")).json()) as {
+      games: { id: string; stats: { attempts: number; players: number } }[];
+    };
+    expect(stats.games.find((game) => game.id === "test-game")?.stats).toMatchObject({
+      attempts: 1,
+      players: 1,
+    });
+
+    // A reload is the way out of a game that has no exit: the world comes back at the same spot.
+    await page.reload();
+    await expect(page.getByTestId("minigame-overlay")).toHaveCount(0);
+    const back = await gameState(page);
+    expect(Math.hypot(back.x - altar.ax, back.y - altar.ay)).toBeLessThanOrEqual(4);
+  } finally {
+    await page.request.delete("/api/admin/minigames/test-game", { headers });
+  }
 });

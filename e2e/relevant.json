@@ -61,6 +61,10 @@
         "frontend/src/admin/AdminWorldQuests",
         "frontend/src/admin/AdminAchievementsPage",
         "backend/src/api/quests",
+        "backend/src/api/minigame",
+        "backend/src/minigame/",
+        "frontend/src/admin/AdminMinigamesPage",
+        "shared/src/minigame",
         "backend/src/api/achievements"
       ],
       "specs": ["e2e/game-world.spec.ts", "e2e/game-preview.spec.ts", "e2e/skeleton.spec.ts"]
