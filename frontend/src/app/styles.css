@@ -70,6 +70,48 @@ body {
   }
 }
 
+/* A minigame over the whole screen (MG-01): the frame, the platform's close button and the hint to turn the phone. */
+.minigame-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #111;
+}
+.minigame-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #111;
+}
+.minigame-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  z-index: 2;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(18, 18, 18, 0.75);
+  color: #fff;
+  font: inherit;
+}
+.minigame-turn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  transform: translateX(-50%);
+  z-index: 2;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(18, 18, 18, 0.85);
+  color: #fff;
+  text-align: center;
+}
+
 /* A page above the paused game (GAME-11): a sheet on a phone, a centred panel on a wide screen. */
 .game-overlay {
   position: fixed;
@@ -377,4 +419,18 @@ body {
   max-width: 720px;
   margin: 0 auto;
   padding: 16px;
+}
+
+/* SPIKE (story 7d): the time the world took to load again after a minigame (?debug=spike). */
+.spike-info {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 70;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(18, 18, 18, 0.85);
+  color: #fff;
+  font-size: 12px;
 }

@@ -244,6 +244,40 @@ describe('the "Aktiv" switch (MG-21)', () => {
   });
 });
 
+describe("the games a guest can start (MG-24, MG-01, ACS-07)", () => {
+  it("[MG-24][MG-01][ACS-07] a signed-in guest gets the active games with what the confirmation and the frame need; no one else does", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const imported = bodyOf<MinigameImportResult>(await upload(ctx, admin, buildTestMinigame()));
+    const importId = imported.games[0]?.importId ?? "";
+
+    // Imported, but still inactive: it is not offered.
+    const before = await ctx.app.inject({ url: "/api/minigames", headers: guest });
+    expect(before.statusCode).toBe(200);
+    expect(bodyOf<{ games: unknown[] }>(before).games).toEqual([]);
+
+    await setActive(ctx, admin, "test-game", true);
+    const after = bodyOf<{ games: Record<string, unknown>[] }>(
+      await ctx.app.inject({ url: "/api/minigames", headers: guest }),
+    );
+    expect(after.games).toHaveLength(1);
+    expect(after.games[0]).toMatchObject({
+      id: "test-game",
+      entrypoint: expect.stringMatching(
+        new RegExp(`^/minigames/test-game/${importId}/.+`),
+      ) as unknown,
+    });
+    // Nothing of the admin's list: no import, warnings or statistics.
+    expect(after.games[0]).not.toHaveProperty("importId");
+    expect(after.games[0]).not.toHaveProperty("stats");
+
+    expect((await ctx.app.inject({ url: "/api/minigames" })).statusCode).toBe(401);
+  });
+});
+
 describe("serving a game's files (MG-18)", () => {
   const importedGame = async (ctx: TestContext) => {
     const admin = await signIn(ctx, "boss", ["admin"]);

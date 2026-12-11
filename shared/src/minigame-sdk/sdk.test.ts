@@ -309,6 +309,22 @@ describe("the SDK and the host (MG-19)", () => {
     expect(done).toBe(true);
   });
 
+  it("[MG-24][MG-19] a game that never greeted (still loading) is closed at once, without the 2 s window", async () => {
+    // A host whose frame has not greeted yet has no port and so no last calls to wait for.
+    const host = createMinigameHost({
+      backend: fakeBackend(),
+      frameWindow: () => null,
+      listen: () => () => undefined,
+    });
+    vi.useFakeTimers();
+    let done = false;
+    void host.closing().then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+  });
+
   it("[MG-19] exit() reaches the host", async () => {
     const test = rig(fakeBackend());
     await test.sdk.init();

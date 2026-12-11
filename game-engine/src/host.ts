@@ -16,6 +16,11 @@ export interface GameSelection {
   mapId: string;
   spawn: string;
   figureId?: string;
+  /**
+   * A position to start at instead of the spawn point: where the player stood when a minigame took the screen
+   * (MG-01). Used only for the first entry of the game, on the selected map.
+   */
+  start?: { x: number; y: number; direction: string };
 }
 
 export interface GameGuides {

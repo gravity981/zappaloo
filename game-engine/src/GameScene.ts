@@ -599,6 +599,14 @@ export class WorldScene extends Phaser.Scene {
     this.#position = spawnPosition(map, spawn) ?? { x: 0, y: 0 };
     this.#player = undefined;
     this.#direction = "south";
+    // The game was torn down for a minigame and is loaded again where the player stood (MG-01).
+    const start = host.selection.start;
+    if (start !== undefined && map.id === host.selection.mapId && data.mapId === undefined) {
+      this.#position = { x: start.x, y: start.y };
+      this.#direction =
+        (["south", "west", "east", "north"] as const).find((known) => known === start.direction) ??
+        "south";
+    }
     this.#walkClock = 0;
     this.#path = [];
     this.#pending = undefined;

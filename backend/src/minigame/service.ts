@@ -12,6 +12,7 @@ import type {
   MinigameFindingInfo,
   MinigameItem,
   MinigameManifest,
+  MinigamePlayItem,
   MinigameUsage,
 } from "@zappaloo/shared";
 import type { Database } from "../database/database.ts";
@@ -108,6 +109,26 @@ export class MinigameService {
   /** One imported game, or undefined. */
   get(id: string): ImportedMinigame | undefined {
     return this.all().find((game) => game.id === id);
+  }
+
+  /** The active games as a guest starts them: what the confirmation and the frame need (MG-24, MG-01). */
+  playable(): MinigamePlayItem[] {
+    return this.all()
+      .filter((game) => game.active)
+      .map((game) => {
+        const { manifest } = game;
+        const thumbnail = manifest.presentation?.thumbnail;
+        return {
+          id: game.id,
+          name: manifest.name,
+          version: manifest.version,
+          description: manifest.description,
+          orientation: manifest.presentation?.orientation ?? "any",
+          thumbnail:
+            thumbnail === undefined ? null : minigameFileUrl(game.id, game.importId, thumbnail),
+          entrypoint: minigameFileUrl(game.id, game.importId, manifest.entrypoint),
+        };
+      });
   }
 
   /** The list the admin page shows (MG-17). */

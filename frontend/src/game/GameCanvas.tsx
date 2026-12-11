@@ -13,6 +13,7 @@ import {
   setGameSound,
   type GameActivation,
   type GameInstance,
+  type GameState,
   type LoadedWorld,
 } from "@zappaloo/game-engine";
 import {
@@ -31,6 +32,7 @@ import { AchievementCards } from "./achievement-cards.ts";
 import { CollectQueue, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
+import { clearReturn, readReturn, rememberReturn } from "./minigame-return.ts";
 import { objectTitle } from "./titles.ts";
 import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
@@ -117,6 +119,8 @@ export default function GameCanvas({
   const parent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const game = useRef<GameInstance>(null);
+  /** Reads where the player stands, for the place a minigame returns to (MG-01). */
+  const readState = useRef<(() => GameState) | null>(null);
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
   const [cards, setCards] = useState<UnlockedAchievement[]>([]);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
@@ -165,7 +169,17 @@ export default function GameCanvas({
     } catch {
       storage = undefined;
     }
-    const selection = entryPoint(status.world, rememberedMap(status.world, storage));
+    // After a minigame the world is entered where the player stood (MG-01); a map that is gone leaves the spawn point.
+    const place = readReturn(tabStorage());
+    const returned = place !== undefined && status.world.maps.has(place.mapId) ? place : undefined;
+    const selection =
+      returned === undefined
+        ? entryPoint(status.world, rememberedMap(status.world, storage))
+        : {
+            mapId: returned.mapId,
+            spawn: "start",
+            start: { x: returned.x, y: returned.y, direction: returned.direction },
+          };
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
     // A find that unlocks an achievement shows its card after the pickup animation (ACH-04).
@@ -240,8 +254,12 @@ export default function GameCanvas({
         rememberMap: (mapId) => {
           rememberMap(mapId, storage);
         },
-        onStateChange: exposeState,
+        onStateChange: (reader) => {
+          readState.current = reader;
+          exposeState(reader);
+        },
         onEntered: () => {
+          clearReturn(tabStorage());
           entered.current?.();
         },
         onCollect: (collection) => {
@@ -258,6 +276,14 @@ export default function GameCanvas({
           // React starts on the page, and not in the effect after its first commit: the page then opens without a
           // game drawing behind it (GAME-44).
           if (game.current) setGamePaused(game.current, true);
+          // A minigame tears the world down: where the player stands is kept for the entry after it (MG-01).
+          const state = readState.current?.();
+          if (activation.action.kind === "minigame" && state !== undefined) {
+            rememberReturn(
+              { mapId: state.mapId, x: state.x, y: state.y, direction: state.direction },
+              tabStorage(),
+            );
+          }
           // The dialogue of an NPC opens: the guest talks to it (QST-03). A clickable object is no NPC.
           if (
             activation.action.kind === "dialog" &&

@@ -6,6 +6,7 @@ import {
   MINIGAME_LIMITS,
   minigameActiveRequestSchema,
   minigameImportResultSchema,
+  minigamePlayListSchema,
   minigameRefusalSchema,
   minigamesStatusSchema,
 } from "@zappaloo/shared";
@@ -13,7 +14,11 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { byteRange, minigameFileHeaders } from "../minigame/headers.ts";
 import { MinigameNotFound, MinigameRefused } from "../minigame/service.ts";
 import type { MinigameService } from "../minigame/service.ts";
-import { requireRole, signedIn } from "./auth.ts";
+import type { EventService } from "../event/service.ts";
+import type { WorldService } from "../world/service.ts";
+import { requireRole, requireUser, signedIn } from "./auth.ts";
+import { requireFeature } from "./event.ts";
+import { worldGuestAccess } from "./world-access.ts";
 
 const noQuery = z.strictObject({});
 const noBody = z.null().optional();
@@ -22,9 +27,14 @@ const notFound = z.object({ error: z.object({ code: z.string(), message: z.strin
 
 interface MinigameOptions {
   minigames: MinigameService;
+  event: EventService;
+  world: WorldService;
 }
 
-const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (app, { minigames }) => {
+const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
+  app,
+  { minigames, event, world },
+) => {
   const admin = { preHandler: requireRole("admin") };
   const actor = (request: Parameters<typeof signedIn>[0]) =>
     `user:${String(signedIn(request).user.id)}`;
@@ -39,6 +49,16 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (app, { minigames
     (_request, body, done) => {
       done(null, body);
     },
+  );
+
+  // The active games a guest can start (MG-24, ACS-07): signed in, with guest access to the world, the feature on.
+  app.get(
+    "/api/minigames",
+    {
+      preHandler: [requireUser, worldGuestAccess(world), requireFeature(event, "minigames")],
+      schema: { querystring: noQuery, response: { 200: minigamePlayListSchema } },
+    },
+    () => ({ games: minigames.playable() }),
   );
 
   app.get(

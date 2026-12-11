@@ -131,6 +131,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       options.eventsDir,
       options.auth.world,
     ),
+    event: options.event,
+    world: options.auth.world,
   });
   await app.register(achievementRoutes, {
     achievements: new AchievementService(options.database, options.event, options.auth.world),

@@ -2,10 +2,12 @@
 // guest first chooses the avatar of everybody who has none (the same editor as in the profile), then says hello
 // (a guest only), then plays freely; the RSVP is not part of it (GAME-13). The welcome dialogue the admin picked opens once, when
 // those steps are done. In the game: the bar at the top. Pages open as an overlay above the paused game.
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
-import type { GuestFigure } from "@zappaloo/shared";
+import { minigamePlayListSchema } from "@zappaloo/shared";
+import type { GuestFigure, MinigameBackend, MinigamePlayItem } from "@zappaloo/shared";
+import { apiRequest } from "../app/api.ts";
 import AvatarEditor from "../avatar/AvatarEditor.tsx";
 import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
@@ -18,6 +20,8 @@ import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
+import MinigameOverlay from "../game/MinigameOverlay.tsx";
+import { SpikeBackend } from "../game/spike-backend.ts";
 import type { Overlay } from "../game/GameOverlay.tsx";
 import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
 import { reminderShown, useRsvpState } from "../rsvp/reminder.ts";
@@ -63,6 +67,15 @@ export default function GamePage() {
   const world = worldEntry?.active;
   const [firstEntry, finishEntry] = useFirstEntry();
   const [overlay, setOverlay] = useState<Overlay>();
+  /**
+   * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
+   * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
+   */
+  const [minigame, setMinigame] = useState<{ game: MinigamePlayItem; backend: MinigameBackend }>();
+  /** SPIKE (story 7d): when the minigame closed, and how long the world took to be entered again. */
+  const closedAt = useRef<number>(undefined);
+  const [reloadMs, setReloadMs] = useState<number>();
+  const showSpike = new URLSearchParams(window.location.search).get("debug") === "spike";
   /** The id of the dialogue an NPC or object shows in the dialogue box (CNT-02), if one is open. */
   const [dialogue, setDialogue] = useState<string>();
   /** The guest whose dialogue is open: a tap on their speech bubble (PRES-10, story 6.4h). The game is not paused. */
@@ -109,6 +122,36 @@ export default function GamePage() {
   const closeOverlay = useCallback(() => {
     setOverlay(undefined);
   }, []);
+  const closeMinigame = useCallback(() => {
+    closedAt.current = performance.now();
+    setMinigame(undefined);
+  }, []);
+  /** Starts the game of a `minigame` action; one that is not active (any more) opens the old placeholder. */
+  const startMinigame = useCallback(
+    async (minigameId: string, label: string | undefined) => {
+      const result = await apiRequest("GET", "/api/minigames");
+      const parsed = minigamePlayListSchema.safeParse(result.body);
+      const game =
+        result.ok && parsed.success
+          ? parsed.data.games.find((item) => item.id === minigameId)
+          : undefined;
+      if (game === undefined) {
+        setOverlay({
+          action: { kind: "minigame", minigameId },
+          ...(label === undefined ? {} : { label }),
+        });
+        return;
+      }
+      setMinigame({
+        game,
+        backend: new SpikeBackend(session.user?.displayName ?? "", {
+          id: game.id,
+          version: game.version,
+        }),
+      });
+    },
+    [session.user?.displayName],
+  );
 
   // Without a world, or with guest access off, a guest has no game: the website is the way (MAP-19).
   if (world === false) return <Navigate to="/" replace />;
@@ -164,37 +207,47 @@ export default function GamePage() {
           }}
         />
         <div className="game-stage">
-          <Suspense fallback={<GameLoading />}>
-            <GameCanvas
-              paused={overlay !== undefined || shownDialogue !== undefined}
-              // A page over the game silences it; a dialogue does not (decided 2026-12-01).
-              sound={{ on: sound, hushed: overlay !== undefined }}
-              onEntered={() => {
-                setEntered(true);
-              }}
-              // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
-              onOpenAchievements={() => {
-                setOverlay({
-                  action: PROFILE_ACTION,
-                  label: t("nav.profile"),
-                  section: ACHIEVEMENTS_SECTION,
-                });
-              }}
-              talkingGuest={guestDialogue?.id}
-              onGuestTalk={setGuestDialogue}
-              onActivate={(activation) => {
-                // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
-                if (activation.action.kind === "dialog") {
-                  setDialogue(activation.action.dialogId);
-                  return;
-                }
-                setOverlay({
-                  action: activation.action,
-                  ...(activation.label === undefined ? {} : { label: activation.label }),
-                });
-              }}
-            />
-          </Suspense>
+          {minigame === undefined && (
+            <Suspense fallback={<GameLoading />}>
+              <GameCanvas
+                paused={overlay !== undefined || shownDialogue !== undefined}
+                // A page over the game silences it; a dialogue does not (decided 2026-12-01).
+                sound={{ on: sound, hushed: overlay !== undefined }}
+                onEntered={() => {
+                  setEntered(true);
+                  if (closedAt.current !== undefined) {
+                    setReloadMs(Math.round(performance.now() - closedAt.current));
+                    closedAt.current = undefined;
+                  }
+                }}
+                // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
+                onOpenAchievements={() => {
+                  setOverlay({
+                    action: PROFILE_ACTION,
+                    label: t("nav.profile"),
+                    section: ACHIEVEMENTS_SECTION,
+                  });
+                }}
+                talkingGuest={guestDialogue?.id}
+                onGuestTalk={setGuestDialogue}
+                onActivate={(activation) => {
+                  // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
+                  if (activation.action.kind === "dialog") {
+                    setDialogue(activation.action.dialogId);
+                    return;
+                  }
+                  if (activation.action.kind === "minigame") {
+                    void startMinigame(activation.action.minigameId, activation.label);
+                    return;
+                  }
+                  setOverlay({
+                    action: activation.action,
+                    ...(activation.label === undefined ? {} : { label: activation.label }),
+                  });
+                }}
+              />
+            </Suspense>
+          )}
           {guestDialogue !== undefined && shownDialogue === undefined && (
             <GuestDialogue
               guest={guestDialogue}
@@ -214,6 +267,12 @@ export default function GamePage() {
           )}
         </div>
       </div>
+      {minigame !== undefined && (
+        <MinigameOverlay game={minigame.game} backend={minigame.backend} onClose={closeMinigame} />
+      )}
+      {showSpike && reloadMs !== undefined && (
+        <p className="spike-info">{t("game.minigame.reloaded", { ms: reloadMs })}</p>
+      )}
       {overlay && <GameOverlay overlay={overlay} onClose={closeOverlay} onLeave={leaveOverlay} />}
     </div>
   );

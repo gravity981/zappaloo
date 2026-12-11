@@ -329,6 +329,8 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
   return {
     emit: send,
     closing: async () => {
+      // A game that has not greeted yet (still loading) has no last calls to wait for: closing is at once (MG-24).
+      if (port === undefined) return;
       const startedAt = now();
       send("closing");
       // The game's last calls (a final saveProgress) come after the event: wait out the window, then for
