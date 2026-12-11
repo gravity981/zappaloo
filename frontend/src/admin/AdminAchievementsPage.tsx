@@ -1,10 +1,11 @@
 // The admin page "Erfolge" (sw-architecture.md 3.9, ACH-06; UX mock `admin-achievements`): the achievements in the
 // admin's order, and an editor with the icon (a required PNG up to 128 × 128 pixels), title, text, hint and at most one
-// trigger (a complete collectible set or a completed quest; none is allowed, the achievement is then marked and hidden
-// from guests). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
+// trigger (a complete collectible set, a completed quest or a minigame completed, ACH-07; none is allowed, the
+// achievement is then marked and hidden from guests). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
 // nothing is marked. Deleting needs the hold-button; the guests' unlocks go with it.
 import { useState } from "react";
 import type { SubmitEvent } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
   ACHIEVEMENT_ICON,
@@ -14,7 +15,12 @@ import {
   achievementsAdminSchema,
   achievementTriggerSchema,
 } from "@zappaloo/shared";
-import type { AchievementAdmin, AchievementsAdmin, AchievementTrigger } from "@zappaloo/shared";
+import type {
+  AchievementAdmin,
+  AchievementMinigame,
+  AchievementsAdmin,
+  AchievementTrigger,
+} from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
 import { HoldButton } from "./ui.tsx";
 
@@ -34,10 +40,49 @@ function triggerOf(choice: string): AchievementTrigger | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** The text key of a trigger kind's name, with `{{name}}` for the set or the quest. */
-function triggerKey(kind: AchievementTrigger["kind"]) {
-  return kind === "quest" ? "admin.achievements.triggerQuest" : "admin.achievements.triggerSet";
+/**
+ * A trigger in words: «Sammelobjekte vollständig: Ringe», «Quest abgeschlossen: …» or «Minispiel geschafft:
+ * Hochzeitspuzzle (Schwierigkeit: Leicht)» (ACH-07; «beliebig», «alle», or the game alone without variants).
+ */
+function triggerText(
+  t: TFunction,
+  kind: AchievementTrigger["kind"],
+  name: string,
+  minigame: AchievementMinigame | null,
+): string {
+  if (kind === "quest") return t("admin.achievements.triggerQuest", { name });
+  if (kind === "collectibles") return t("admin.achievements.triggerSet", { name });
+  if (minigame === null || minigame.goal === "completed" || minigame.variantLabel === null) {
+    return t("admin.achievements.triggerMinigame", { name });
+  }
+  const variant =
+    minigame.goal === "any"
+      ? t("admin.achievements.minigameAny")
+      : minigame.goal === "all"
+        ? t("admin.achievements.minigameAll")
+        : (minigame.variant ?? "");
+  return t("admin.achievements.triggerMinigameVariant", {
+    name,
+    label: minigame.variantLabel,
+    variant,
+  });
 }
+
+/** The text keys of a trigger that points to nothing: in the select and in the editor's notice. */
+const GONE = {
+  collectibles: {
+    option: "admin.achievements.triggerGone",
+    notice: "admin.achievements.missingText",
+  },
+  quest: {
+    option: "admin.achievements.triggerGoneQuest",
+    notice: "admin.achievements.missingQuest",
+  },
+  minigame: {
+    option: "admin.achievements.triggerGoneMinigame",
+    notice: "admin.achievements.missingMinigame",
+  },
+} as const;
 
 function Picture({ src }: { src: string | null }) {
   return <div className="achievement-picture">{src !== null && <img src={src} alt="" />}</div>;
@@ -172,7 +217,12 @@ export default function AdminAchievementsPage() {
                     <span className="hint">
                       {item.trigger === null
                         ? t("admin.achievements.noTriggerList")
-                        : t(triggerKey(item.trigger.kind), { name: item.triggerLabel })}{" "}
+                        : triggerText(
+                            t,
+                            item.trigger.kind,
+                            item.triggerLabel ?? item.trigger.target,
+                            item.triggerMinigame,
+                          )}{" "}
                       · {t("admin.achievements.unlocked", { count: item.unlocked })}
                     </span>
                   </span>
@@ -337,12 +387,7 @@ function Editor({
         <div className="card flat" role="status">
           <b className="sm">{t("admin.achievements.missingTitle")}</b>
           <span className="hint">
-            {t(
-              item.trigger.kind === "quest"
-                ? "admin.achievements.missingQuest"
-                : "admin.achievements.missingText",
-              { set: item.trigger.target },
-            )}
+            {t(GONE[item.trigger.kind].notice, { set: item.trigger.target })}
           </span>
         </div>
       )}
@@ -422,12 +467,7 @@ function Editor({
             <option value="">{t("admin.achievements.triggerNone")}</option>
             {missingOwn !== undefined && (
               <option value={choiceOf(missingOwn.kind, missingOwn.target)}>
-                {t(
-                  missingOwn.kind === "quest"
-                    ? "admin.achievements.triggerGoneQuest"
-                    : "admin.achievements.triggerGone",
-                  { set: missingOwn.target },
-                )}
+                {t(GONE[missingOwn.kind].option, { set: missingOwn.target })}
               </option>
             )}
             {data.triggers.map((trigger) => {
@@ -438,7 +478,7 @@ function Editor({
                   value={choiceOf(trigger.kind, trigger.target)}
                   disabled={taken}
                 >
-                  {t(triggerKey(trigger.kind), { name: trigger.label })}
+                  {triggerText(t, trigger.kind, trigger.label, trigger.minigame)}
                   {taken && trigger.takenBy !== null
                     ? ` ${t("admin.achievements.triggerTakenBy", { title: trigger.takenBy.title })}`
                     : ""}

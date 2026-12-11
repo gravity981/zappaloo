@@ -1966,6 +1966,11 @@ button {
   background: rgba(18, 18, 18, 0.5);
   cursor: pointer;
 }
+/* Over a page of the website (a minigame closed on "Spiele & Ranglisten", ACH-07): over the bar and the navigation. */
+.achievement-layer.on-page {
+  position: fixed;
+  z-index: 15;
+}
 .achievement-card {
   display: flex;
   flex-direction: column;

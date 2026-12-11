@@ -2584,7 +2584,7 @@ test.describe("on a touch screen", () => {
   });
 });
 
-test("[MG-01][MG-24][MG-03][GAME-16][GAME-40] an object with a minigame is named after the game, walks the figure up, asks for confirmation, and the game then runs over the torn-down world; a reload returns to the same spot", async ({
+test("[MG-01][MG-24][MG-03][GAME-16][GAME-40][ACH-07] an object with a minigame is named after the game, walks the figure up, asks for confirmation, and the game then runs over the torn-down world; a reload returns to the same spot, and an achievement the game unlocks shows in the world after it closes", async ({
   page,
   context,
 }) => {
@@ -2595,6 +2595,7 @@ test("[MG-01][MG-24][MG-03][GAME-16][GAME-40] an object with a minigame is named
     data: buildTestMinigame(),
   });
   if (!imported.ok()) throw new Error(`importing the minigame failed: ${await imported.text()}`);
+  let achievement: string | undefined;
   try {
     const active = await page.request.put("/api/admin/minigames/test-game/active", {
       headers,
@@ -2655,7 +2656,42 @@ test("[MG-01][MG-24][MG-03][GAME-16][GAME-40] an object with a minigame is named
     await expect(page.getByTestId("minigame-overlay")).toHaveCount(0);
     const back = await gameState(page);
     expect(Math.hypot(back.x - altar.ax, back.y - altar.ay)).toBeLessThanOrEqual(4);
+
+    // An achievement for any variant, linked now: the next completion unlocks it, and its card shows in the world
+    // once the game is closed and the world has loaded again (ACH-07).
+    const linked = await page.request.post("/api/admin/achievements", {
+      headers,
+      data: {
+        title: "Reaktionsprofi",
+        text: null,
+        hint: null,
+        trigger: { kind: "minigame", target: "test-game:any" },
+        icon: PIXEL_PNG,
+      },
+    });
+    if (!linked.ok()) throw new Error(`the achievement was refused: ${await linked.text()}`);
+    achievement = ((await linked.json()) as { id: string }).id;
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeVisible({ timeout: 40_000 });
+    await expect(async () => {
+      await confirm.getByRole("button", { name: de.game.minigame.confirm.play }).click();
+      await expect(overlay).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 10_000 });
+    await expect(frame.locator("#dot.ready")).toBeVisible({ timeout: 15_000 });
+    await frame.locator("#dot").click();
+    await expect(frame.locator("#status")).toContainText("ms", { timeout: 10_000 });
+    await frame.locator("#close").click();
+    await expect(overlay).toHaveCount(0);
+    const card = page.getByRole("dialog", { name: "Reaktionsprofi" });
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText(de.achievements.card.title);
+    await expect(page.getByTestId("game-canvas")).toBeVisible();
   } finally {
+    if (achievement !== undefined) {
+      await page.request.delete(`/api/admin/achievements/${encodeURIComponent(achievement)}`, {
+        headers,
+      });
+    }
     await page.request.delete("/api/admin/minigames/test-game", { headers });
   }
 });

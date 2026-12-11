@@ -1817,6 +1817,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
         target: "ringe",
         label: "Ringe",
         takenBy: { id: "collectibles:ringe", title: "Ringe" },
+        minigame: null,
       },
     ]);
   });

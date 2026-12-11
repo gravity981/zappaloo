@@ -2,6 +2,7 @@
 // description for the confirmation dialogue, the thumbnail, the address of the game's page for the frame and
 // the orientation for the hint to turn the phone. Nothing of the admin's list (import, warnings, statistics).
 import { z } from "zod";
+import { unlockedAchievementSchema } from "./achievements.ts";
 import { minigameItemSchema } from "./minigame-admin.ts";
 
 export const minigamePlayItemSchema = minigameItemSchema
@@ -60,6 +61,13 @@ export const minigameFinishSchema = z.object({
   best: z.number().nullable(),
   newBest: z.boolean(),
   completed: z.boolean(),
+});
+/**
+ * The server's answer to a result: the SDK's answer and the achievements it unlocked (ACH-07, story 7.1c). The app
+ * keeps `unlocked` for the card when the game closes and hands the game only the SDK's fields (MG-02).
+ */
+export const minigameFinishResponseSchema = minigameFinishSchema.extend({
+  unlocked: z.array(unlockedAchievementSchema),
 });
 
 /** `PUT /api/minigames/:id/progress`: replaces the guest's saved progress of the game (4.5, MG-23). */

@@ -1,6 +1,6 @@
 // The rules of the achievements (sw-architecture.md 3.9, ACH-01, ACH-03), without the database: which achievements a
 // guest's finds and completed quests unlock, and the order the profile lists them in. A trigger is a complete
-// collectible set (ACH-03) or a completed quest (QST-05).
+// collectible set (ACH-03), a completed quest (QST-05) or a minigame completed (ACH-07).
 import type { Achievement, AchievementTriggerKind } from "@zappaloo/shared";
 
 /** A collectible set of the active world: its label and icon from `collectibles.json` and the keys of its items. */
@@ -23,7 +23,10 @@ export interface AchievementInfo {
   hint: string | null;
   /** Changes with the picture (its address carries it), null without one. */
   iconVersion: number | null;
-  /** What unlocks it: a complete set (`collectibles`) or a completed quest (`quest`), by the id `target`. */
+  /**
+   * What unlocks it: a complete set (`collectibles`) or a completed quest (`quest`), by the id `target`, or a minigame
+   * target (`minigame`, ACH-07).
+   */
   trigger: { kind: AchievementTriggerKind; target: string } | null;
 }
 
@@ -65,7 +68,8 @@ export function unlockedByQuests(
 /**
  * The achievements as the guest sees them (ACH-01): the unlocked ones first, in the order they were unlocked, then the
  * locked ones in the admin's order. One whose trigger points to nothing (a set the world no longer has, a deleted
- * quest) or has no trigger is left out.
+ * quest, a removed minigame or a dropped variant) or has no trigger is left out; a switched-off minigame still counts
+ * (ACH-07).
  */
 export function listAchievements(
   achievements: readonly AchievementInfo[],
@@ -73,6 +77,7 @@ export function listAchievements(
   unlocked: ReadonlyMap<string, Date>,
   pictureOf: (achievement: AchievementInfo) => string | null,
   quests: ReadonlySet<string> = new Set(),
+  minigameExists: (target: string) => boolean = () => false,
 ): Achievement[] {
   const present = new Set(sets.map((set) => set.id));
   return achievements
@@ -81,7 +86,9 @@ export function listAchievements(
         ? false
         : item.trigger.kind === "quest"
           ? quests.has(item.trigger.target)
-          : present.has(item.trigger.target),
+          : item.trigger.kind === "minigame"
+            ? minigameExists(item.trigger.target)
+            : present.has(item.trigger.target),
     )
     .map((item) => ({ item, at: unlocked.get(item.id) }))
     .sort((a, b) => {

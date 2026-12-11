@@ -8,7 +8,7 @@ import {
   minigameActiveRequestSchema,
   minigameImportResultSchema,
   minigameAttemptSchema,
-  minigameFinishSchema,
+  minigameFinishResponseSchema,
   minigameLeaderboardQuerySchema,
   minigameLeaderboardResponseSchema,
   minigamePlayListSchema,
@@ -171,7 +171,7 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
         querystring: noQuery,
         params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(60) }),
         body: minigameResultRequestSchema,
-        response: { 200: minigameFinishSchema, ...refusals },
+        response: { 200: minigameFinishResponseSchema, ...refusals },
       },
     },
     async (request, reply) => {
@@ -300,7 +300,7 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
         querystring: noQuery,
         params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(80) }),
         body: minigameResultRequestSchema,
-        response: { 200: minigameFinishSchema, ...refusals },
+        response: { 200: minigameFinishResponseSchema, ...refusals },
       },
     },
     async (request, reply) => {

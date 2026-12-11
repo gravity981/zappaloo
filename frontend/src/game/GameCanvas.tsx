@@ -95,6 +95,7 @@ export default function GameCanvas({
   talkingGuest,
   onGuestTalk,
   holdPlayer: held = false,
+  unlockedBefore,
 }: {
   paused: boolean;
   /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
@@ -117,6 +118,8 @@ export default function GameCanvas({
   onEntered?: () => void;
   /** Opens the profile's section "Erfolge" over the game, from the card of an unlocked achievement (ACH-04). */
   onOpenAchievements?: () => void;
+  /** The achievements the minigame before this entry unlocked: their cards show in the world (ACH-07). */
+  unlockedBefore?: readonly UnlockedAchievement[];
 }) {
   const { t } = useTranslation();
   const { csrfToken, user } = useSession();
@@ -126,7 +129,7 @@ export default function GameCanvas({
   /** Reads where the player stands, for the place a minigame returns to (MG-01). */
   const readState = useRef<(() => GameState) | null>(null);
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
-  const [cards, setCards] = useState<UnlockedAchievement[]>([]);
+  const [cards, setCards] = useState<UnlockedAchievement[]>(() => [...(unlockedBefore ?? [])]);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
   const entered = useRef(onEntered);

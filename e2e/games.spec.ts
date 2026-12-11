@@ -2,18 +2,19 @@
 // "Mehr", "Jetzt spielen" opens the minigame full screen without the game world, the result lands on the leaderboard
 // and closing the game returns to the page, which reads the rankings again. Each run imports a game of its own (the
 // projects run side by side on one installation) and removes it at the end. The test world of e2e/global-setup.ts
-// is active, so the page is open.
+// is active, so the page is open. An achievement linked to the game's first variant shows its card over the page when
+// the game closes (ACH-07, story 7.1c).
 import type { Page } from "@playwright/test";
 import { buildMinigameArchive, withManifest } from "../backend/src/minigame/build.ts";
 import de from "../frontend/src/i18n/locales/de/common.json" with { type: "json" };
-import { expect, signInAsAdmin, test } from "./support.ts";
+import { expect, PIXEL_PNG, signInAsAdmin, test } from "./support.ts";
 
 async function csrfHeaders(page: Page): Promise<Record<string, string>> {
   const session = (await (await page.request.get("/api/session")).json()) as { csrfToken: string };
   return { "x-csrf-token": session.csrfToken };
 }
 
-test("[WEB-05][MG-13][MG-09][MG-10] Spiele & Ranglisten: from Mehr, Jetzt spielen opens the game without the world, the result is ranked, and closing returns to the page", async ({
+test("[WEB-05][MG-13][MG-09][MG-10][ACH-07] Spiele & Ranglisten: from Mehr, Jetzt spielen opens the game without the world, the result is ranked, closing returns to the page and shows the achievement it unlocked", async ({
   page,
   context,
 }) => {
@@ -27,12 +28,26 @@ test("[WEB-05][MG-13][MG-09][MG-10] Spiele & Ranglisten: from Mehr, Jetzt spiele
     data: buildMinigameArchive(withManifest((manifest) => ({ ...manifest, id, name }))),
   });
   if (!imported.ok()) throw new Error(`importing the minigame failed: ${await imported.text()}`);
+  let achievement: string | undefined;
   try {
     const active = await page.request.put(`/api/admin/minigames/${id}/active`, {
       headers,
       data: { active: true },
     });
     if (!active.ok()) throw new Error(`activating the minigame failed: ${await active.text()}`);
+    const title = `Schnell ${suffix}`;
+    const linked = await page.request.post("/api/admin/achievements", {
+      headers,
+      data: {
+        title,
+        text: null,
+        hint: null,
+        trigger: { kind: "minigame", target: `${id}:variant:leicht` },
+        icon: PIXEL_PNG,
+      },
+    });
+    if (!linked.ok()) throw new Error(`the achievement was refused: ${await linked.text()}`);
+    achievement = ((await linked.json()) as { id: string }).id;
 
     await page.goto("/mehr");
     await page.getByRole("link", { name: de.games.title }).click();
@@ -72,7 +87,21 @@ test("[WEB-05][MG-13][MG-09][MG-10] Spiele & Ranglisten: from Mehr, Jetzt spiele
     await expect(own).toContainText(/\d:\d\d\.\d\d/);
     await expect(page.getByTestId("games-own")).toContainText("Rang 1");
     await expect(page.getByTestId("games-own")).toContainText("1 Versuch in «Leicht»");
+
+    // The completion unlocked the achievement: its card is over the page, and its link opens the profile there.
+    const card = page.getByRole("dialog", { name: title });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText(de.achievements.card.title);
+    await expect(page.getByTestId("achievement-layer")).toHaveAttribute("data-settled", "true");
+    await card.getByRole("button", { name: de.achievements.card.link }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page).toHaveURL(/\/profile#erfolge$/);
   } finally {
+    if (achievement !== undefined) {
+      await page.request.delete(`/api/admin/achievements/${encodeURIComponent(achievement)}`, {
+        headers,
+      });
+    }
     await page.request.delete(`/api/admin/minigames/${id}`, { headers });
   }
 });

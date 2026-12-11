@@ -17,6 +17,7 @@ import type {
   MinigameManifest,
   MinigameRankingGame,
   MinigameStats,
+  UnlockedAchievement,
   User,
   ZappalooAttempt,
   ZappalooFinishResult,
@@ -27,6 +28,7 @@ import type {
 import type { Database } from "../database/database.ts";
 import { minigameAttempts, minigameProgress, users } from "../database/schema.ts";
 import type { Actor, EventService } from "../event/service.ts";
+import { unlockMinigameAchievements } from "./achievements.ts";
 import { MinigameNotFound } from "./service.ts";
 import type { ImportedMinigame } from "./service.ts";
 
@@ -318,7 +320,8 @@ export class MinigameAttempts {
   }
 
   /**
-   * Accepts the result of an open attempt, once (MG-07, MG-08): the checks of the manifest and the bounds of its
+   * Accepts the result of an open attempt, once (MG-07, MG-08), and stores the achievements a completion unlocks in the
+   * same transaction (ACH-07); they are answered beside the SDK's answer, for the card when the game closes: the checks of the manifest and the bounds of its
    * variant, the duration from the server's own clock. A result outside the plausible bounds closes the attempt without
    * a result; an invalid one leaves it open. The same result sent again for a finished attempt is answered again.
    */
@@ -327,11 +330,15 @@ export class MinigameAttempts {
     gameId: string,
     attemptId: string,
     result: ZappalooResult,
-  ): ZappalooFinishResult {
+  ): ZappalooFinishResult & { unlocked: UnlockedAchievement[] } {
     const game = this.#playable(gameId);
     const { manifest } = game;
     const outcome = this.#database.db.transaction(
-      (tx): ZappalooFinishResult | { refused: string; code: "implausible" | "unavailable" } => {
+      (
+        tx,
+      ):
+        | (ZappalooFinishResult & { unlocked: UnlockedAchievement[] })
+        | { refused: string; code: "implausible" | "unavailable" } => {
         const attempt = tx
           .select()
           .from(minigameAttempts)
@@ -368,6 +375,8 @@ export class MinigameAttempts {
             best: bestOf(rows, manifest),
             newBest: attempt.newBest,
             completed: MinigameAttempts.#completedIn(rows, attempt.variant),
+            // Its achievements were answered the first time.
+            unlocked: [],
           };
         }
         if (!variantIds(manifest).includes(attempt.variant)) {
@@ -415,6 +424,14 @@ export class MinigameAttempts {
           best: newBest && result.score !== undefined ? result.score : before,
           newBest,
           completed: result.completed || MinigameAttempts.#completedIn(rows, attempt.variant),
+          unlocked: result.completed
+            ? unlockMinigameAchievements(tx, {
+                eventId: this.#event.eventId,
+                userId: user.id,
+                games: this.#games,
+                only: gameId,
+              })
+            : [],
         };
       },
     );
@@ -490,7 +507,7 @@ export class MinigameAttempts {
     gameId: string,
     attemptId: string,
     result: ZappalooResult,
-  ): ZappalooFinishResult {
+  ): ZappalooFinishResult & { unlocked: UnlockedAchievement[] } {
     const { manifest } = this.#imported(gameId);
     const attempt = this.#testAttempts.get(attemptId);
     if (attempt?.userId !== user.id || attempt.gameId !== gameId) {
@@ -499,7 +516,9 @@ export class MinigameAttempts {
     if (attempt.finished !== undefined) {
       // Idempotent as in play: the same result after a lost answer is answered again.
       const { result: before, answer } = attempt.finished;
-      if (before.score === result.score && before.completed === result.completed) return answer;
+      if (before.score === result.score && before.completed === result.completed) {
+        return { ...answer, unlocked: [] };
+      }
       throw new MinigameApiError("not_started", "that attempt is already finished");
     }
     const failure = checkResult(
@@ -519,7 +538,8 @@ export class MinigameAttempts {
       completed: result.completed,
     };
     attempt.finished = { result, answer };
-    return answer;
+    // A test stores nothing and unlocks nothing (MG-22).
+    return { ...answer, unlocked: [] };
   }
 
   /** The ranking of a variant: the finished attempts with a score, with the names of their members (4.6). */

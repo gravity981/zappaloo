@@ -2,16 +2,18 @@
 // minigames, each with the leaderboard of the selected variant (the top 10, the guest's own row highlighted and, when
 // they are not among them, below a gap), the guest's best, rank and attempts in that variant, and "Jetzt spielen",
 // which opens the game full screen without the game world; closing it returns here and reads the rankings again.
+// The achievements the game unlocked show their card over the page then (ACH-07, decided 2026-12-11).
 // Reached from "Mehr" while the feature "Minispiele" is on and the guest may enter the game world (MAP-19).
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate } from "react-router";
+import { Navigate, useNavigate } from "react-router";
 import { minigameRankingsSchema } from "@zappaloo/shared";
 import type {
   MinigameBackend,
   MinigameRankingGame,
   MinigameRankingVariant,
   MinigameRankings,
+  UnlockedAchievement,
 } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useEvent } from "../app/event.ts";
@@ -20,8 +22,10 @@ import { useSession } from "../app/session.ts";
 import { SITE_ICON_PATHS } from "../app/siteIconPaths.ts";
 import { SiteIcon } from "../app/siteIcons.tsx";
 import { useHoldUpdate } from "../app/updateCheck.ts";
+import AchievementCard from "../game/AchievementCard.tsx";
 import MinigameOverlay from "../game/MinigameOverlay.tsx";
 import { minigameApiBase, serverMinigameBackend } from "../game/minigame-backend.ts";
+import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
 import { formatScore, requiredNames } from "./games.ts";
 
 /** The heading of the score's column by the score type; a game of the type `completion` has no leaderboard. */
@@ -53,6 +57,9 @@ export default function GamesPage() {
   const [reads, setReads] = useState(0);
   const [gameId, setGameId] = useState<string>();
   const [playing, setPlaying] = useState<{ game: MinigameRankingGame; backend: MinigameBackend }>();
+  /** The cards of the achievements a game unlocked, shown once it is closed (ACH-07). */
+  const [cards, setCards] = useState<UnlockedAchievement[]>([]);
+  const navigate = useNavigate();
   // A new release waits while a game runs (PWA-06).
   useHoldUpdate(playing !== undefined);
 
@@ -119,6 +126,9 @@ export default function GamesPage() {
               backend: serverMinigameBackend({
                 base: minigameApiBase(game.id, "play"),
                 csrfToken,
+                onUnlocked: (unlocked) => {
+                  setCards((waiting) => [...waiting, ...unlocked]);
+                },
               }),
             });
           }}
@@ -131,6 +141,20 @@ export default function GamesPage() {
           onClose={() => {
             setPlaying(undefined);
             setReads((count) => count + 1);
+          }}
+        />
+      )}
+      {playing === undefined && cards[0] !== undefined && (
+        <AchievementCard
+          key={cards[0].id}
+          achievement={cards[0]}
+          onPage
+          onClose={() => {
+            setCards((waiting) => waiting.slice(1));
+          }}
+          onOpenAchievements={() => {
+            setCards([]);
+            void navigate(`/profile#${ACHIEVEMENTS_SECTION}`);
           }}
         />
       )}

@@ -104,3 +104,31 @@ describe("the leaderboard for the game (MG-10)", () => {
     expect(paths.at(-1)).toBe("/api/admin/minigames/puzzle/test/leaderboard?variant=leicht");
   });
 });
+
+describe("the achievements a result unlocks (ACH-07)", () => {
+  it("[ACH-07][MG-02] finish hands the game only its answer; the unlocked achievements go to the app", async () => {
+    const unlocked = [{ id: "a1", title: "Puzzleprofi", picture: null }];
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ best: 4000, newBest: true, completed: true, unlocked })),
+    );
+    const heard: unknown[] = [];
+    const play = serverMinigameBackend({
+      base: minigameApiBase("puzzle", "play"),
+      csrfToken: null,
+      onUnlocked: (achievements) => heard.push(achievements),
+    });
+    expect(await play.finish({ attemptId: "x", completed: true, score: 4000 })).toEqual({
+      best: 4000,
+      newBest: true,
+      completed: true,
+    });
+    expect(heard).toEqual([unlocked]);
+
+    // Nothing unlocked: nothing to hear.
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ best: 4000, newBest: false, completed: true, unlocked: [] })),
+    );
+    await play.finish({ attemptId: "y", completed: true, score: 5000 });
+    expect(heard).toHaveLength(1);
+  });
+});

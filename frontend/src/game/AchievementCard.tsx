@@ -1,7 +1,8 @@
 // The card "Erfolg freigeschaltet" (ACH-04; UX mock `game`, state "Erfolg freigeschaltet"): after the pickup
 // animation of the find that unlocked an achievement, in the middle of a dimmed game that goes on (no pause, the sound
 // plays on; only the player's figure waits). It shows the achievement's picture and title, not its text. A tap
-// anywhere, Escape, Enter or Space closes it; its link opens the profile at "Erfolge" over the game.
+// anywhere, Escape, Enter or Space closes it; its link opens the profile at "Erfolge" over the game. A minigame
+// started on "Spiele & Ranglisten" shows the same card over that page when it closes (`onPage`, ACH-07).
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { UnlockedAchievement } from "@zappaloo/shared";
@@ -13,8 +14,11 @@ export default function AchievementCard({
   achievement,
   onClose,
   onOpenAchievements,
+  onPage = false,
 }: {
   achievement: UnlockedAchievement;
+  /** Over a page of the website, not over the game: it stays in view while the page scrolls. */
+  onPage?: boolean;
   onClose: () => void;
   /** Opens the profile's section "Erfolge"; the card closes with it. */
   onOpenAchievements: () => void;
@@ -63,7 +67,7 @@ export default function AchievementCard({
 
   return (
     <div
-      className="achievement-layer game-tap-layer"
+      className={onPage ? "achievement-layer on-page" : "achievement-layer game-tap-layer"}
       data-testid="achievement-layer"
       data-settled={ready}
       onClick={() => {

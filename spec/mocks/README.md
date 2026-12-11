@@ -325,3 +325,13 @@ Screens: «Spiele & Ranglisten» (mock `highscores`, fixed in this story), the s
 | Nothing live | No treasure hunt (epic 10), no «live» mark: the page is read when it opens and after a game. |
 | No games | «Gerade gibt es keine Spiele. Schau später wieder vorbei.» |
 | Reset (admin) | In the card of a game with results: «Ergebnisse zurücksetzen», a select of the people with attempts or saved progress in it and the hold-button «Zurücksetzen», as for every deletion. Achievements stay. |
+
+## UX decisions for epic 7.1, story 7.1c (2026-12-11)
+
+Screens: «Erfolge» (mock `admin-achievements`), «Spiele & Ranglisten» (mock `highscores`) and the game (mock `game`, state «Erfolg freigeschaltet»).
+
+| Topic | Decision |
+|---|---|
+| Choosing the trigger | The one select of the editor, as for sets and quests: per imported game (also a switched-off one) «Minispiel geschafft: <Spiel> (<variantLabel>: <Variante>)» for each variant, then «… (<variantLabel>: beliebig)» and «… (<variantLabel>: alle)»; a game without variants has the one entry «Minispiel geschafft: <Spiel>». A target already used by another achievement is greyed out with its title, as before. |
+| Missing | A removed game or a dropped variant: «Auslöser fehlt», hidden from guests, as for a missing set or quest. A switched-off game is not missing. |
+| The card | The card «Erfolg freigeschaltet» of the game, unchanged, when the minigame has closed: in the world after it has loaded again, on «Spiele & Ranglisten» over the dimmed page; its link opens the profile at «Erfolge». |

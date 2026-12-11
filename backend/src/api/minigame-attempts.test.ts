@@ -85,6 +85,7 @@ describe("an attempt and its result (MG-03, MG-05, MG-06)", () => {
       best: 4200,
       newBest: true,
       completed: true,
+      unlocked: [],
     });
 
     expect(await statsOf(ctx, anna, id, "leicht")).toEqual({
@@ -112,13 +113,13 @@ describe("an attempt and its result (MG-03, MG-05, MG-06)", () => {
     const worseAnswer = bodyOf<ZappalooFinishResult>(
       await finish(ctx, anna, id, worse.attemptId, { completed: true, score: 6000 }),
     );
-    expect(worseAnswer).toEqual({ best: 5000, newBest: false, completed: true });
+    expect(worseAnswer).toEqual({ best: 5000, newBest: false, completed: true, unlocked: [] });
     const better = await attemptOf(ctx, anna, id);
     await wait(120);
     const betterAnswer = bodyOf<ZappalooFinishResult>(
       await finish(ctx, anna, id, better.attemptId, { completed: true, score: 4000 }),
     );
-    expect(betterAnswer).toEqual({ best: 4000, newBest: true, completed: true });
+    expect(betterAnswer).toEqual({ best: 4000, newBest: true, completed: true, unlocked: [] });
     expect((await statsOf(ctx, anna, id, "leicht"))?.attempts).toBe(3);
   });
 
@@ -576,6 +577,8 @@ describe("the admin's test play (MG-22)", () => {
       best: 777,
       newBest: true,
       completed: true,
+      // The test play unlocks nothing (ACH-07).
+      unlocked: [],
     });
     // As in play, the same result after a lost answer is answered again, another one is refused.
     const again = await testCall(ctx, admin, id, `attempts/${second.attemptId}/result`, {

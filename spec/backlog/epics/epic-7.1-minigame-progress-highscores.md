@@ -36,9 +36,10 @@ Mock screens: `highscores` ("Spiele & Ranglisten", fixed in this story: no treas
 - Decided 2026-12-11 with the project owner: the button of a game that does not load says "Zurück" instead of "Zurück zur Welt", the same for a start from the world and from the website (sw-architecture.md 4.2, MG-24 reworded; mock `game`).
 Requirements: MG-09, MG-10, MG-13, MG-26, WEB-05.
 
-### Story 7.1c – Achievement for a completed minigame
+### Story 7.1c – Achievement for a completed minigame — Done (2026-12-11)
 
 - The trigger kind `minigame` in the achievements editor "Erfolge" (ACH-06): a game and a target, one of its variants, any variant or all variants (a game without variants: completed); each such trigger belongs to at most one achievement; a removed game or a dropped variant is a trigger that points to nothing. It unlocks at the guest's first completion that fulfils the target, and completions stored before the achievement was made unlock it at the next profile load (as the sets do). The card "Erfolg freigeschaltet" appears on the page or in the world when the game closes.
+- Decided 2026-12-11 (sw-architecture.md 3.9, "Minigames"): the card on the page "Spiele & Ranglisten" is the game's card, over the page; a switched-off game is no missing trigger (its achievement stays visible, locked); the editor offers one entry per target in its one select ("Minispiel geschafft: <Spiel> (<variantLabel>: <Variante> | beliebig | alle)").
 Requirements: ACH-07.
 Re-verified: ACH-02, ACH-06.
 
