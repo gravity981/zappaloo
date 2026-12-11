@@ -245,6 +245,7 @@ describe("data model", () => {
       "theme_active",
       "waiting_config",
       "world_collectible_finds",
+      "world_guests_met",
       "world_hidden_indicators",
       "world_npc_talks",
       "world_object_actions",

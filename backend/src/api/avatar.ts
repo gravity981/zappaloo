@@ -9,10 +9,13 @@ import {
   avatarResponseSchema,
   figureVisibilitySchema,
   guestFiguresResponseSchema,
+  guestMetResponseSchema,
 } from "@zappaloo/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { AvatarError } from "../world/avatar.ts";
 import type { AvatarService } from "../world/avatar.ts";
+import { GuestNotMet } from "../world/guests-met.ts";
+import type { GuestsMetService } from "../world/guests-met.ts";
 import type { ProfileService } from "../profile/service.ts";
 import type { WorldService } from "../world/service.ts";
 import { requireUser, signedIn } from "./auth.ts";
@@ -23,11 +26,15 @@ const errorBody = z.object({ error: z.object({ code: z.string(), message: z.stri
 
 interface AvatarOptions {
   avatar: AvatarService;
+  guestsMet: GuestsMetService;
   profile: ProfileService;
   world: WorldService;
 }
 
-const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (app, { avatar, profile, world }) => {
+const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (
+  app,
+  { avatar, guestsMet, profile, world },
+) => {
   const access = worldGuestAccess(world);
   app.get(
     "/api/avatar",
@@ -56,6 +63,31 @@ const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (app, { avatar, profi
           photo: cards.get(guest.id)?.photo ?? null,
         })),
       };
+    },
+  );
+
+  // The player opened the guest dialogue of a guest (ACH-08): counted once per guest, and only a guest who is a figure
+  // for this player now and not their own accompanying person; anything else is 404, which the game does not send again.
+  app.post(
+    "/api/world/guests/:key/meet",
+    {
+      preHandler: [requireUser, access],
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ key: z.string().max(12) }),
+        body: z.null().optional(),
+        response: { 200: guestMetResponseSchema, 404: errorBody },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(guestsMet.meet(signedIn(request).user, request.params.key));
+      } catch (error) {
+        if (error instanceof GuestNotMet) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
     },
   );
 

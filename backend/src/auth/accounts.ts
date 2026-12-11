@@ -21,6 +21,7 @@ import {
   memberships,
   minigameAttempts,
   minigameProgress,
+  worldGuestsMet,
   oneTimeLinks,
   profiles,
   sessions,
@@ -813,6 +814,10 @@ export class AccountService {
       .run();
     tx.delete(minigameProgress)
       .where(and(eq(minigameProgress.eventId, eventId), eq(minigameProgress.userId, userId)))
+      .run();
+    // And the guests the player has met in the world (ACH-09).
+    tx.delete(worldGuestsMet)
+      .where(and(eq(worldGuestsMet.eventId, eventId), eq(worldGuestsMet.userId, userId)))
       .run();
     tx.delete(membershipRoles)
       .where(

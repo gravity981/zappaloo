@@ -122,12 +122,13 @@ Requirements: GAME-57 (GAME-14 changed).
 Re-verified: GAME-17, GAME-48.
 - **Built** (2026-12-11): the Info button opens the welcome dialogue in the dialogue box of the NPCs; it replaces an open NPC dialogue and does nothing while a page, a minigame or its confirmation is open. During the white screen of a portal it can be pressed: the dialogue shows above the white screen and the map change waits until it is closed. No e2e test: the e2e world has no welcome dialogue; Vitest covers it.
 
-### Story 7.2h – Achievement: getting to know other guests
+### Story 7.2h – Achievement: getting to know other guests — Done (2026-12-11)
 
 Mock screens: Erfolge (editor).
 - The guests met per account on the server (migration, API), reported by the game when the player opens a guest dialogue (decision 9); the trigger "Gäste kennengelernt" with its number in the achievements editor; the unlock and the card ACH-04.
 Requirements: ACH-08, ACH-09.
 Re-verified: ACH-02, ACH-04, ACH-06.
+- **Built:** table `world_guests_met` (migration 0057); `POST /api/world/guests/:key/meet` accepts only a figure the guest sees in the world, not their own companion (404 otherwise); unlocks also retroactive when the achievements are read, at the time of the n-th meeting; the admin list `GET /api/admin/achievements/guests-met` and the reset `DELETE …/guests-met/:userId` (audit `achievement.guests_reset`); self-deletion removes the meetings, admin deletion cascades. The game reports a meeting through a third resend queue; the card waits until the guest dialogue is closed.
 
 ### Story 7.2i – Calmer speech bubbles among many guest figures — Done (2026-12-11)
 

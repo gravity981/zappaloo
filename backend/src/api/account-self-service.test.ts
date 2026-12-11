@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Role } from "@zappaloo/shared";
 import { AccountService, LINK_VALIDITY_MS } from "../auth/accounts.ts";
-import { minigameAttempts, minigameProgress, users } from "../database/schema.ts";
+import { minigameAttempts, minigameProgress, users, worldGuestsMet } from "../database/schema.ts";
 import { createTestApp } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 import { SESSION_COOKIE } from "./auth.ts";
@@ -481,6 +481,29 @@ describe("deleting the own account", () => {
         .from(minigameProgress)
         .all()
         .map((p) => p.userId),
+    ).toEqual([ben.id]);
+  });
+
+  it("[ACH-09][ACC-12] the guests a guest has met in the world go with the account, the others' stay", async () => {
+    const ctx = await setup();
+    await makeUser(ctx, "root", ["admin"]);
+    const anna = await makeUser(ctx, "anna", ["vip"]);
+    const ben = await makeUser(ctx, "ben", ["vip"]);
+    const eventId = ctx.event.eventId;
+    for (const user of [anna, ben]) {
+      ctx.database.db
+        .insert(worldGuestsMet)
+        .values({ eventId, userId: user.id, guestKey: "c1", metAt: new Date(1000) })
+        .run();
+    }
+    const session = await login(ctx, "anna");
+    expect((await remove(ctx, session, PASSWORD)).statusCode).toBe(204);
+    expect(
+      ctx.database.db
+        .select()
+        .from(worldGuestsMet)
+        .all()
+        .map((row) => row.userId),
     ).toEqual([ben.id]);
   });
 

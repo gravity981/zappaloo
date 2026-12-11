@@ -31,6 +31,7 @@ import { achievementRoutes } from "./api/achievements.ts";
 import { questRoutes } from "./api/quests.ts";
 import { AchievementService } from "./world/achievement-service.ts";
 import { QuestService } from "./world/quest-service.ts";
+import { GuestsMetService } from "./world/guests-met.ts";
 import { AvatarService } from "./world/avatar.ts";
 import { websiteRoutes } from "./api/website.ts";
 import { WebsiteService } from "./website/service.ts";
@@ -144,7 +145,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     event: options.event,
     world: options.auth.world,
   });
+  const avatar = new AvatarService(options.database, options.event, options.auth.world);
+  // The guests a player has met (ACH-08): counted against the figures the avatar service gives the player.
+  const guestsMet = new GuestsMetService(options.database, options.event, avatar);
   await app.register(achievementRoutes, {
+    guestsMet,
     achievements: new AchievementService(
       options.database,
       options.event,
@@ -157,7 +162,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   const profile = new ProfileService(options.database, options.event);
   await app.register(avatarRoutes, {
-    avatar: new AvatarService(options.database, options.event, options.auth.world),
+    avatar,
+    guestsMet,
     profile,
     world: options.auth.world,
   });

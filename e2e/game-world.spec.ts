@@ -878,7 +878,7 @@ test("[PRES-01][PRES-02][PRES-04][PRES-08][AVA-04] the figures of the attending 
   await page.screenshot({ path: testInfo.outputPath("game-guests.png") });
 });
 
-test("[PRES-10] a guest figure stands still and opens its speech bubble when the player comes close; a tap on it opens the guest dialogue, which a tap anywhere closes", async ({
+test("[PRES-10][ACH-08] a guest figure stands still and opens its speech bubble when the player comes close; a tap on it opens the guest dialogue, which a tap anywhere closes, and the guest counts as met", async ({
   page,
   context,
 }, testInfo) => {
@@ -894,6 +894,12 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
     photo: null,
   }));
   await page.route("**/api/world/guests", (route) => route.fulfill({ json: { guests } }));
+  // The guests are made up, so the server would refuse them: the report of a meeting is caught here (ACH-08).
+  const met: string[] = [];
+  await page.route("**/api/world/guests/*/meet", (route) => {
+    met.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { unlocked: [] } });
+  });
   await signInAsAdmin(page, context);
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
@@ -945,10 +951,13 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
 
   // A tap on the bubble opens the guest dialogue in the box of an NPC dialogue: the bubble is gone, the figure keeps
   // standing and the game is not paused (PRES-10, story 6.4h).
+  expect(met).toEqual([]);
   await bubble.click();
   const dialogue = page.getByTestId("guest-dialogue");
   await expect(dialogue).toBeVisible();
   await expect(dialogue).toHaveAccessibleName(first.name);
+  // Opening the dialogue reports the guest as met (ACH-08).
+  await expect.poll(() => met).toEqual([`/api/world/guests/${first.id}/meet`]);
   await expect(dialogue).toContainText("Freunde Braut");
   await expect(dialogue).toContainText("WG-Gspänli aus Bern");
   await advance(page, 100);

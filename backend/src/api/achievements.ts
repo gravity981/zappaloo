@@ -1,5 +1,6 @@
 // The achievements editor (sw-architecture.md 3.9, ACH-06): admins create, order, edit and delete the achievements on
-// the page "Erfolge". The guests' list and the pictures are served by the world routes (ACH-01).
+// the page "Erfolge", and reset the guests one person has met (ACH-09). The guests' list and the pictures are served
+// by the world routes (ACH-01).
 import fp from "fastify-plugin";
 import { z } from "zod";
 import {
@@ -7,11 +8,13 @@ import {
   achievementOrderRequestSchema,
   achievementRequestSchema,
   achievementsAdminSchema,
+  guestsMetPeopleSchema,
 } from "@zappaloo/shared";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { AchievementError } from "../world/achievement-service.ts";
 import type { AchievementService } from "../world/achievement-service.ts";
+import type { GuestsMetService } from "../world/guests-met.ts";
 import { requireRole, signedIn } from "./auth.ts";
 
 const noQuery = z.strictObject({});
@@ -35,9 +38,13 @@ const PATH = "/api/admin/achievements";
 
 interface AchievementOptions {
   achievements: AchievementService;
+  guestsMet: GuestsMetService;
 }
 
-const achievementPlugin: FastifyPluginAsyncZod<AchievementOptions> = (app, { achievements }) => {
+const achievementPlugin: FastifyPluginAsyncZod<AchievementOptions> = (
+  app,
+  { achievements, guestsMet },
+) => {
   const admin = { preHandler: requireRole("admin") };
   const actor = (request: Parameters<typeof signedIn>[0]) =>
     `user:${String(signedIn(request).user.id)}`;
@@ -63,6 +70,31 @@ const achievementPlugin: FastifyPluginAsyncZod<AchievementOptions> = (app, { ach
     PATH,
     { ...admin, schema: { querystring: noQuery, response: { 200: achievementsAdminSchema } } },
     () => achievements.list(),
+  );
+
+  // The people who have met guests in the world, with how many: whom the admin can reset (ACH-09).
+  app.get(
+    `${PATH}/guests-met`,
+    { ...admin, schema: { querystring: noQuery, response: { 200: guestsMetPeopleSchema } } },
+    () => ({ people: guestsMet.people() }),
+  );
+
+  // The admin resets the guests one person has met; their achievements "Gäste kennengelernt" lock again (ACH-09).
+  app.delete(
+    `${PATH}/guests-met/:userId`,
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ userId: z.coerce.number().int().positive() }),
+        body: noBody,
+        response: { 200: guestsMetPeopleSchema },
+      },
+    },
+    (request) => {
+      guestsMet.reset(request.params.userId, actor(request));
+      return { people: guestsMet.people() };
+    },
   );
 
   app.post(

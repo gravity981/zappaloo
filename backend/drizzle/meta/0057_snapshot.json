@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "762e19c9-8490-414b-9e2a-095dd258270d",
-  "prevId": "56472a24-7af4-4088-aeef-42550214a202",
+  "id": "ec153cb3-505d-40d4-8ab9-00419493f117",
+  "prevId": "762e19c9-8490-414b-9e2a-095dd258270d",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -4073,6 +4073,77 @@
         "world_collectible_finds_event_id_user_id_map_id_object_name_pk": {
           "columns": ["event_id", "user_id", "map_id", "object_name"],
           "name": "world_collectible_finds_event_id_user_id_map_id_object_name_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "world_guests_met": {
+      "name": "world_guests_met",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_key": {
+          "name": "guest_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "met_at": {
+          "name": "met_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "world_guests_met_event_id_events_id_fk": {
+          "name": "world_guests_met_event_id_events_id_fk",
+          "tableFrom": "world_guests_met",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "world_guests_met_user_id_users_id_fk": {
+          "name": "world_guests_met_user_id_users_id_fk",
+          "tableFrom": "world_guests_met",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "world_guests_met_event_id_user_id_memberships_event_id_user_id_fk": {
+          "name": "world_guests_met_event_id_user_id_memberships_event_id_user_id_fk",
+          "tableFrom": "world_guests_met",
+          "tableTo": "memberships",
+          "columnsFrom": ["event_id", "user_id"],
+          "columnsTo": ["event_id", "user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "world_guests_met_event_id_user_id_guest_key_pk": {
+          "columns": ["event_id", "user_id", "guest_key"],
+          "name": "world_guests_met_event_id_user_id_guest_key_pk"
         }
       },
       "uniqueConstraints": {},

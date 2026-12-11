@@ -35,6 +35,11 @@ export function talksKey(userId: number): string {
   return `zappaloo.game.talks.${String(userId)}`;
 }
 
+/** The storage key of a user account's waiting meetings of guests (ACH-08). */
+export function guestsKey(userId: number): string {
+  return `zappaloo.game.guests.${String(userId)}`;
+}
+
 /** The key of a find: its map and object. */
 export function findKey(find: Find): string {
   return `${find.mapId}/${find.object}`;

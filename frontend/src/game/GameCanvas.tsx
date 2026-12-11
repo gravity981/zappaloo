@@ -22,6 +22,7 @@ import {
   contentResponseSchema,
   guestFiguresResponseSchema,
   talkResponseSchema,
+  guestMetResponseSchema,
 } from "@zappaloo/shared";
 import type { GuestFigure, MinigamePlayItem, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
@@ -29,7 +30,7 @@ import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
 import { guestPhotoUrl } from "./guest-photo.ts";
 import { AchievementCards } from "./achievement-cards.ts";
-import { CollectQueue, talksKey } from "./collect-queue.ts";
+import { CollectQueue, guestsKey, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { clearReturn, readReturn, tabStorage } from "./minigame-return.ts";
@@ -247,6 +248,27 @@ export default function GameCanvas({
         : { storage: tab, userId: userId.current, key: talksKey(userId.current) },
     );
     void talks.flush();
+    // The guests the player meets go the same way: a guest dialogue opened (ACH-08). The server counts a guest once
+    // and refuses one who is no figure for the player (404, not sent again). An achievement it unlocks shows its card
+    // once the guest dialogue is closed (ACH-04).
+    const meetings = new CollectQueue(
+      async (meeting) => {
+        const result = await apiRequest(
+          "POST",
+          `/api/world/guests/${encodeURIComponent(meeting.object)}/meet`,
+          { csrfToken: csrf.current },
+        );
+        const parsed = guestMetResponseSchema.safeParse(result.body);
+        if (result.ok && parsed.success && parsed.data.unlocked.length > 0) {
+          setCards((waiting) => [...waiting, ...parsed.data.unlocked]);
+        }
+        return result;
+      },
+      tab === undefined || userId.current === undefined
+        ? undefined
+        : { storage: tab, userId: userId.current, key: guestsKey(userId.current) },
+    );
+    void meetings.flush();
     const instance = createGame({
       parent: parent.current,
       world: status.world,
@@ -283,6 +305,7 @@ export default function GameCanvas({
           unlocks.animationEnded(`${collection.mapId}/${collection.object}`);
         },
         onGuestTalk: (guest) => {
+          meetings.add({ mapId: "guests", object: guest.id });
           guestTalk.current?.(guest);
         },
         onActivate: (activation) => {
@@ -347,6 +370,7 @@ export default function GameCanvas({
     return () => {
       finds.stop();
       talks.stop();
+      meetings.stop();
       exposeGame(null);
       game.current = null;
       instance.destroy(true);
@@ -395,7 +419,8 @@ export default function GameCanvas({
   return (
     <>
       <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
-      {card !== undefined && !paused && (
+      {/* A card waits while a page or a guest dialogue is open (ACH-04, ACH-08). */}
+      {card !== undefined && !paused && talkingGuest === undefined && (
         <AchievementCard
           key={card.id}
           achievement={card}

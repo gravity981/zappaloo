@@ -977,6 +977,30 @@ export const worldNpcTalks = sqliteTable(
 );
 
 /**
+ * The guests a player has met (sw-architecture.md 3.9, ACH-08): a row per user account and guest, `u<user id>` or
+ * `c<companion id>` as the world names its figures, with the time the player first opened the guest's dialogue. The
+ * key is no foreign key: a guest who is later deleted or no longer appears still counts. The admin's reset (ACH-09)
+ * and the deletion of the account delete the rows.
+ */
+export const worldGuestsMet = sqliteTable(
+  "world_guests_met",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    guestKey: text("guest_key").notNull(),
+    metAt: integer("met_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.guestKey] }),
+    ofMembership(table),
+  ],
+);
+
+/**
  * The quests of the event (sw-architecture.md 3.10, QST-01): defined in the admin area, not in the world package, and
  * ordered by `position`. A quest with a start map and NPC begins with a talk to that NPC (QST-06). Tasks and stage
  * dialogues name collectibles and NPCs by map id and object name, so they survive a new package (MAP-15).

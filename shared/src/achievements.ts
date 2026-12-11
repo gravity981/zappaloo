@@ -46,13 +46,16 @@ export const ACHIEVEMENT_ICON = { side: 128, bytes: 100 * 1024 } as const;
 /** The most achievements an event can have. */
 export const ACHIEVEMENT_MAX = 100;
 
-/** The kinds of trigger (ACH-06): a complete collectible set, a completed quest or a minigame (ACH-07). */
-export const achievementTriggerKindSchema = z.enum(["collectibles", "quest", "minigame"]);
+/**
+ * The kinds of trigger (ACH-06): a complete collectible set, a completed quest, a minigame (ACH-07) or a number of
+ * guests met (`guests`, ACH-08).
+ */
+export const achievementTriggerKindSchema = z.enum(["collectibles", "quest", "minigame", "guests"]);
 export type AchievementTriggerKind = z.infer<typeof achievementTriggerKindSchema>;
 
 /**
- * What unlocks an achievement (ACH-06): `target` is the id of the set (`collectibles`) or of the quest (`quest`), or a
- * minigame's target (`minigame`, see `minigameTarget`).
+ * What unlocks an achievement (ACH-06): `target` is the id of the set (`collectibles`) or of the quest (`quest`), a
+ * minigame's target (`minigame`, see `minigameTarget`) or the number of guests to meet (`guests`, see `guestsTarget`).
  */
 export const achievementTriggerSchema = z.strictObject({
   kind: achievementTriggerKindSchema,
@@ -83,6 +86,21 @@ export function parseMinigameTarget(target: string): MinigameGoal | undefined {
   if (goal === "variant" && variant !== undefined) return { game, goal, variant };
   if ((goal === "any" || goal === "all") && variant === undefined) return { game, goal };
   return undefined;
+}
+
+/** The number of guests an achievement "Gäste kennengelernt" asks for (ACH-08): 1 to 100, 10 by default. */
+export const GUESTS_MET = { min: 1, max: 100, default: 10 } as const;
+
+/** The target of a trigger `guests` as stored: the number, in digits. */
+export function guestsTarget(count: number): string {
+  return String(count);
+}
+
+/** A stored target `guests` read back: a whole number from 1 to 100 in plain digits; undefined when it is none. */
+export function parseGuestsTarget(target: string): number | undefined {
+  if (!/^[1-9][0-9]{0,2}$/.test(target)) return undefined;
+  const count = Number(target);
+  return count >= GUESTS_MET.min && count <= GUESTS_MET.max ? count : undefined;
 }
 
 /** What the editor shows of a minigame trigger: the game's name and the target in its words (ACH-07). */
@@ -169,3 +187,24 @@ export type AchievementsAdmin = z.infer<typeof achievementsAdminSchema>;
 
 /** The answer of the creation: the list and the id of the new achievement. */
 export const achievementCreatedSchema = achievementsAdminSchema.extend({ id: z.string() });
+
+/**
+ * `POST /api/world/guests/<key>/meet` (ACH-08): the player opened the guest dialogue of the guest `key` (`u<id>` or
+ * `c<id>`). The answer names the achievements it unlocked, whose card shows once the dialogue is closed (ACH-04).
+ */
+export const guestMetResponseSchema = z.object({ unlocked: z.array(unlockedAchievementSchema) });
+export type GuestMetResponse = z.infer<typeof guestMetResponseSchema>;
+
+/** One person in the reset of the guests met (ACH-09): who has met guests, and how many. */
+export const guestsMetPersonSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  /** The login name, to tell people of the same name apart; null without one. */
+  username: z.string().nullable(),
+  count: z.number().int().nonnegative(),
+});
+export type GuestsMetPerson = z.infer<typeof guestsMetPersonSchema>;
+
+/** `GET /api/admin/achievements/guests-met`: the people who have met guests, by name (ACH-09). */
+export const guestsMetPeopleSchema = z.object({ people: z.array(guestsMetPersonSchema) });
+export type GuestsMetPeople = z.infer<typeof guestsMetPeopleSchema>;

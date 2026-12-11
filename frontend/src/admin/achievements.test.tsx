@@ -290,6 +290,8 @@ describe("admin › Erfolge › minigames (ACH-07)", () => {
       "Minispiel geschafft: Hochzeitspuzzle (Schwierigkeit: beliebig) (schon bei «Einsteiger»)",
       "Minispiel geschafft: Hochzeitspuzzle (Schwierigkeit: alle)",
       "Minispiel geschafft: Brauträtsel",
+      // A number of guests met is always on offer (ACH-08).
+      "Gäste kennengelernt",
     ]);
     expect(within(trigger).getByRole("option", { name: /beliebig/ })).toBeDisabled();
   });
@@ -308,5 +310,118 @@ describe("admin › Erfolge › minigames (ACH-07)", () => {
     expect(
       within(trigger).getByRole("option", { name: "Minispiel geschafft: alt:any (fehlt)" }),
     ).toBeVisible();
+  });
+});
+
+describe("admin › Erfolge › Gäste kennengelernt (ACH-08, ACH-09)", () => {
+  const social = {
+    id: "g",
+    title: "Gesellig",
+    text: null,
+    hint: "Sprich mit anderen Gästen.",
+    picture: "/api/achievements/g/icon?v=1",
+    trigger: { kind: "guests", target: "10" },
+    triggerLabel: "10",
+    missing: false,
+    unlocked: 2,
+  };
+  const people = [
+    { id: 4, name: "Erika Huber", username: "erika", count: 14 },
+    { id: 5, name: "Lea Graf", username: "lea", count: 3 },
+  ];
+
+  it("[ACH-08][ACH-06] the trigger «Gäste kennengelernt» takes a number, 10 by default, and is named with it in the list", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": list([social]),
+      "GET /api/admin/achievements/guests-met": () => ({ status: 200, body: { people: [] } }),
+      "PUT /api/admin/achievements/g": () => ({
+        status: 200,
+        body: {
+          achievements: [
+            { ...social, trigger: { kind: "guests", target: "25" }, triggerLabel: "25" },
+          ],
+          triggers,
+        },
+      }),
+    });
+    renderAt("/admin/achievements");
+    expect(await screen.findByText(/Gäste kennengelernt: 10/)).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Gesellig bearbeiten" }));
+    const trigger = await screen.findByRole("combobox", { name: /Auslöser/ });
+    expect(trigger).toHaveValue("guests");
+    const count = screen.getByRole("spinbutton", { name: /^Anzahl Gäste/ });
+    expect(count).toHaveValue(10);
+    // A number outside 1 to 100 is not sent: the field itself refuses it, as the browser shows.
+    fireEvent.change(count, { target: { value: "0" } });
+    expect(count).toBeInvalid();
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+    fireEvent.change(count, { target: { value: "25" } });
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => {
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        trigger: { kind: "guests", target: "25" },
+      });
+    });
+    // Another trigger hides the number; choosing it again starts at the default for a new achievement.
+    fireEvent.change(trigger, { target: { value: "" } });
+    expect(screen.queryByRole("spinbutton", { name: /^Anzahl Gäste/ })).toBeNull();
+  });
+
+  it("[ACH-08] a new achievement shows the number at 10 once «Gäste kennengelernt» is chosen", async () => {
+    fakeBackend({ "GET /api/session": asAdmin, "GET /api/admin/achievements": list([]) });
+    renderAt("/admin/achievements");
+    user.click(await screen.findByRole("button", { name: "Erfolg hinzufügen" }));
+    const trigger = await screen.findByRole("combobox", { name: /Auslöser/ });
+    expect(screen.queryByRole("spinbutton", { name: /^Anzahl Gäste/ })).toBeNull();
+    fireEvent.change(trigger, { target: { value: "guests" } });
+    expect(screen.getByRole("spinbutton", { name: /^Anzahl Gäste/ })).toHaveValue(10);
+  });
+
+  it("[ACH-09] the admin picks a person with their number of guests and holds Zurücksetzen", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": list([social]),
+      "GET /api/admin/achievements/guests-met": () => ({ status: 200, body: { people } }),
+      "DELETE /api/admin/achievements/guests-met/4": () => ({
+        status: 200,
+        body: { people: people.slice(1) },
+      }),
+    });
+    renderAt("/admin/achievements");
+    const card = await screen.findByRole("region", { name: "Gäste kennengelernt zurücksetzen" });
+    const choose = within(card).getByRole("combobox", { name: "Person wählen" });
+    expect(
+      within(choose)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Person wählen", "Erika Huber (14 Gäste)", "Lea Graf (3 Gäste)"]);
+    const reset = within(card).getByRole("button", { name: "Zurücksetzen" });
+    expect(reset).toBeDisabled();
+    fireEvent.change(choose, { target: { value: "4" } });
+    hold(reset);
+    expect(
+      await within(card).findByText(
+        "Die kennengelernten Gäste von Erika Huber wurden zurückgesetzt.",
+      ),
+    ).toBeVisible();
+    expect(calls.find((call) => call.method === "DELETE")?.csrf).toBe("csrf-9");
+    expect(
+      within(choose)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Person wählen", "Lea Graf (3 Gäste)"]);
+  });
+
+  it("[ACH-09] there is no reset without an achievement «Gäste kennengelernt»", async () => {
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": list([rings]),
+    });
+    renderAt("/admin/achievements");
+    expect(await screen.findByRole("button", { name: "Eheringe bearbeiten" })).toBeVisible();
+    expect(screen.queryByText("Gäste kennengelernt zurücksetzen")).toBeNull();
+    expect(calls.some((call) => call.path.includes("guests-met"))).toBe(false);
   });
 });

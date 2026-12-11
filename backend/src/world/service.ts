@@ -77,6 +77,7 @@ import {
   unlockMinigameAchievements,
   type MinigameManifests,
 } from "../minigame/achievements.ts";
+import { unlockGuestAchievements } from "./guests-met.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -954,7 +955,10 @@ export class WorldService {
           row.kind === null || row.target === null
             ? null
             : {
-                kind: row.kind === "quest" || row.kind === "minigame" ? row.kind : "collectibles",
+                kind:
+                  row.kind === "quest" || row.kind === "minigame" || row.kind === "guests"
+                    ? row.kind
+                    : "collectibles",
                 target: row.target,
               },
       }));
@@ -1006,6 +1010,8 @@ export class WorldService {
         userId,
         games: this.#games,
       });
+      // So do guests met before an achievement "Gäste kennengelernt" was made (ACH-08).
+      unlockGuestAchievements(tx, { eventId: this.#event.eventId, userId });
       return {
         rows: this.#achievementInfos(tx),
         questIds: this.#questIds(tx),
