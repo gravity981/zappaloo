@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MinigameItem } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
-import { anna, fakeBackend, hold, renderAt, user } from "../test/backend.tsx";
+import { anna, event, fakeBackend, hold, renderAt, user } from "../test/backend.tsx";
 
 beforeAll(async () => {
   await initI18n();
@@ -31,6 +31,7 @@ const puzzle: MinigameItem = {
   orientation: "any",
   credits: null,
   thumbnail: "/minigames/puzzle/imp1/preview/thumbnail.png",
+  entrypoint: "/minigames/puzzle/imp1/index.html",
   active: false,
   importId: "imp1",
   importedAt: "2026-12-10T17:04:00.000Z",
@@ -75,6 +76,42 @@ describe("the page Minispiele", () => {
       "src",
       "/minigames/puzzle/imp1/preview/thumbnail.png",
     );
+  });
+
+  it("[MG-22] Testen opens the game in a frame without a close button of the platform, even while the game is off", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+    });
+    renderAt("/admin/minigames");
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const button = await screen.findByRole("button", { name: "Testen" });
+    await waitFor(() => {
+      expect(button).toBeEnabled();
+    });
+    fireEvent.click(button);
+    const frame = document.querySelector("iframe");
+    expect(frame).toHaveAttribute("src", "/minigames/puzzle/imp1/index.html");
+    expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+    expect(screen.queryByRole("button", { name: /schliessen/i })).toBeNull();
+  });
+
+  it("[MG-22] Testen is off while the minigames feature is off", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/event": () => ({
+        status: 200,
+        body: { ...event, features: { ...event.features, minigames: false } },
+      }),
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+    });
+    renderAt("/admin/minigames");
+    expect(await screen.findByRole("button", { name: "Testen" })).toBeDisabled();
+    expect(screen.getByText(/Funktion «Minispiele» eingeschaltet/)).toBeVisible();
   });
 
   it("[MG-17] without a game the page says where games come from", async () => {

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MinigamePlayItem } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
 import MinigameOverlay from "./MinigameOverlay.tsx";
-import { SpikeBackend } from "./spike-backend.ts";
+import { minigameApiBase, serverMinigameBackend } from "./minigame-backend.ts";
 
 beforeAll(async () => {
   await initI18n();
@@ -37,7 +37,10 @@ function stubOrientation(upright: boolean): void {
 }
 
 const renderGame = (onClose: () => void) => {
-  const backend = new SpikeBackend("Anna", { id: game.id, version: game.version });
+  const backend = serverMinigameBackend({
+    base: minigameApiBase(game.id, "play"),
+    csrfToken: null,
+  });
   return render(<MinigameOverlay game={game} backend={backend} onClose={onClose} />);
 };
 

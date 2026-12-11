@@ -3,6 +3,9 @@
 // the world that name them and the warnings of their import, the "Aktiv" switch, and the removal of a game, which
 // needs the hold-button. A refused package lists every finding and changes nothing.
 import { useState } from "react";
+import MinigameOverlay from "../game/MinigameOverlay.tsx";
+import { minigameApiBase, serverMinigameBackend } from "../game/minigame-backend.ts";
+import { useFeature } from "../app/event.ts";
 import { useTranslation } from "react-i18next";
 import {
   minigameImportResultSchema,
@@ -73,6 +76,8 @@ export default function AdminMinigamesPage() {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [findings, setFindings] = useState<MinigameFindingInfo[]>();
+  const [testing, setTesting] = useState<MinigameItem>();
+  const platformOn = useFeature("minigames");
 
   function show(status: MinigamesStatus) {
     replace({ games: status.games });
@@ -207,9 +212,25 @@ export default function AdminMinigamesPage() {
               onRemove={() => {
                 void change("DELETE", `${PATH}/${encodeURIComponent(game.id)}`);
               }}
+              canTest={platformOn}
+              onTest={() => {
+                setTesting(game);
+              }}
             />
           ))}
         </>
+      )}
+      {testing && (
+        <MinigameOverlay
+          game={testing}
+          backend={serverMinigameBackend({
+            base: minigameApiBase(testing.id, "test"),
+            csrfToken,
+          })}
+          onClose={() => {
+            setTesting(undefined);
+          }}
+        />
       )}
     </>
   );
@@ -222,6 +243,8 @@ function GameCard({
   imported,
   onActive,
   onRemove,
+  canTest,
+  onTest,
 }: {
   game: MinigameItem;
   busy: boolean;
@@ -229,6 +252,8 @@ function GameCard({
   imported: string;
   onActive: (active: boolean) => void;
   onRemove: () => void;
+  canTest: boolean;
+  onTest: () => void;
 }) {
   const { t } = useTranslation();
   const { scoring } = game;
@@ -329,11 +354,17 @@ function GameCard({
       )}
 
       <div className="row">
+        <button type="button" className="btn soft sm" disabled={busy || !canTest} onClick={onTest}>
+          {t("admin.minigames.test")}
+        </button>
         <span className="grow" />
         <HoldButton disabled={busy} onConfirm={onRemove}>
           {t("admin.minigames.remove")}
         </HoldButton>
       </div>
+      <span className="hint">
+        {t(canTest ? "admin.minigames.testHint" : "admin.minigames.testOff")}
+      </span>
       <span className="hint">{t("admin.minigames.removeHint")}</span>
     </section>
   );

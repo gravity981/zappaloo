@@ -1,0 +1,87 @@
+// The platform behind the SDK host (sw-architecture.md 4.3, 4.4): the calls of a game become requests to the minigame
+// API, and the server's refusals become the errors the SDK knows (MG-03, MG-19). The same backend plays for a guest
+// and, with the admin's test routes, for the admin's test play (MG-22). Saved progress and leaderboards belong to
+// epic 7.1: until then the host answers them itself.
+import {
+  MINIGAME_ERROR_CODES,
+  MinigameError,
+  minigameAttemptSchema,
+  minigameFinishSchema,
+  minigameSessionSchema,
+} from "@zappaloo/shared";
+import type {
+  MinigameBackend,
+  ZappalooAttempt,
+  ZappalooErrorCode,
+  ZappalooFinishResult,
+  ZappalooResult,
+  ZappalooSession,
+} from "@zappaloo/shared";
+import type { z } from "zod";
+import { apiRequest, NETWORK_ERROR } from "../app/api.ts";
+import type { ApiResult } from "../app/api.ts";
+
+/** The address of the API for a game's play, or for the admin's test play of it. */
+export function minigameApiBase(gameId: string, mode: "play" | "test"): string {
+  const id = encodeURIComponent(gameId);
+  return mode === "play" ? `/api/minigames/${id}` : `/api/admin/minigames/${id}/test`;
+}
+
+function isErrorCode(code: string | undefined): code is ZappalooErrorCode {
+  return MINIGAME_ERROR_CODES.some((known) => known === code);
+}
+
+/** What a call that did not succeed means for the game: the server's own code, or `offline` for a lost connection. */
+function failure(result: ApiResult): MinigameError {
+  if (result.errorCode === NETWORK_ERROR || [502, 503, 504].includes(result.status)) {
+    return new MinigameError("offline");
+  }
+  // A refusal of the platform (the game was switched off, the feature is off) is `unavailable` for the game.
+  if (result.errorCode === "feature_disabled" || result.errorCode === "platform_closed") {
+    return new MinigameError("unavailable");
+  }
+  if (isErrorCode(result.errorCode)) return new MinigameError(result.errorCode);
+  return new MinigameError("internal");
+}
+
+/** The answer of a call, read with its schema; anything else is an `internal` error. */
+function read<Schema extends z.ZodType>(result: ApiResult, schema: Schema): z.infer<Schema> {
+  if (!result.ok) throw failure(result);
+  const parsed = schema.safeParse(result.body);
+  if (!parsed.success) throw new MinigameError("internal");
+  return parsed.data;
+}
+
+export function serverMinigameBackend(options: {
+  base: string;
+  csrfToken: string | null;
+}): MinigameBackend {
+  const { base, csrfToken } = options;
+  return {
+    async init(): Promise<ZappalooSession> {
+      return read(await apiRequest("GET", `${base}/session`), minigameSessionSchema);
+    },
+    async start(request): Promise<ZappalooAttempt> {
+      const result = await apiRequest("POST", `${base}/attempts`, {
+        body: {
+          ...(request.variant === undefined ? {} : { variant: request.variant }),
+          resume: request.resume,
+        },
+        csrfToken,
+      });
+      return read(result, minigameAttemptSchema);
+    },
+    async finish(request): Promise<ZappalooFinishResult> {
+      const { attemptId, ...answer }: { attemptId: string } & ZappalooResult = request;
+      const result = await apiRequest(
+        "POST",
+        `${base}/attempts/${encodeURIComponent(attemptId)}/result`,
+        { body: answer, csrfToken },
+      );
+      return read(result, minigameFinishSchema);
+    },
+    // Epic 7.1: the capabilities are off, so the game does not rely on either.
+    saveProgress: () => Promise.resolve({ saved: false }),
+    getLeaderboard: () => Promise.resolve(null),
+  };
+}

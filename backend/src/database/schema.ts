@@ -13,6 +13,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -1220,4 +1221,49 @@ export const minigames = sqliteTable(
     warnings: text("warnings").notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.id] })],
+);
+
+/**
+ * The attempts at the minigames (sw-architecture.md 4.4, MG-05, MG-06): one generic table for every game. An attempt
+ * is `open` from its start, `finished` once its result was accepted (then `score`, `durationMs`, `completed`,
+ * `resultData` and `finishedAt` are set) or `abandoned` (a new start closed it, or a result outside the plausible
+ * bounds). The game's id is no foreign key: the results stay, hidden, when a game is removed, and count again when
+ * the same id is imported again. They belong to the membership and go with it (SEC-08).
+ */
+export const minigameAttempts = sqliteTable(
+  "minigame_attempts",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    minigameId: text("minigame_id").notNull(),
+    /** The variant, `""` for a game without variants. */
+    variant: text("variant").notNull(),
+    /** The version of the game when the attempt started. */
+    version: text("version").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    state: text("state", { enum: ["open", "finished", "abandoned"] }).notNull(),
+    score: real("score"),
+    /** Measured by the server, from the start to the result (MG-05). */
+    durationMs: integer("duration_ms"),
+    completed: integer("completed", { mode: "boolean" }).notNull().default(false),
+    /** Whether the result was a new personal best of its variant when it was accepted. */
+    newBest: integer("new_best", { mode: "boolean" }).notNull().default(false),
+    /** The game's own data of the result as JSON, at most 4 KB. */
+    resultData: text("result_data"),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("minigame_attempts_by_guest").on(
+      table.eventId,
+      table.minigameId,
+      table.userId,
+      table.variant,
+    ),
+    ofMembership(table),
+  ],
 );

@@ -2,7 +2,7 @@
 // guest first chooses the avatar of everybody who has none (the same editor as in the profile), then says hello
 // (a guest only), then plays freely; the RSVP is not part of it (GAME-13). The welcome dialogue the admin picked opens once, when
 // those steps are done. In the game: the bar at the top. Pages open as an overlay above the paused game.
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
 import type { GuestFigure, MinigameBackend, MinigamePlayItem } from "@zappaloo/shared";
@@ -22,7 +22,7 @@ import MinigameConfirm from "../game/MinigameConfirm.tsx";
 import MinigameOverlay from "../game/MinigameOverlay.tsx";
 import { rememberReturn, tabStorage } from "../game/minigame-return.ts";
 import type { ReturnPlace } from "../game/minigame-return.ts";
-import { SpikeBackend } from "../game/spike-backend.ts";
+import { minigameApiBase, serverMinigameBackend } from "../game/minigame-backend.ts";
 import type { Overlay } from "../game/GameOverlay.tsx";
 import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
 import { reminderShown, useRsvpState } from "../rsvp/reminder.ts";
@@ -75,10 +75,6 @@ export default function GamePage() {
   /** The confirmation before a minigame starts, while it is open: the game, where the player stands (MG-24). */
   const [confirm, setConfirm] = useState<{ game: MinigamePlayItem; place: ReturnPlace }>();
   const [minigame, setMinigame] = useState<{ game: MinigamePlayItem; backend: MinigameBackend }>();
-  /** SPIKE (story 7d): when the minigame closed, and how long the world took to be entered again. */
-  const closedAt = useRef<number>(undefined);
-  const [reloadMs, setReloadMs] = useState<number>();
-  const showSpike = new URLSearchParams(window.location.search).get("debug") === "spike";
   /** The id of the dialogue an NPC or object shows in the dialogue box (CNT-02), if one is open. */
   const [dialogue, setDialogue] = useState<string>();
   /** The guest whose dialogue is open: a tap on their speech bubble (PRES-10, story 6.4h). The game is not paused. */
@@ -132,7 +128,6 @@ export default function GamePage() {
     setOverlay(undefined);
   }, []);
   const closeMinigame = useCallback(() => {
-    closedAt.current = performance.now();
     setMinigame(undefined);
   }, []);
   /** "Spielen": the place is kept for the entry after the game, and the world is torn down by the overlay (MG-01, MG-24). */
@@ -142,13 +137,13 @@ export default function GamePage() {
       setConfirm(undefined);
       setMinigame({
         game,
-        backend: new SpikeBackend(session.user?.displayName ?? "", {
-          id: game.id,
-          version: game.version,
+        backend: serverMinigameBackend({
+          base: minigameApiBase(game.id, "play"),
+          csrfToken: session.csrfToken,
         }),
       });
     },
-    [session.user?.displayName],
+    [session.csrfToken],
   );
 
   // Without a world, or with guest access off, a guest has no game: the website is the way (MAP-19).
@@ -213,10 +208,6 @@ export default function GamePage() {
                 sound={{ on: sound, hushed: overlay !== undefined }}
                 onEntered={() => {
                   setEntered(true);
-                  if (closedAt.current !== undefined) {
-                    setReloadMs(Math.round(performance.now() - closedAt.current));
-                    closedAt.current = undefined;
-                  }
                 }}
                 // The card of an unlocked achievement leads to the profile's section "Erfolge" (ACH-04).
                 onOpenAchievements={() => {
@@ -280,9 +271,6 @@ export default function GamePage() {
       </div>
       {minigame !== undefined && (
         <MinigameOverlay game={minigame.game} backend={minigame.backend} onClose={closeMinigame} />
-      )}
-      {showSpike && reloadMs !== undefined && (
-        <p className="spike-info">{t("game.minigame.reloaded", { ms: reloadMs })}</p>
       )}
       {overlay && <GameOverlay overlay={overlay} onClose={closeOverlay} onLeave={leaveOverlay} />}
     </div>

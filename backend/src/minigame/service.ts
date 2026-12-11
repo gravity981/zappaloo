@@ -13,6 +13,7 @@ import type {
   MinigameItem,
   MinigameManifest,
   MinigamePlayItem,
+  MinigameStats,
   MinigameUsage,
 } from "@zappaloo/shared";
 import type { Database } from "../database/database.ts";
@@ -42,6 +43,11 @@ export class MinigameNotFound extends Error {
 }
 
 /** The world's objects that name a game: the service of the world gives them. */
+/** The statistics of a game's results for the admin's list (MG-17). */
+export interface MinigameStatsSource {
+  stats(manifest: MinigameManifest): MinigameStats;
+}
+
 export interface MinigameUsageSource {
   minigameUsage(): Map<string, MinigameUsage[]>;
 }
@@ -64,6 +70,7 @@ export class MinigameService {
   readonly #event: EventService;
   readonly #eventsDir: string;
   readonly #usage: MinigameUsageSource;
+  readonly #stats: MinigameStatsSource;
   readonly #now: () => Date;
   /** The end of the imports and removals so far: each one waits for the one before it. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -73,12 +80,14 @@ export class MinigameService {
     event: EventService,
     eventsDir: string,
     usage: MinigameUsageSource,
+    stats: MinigameStatsSource,
     now: () => Date = () => new Date(),
   ) {
     this.#database = database;
     this.#event = event;
     this.#eventsDir = eventsDir;
     this.#usage = usage;
+    this.#stats = stats;
     this.#now = now;
   }
 
@@ -134,7 +143,9 @@ export class MinigameService {
   /** The list the admin page shows (MG-17). */
   list(): MinigameItem[] {
     const usage = this.#usage.minigameUsage();
-    return this.all().map((game) => toItem(game, usage.get(game.id) ?? []));
+    return this.all().map((game) =>
+      toItem(game, usage.get(game.id) ?? [], this.#stats.stats(game.manifest)),
+    );
   }
 
   /**
@@ -264,11 +275,14 @@ export class MinigameService {
   }
 }
 
-/** The list entry of a game. The statistics are empty until the results exist (story 7d). */
-function toItem(game: ImportedMinigame, usedBy: MinigameUsage[]): MinigameItem {
+/** The list entry of a game. */
+function toItem(
+  game: ImportedMinigame,
+  usedBy: MinigameUsage[],
+  stats: MinigameStats,
+): MinigameItem {
   const { manifest } = game;
   const thumbnail = manifest.presentation?.thumbnail;
-  const variantIds = manifest.variants?.map((variant) => variant.id) ?? [""];
   const warnings: MinigameFindingInfo[] = game.warnings;
   return {
     id: game.id,
@@ -287,16 +301,13 @@ function toItem(game: ImportedMinigame, usedBy: MinigameUsage[]): MinigameItem {
     orientation: manifest.presentation?.orientation ?? "any",
     credits: manifest.credits ?? null,
     thumbnail: thumbnail === undefined ? null : minigameFileUrl(game.id, game.importId, thumbnail),
+    entrypoint: minigameFileUrl(game.id, game.importId, manifest.entrypoint),
     active: game.active,
     importId: game.importId,
     importedAt: game.importedAt.toISOString(),
     sizeBytes: game.sizeBytes,
     warnings,
-    stats: {
-      players: 0,
-      attempts: 0,
-      completions: variantIds.map((variant) => ({ variant, guests: 0 })),
-    },
+    stats,
     usedBy,
   };
 }

@@ -495,6 +495,9 @@
       "import": "Import",
       "importedAt": "am {{date}} um {{time}}",
       "statsTitle": "Statistik",
+      "test": "Testen",
+      "testHint": "Testen startet das Spiel im Testmodus: Versuche werden nicht gespeichert und zählen nicht in die Statistik. Das Spiel schliesst sich selbst, die Plattform hat keinen Schliessen-Knopf; zum Abbrechen die Seite neu laden.",
+      "testOff": "Zum Testen muss die Funktion «Minispiele» eingeschaltet sein.",
       "statsNone": "Noch keine Versuche.",
       "stats": "{{players}} Gäste haben {{attempts}} Versuche gemacht.",
       "usedTitle": "In der Welt",
@@ -1189,7 +1192,6 @@
         "cancel": "Abbrechen",
         "hint": "Das Spiel öffnet sich im Vollbild."
       },
-      "reloaded": "Welt {{ms}} ms nach dem Schliessen wieder betreten",
       "turnLandscape": "Dreh dein Handy: Dieses Spiel spielt man quer.",
       "turnUpright": "Dreh dein Handy: Dieses Spiel spielt man hochkant."
     },

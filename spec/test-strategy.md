@@ -87,7 +87,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | Prefix | IDs | Count |
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
-| MG | MG-01 – MG-10, MG-12, MG-13, MG-22 – MG-24 | 15 |
+| MG | MG-09, MG-10, MG-13, MG-23 | 4 |
 | WEB | WEB-05, WEB-06 | 2 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-07 | 4 |
 | ACH | ACH-07 | 1 |
@@ -97,7 +97,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **61** |
+| **Total** | | **50** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 

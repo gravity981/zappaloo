@@ -6,12 +6,19 @@ import {
   MINIGAME_LIMITS,
   minigameActiveRequestSchema,
   minigameImportResultSchema,
+  minigameAttemptSchema,
+  minigameFinishSchema,
   minigamePlayListSchema,
+  minigameResultRequestSchema,
+  minigameSessionSchema,
+  minigameStartRequestSchema,
   minigameRefusalSchema,
   minigamesStatusSchema,
 } from "@zappaloo/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { byteRange, minigameFileHeaders } from "../minigame/headers.ts";
+import { MinigameApiError } from "../minigame/attempts.ts";
+import type { MinigameAttempts } from "../minigame/attempts.ts";
 import { MinigameNotFound, MinigameRefused } from "../minigame/service.ts";
 import type { MinigameService } from "../minigame/service.ts";
 import type { EventService } from "../event/service.ts";
@@ -27,13 +34,14 @@ const notFound = z.object({ error: z.object({ code: z.string(), message: z.strin
 
 interface MinigameOptions {
   minigames: MinigameService;
+  attempts: MinigameAttempts;
   event: EventService;
   world: WorldService;
 }
 
 const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
   app,
-  { minigames, event, world },
+  { minigames, attempts, event, world },
 ) => {
   const admin = { preHandler: requireRole("admin") };
   const actor = (request: Parameters<typeof signedIn>[0]) =>
@@ -59,6 +67,182 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
       schema: { querystring: noQuery, response: { 200: minigamePlayListSchema } },
     },
     () => ({ games: minigames.playable() }),
+  );
+
+  // The attempts API behind the SDK host (MG-03, MG-06 – MG-08). Every call checks the same: signed in, guest access
+  // to the world, the feature on (ACS-07); the game must exist and be active, which the service answers as 404.
+  const play = {
+    preHandler: [requireUser, worldGuestAccess(world), requireFeature(event, "minigames")],
+  };
+  const guestParams = z.strictObject({ id: z.string().max(40) });
+  const refusal = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+  const STATUS = {
+    invalid: 422,
+    implausible: 422,
+    locked: 403,
+    unavailable: 404,
+    not_started: 409,
+  } as const;
+  /** The answer to a refusal of the service, with the SDK's code, which the host hands on to the game. */
+  const refused = (error: unknown) => {
+    if (!(error instanceof MinigameApiError)) throw error;
+    return {
+      status: STATUS[error.code],
+      body: { error: { code: error.code, message: error.message } },
+    };
+  };
+  const refusals = { 403: refusal, 404: refusal, 409: refusal, 422: refusal };
+
+  app.get(
+    "/api/minigames/:id/session",
+    {
+      ...play,
+      schema: {
+        querystring: noQuery,
+        params: guestParams,
+        response: { 200: minigameSessionSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(attempts.session(signedIn(request).user, request.params.id));
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.post(
+    "/api/minigames/:id/attempts",
+    {
+      ...play,
+      schema: {
+        querystring: noQuery,
+        params: guestParams,
+        body: minigameStartRequestSchema,
+        response: { 200: minigameAttemptSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.start(signedIn(request).user, request.params.id, {
+            variant: request.body.variant,
+            resume: request.body.resume === true,
+          }),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.post(
+    "/api/minigames/:id/attempts/:attemptId/result",
+    {
+      ...play,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(60) }),
+        body: minigameResultRequestSchema,
+        response: { 200: minigameFinishSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.finish(
+            signedIn(request).user,
+            request.params.id,
+            request.params.attemptId,
+            request.body,
+          ),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  // The admin's test play (MG-22): the same calls for any imported game, also an inactive one, in the mode `test`;
+  // nothing is stored. The feature switch turns it off like the play (CFG-03).
+  const testing = { preHandler: [requireRole("admin"), requireFeature(event, "minigames")] };
+  const testParams = z.strictObject({ id: z.string().max(40) });
+
+  app.get(
+    "/api/admin/minigames/:id/test/session",
+    {
+      ...testing,
+      schema: {
+        querystring: noQuery,
+        params: testParams,
+        response: { 200: minigameSessionSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(attempts.testSession(signedIn(request).user, request.params.id));
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/minigames/:id/test/attempts",
+    {
+      ...testing,
+      schema: {
+        querystring: noQuery,
+        params: testParams,
+        body: minigameStartRequestSchema,
+        response: { 200: minigameAttemptSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.testStart(signedIn(request).user, request.params.id, {
+            variant: request.body.variant,
+          }),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/minigames/:id/test/attempts/:attemptId/result",
+    {
+      ...testing,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(80) }),
+        body: minigameResultRequestSchema,
+        response: { 200: minigameFinishSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.testFinish(
+            signedIn(request).user,
+            request.params.id,
+            request.params.attemptId,
+            request.body,
+          ),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
   );
 
   app.get(

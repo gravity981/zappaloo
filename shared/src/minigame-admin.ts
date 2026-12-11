@@ -54,6 +54,8 @@ export const minigameItemSchema = z.object({
   credits: z.string().nullable(),
   /** The address of the thumbnail (served without sign-in, MG-18), or null when the game has none. */
   thumbnail: z.string().nullable(),
+  /** The address of the game's page (served without sign-in, MG-18); the admin's test opens it also while the game is off. */
+  entrypoint: z.string(),
   /** The "Aktiv" switch (MG-21). */
   active: z.boolean(),
   importId: z.string(),
