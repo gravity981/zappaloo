@@ -365,3 +365,71 @@ button:disabled {
     height: 62vh;
   }
 }
+
+.preview-tools {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0.75rem 1.25rem 0;
+}
+
+.preview-tools button {
+  color: #315a3f;
+  background: #fff;
+}
+
+.preview-tools button.active {
+  color: #fff;
+  background: #315a3f;
+}
+
+.minigame-viewport {
+  display: grid;
+  place-items: start center;
+  overflow: auto;
+}
+
+.minigame-frame {
+  max-width: 100%;
+  border: 1px solid #536a58;
+  background: #fff;
+}
+
+.minigame-findings {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.minigame-findings .error {
+  color: #8a1c1c;
+}
+
+.minigame-findings .warning {
+  color: #7a5a00;
+}
+
+.minigame-note {
+  margin: 0;
+  color: #405447;
+  font-size: 0.85rem;
+}
+
+.minigame-log {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.minigame-log th,
+.minigame-log td {
+  border-bottom: 1px solid #c9d3c8;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.minigame-log tr.failed td {
+  color: #8a1c1c;
+}

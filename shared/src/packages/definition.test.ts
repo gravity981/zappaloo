@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { THEME_KIND, WORLD_KIND } from "../index.ts";
+import {
+  MINIGAME_FORMAT_VERSIONS,
+  MINIGAME_KIND,
+  THEME_KIND,
+  WORLD_KIND,
+  minigameManifestSchema,
+} from "../index.ts";
 import { THEME_FORMAT_VERSIONS, WORLD_FORMAT_VERSIONS } from "../index.ts";
 import {
   PACKAGE_DEFINITIONS,
+  MINIGAME_FINDING_CODES,
   THEME_FINDING_CODES,
   WORLD_FINDING_CODES,
+  minigameV1,
   themeV2,
   worldV4,
 } from "./index.ts";
@@ -133,6 +141,72 @@ describe("the package definitions (THM-02, MAP-16, MAP-17)", () => {
       const text = renderPackageDocument(definition);
       for (const rule of definition.rules) expect(text, rule.id).toContain(`\`${rule.id}\``);
       for (const entry of definition.layout) expect(text, entry.path).toContain(entry.path);
+    }
+  });
+});
+
+describe("the minigame package definition (MG-14, MG-15)", () => {
+  it("[MG-15] every minigame finding code belongs to exactly one rule of the definition", () => {
+    const codes = ruleCodes(minigameV1);
+    expect([...new Set(codes)].length).toBe(codes.length);
+    expect([...codes].sort()).toEqual([...MINIGAME_FINDING_CODES].sort());
+  });
+
+  it("[MG-14] the definition names the kind and the format version the platform reads", () => {
+    expect(minigameV1.kind).toBe(MINIGAME_KIND);
+    expect(MINIGAME_FORMAT_VERSIONS).toEqual([minigameV1.formatVersion]);
+    expect(Object.keys(PACKAGE_DEFINITIONS.minigame)).toEqual(["1"]);
+  });
+
+  it("[MG-15] rule ids are unique, each rule names requirements, and the only warning is the missing SDK script", () => {
+    const ids = minigameV1.rules.map((rule) => rule.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const rule of minigameV1.rules)
+      expect(rule.requirements.length, rule.id).toBeGreaterThan(0);
+    expect(
+      minigameV1.rules.filter((rule) => rule.severity === "warning").flatMap((rule) => rule.codes),
+    ).toEqual(["sdk_script_missing"]);
+  });
+
+  it("[MG-16] the document is rendered from the definition, with its limits and rules", () => {
+    const document = renderPackageDocument(minigameV1);
+    expect(document).toContain("# Minigame package, format version 1");
+    expect(document).toContain('"kind": "zappaloo-minigame"');
+    expect(document).toContain("`sdk_script_missing`");
+    expect(document).toContain("at most 20 MB");
+    expect(document).toContain("/minigame-sdk/1/sdk.js");
+  });
+
+  it("[MG-16] the document holds the manifest fields, the scoring, the variants and the rules a game must follow", () => {
+    const document = renderPackageDocument(minigameV1);
+    for (const heading of [
+      "## Manifest fields",
+      "## Scoring",
+      "## Variants",
+      "## Rules a game must follow",
+    ]) {
+      expect(document).toContain(heading);
+    }
+    // Every field of the manifest is described.
+    const fields = Object.keys(minigameManifestSchema.shape).filter((field) => field !== "$schema");
+    expect(fields.length).toBeGreaterThan(10);
+    for (const field of fields) expect(document, field).toContain(`| \`${field}\` |`);
+    expect(document).toContain("calls `exit()`");
+    expect(document).toContain("`completed: false`");
+  });
+
+  it("[MG-14] a game's files may lie at the root of the package or in folders (decided 2026-12-11)", () => {
+    for (const [path, expected] of [
+      ["main.js", true],
+      ["game/main.js", true],
+      ["game/assets/a.png", true],
+      [".hidden", false],
+      ["a b.js", false],
+    ] as const) {
+      expect(
+        minigameV1.layout.some((entry) => entry.kind === "file" && entry.match.test(path)),
+        path,
+      ).toBe(expected);
     }
   });
 });

@@ -286,11 +286,11 @@ describe("release workflows", () => {
     // promotion takes the schemas from the candidate's commit and the documents from its release.
     const candidate = runs(candidateWorkflow.jobs.release).join("\n");
     expect(candidate).toContain("node scripts/schemas/cli.ts schemas dist/formats");
-    expect(candidate).toContain("schemas=(schemas/*.json dist/formats/*.md)");
+    expect(candidate).toContain("schemas=(schemas/*.json dist/formats/*.md dist/formats/*.d.ts)");
     const promote = runs(promoteWorkflow.jobs.promote).join("\n");
     expect(promote).toContain('git ls-tree --name-only "$commit" schemas/');
     expect(promote).toContain(
-      `gh release download "$CANDIDATE_TAG" --pattern '*.md' --dir dist/formats`,
+      `gh release download "$CANDIDATE_TAG" --pattern '*.md' --pattern '*.d.ts' --dir dist/formats`,
     );
 
     const assets = [
@@ -316,6 +316,17 @@ describe("Dockerfile", () => {
     expect(dockerfile).toContain('org.opencontainers.image.revision="${APP_COMMIT}"');
     // The frontend is built in the same image build with the same version.
     expect(dockerfile).toContain('APP_VERSION="$APP_VERSION" npm run build -w frontend');
+  });
+
+  it("[OPS-08] copies every folder of scripts/ that the frontend's Vite config imports into the frontend build", () => {
+    const config = read("frontend/vite.config.ts");
+    const folders = [...config.matchAll(/from "\.\.\/scripts\/([^/"]+)\//g)].map(
+      (match) => match[1],
+    );
+    expect(folders.length).toBeGreaterThan(0);
+    const frontendStage = dockerfile.slice(0, dockerfile.indexOf("npm run build -w frontend"));
+    for (const folder of folders)
+      expect(frontendStage).toContain(`COPY scripts/${folder} scripts/${folder}`);
   });
 
   it("[OPS-17] provides the zappaloo command inside the container", () => {

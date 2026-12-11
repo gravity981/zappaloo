@@ -31,8 +31,12 @@ describe("the title of what an object opens (GAME-40)", () => {
     expect(title({ kind: "dialog", dialogId: "gibt-es-nicht" })).toBeUndefined();
   });
 
-  it("[GAME-40] a minigame or no action has none", () => {
-    expect(title({ kind: "minigame", minigameId: "quiz-01" })).toBeUndefined();
+  it("[GAME-40] a minigame is named by its name; one that is not active, and no action, have none", () => {
+    const games = new Map([["puzzle", { name: "Das Puzzle" }]]);
+    const named = (action: Parameters<typeof objectTitle>[0]) =>
+      objectTitle(action, i18next.t.bind(i18next), pages, dialogues, games);
+    expect(named({ kind: "minigame", minigameId: "puzzle" })).toBe("Das Puzzle");
+    expect(named({ kind: "minigame", minigameId: "quiz-01" })).toBeUndefined();
     expect(title({ kind: "none" })).toBeUndefined();
   });
 });

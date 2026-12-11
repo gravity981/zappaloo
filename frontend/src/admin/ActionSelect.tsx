@@ -24,8 +24,13 @@ export default function ActionSelect({
   const options = [
     ...targets.pages.map((page) => `page:${page}`),
     ...targets.dialogues.map((id) => `dialog:${id}`),
-    // A preset can name a minigame, which an admin cannot assign (stage 7): it is listed so it can be shown.
-    ...(preset?.kind === "minigame" ? [selectValue(preset)] : []),
+    // Every imported game can be assigned (MG-17). A preset can name one that is not imported: it is listed so it
+    // can be shown, and the preset column says it is missing.
+    ...targets.minigames.map((game) => `minigame:${game.id}`),
+    ...(preset?.kind === "minigame" &&
+    !targets.minigames.some((game) => game.id === preset.minigameId)
+      ? [selectValue(preset)]
+      : []),
   ];
   // The select shows the action that applies; a target that does not exist shows as «– keine –» (the preset
   // column says what is missing).

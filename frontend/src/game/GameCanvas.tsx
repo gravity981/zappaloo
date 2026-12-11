@@ -13,6 +13,7 @@ import {
   setGameSound,
   type GameActivation,
   type GameInstance,
+  type GameState,
   type LoadedWorld,
 } from "@zappaloo/game-engine";
 import {
@@ -22,7 +23,7 @@ import {
   guestFiguresResponseSchema,
   talkResponseSchema,
 } from "@zappaloo/shared";
-import type { GuestFigure, UnlockedAchievement } from "@zappaloo/shared";
+import type { GuestFigure, MinigamePlayItem, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
@@ -31,20 +32,14 @@ import { AchievementCards } from "./achievement-cards.ts";
 import { CollectQueue, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
+import { clearReturn, readReturn, tabStorage } from "./minigame-return.ts";
+import type { ReturnPlace } from "./minigame-return.ts";
 import { objectTitle } from "./titles.ts";
+import { activeMinigames, hideUnavailableMinigames } from "./minigame-availability.ts";
 import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
 import GameLoadFailed from "./GameLoadFailed.tsx";
-
-/** The tab's storage, if the browser allows it (the finds still to send, GAME-47). */
-function tabStorage(): Storage | undefined {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
 
 /** The figure that applies to the signed-in player; undefined when it cannot be read. */
 async function ownFigure(): Promise<string | undefined> {
@@ -79,6 +74,7 @@ type Status =
       figure: string | undefined;
       guests: GuestFigure[];
       titles: Map<string, string>;
+      minigames: Map<string, MinigamePlayItem>;
     };
 
 function silhouetteOption(element: Element): { silhouetteColor?: number } {
@@ -98,11 +94,21 @@ export default function GameCanvas({
   onOpenAchievements,
   talkingGuest,
   onGuestTalk,
+  holdPlayer: held = false,
 }: {
   paused: boolean;
   /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
   sound: { on: boolean; hushed: boolean };
-  onActivate: (activation: GameActivation) => void;
+  /**
+   * The player used an object or NPC (GAME-06). For a minigame it also says where the player stands and which game it
+   * is: the world keeps running behind the confirmation, and the place is kept only once the guest starts the game.
+   */
+  onActivate: (
+    activation: GameActivation,
+    minigame?: { game: MinigamePlayItem; place: ReturnPlace },
+  ) => void;
+  /** The player's figure waits, as long as a confirmation before a minigame is open (MG-24). */
+  holdPlayer?: boolean;
   /** The guest whose dialogue is open, if one is: the figure keeps standing and its speech bubble is gone (PRES-10). */
   talkingGuest?: string | undefined;
   /** A guest's speech bubble was tapped: the page shows the guest dialogue (PRES-10, story 6.4h). */
@@ -117,6 +123,8 @@ export default function GameCanvas({
   const parent = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const game = useRef<GameInstance>(null);
+  /** Reads where the player stands, for the place a minigame returns to (MG-01). */
+  const readState = useRef<(() => GameState) | null>(null);
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
   const [cards, setCards] = useState<UnlockedAchievement[]>([]);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
@@ -138,13 +146,15 @@ export default function GameCanvas({
   useEffect(() => {
     let active = true;
     // The world, and the figure the player chose in the avatar editor (AVA-04); without one, the world's first.
-    Promise.all([loadWorld(), ownFigure(), guestFigures(), pageTitles()]).then(
-      ([world, figure, guests, titles]) => {
+    Promise.all([loadWorld(), ownFigure(), guestFigures(), pageTitles(), activeMinigames()]).then(
+      ([world, figure, guests, titles, minigames]) => {
         if (active) {
+          // An object whose game is not active has no action, indicator or label (4.2).
+          if (world !== undefined) hideUnavailableMinigames(world, minigames);
           setStatus(
             world === undefined
               ? { kind: "none" }
-              : { kind: "ready", world, figure, guests, titles },
+              : { kind: "ready", world, figure, guests, titles, minigames },
           );
         }
       },
@@ -165,7 +175,17 @@ export default function GameCanvas({
     } catch {
       storage = undefined;
     }
-    const selection = entryPoint(status.world, rememberedMap(status.world, storage));
+    // After a minigame the world is entered where the player stood (MG-01); a map that is gone leaves the spawn point.
+    const place = readReturn(tabStorage());
+    const returned = place !== undefined && status.world.maps.has(place.mapId) ? place : undefined;
+    const selection =
+      returned === undefined
+        ? entryPoint(status.world, rememberedMap(status.world, storage))
+        : {
+            mapId: returned.mapId,
+            spawn: "start",
+            start: { x: returned.x, y: returned.y, direction: returned.direction },
+          };
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
     // A find that unlocks an achievement shows its card after the pickup animation (ACH-04).
@@ -240,8 +260,12 @@ export default function GameCanvas({
         rememberMap: (mapId) => {
           rememberMap(mapId, storage);
         },
-        onStateChange: exposeState,
+        onStateChange: (reader) => {
+          readState.current = reader;
+          exposeState(reader);
+        },
         onEntered: () => {
+          clearReturn(tabStorage());
           entered.current?.();
         },
         onCollect: (collection) => {
@@ -254,9 +278,23 @@ export default function GameCanvas({
           guestTalk.current?.(guest);
         },
         onActivate: (activation) => {
-          // Every activation opens a page or a dialogue, over a game that stands still. The game stops now, before
-          // React starts on the page, and not in the effect after its first commit: the page then opens without a
-          // game drawing behind it (GAME-44).
+          // A minigame asks for a confirmation first, over a world that goes on; its figure waits (MG-24). The place
+          // is handed on and kept only when the guest starts the game (MG-01).
+          const state = readState.current?.();
+          const minigame =
+            activation.action.kind === "minigame"
+              ? status.minigames.get(activation.action.minigameId)
+              : undefined;
+          if (minigame !== undefined && state !== undefined) {
+            activate.current(activation, {
+              game: minigame,
+              place: { mapId: state.mapId, x: state.x, y: state.y, direction: state.direction },
+            });
+            return;
+          }
+          // Every other activation opens a page or a dialogue, over a game that stands still. The game stops now,
+          // before React starts on the page, and not in the effect after its first commit: the page then opens
+          // without a game drawing behind it (GAME-44).
           if (game.current) setGamePaused(game.current, true);
           // The dialogue of an NPC opens: the guest talks to it (QST-03). A clickable object is no NPC.
           if (
@@ -276,9 +314,15 @@ export default function GameCanvas({
         defaultGreeting: translate.current("game.defaultGreeting"),
       },
       // The name of what an object or NPC shows names its edge indicator and its label (GAME-40): the figure name of a
-      // dialogue, the title of a page. A minigame has none yet (stage 7).
+      // dialogue, the title of a page, the name of a minigame.
       titleOf: (action) =>
-        objectTitle(action, translate.current, status.titles, status.world.dialogues),
+        objectTitle(
+          action,
+          translate.current,
+          status.titles,
+          status.world.dialogues,
+          status.minigames,
+        ),
       // The photo of a guest for the speech bubble (PRES-10); the version lets the browser keep it.
       guestPhoto: guestPhotoUrl,
       // The silhouettes of figures behind objects are in the event's accent colour (GAME-42).
@@ -309,7 +353,7 @@ export default function GameCanvas({
 
   // The player's figure waits while a card or a guest dialogue is open; the world goes on (ACH-04, PRES-10).
   const cardOpen = cards.length > 0;
-  const holdPlayer = cardOpen || talkingGuest !== undefined;
+  const holdPlayer = cardOpen || talkingGuest !== undefined || held;
   useEffect(() => {
     if (game.current) setGamePlayerHeld(game.current, holdPlayer);
   }, [holdPlayer, status]);

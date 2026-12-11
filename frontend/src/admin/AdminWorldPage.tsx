@@ -4,7 +4,12 @@
 // previous world after a second click. Only admins use this page; the server refuses everyone else.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dialoguesResponseSchema, worldRefusalSchema, worldStatusSchema } from "@zappaloo/shared";
+import {
+  WORLD_LIMITS,
+  dialoguesResponseSchema,
+  worldRefusalSchema,
+  worldStatusSchema,
+} from "@zappaloo/shared";
 import type { DialogueSummary, WorldFindingDto, WorldStatus } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
@@ -14,7 +19,7 @@ import AdminPortraits from "./AdminPortraits.tsx";
 import AdminWorldCollectibles from "./AdminWorldCollectibles.tsx";
 import AdminWorldObjects from "./AdminWorldObjects.tsx";
 import AdminWorldQuests from "./AdminWorldQuests.tsx";
-import { useAdminData, useErrorText } from "./data.ts";
+import { useAdminData, usePackageErrorText } from "./data.ts";
 import { HoldButton, Switch } from "./ui.tsx";
 
 const WORLD_PATH = "/api/admin/world";
@@ -71,7 +76,7 @@ export default function AdminWorldPage() {
 
 function WorldCard() {
   const { t } = useTranslation();
-  const errorText = useErrorText();
+  const errorText = usePackageErrorText(WORLD_LIMITS.archiveBytes);
   const { csrfToken } = useSession();
   const { data, failed, reload } = useAdminData(WORLD_PATH, worldStatusSchema);
   const { data: dialogueList } = useAdminData("/api/admin/dialogues", dialoguesResponseSchema);

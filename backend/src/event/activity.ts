@@ -14,6 +14,7 @@ import {
   programItems,
   invitations,
   menuOptions,
+  minigames,
   users,
 } from "../database/schema.ts";
 import type { EventService } from "./service.ts";
@@ -174,6 +175,18 @@ export class ActivityService {
           .where(eq(menuOptions.id, menuId))
           .get()?.name ?? null
       );
+    }
+    // A minigame is named by its manifest's name now, a removed game by the name kept in the entry (MG-17, story 7e).
+    if (typeof row.details.minigameId === "string") {
+      const game = db
+        .select({ manifest: minigames.manifest })
+        .from(minigames)
+        .where(
+          and(eq(minigames.eventId, this.#event.eventId), eq(minigames.id, row.details.minigameId)),
+        )
+        .get();
+      if (game !== undefined) return (JSON.parse(game.manifest) as { name: string }).name;
+      return typeof row.details.name === "string" ? row.details.name : null;
     }
     // Settings and features: the key is a fixed name, not personal data.
     if (action === "feature.set" || action === "setting.set" || action === "event.set") {

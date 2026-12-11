@@ -84,8 +84,8 @@ jobs:
             schemas+=("dist/$(basename "$name")")
           done
           mkdir -p dist/formats
-          gh release download "$CANDIDATE_TAG" --pattern '*.md' --dir dist/formats
-          schemas+=(dist/formats/*.md)
+          gh release download "$CANDIDATE_TAG" --pattern '*.md' --pattern '*.d.ts' --dir dist/formats
+          schemas+=(dist/formats/*.md dist/formats/*.d.ts)
           # Changelog since the previous release up to the candidate's commit, and the
           # commands to install or update prod with the bundle.
           node scripts/release/cli.ts notes "$TAG" "$GITHUB_REPOSITORY" --ref "$commit" \

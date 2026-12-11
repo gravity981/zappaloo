@@ -9,7 +9,7 @@ export interface LayoutEntry {
   path: string;
   /** Matches the real paths of the archive (a file, or a folder without its trailing slash). */
   match: RegExp;
-  kind: "folder" | "json" | "png" | "woff2" | "mp3" | "tiled-map";
+  kind: "folder" | "json" | "png" | "woff2" | "mp3" | "tiled-map" | "html" | "image" | "file";
   /** Whether the entry must be in the package (a single file, or at least one for `many`). */
   required: boolean;
   /** Whether the entry may appear more than once, e.g. one file per map. */
@@ -61,5 +61,7 @@ export interface PackageDefinition<Code extends string> {
   limits: LimitEntry[];
   layout: LayoutEntry[];
   rules: RuleDefinition<Code>[];
+  /** Text sections after the layout: what the maker needs beyond the checks (fields, semantics, rules of play). */
+  sections?: { title: string; text: string }[];
   changes: ChangeEntry[];
 }

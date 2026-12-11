@@ -679,19 +679,15 @@ export const worldActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("page"), page: z.string().min(1).max(100) }),
   /** A dialogue the guest taps through (CNT-02). */
   z.strictObject({ kind: z.literal("dialog"), dialogId: z.string().min(1).max(100) }),
-  /** A minigame (stage 7): only a preset of the Tiled file can name one. */
+  /** A minigame (epic 7): a preset of the Tiled file or an assignment of the admin names an imported game (MG-11). */
   z.strictObject({ kind: z.literal("minigame"), minigameId: z.string().min(1).max(100) }),
   /** Nothing happens. */
   z.strictObject({ kind: z.literal("none") }),
 ]);
 export type WorldObjectAction = z.infer<typeof worldActionSchema>;
 
-/** The actions an admin can assign: everything but the minigame (from stage 7). */
-export const worldAssignableActionSchema = z.discriminatedUnion("kind", [
-  worldActionSchema.options[0],
-  worldActionSchema.options[1],
-  worldActionSchema.options[3],
-]);
+/** The actions an admin can assign: every kind, the minigame since story 7c (an imported game, MG-11). */
+export const worldAssignableActionSchema = worldActionSchema;
 
 /**
  * The preset action of a clickable object, from its Tiled custom properties (14.2): `action` with `page`,
@@ -807,6 +803,8 @@ export const worldObjectsSchema = z.object({
   pages: z.array(z.string()),
   /** The ids of the dialogues the admin made (CNT-02). */
   dialogues: z.array(z.string()),
+  /** The imported minigames an action can point to (MG-17), inactive ones included. */
+  minigames: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
 });
 export type WorldObjects = z.infer<typeof worldObjectsSchema>;
 

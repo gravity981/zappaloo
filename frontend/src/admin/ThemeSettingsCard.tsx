@@ -3,13 +3,13 @@
 // and the return to the platform's default theme, which takes a second click.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { themeRefusalSchema, themeStatusSchema } from "@zappaloo/shared";
+import { THEME_LIMITS, themeRefusalSchema, themeStatusSchema } from "@zappaloo/shared";
 import type { ThemeFinding } from "@zappaloo/shared";
 import { refreshSite } from "../guest/site.ts";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import { useEventFormat } from "../rsvp/format.ts";
-import { useAdminData, useErrorText } from "./data.ts";
+import { useAdminData, usePackageErrorText } from "./data.ts";
 import { HoldButton } from "./ui.tsx";
 
 /** The German reason of each finding code the validator gives (19.7, THM-03). */
@@ -42,7 +42,7 @@ const THEME_PATH = "/api/admin/theme";
 export default function ThemeSettingsCard() {
   const { t } = useTranslation();
   const format = useEventFormat();
-  const errorText = useErrorText();
+  const errorText = usePackageErrorText(THEME_LIMITS.archiveBytes);
   const { csrfToken } = useSession();
   const { data, failed, reload } = useAdminData(THEME_PATH, themeStatusSchema);
   const [busy, setBusy] = useState(false);

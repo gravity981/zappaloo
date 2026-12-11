@@ -13,6 +13,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -1192,4 +1193,77 @@ export const achievementTexts = sqliteTable(
     hint: text("hint"),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.achievementId] })],
+);
+
+/**
+ * The imported minigames of an event (sw-architecture.md 4.7, MG-17, MG-21): one row per game, identified by the
+ * `id` of its manifest. A known id replaces the row's import and keeps its switch. The package's files lie in
+ * `$DATA_DIR/events/<event>/minigames/<id>/<importId>/`. Removing a game deletes the row; its results and progress
+ * (stories 7d and 7.1) are keyed by the id alone, so they stay hidden until the same id is imported again.
+ */
+export const minigames = sqliteTable(
+  "minigames",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    /** The `id` of the manifest. */
+    id: text("id").notNull(),
+    importId: text("import_id").notNull(),
+    /** The manifest of the imported version as JSON. */
+    manifest: text("manifest").notNull(),
+    /** The "Aktiv" switch: off for a new game, kept when a new version is imported (MG-21). */
+    active: integer("active", { mode: "boolean" }).notNull(),
+    importedAt: integer("imported_at", { mode: "timestamp_ms" }).notNull(),
+    /** The size of the unpacked files in bytes. */
+    sizeBytes: integer("size_bytes").notNull(),
+    /** The warnings of the import as JSON. */
+    warnings: text("warnings").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.id] })],
+);
+
+/**
+ * The attempts at the minigames (sw-architecture.md 4.4, MG-05, MG-06): one generic table for every game. An attempt
+ * is `open` from its start, `finished` once its result was accepted (then `score`, `durationMs`, `completed`,
+ * `resultData` and `finishedAt` are set) or `abandoned` (a new start closed it, or a result outside the plausible
+ * bounds). The game's id is no foreign key: the results stay, hidden, when a game is removed, and count again when
+ * the same id is imported again. They belong to the membership and go with it (SEC-08).
+ */
+export const minigameAttempts = sqliteTable(
+  "minigame_attempts",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    minigameId: text("minigame_id").notNull(),
+    /** The variant, `""` for a game without variants. */
+    variant: text("variant").notNull(),
+    /** The version of the game when the attempt started. */
+    version: text("version").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    state: text("state", { enum: ["open", "finished", "abandoned"] }).notNull(),
+    score: real("score"),
+    /** Measured by the server, from the start to the result (MG-05). */
+    durationMs: integer("duration_ms"),
+    completed: integer("completed", { mode: "boolean" }).notNull().default(false),
+    /** Whether the result was a new personal best of its variant when it was accepted. */
+    newBest: integer("new_best", { mode: "boolean" }).notNull().default(false),
+    /** The game's own data of the result as JSON, at most 4 KB. */
+    resultData: text("result_data"),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("minigame_attempts_by_guest").on(
+      table.eventId,
+      table.minigameId,
+      table.userId,
+      table.variant,
+    ),
+    ofMembership(table),
+  ],
 );

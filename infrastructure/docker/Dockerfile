@@ -20,6 +20,8 @@ COPY frontend/package.json frontend/
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.base.json ./
 COPY scripts/version scripts/version
+# The frontend's Vite config builds the minigame SDK script (MG-19).
+COPY scripts/minigame-sdk scripts/minigame-sdk
 COPY shared shared
 COPY game-engine game-engine
 COPY frontend frontend

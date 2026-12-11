@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../cli.ts";
 import type { CliIo } from "../cli.ts";
+import { buildTestMinigame } from "../minigame/build.ts";
 import { buildThemeArchive, validThemeFiles } from "../theme/build.ts";
 import { buildTestWorld, testWorldFiles } from "../world/build.ts";
 import { buildArchive, encodePng } from "./build.ts";
@@ -177,5 +178,56 @@ describe("the rules of the definitions (MAP-17, THM-07)", () => {
       buildThemeArchive(validThemeFiles({ "icons/icon-192.png": Buffer.from("x") })),
     );
     expect(report.findings.find((item) => item.code === "icon_not_png")?.rule).toBe("icon.format");
+  });
+});
+
+describe("checking a minigame package file (MG-14, MG-15, MG-16)", () => {
+  it("[MG-16] the test minigame is accepted and recognised as a minigame package", () => {
+    expect(checkPackage(buildTestMinigame())).toEqual({ ok: true, kind: "minigame", findings: [] });
+  });
+
+  it("[MG-16] a refused minigame package reports its findings with the rule ids of the definition", () => {
+    const report = checkPackage(buildTestMinigame({ "game/a.exe": Buffer.from("x") }));
+    expect(report.ok).toBe(false);
+    expect(report.kind).toBe("minigame");
+    expect(report.findings).toEqual([
+      expect.objectContaining({
+        file: "game/a.exe",
+        code: "file_type",
+        severity: "error",
+        rule: "file.type",
+      }),
+    ]);
+  });
+
+  it("[MG-15][MG-16] the warning of a minigame package keeps the package accepted", () => {
+    const report = checkPackage(
+      buildTestMinigame({ "game/index.html": Buffer.from("<html></html>") }),
+    );
+    expect(report).toMatchObject({ ok: true, kind: "minigame" });
+    expect(report.findings).toEqual([
+      expect.objectContaining({
+        code: "sdk_script_missing",
+        severity: "warning",
+        rule: "entrypoint.sdk",
+      }),
+    ]);
+  });
+
+  it("[MG-16] `zappaloo validate` tells a minigame package apart by its kind and sums up its warning", async () => {
+    const accepted = await validate([packageFile(buildTestMinigame())]);
+    expect(accepted).toMatchObject({ code: 0, out: "Accepted: the minigame package is valid." });
+    const warned = await validate([
+      packageFile(buildTestMinigame({ "game/index.html": Buffer.from("x") })),
+    ]);
+    expect(warned.code).toBe(0);
+    expect(warned.out).toContain("warning: game/index.html");
+    expect(warned.out).toContain("Accepted: the minigame package is valid, with 1 warning(s).");
+    const refused = await validate([
+      "--json",
+      packageFile(buildTestMinigame({ "game/data.json": Buffer.from("{") })),
+    ]);
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.out)).toMatchObject({ ok: false, kind: "minigame" });
   });
 });

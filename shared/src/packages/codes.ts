@@ -97,3 +97,34 @@ export const THEME_FINDING_CODES = [
   "contrast",
 ] as const;
 export type ThemeFindingCode = (typeof THEME_FINDING_CODES)[number];
+
+/** The codes of the minigame package validator (sw-architecture.md 4.1, MG-15). */
+export const MINIGAME_FINDING_CODES = [
+  // The archive itself
+  "archive_too_large",
+  "unpacked_too_large",
+  "not_gzip",
+  "not_tar",
+  "entry_type",
+  "entry_path",
+  "entry_duplicate",
+  "too_many_files",
+  // The files
+  "file_name",
+  "file_type",
+  "file_too_large",
+  "file_content",
+  "file_missing",
+  "json_invalid",
+  // The manifest
+  "format_version",
+  "sdk_version",
+  "json_field",
+  // The entrypoint and the thumbnail
+  "entrypoint_missing",
+  "thumbnail_missing",
+  "thumbnail_size",
+  // Warnings of the package
+  "sdk_script_missing",
+] as const;
+export type MinigameFindingCode = (typeof MINIGAME_FINDING_CODES)[number];

@@ -1,14 +1,21 @@
 // Checks any package file with the platform's validator: the kind comes from `manifest.json`, so the
 // same command checks a theme and a world package (`zappaloo validate`, sw-architecture.md 23.8). It
 // reads no database and no data folder.
-import { PACKAGE_DEFINITIONS, THEME_KIND, WORLD_KIND, WORLD_LIMITS } from "@zappaloo/shared";
+import {
+  MINIGAME_KIND,
+  PACKAGE_DEFINITIONS,
+  THEME_KIND,
+  WORLD_KIND,
+  WORLD_LIMITS,
+} from "@zappaloo/shared";
 import type { PackageDefinition } from "@zappaloo/shared";
+import { checkMinigamePackage } from "../minigame/validate.ts";
 import { checkThemePackage } from "../theme/validate.ts";
 import { checkWorldPackage } from "../world/validate.ts";
 import type { WorldFindingSeverity } from "../world/findings.ts";
 import { readPackageArchive, TarError } from "./archive.ts";
 
-export type PackageKind = "theme" | "world";
+export type PackageKind = "theme" | "world" | "minigame";
 
 /** The rule of the definition that a finding code belongs to, for each package format version read. */
 export function ruleIdsOf(definition: PackageDefinition<string>): Map<string, string> {
@@ -20,6 +27,7 @@ export function ruleIdsOf(definition: PackageDefinition<string>): Map<string, st
 }
 
 const RULE_IDS: Record<PackageKind, Map<string, string>> = {
+  minigame: ruleIdsOf(PACKAGE_DEFINITIONS.minigame[1]),
   theme: ruleIdsOf(PACKAGE_DEFINITIONS.theme[2]),
   world: ruleIdsOf(PACKAGE_DEFINITIONS.world[4]),
 };
@@ -76,15 +84,16 @@ function kindOf(archive: Buffer): PackageKind | PackageFinding {
   }
   if (kind === THEME_KIND) return "theme";
   if (kind === WORLD_KIND) return "world";
+  if (kind === MINIGAME_KIND) return "minigame";
   return {
     file: "manifest.json",
     code: "json_field",
     severity: "error",
-    detail: `kind is ${JSON.stringify(kind)}; a package is ${THEME_KIND} or ${WORLD_KIND}`,
+    detail: `kind is ${JSON.stringify(kind)}; a package is ${THEME_KIND}, ${WORLD_KIND} or ${MINIGAME_KIND}`,
   };
 }
 
-/** Checks a whole package file, theme or world. */
+/** Checks a whole package file: theme, world or minigame. */
 export function checkPackage(archive: Buffer): PackageReport {
   if (archive.length > WORLD_LIMITS.archiveBytes) {
     return {
@@ -121,6 +130,10 @@ export function checkPackage(archive: Buffer): PackageReport {
       ? []
       : check.findings.map((finding) => ({ ...finding, severity: "error" as const }));
     return { ok: check.ok, kind, findings: withRules(kind, findings) };
+  }
+  if (kind === "minigame") {
+    const check = checkMinigamePackage(archive);
+    return { ok: check.ok, kind, findings: withRules(kind, check.findings) };
   }
   const check = checkWorldPackage(archive);
   return { ok: check.ok, kind, findings: withRules(kind, check.findings) };

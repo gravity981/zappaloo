@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { minigameSdkPlugin } from "../scripts/minigame-sdk/vite-plugin.ts";
 import { gitLastRelease } from "../scripts/version/git.ts";
 import { devVersion } from "../shared/src/version.ts";
 
@@ -13,7 +14,8 @@ const appVersion = process.env.APP_VERSION ?? devVersion(gitLastRelease());
 // In dev, Vite serves the frontend and forwards API calls, robots.txt, the manifest, the app icons and the theme's
 // font files to the backend (npm run dev:backend). In production the backend serves the built files.
 export default defineConfig({
-  plugins: [react()],
+  // The SDK script of the minigames, at /minigame-sdk/1/sdk.js (MG-19), in dev and in the build.
+  plugins: [react(), minigameSdkPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
@@ -38,6 +40,8 @@ export default defineConfig({
       "/app-icons": { target: "http://localhost:3000", changeOrigin: false },
       // the font files of the event's theme (19.7): `/theme/fonts/<file>?v=<import>`
       "/theme": { target: "http://localhost:3000", changeOrigin: false },
+      // the files of an imported minigame (MG-18): its thumbnail and the game frame
+      "/minigames": { target: "http://localhost:3000", changeOrigin: false },
     },
   },
   preview: { headers: noIndexHeaders },

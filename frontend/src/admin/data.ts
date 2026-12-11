@@ -15,6 +15,19 @@ export function useErrorText(overrides: Partial<Record<string, string>> = {}) {
     t(`errors.${code ?? "unknown"}`, { defaultValue: t("errors.unknown") });
 }
 
+/**
+ * The error text of a package import: a body above the route's limit is refused by the server before the package is
+ * read (413), and says the package's own limit, not the one of an image (story 7e).
+ */
+export function usePackageErrorText(archiveBytes: number) {
+  const { t } = useTranslation();
+  return useErrorText({
+    fst_err_ctp_body_too_large: t("errors.package_too_large", {
+      limit: `${String(Math.round(archiveBytes / (1024 * 1024)))} MB`,
+    }),
+  });
+}
+
 /** What a shared schema offers to check an answer (the frontend does not use zod directly). */
 interface Parser<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };

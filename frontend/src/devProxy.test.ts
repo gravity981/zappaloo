@@ -10,6 +10,10 @@ describe("the dev server forwards the backend's paths (THM-01, PWA-02)", () => {
     expect(proxy["/theme"]?.target).toBe("http://localhost:3000");
   });
 
+  it("[MG-18] forwards the files of an imported minigame, which lie outside /api", () => {
+    expect(proxy["/minigames"]?.target).toBe("http://localhost:3000");
+  });
+
   it("[THM-01][PWA-02] forwards the API, the manifest, the app icons and robots.txt", () => {
     for (const path of ["/api", "/manifest.webmanifest", "/app-icons", "/robots.txt"]) {
       expect(proxy[path]?.target, path).toBe("http://localhost:3000");

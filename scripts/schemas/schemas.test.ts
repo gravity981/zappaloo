@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ALL_DEFINITIONS } from "../../shared/src/packages/index.ts";
 import { testWorldFiles } from "../../backend/src/world/build.ts";
+import { testMinigameFiles } from "../../backend/src/minigame/build.ts";
 import { exampleFiles } from "../build-example-theme.ts";
 import { SCHEMA_FILES, generatedDocuments, generatedSchemas } from "./schemas.ts";
 
@@ -33,9 +34,24 @@ describe("the JSON Schemas and the documents of the package formats (THM-07, MAP
     expect(readdirSync(SCHEMA_DIR).sort()).toEqual(Object.keys(generatedSchemas()).sort());
   });
 
-  it("[MAP-17][THM-07] the Markdown documents are build output: one per format version, none committed", () => {
-    expect(Object.keys(generatedDocuments()).sort()).toEqual(["theme-v2.md", "world-v4.md"]);
+  it("[MAP-17][THM-07] the Markdown documents are build output: one per format version and the SDK (with its types), none committed", () => {
+    expect(Object.keys(generatedDocuments()).sort()).toEqual([
+      "minigame-sdk-v1.md",
+      "minigame-v1.md",
+      "theme-v2.md",
+      "world-v4.md",
+      "zappaloo-minigame-sdk.v1.d.ts",
+    ]);
     expect(readdirSync(SCHEMA_DIR).filter((name) => name.endsWith(".md"))).toEqual([]);
+  });
+
+  it("[MG-16] the committed minigame schema accepts the test minigame's manifest and refuses an unknown field or format version", () => {
+    const manifest = json(testMinigameFiles()["manifest.json"]) as object;
+    const schema = committed("minigame-manifest.v1.schema.json");
+    expect(schema.safeParse(manifest).success).toBe(true);
+    expect(schema.safeParse({ ...manifest, extra: true }).success).toBe(false);
+    expect(schema.safeParse({ ...manifest, formatVersion: 2 }).success).toBe(false);
+    expect(schema.safeParse({ ...manifest, id: "Not Valid" }).success).toBe(false);
   });
 
   it("[THM-07] the example theme passes the theme schemas", () => {

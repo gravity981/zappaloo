@@ -20,8 +20,9 @@ export function distanceTo(area: ClickableArea, point: Point): number {
 export const PICTURE_TAP_TOLERANCE = 4;
 
 /**
- * How near a portal's approach point the figure must stand for the portal to be taken, in map pixels (story 6.2g.1):
- * on it, or on the point the walk to it ended at when the approach point cannot be reached.
+ * How near the spot a walk to an object led to the figure must stand for the action to run, in map pixels (story
+ * 6.2g.1; for every object and NPC since 2026-12-11): on it, or on the point the walk ended at when the approach point
+ * cannot be reached.
  */
 export const PORTAL_ARRIVAL = 4;
 
@@ -133,24 +134,12 @@ export function clickableInReach(map: ParsedMap, feet: Point): ClickableArea | u
 }
 
 /**
- * Whether a walk to an object has ended where the action may run: at the approach point, or, when something
- * blocked the way, still within one tile width of the object itself. A portal is taken only on the spot the walk
- * led to (`goal`: its approach point, or the nearest reachable point when that cannot be reached), story 6.2g.1.
+ * Whether a walk to an object has ended where the action may run (GAME-16, changed 2026-12-11): on the spot the walk
+ * led to, which is the object's approach point, or the nearest reachable point when that cannot be reached (`goal`).
+ * The same holds for a portal, a clickable object and an NPC, so the avatar always walks up to what it uses.
  */
-export function arrivedAt(
-  map: ParsedMap,
-  area: ClickableArea,
-  feet: Point,
-  goal: Point = area.approach,
-): boolean {
-  if (area.portal !== undefined) {
-    return Math.hypot(goal.x - feet.x, goal.y - feet.y) <= PORTAL_ARRIVAL;
-  }
-  const reach = map.size.width;
-  return (
-    Math.hypot(area.approach.x - feet.x, area.approach.y - feet.y) <= reach ||
-    distanceTo(area, feet) <= reach
-  );
+export function arrivedAt(area: ClickableArea, feet: Point, goal: Point = area.approach): boolean {
+  return Math.hypot(goal.x - feet.x, goal.y - feet.y) <= PORTAL_ARRIVAL;
 }
 
 /**

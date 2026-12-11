@@ -12,7 +12,10 @@ import { routeTable } from "./api/access.ts";
 import { adminRoutes } from "./api/admin.ts";
 import { authRoutes } from "./api/auth.ts";
 import { contentRoutes } from "./api/content.ts";
+import { minigameRoutes } from "./api/minigames.ts";
 import { themeRoutes } from "./api/theme.ts";
+import { MinigameAttempts } from "./minigame/attempts.ts";
+import { MinigameService } from "./minigame/service.ts";
 import { ThemeService } from "./theme/service.ts";
 import { avatarRoutes } from "./api/avatar.ts";
 import { profileRoutes } from "./api/profile.ts";
@@ -122,6 +125,24 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const theme = new ThemeService(options.database, options.event, options.eventsDir);
   await app.register(themeRoutes, { theme });
   await app.register(worldRoutes, { world: options.auth.world });
+  // The attempts read the games from the service, and the service reads the statistics from the attempts.
+  const games: { service?: MinigameService } = {};
+  const attempts = new MinigameAttempts(options.database, options.event, {
+    get: (id) => games.service?.get(id),
+  });
+  const minigames = (games.service = new MinigameService(
+    options.database,
+    options.event,
+    options.eventsDir,
+    options.auth.world,
+    attempts,
+  ));
+  await app.register(minigameRoutes, {
+    minigames,
+    attempts,
+    event: options.event,
+    world: options.auth.world,
+  });
   await app.register(achievementRoutes, {
     achievements: new AchievementService(options.database, options.event, options.auth.world),
   });

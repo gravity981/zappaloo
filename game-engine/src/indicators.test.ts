@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  indicatorSymbol,
   INDICATOR_INSET,
   LABEL_GAP,
   LABEL_MAX_LINES,
@@ -19,6 +20,21 @@ import {
   indicatorShown,
   portalWantsIndicator,
 } from "./indicators.ts";
+
+describe("the symbol of an indicator by the action (GAME-26)", () => {
+  it("[GAME-26] a page shows an info sign, a dialogue a speech bubble, a minigame a controller, no action the empty slot", () => {
+    expect(indicatorSymbol({ kind: "page", page: "programme" })).toBe("info");
+    expect(indicatorSymbol({ kind: "page", page: "p/anreise" })).toBe("info");
+    expect(indicatorSymbol({ kind: "dialog", dialogId: "d" })).toBe("dialog");
+    expect(indicatorSymbol({ kind: "minigame", minigameId: "puzzle" })).toBe("minigame");
+    expect(indicatorSymbol({ kind: "none" })).toBe("unassigned");
+  });
+
+  it("[GAME-26] an NPC without an action of its own still talks, so it shows the speech bubble", () => {
+    expect(indicatorSymbol({ kind: "none" }, true)).toBe("dialog");
+    expect(indicatorSymbol({ kind: "minigame", minigameId: "puzzle" }, true)).toBe("minigame");
+  });
+});
 
 describe("which objects get an indicator (GAME-26, GAME-41)", () => {
   it("[GAME-26][GAME-41] an object or NPC does unless its setting showIndicator says false, whatever else it is", () => {

@@ -27,5 +27,6 @@ export function actionOfValue(value: string): WorldObjectAction {
   const [kind, ...rest] = value.split(":");
   const target = rest.join(":");
   if (kind === "page") return { kind: "page", page: target };
+  if (kind === "minigame") return { kind: "minigame", minigameId: target };
   return { kind: "dialog", dialogId: target };
 }

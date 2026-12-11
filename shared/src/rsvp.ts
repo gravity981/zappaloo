@@ -499,6 +499,10 @@ export const ACTIVITY_ACTIONS = [
   "world.import",
   "world.rollback",
   "world.action",
+  "minigame.import",
+  "minigame.enable",
+  "minigame.disable",
+  "minigame.remove",
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

@@ -118,6 +118,8 @@ import {
   selectIndicators,
   indicatorShown,
   portalWantsIndicator,
+  indicatorSymbol,
+  type IndicatorSymbol,
   type Rect,
 } from "./indicators.ts";
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
@@ -160,6 +162,8 @@ import {
 interface IndicatorSource {
   id: string;
   kind: "object" | "portal";
+  /** What its indicator shows: by the action for an object or NPC, a location pin for a portal. */
+  symbol: IndicatorSymbol;
   label: string;
   /** Its bounds and centre in map pixels. */
   bounds: Rect;
@@ -599,6 +603,14 @@ export class WorldScene extends Phaser.Scene {
     this.#position = spawnPosition(map, spawn) ?? { x: 0, y: 0 };
     this.#player = undefined;
     this.#direction = "south";
+    // The game was torn down for a minigame and is loaded again where the player stood (MG-01).
+    const start = host.selection.start;
+    if (start !== undefined && map.id === host.selection.mapId && data.mapId === undefined) {
+      this.#position = { x: start.x, y: start.y };
+      this.#direction =
+        (["south", "west", "east", "north"] as const).find((known) => known === start.direction) ??
+        "south";
+    }
     this.#walkClock = 0;
     this.#path = [];
     this.#pending = undefined;
@@ -1020,6 +1032,7 @@ export class WorldScene extends Phaser.Scene {
         sources.push({
           id: `portal:${area.name}`,
           kind: "portal",
+          symbol: "portal",
           label:
             world.maps.get(area.portal.targetMap ?? "")?.name ?? area.portal.targetMap ?? area.name,
           bounds: portalBox,
@@ -1040,6 +1053,7 @@ export class WorldScene extends Phaser.Scene {
       sources.push({
         id: `object:${area.name}`,
         kind: "object",
+        symbol: indicatorSymbol(action),
         // The title of what the object opens, else its label, else its name (GAME-40).
         label: options.titleOf?.(action) ?? area.label ?? area.name,
         bounds: box,
@@ -1060,6 +1074,7 @@ export class WorldScene extends Phaser.Scene {
       sources.push({
         id: `portal:${portal.name}`,
         kind: "portal",
+        symbol: "portal",
         // A portal is labelled with where it leads (there may be several on a map): the name of its target map.
         label: world.maps.get(portal.targetMap ?? "")?.name ?? portal.targetMap ?? portal.name,
         bounds: box,
@@ -1102,6 +1117,10 @@ export class WorldScene extends Phaser.Scene {
         return {
           id: `npc:${body.name}`,
           kind: "object" as const,
+          symbol: indicatorSymbol(
+            world.actions.get(npcKey(map.id, body.name)) ?? body.preset ?? { kind: "none" },
+            true,
+          ),
           // The figure name of its dialogue, else the title of the page it opens, else its label or name (GAME-40).
           label: npcTitle(
             body,
@@ -1221,6 +1240,7 @@ export class WorldScene extends Phaser.Scene {
       selectIndicators(candidates).map(({ source, point, angle, side, width }) => ({
         id: source.id,
         kind: source.kind,
+        symbol: source.symbol,
         label: source.label,
         side,
         labelWidth: width,
@@ -1866,9 +1886,8 @@ export class WorldScene extends Phaser.Scene {
       if (area !== undefined) {
         this.#path = [];
         this.#pending = undefined;
-        // A portal is taken only on its approach point: the figure walks there first (story 6.2g.1).
-        if (area.portal === undefined) this.#activate(area);
-        else this.#walkToObject(map, area);
+        // The object in reach is chosen, and the figure walks up to it before its action runs (GAME-16).
+        this.#walkToObject(map, area);
       }
     }
     let toWaypoint: number | undefined;
@@ -1967,7 +1986,7 @@ export class WorldScene extends Phaser.Scene {
     const pending = this.#pending;
     if (pending !== undefined && this.#path.length === 0) {
       this.#pending = undefined;
-      if (arrivedAt(map, pending, this.#position, this.#pendingGoal)) this.#activate(pending);
+      if (arrivedAt(pending, this.#position, this.#pendingGoal)) this.#activate(pending);
     }
 
     // Walking onto an item picks it up (GAME-47).
@@ -2746,12 +2765,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * Walks to the approach point of an object; stands already there, the action runs at once. A portal is taken only
-   * on its approach point, however near the figure stands (story 6.2g.1); a clickable object or an NPC runs its
-   * action within one tile width of it.
+   * Walks to the approach point of an object (or the nearest point that can be reached); stands already there, the
+   * action runs at once. Portals, clickable objects and NPCs alike: the figure walks up to them, however near it
+   * stands (story 6.2g.1, GAME-16 changed 2026-12-11).
    */
   #walkToObject(map: ParsedMap, area: ClickableArea): void {
-    if (arrivedAt(map, area, this.#position)) {
+    if (arrivedAt(area, this.#position)) {
       this.#path = [];
       this.#activate(area);
       return;
