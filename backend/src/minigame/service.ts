@@ -194,7 +194,12 @@ export class MinigameService {
         this.#event.audit(
           actor,
           "minigame.import",
-          { minigameId: id, version: manifest.version, replaced: previous !== undefined },
+          {
+            minigameId: id,
+            name: manifest.name,
+            version: manifest.version,
+            replaced: previous !== undefined,
+          },
           tx,
         );
       });
@@ -227,7 +232,7 @@ export class MinigameService {
       this.#event.audit(
         actor,
         active ? "minigame.enable" : "minigame.disable",
-        { minigameId: id },
+        { minigameId: id, name: game.manifest.name },
         tx,
       );
     });
@@ -239,12 +244,19 @@ export class MinigameService {
    */
   remove(id: string, actor: Actor): Promise<void> {
     return this.#exclusive(async () => {
-      if (this.get(id) === undefined) throw new MinigameNotFound(id);
+      const game = this.get(id);
+      if (game === undefined) throw new MinigameNotFound(id);
       this.#database.db.transaction((tx) => {
         tx.delete(minigames)
           .where(and(eq(minigames.eventId, this.#event.eventId), eq(minigames.id, id)))
           .run();
-        this.#event.audit(actor, "minigame.remove", { minigameId: id }, tx);
+        // The name stays in the entry, so "Zuletzt" names the game after it is gone (story 7e).
+        this.#event.audit(
+          actor,
+          "minigame.remove",
+          { minigameId: id, name: game.manifest.name },
+          tx,
+        );
       });
       await rm(join(this.directory, id), { recursive: true, force: true }).catch(() => undefined);
     });

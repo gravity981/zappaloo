@@ -9,6 +9,7 @@ import type {
 import { buildMinigameArchive, buildTestMinigame, withManifest } from "../minigame/build.ts";
 import { minigameAttempts } from "../database/schema.ts";
 import { createTestApp, signIn } from "../test-support.ts";
+import { buildTestWorld } from "../world/build.ts";
 import type { TestContext } from "../test-support.ts";
 
 let context: TestContext | undefined;
@@ -257,6 +258,31 @@ describe("variants (MG-06)", () => {
   });
 });
 
+describe("a new version of the game (MG-08, MG-25)", () => {
+  it("[MG-08][MG-25] an open attempt of a variant the new version dropped is closed as abandoned and its result refused as unavailable", async () => {
+    const { ctx, admin, id, anna } = await setup();
+    const attempt = await attemptOf(ctx, anna, id, { variant: "leicht" });
+    const without = withManifest((manifest) => ({
+      ...manifest,
+      version: "1.1.0",
+      variants: [{ id: "neu", name: "Neu" }],
+    }));
+    const replaced = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/minigames",
+      headers: { ...admin, "content-type": "application/vnd.zappaloo.minigame" },
+      payload: buildMinigameArchive(without),
+    });
+    expect(replaced.statusCode).toBe(200);
+    await wait(120);
+    const refused = await finish(ctx, anna, id, attempt.attemptId, { completed: true, score: 100 });
+    expect(refused.statusCode).toBe(404);
+    expect(refused.json()).toMatchObject({ error: { code: "unavailable" } });
+    const [row] = ctx.database.db.select().from(minigameAttempts).all();
+    expect(row?.state).toBe("abandoned");
+  });
+});
+
 describe("what the game is told (MG-02)", () => {
   it("[MG-02] the session holds the player's name, the game, the statistics and the capabilities, and nothing else", async () => {
     const { ctx, id, anna } = await setup();
@@ -291,7 +317,7 @@ describe("what the game is told (MG-02)", () => {
 });
 
 describe("who may play (ACS-07, MG-21, CFG-03)", () => {
-  it("[ACS-07] every call needs a signed-in guest; an inactive or unknown game and a switched-off feature are refused", async () => {
+  it("[ACS-07][MG-21][CFG-03] every call needs a signed-in guest; an inactive or unknown game and a switched-off feature are refused", async () => {
     const { ctx, admin, id, anna } = await setup();
     const calls = (headers: Headers, game: string) => [
       ctx.app.inject({ url: `/api/minigames/${game}/session`, headers }),
@@ -337,6 +363,35 @@ describe("who may play (ACS-07, MG-21, CFG-03)", () => {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toMatchObject({ error: { code: "feature_disabled" } });
     }
+  });
+
+  it("[ACS-07] with the guests' access to the world off, a guest cannot play; an admin still can", async () => {
+    const { ctx, admin, id, anna } = await setup();
+    await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world",
+      headers: { ...admin, "content-type": "application/vnd.zappaloo.world" },
+      payload: buildTestWorld(),
+    });
+    const attempt = await attemptOf(ctx, anna, id);
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: false },
+    });
+    for (const response of [
+      await ctx.app.inject({ url: "/api/minigames", headers: anna }),
+      await ctx.app.inject({ url: `/api/minigames/${id}/session`, headers: anna }),
+      await start(ctx, anna, id),
+      await finish(ctx, anna, id, attempt.attemptId, { completed: true, score: 100 }),
+    ]) {
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: { code: "world_access_disabled" } });
+    }
+    expect(
+      (await ctx.app.inject({ url: `/api/minigames/${id}/session`, headers: admin })).statusCode,
+    ).toBe(200);
   });
 
   it("[ACS-07] while the platform is closed a guest cannot play", async () => {
@@ -419,6 +474,18 @@ describe("the admin's test play (MG-22)", () => {
       newBest: true,
       completed: true,
     });
+    // As in play, the same result after a lost answer is answered again, another one is refused.
+    const again = await testCall(ctx, admin, id, `attempts/${second.attemptId}/result`, {
+      completed: true,
+      score: 777,
+    });
+    expect(again.statusCode).toBe(200);
+    expect(bodyOf<ZappalooFinishResult>(again)).toEqual(bodyOf<ZappalooFinishResult>(answer));
+    const other = await testCall(ctx, admin, id, `attempts/${second.attemptId}/result`, {
+      completed: true,
+      score: 5,
+    });
+    expect(other.statusCode).toBe(409);
 
     // Nothing was stored, and the statistics of the list stay empty.
     expect(ctx.database.db.select().from(minigameAttempts).all()).toEqual([]);

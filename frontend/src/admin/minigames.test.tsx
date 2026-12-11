@@ -55,6 +55,38 @@ const fileInput = (): HTMLInputElement => {
 };
 
 describe("the page Minispiele", () => {
+  it("[MG-17] the statistics count the guests who played, the attempts and, per variant, the guests who completed it", async () => {
+    const played = {
+      ...puzzle,
+      stats: {
+        players: 3,
+        attempts: 1,
+        completions: [
+          { variant: "leicht", guests: 1 },
+          { variant: "schwer", guests: 0 },
+        ],
+      },
+    };
+    const single = {
+      ...puzzle,
+      id: "raetsel",
+      name: "Rätsel",
+      variantLabel: null,
+      variants: [],
+      stats: { players: 1, attempts: 4, completions: [{ variant: "", guests: 2 }] },
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [played, single] } }),
+    });
+    renderAt("/admin/minigames");
+    expect(await screen.findByText("3 Gäste haben 1 Versuch gemacht.")).toBeVisible();
+    expect(screen.getByText("Leicht: 1 Gast")).toBeVisible();
+    expect(screen.getByText("Schwer: 0 Gäste")).toBeVisible();
+    expect(screen.getByText("1 Gast hat 4 Versuche gemacht.")).toBeVisible();
+    expect(screen.getByText("2 Gäste haben es geschafft.")).toBeVisible();
+  });
+
   it("[MG-17] lists each game with its metadata, its objects in the world and its import warnings", async () => {
     fakeBackend({
       "GET /api/session": asAdmin,
@@ -153,6 +185,23 @@ describe("the page Minispiele", () => {
     expect(screen.getByText(/manifest\.json: Feld unbekannt oder ungültig/)).toBeVisible();
     expect(screen.getByText("Hochzeitspuzzle")).toBeVisible();
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("[MG-17] a package above the upload limit is refused with the package's limit", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+      "POST /api/admin/minigames": () => ({
+        status: 413,
+        body: { error: { code: "fst_err_ctp_body_too_large", message: "too large" } },
+      }),
+    });
+    renderAt("/admin/minigames");
+    await screen.findByText("Hochzeitspuzzle");
+    fireEvent.change(fileInput(), {
+      target: { files: [new File(["x"], "spiel.tar.gz", { type: "application/gzip" })] },
+    });
+    expect(await screen.findByText("Das Paket ist grösser als 20 MB.")).toBeVisible();
   });
 
   it("[MG-17] an imported package is added to the list, inactive", async () => {

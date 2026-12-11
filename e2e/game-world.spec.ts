@@ -2624,7 +2624,7 @@ test("[MG-01][MG-24][MG-03][GAME-16][GAME-40] an object with a minigame is named
     await confirm.getByRole("button", { name: de.game.minigame.confirm.cancel }).click();
     await expect(confirm).toHaveCount(0);
     await expect(page.getByTestId("minigame-overlay")).toHaveCount(0);
-
+    // Enter next to the altar opens the confirmation again; "Spielen" starts the game in a frame without an origin.
     // Walk away and back: the confirmation opens again, "Spielen" starts the game in a frame without an origin.
     await page.keyboard.press("Enter");
     await expect(confirm).toBeVisible({ timeout: 40_000 });

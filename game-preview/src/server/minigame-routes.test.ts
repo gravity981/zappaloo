@@ -65,8 +65,17 @@ describe("the game preview's minigame routes (MG-19, MG-20)", () => {
     expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("access-control-allow-origin")).toBe("*");
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    // The platform's policy, for the preview's folder of this package: eval and other addresses fail here too.
+    const policy = page.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain(
+      `script-src ${base}${API}/minigame-files/${token}/ ${base}/minigame-sdk/1/sdk.js`,
+    );
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("sandbox allow-scripts");
+    expect(policy).not.toContain("'unsafe-eval'");
     const script = await fetch(`${base}${API}/minigame-files/${token}/game/main.js`);
     expect(script.headers.get("content-type")).toContain("text/javascript");
+    expect(script.headers.get("content-security-policy")).toBeNull();
     expect((await fetch(`${base}${API}/minigame-files/${token}/game/nope.js`)).status).toBe(404);
     expect((await fetch(`${base}${API}/minigame-files/${token}/%2e%2e/manifest.json`)).status).toBe(
       404,

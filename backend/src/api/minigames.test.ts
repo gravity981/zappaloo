@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { MINIGAME_LIMITS } from "@zappaloo/shared";
 import type {
   MinigameImportResult,
   MinigamesStatus,
@@ -64,7 +65,7 @@ const game = (id: string, version = "1.0.0"): Buffer =>
   buildMinigameArchive(withManifest((manifest) => ({ ...manifest, id, version })));
 
 describe("importing minigames (MG-11, MG-17)", () => {
-  it("[MG-17] an admin imports a package: a new game is inactive and listed with its metadata and thumbnail", async () => {
+  it("[MG-17][MG-11] an admin imports a package: a new game is inactive and listed with its metadata and thumbnail", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -110,6 +111,17 @@ describe("importing minigames (MG-11, MG-17)", () => {
     expect(importFolders(ctx, "test-game")).toEqual([item?.importId]);
   });
 
+  it("[MG-17] a package above the upload limit is refused before it is read, and nothing changes", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    const refused = await upload(ctx, admin, Buffer.alloc(MINIGAME_LIMITS.archiveBytes + 1));
+    expect(refused.statusCode).toBe(413);
+    // The app names the package's limit for this code (usePackageErrorText).
+    expect(refused.json()).toMatchObject({ error: { code: "fst_err_ctp_body_too_large" } });
+    expect(gameFolders(ctx)).toEqual([]);
+  });
+
   it("[MG-17] a refused package is answered with every finding, and the imported games stay as they were", async () => {
     context = await createTestApp();
     const ctx = context;
@@ -132,7 +144,7 @@ describe("importing minigames (MG-11, MG-17)", () => {
     expect((await upload(ctx, admin, Buffer.from("kein Archiv"))).statusCode).toBe(422);
   });
 
-  it("[MG-17] a known id replaces the version and keeps its switch; the files of the old version are removed", async () => {
+  it("[MG-17][MG-11] a known id replaces the version and keeps its switch; the files of the old version are removed", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -475,7 +487,7 @@ describe("minigames in the game world (MAP-08, MAP-15, MG-11)", () => {
     expect(await spiel()).toMatchObject({ missing: true, preset: { kind: "minigame" } });
   });
 
-  it("[MAP-15] the admin assigns an imported game, also an inactive one; an unknown game is refused; returning to the preset works", async () => {
+  it("[MAP-15][MG-11] the admin assigns an imported game, also an inactive one; an unknown game is refused; returning to the preset works", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
@@ -507,21 +519,22 @@ describe("minigames in the game world (MAP-08, MAP-15, MG-11)", () => {
     expect((await list(ctx, admin))[0]?.usedBy).toEqual([]);
   });
 
-  it("[MG-17] the card Zuletzt names the game of an entry, and leaves a removed game unnamed", async () => {
+  it("[MG-17] the card Zuletzt names the game of an entry, also after the game was removed", async () => {
     context = await createTestApp();
     const ctx = context;
     const admin = await signIn(ctx, "boss", ["admin"]);
     await upload(ctx, admin, buildTestMinigame());
-    const recent = async () =>
+    const recent = async (action: string) =>
       bodyOf<{ entries: { action: string; name: string | null }[] }>(
         await ctx.app.inject({ url: "/api/admin/activity", headers: admin }),
-      ).entries.find((entry) => entry.action === "minigame.import");
-    expect(await recent()).toMatchObject({ name: "Testspiel" });
+      ).entries.find((entry) => entry.action === action);
+    expect(await recent("minigame.import")).toMatchObject({ name: "Testspiel" });
     await ctx.app.inject({
       method: "DELETE",
       url: "/api/admin/minigames/test-game",
       headers: admin,
     });
-    expect(await recent()).toMatchObject({ name: null });
+    expect(await recent("minigame.remove")).toMatchObject({ name: "Testspiel" });
+    expect(await recent("minigame.import")).toMatchObject({ name: "Testspiel" });
   });
 });

@@ -2,11 +2,29 @@
 // missing or inactive has no action, no indicator and no label; a tap does nothing. The world comes with the actions
 // as the admin set them; the list of active games is read next to it, so the world is adjusted here once it is loaded.
 import type { LoadedWorld } from "@zappaloo/game-engine";
+import { minigamePlayListSchema } from "@zappaloo/shared";
 import type { MinigamePlayItem, WorldObjectAction } from "@zappaloo/shared";
+import { apiRequest } from "../app/api.ts";
 
 /** The active games by their ids. */
 export function gamesById(games: readonly MinigamePlayItem[]): Map<string, MinigamePlayItem> {
   return new Map(games.map((game) => [game.id, game]));
+}
+
+/**
+ * The active games by their ids as the server has them now; `null` when the list cannot be read (offline). With
+ * the feature `minigames` off the server answers 404: no game is active.
+ */
+export async function readActiveMinigames(): Promise<Map<string, MinigamePlayItem> | null> {
+  const result = await apiRequest("GET", "/api/minigames");
+  if (result.status === 404) return new Map();
+  const parsed = minigamePlayListSchema.safeParse(result.body);
+  return result.ok && parsed.success ? gamesById(parsed.data.games) : null;
+}
+
+/** The active games for the world (MG-24); none when the list cannot be read or while the feature is off. */
+export async function activeMinigames(): Promise<Map<string, MinigamePlayItem>> {
+  return (await readActiveMinigames()) ?? new Map();
 }
 
 /**

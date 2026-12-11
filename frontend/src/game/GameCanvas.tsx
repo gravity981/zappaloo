@@ -21,7 +21,6 @@ import {
   collectResponseSchema,
   contentResponseSchema,
   guestFiguresResponseSchema,
-  minigamePlayListSchema,
   talkResponseSchema,
 } from "@zappaloo/shared";
 import type { GuestFigure, MinigamePlayItem, UnlockedAchievement } from "@zappaloo/shared";
@@ -36,7 +35,7 @@ import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { clearReturn, readReturn, tabStorage } from "./minigame-return.ts";
 import type { ReturnPlace } from "./minigame-return.ts";
 import { objectTitle } from "./titles.ts";
-import { gamesById, hideUnavailableMinigames } from "./minigame-availability.ts";
+import { activeMinigames, hideUnavailableMinigames } from "./minigame-availability.ts";
 import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
@@ -63,13 +62,6 @@ async function pageTitles(): Promise<Map<string, string>> {
   return result.ok && parsed.success
     ? new Map(parsed.data.pages.map((page) => [page.slug, page.title]))
     : new Map();
-}
-
-/** The active minigames by their ids (MG-24); none when unreadable or while the feature is off. */
-async function activeMinigames(): Promise<Map<string, MinigamePlayItem>> {
-  const result = await apiRequest("GET", "/api/minigames");
-  const parsed = minigamePlayListSchema.safeParse(result.body);
-  return result.ok && parsed.success ? gamesById(parsed.data.games) : new Map();
 }
 
 type Status =

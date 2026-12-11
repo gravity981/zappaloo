@@ -82,6 +82,8 @@ export interface MinigameHostOptions {
   createChannel?: () => { port1: HostPort; port2: unknown };
   /** The game asked to close (`exit()`). */
   onExit?: () => void;
+  /** The SDK in the frame greeted the host for the first time: the game has loaded. */
+  onConnect?: () => void;
   onLog?: (entry: HostLogEntry) => void;
   /** Pauses before the retries of a request that failed for the network (default 1 s, 3 s, 5 s). */
   retryDelaysMs?: readonly number[];
@@ -94,7 +96,7 @@ export interface MinigameHost {
   emit(event: "pause" | "resume"): void;
   /** Sends `closing` and waits for the game's last calls to be answered (2 s window, 5 s at most); then it is safe to remove the frame. */
   closing(): Promise<void>;
-  /** Stops listening and closes the port. */
+  /** Stops listening and closes the ports. */
   dispose(): void;
 }
 
@@ -130,6 +132,10 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
   const retryDelays = options.retryDelaysMs ?? MINIGAME_RETRY_DELAYS_MS;
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? (() => Date.now());
+  // Every greeting gets a port of its own, and none is closed before the end: a request is answered on the
+  // port it came on, so a game whose repeated greetings crossed the welcomes (a busy phone) loses no request.
+  const ports: HostPort[] = [];
+  /** The port the game spoke on last, or the newest one: where the events go. */
   let port: HostPort | undefined;
   let attemptId: string | undefined;
   let busy = 0;
@@ -159,6 +165,8 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
         return backend.init();
       case "start": {
         const { variant, resume } = params as z.infer<typeof requestSchemas.start>;
+        // A new start ends the attempt before it on the server; until it is answered, there is none to finish.
+        attemptId = undefined;
         const started = await backend.start({
           ...(variant === undefined ? {} : { variant }),
           resume: resume === true,
@@ -209,11 +217,10 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
     }
   };
 
-  const answer = (message: MinigameResponseMessage): void => {
-    port?.postMessage(message);
-  };
-
-  const handleRequest = async (data: unknown): Promise<void> => {
+  const handleRequest = async (from: HostPort, data: unknown): Promise<void> => {
+    const answer = (message: MinigameResponseMessage): void => {
+      from.postMessage(message);
+    };
     const envelope = envelopeSchema.safeParse(data);
     if (!envelope.success) {
       const id = z.object({ id: z.number().int().nonnegative() }).safeParse(data);
@@ -274,7 +281,8 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
     }
   };
 
-  const onPortMessage = (event: { data: unknown }): void => {
+  const onPortMessage = (from: HostPort, event: { data: unknown }): void => {
+    port = from;
     const data = event.data;
     if (
       typeof data === "object" &&
@@ -288,7 +296,7 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
       options.onExit?.();
       return;
     }
-    void handleRequest(data);
+    void handleRequest(from, data);
   };
 
   const stopListening = options.listen((event) => {
@@ -310,9 +318,13 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
     const channel =
       options.createChannel?.() ??
       (new runtime.MessageChannel() as { port1: HostPort; port2: unknown });
-    port?.close();
-    port = channel.port1;
-    port.onmessage = onPortMessage;
+    const next = channel.port1;
+    next.onmessage = (event) => {
+      onPortMessage(next, event);
+    };
+    if (ports.length === 0) options.onConnect?.();
+    ports.push(next);
+    port = next;
     // The frame has no origin the host could name: "*" is safe because the message goes to the frame's own window.
     frame.postMessage(
       { channel: MINIGAME_CHANNEL, protocol: MINIGAME_PROTOCOL, type: "welcome" },
@@ -344,7 +356,7 @@ export function createMinigameHost(options: MinigameHostOptions): MinigameHost {
     },
     dispose: () => {
       stopListening();
-      port?.close();
+      for (const open of ports.splice(0)) open.close();
       port = undefined;
     },
   };

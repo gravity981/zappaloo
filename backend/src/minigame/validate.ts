@@ -218,6 +218,9 @@ export function checkMinigamePackage(archive: Buffer): MinigameCheck {
     if (thumbnail !== undefined) {
       const bytes = files.get(thumbnail);
       const info = bytes === undefined ? undefined : imageInfo(bytes);
+      // The file is served by its extension (MG-18), so the extension must name the picture's own format.
+      const extension = /\.([a-z]+)$/i.exec(thumbnail)?.[1]?.toLowerCase();
+      const named = extension === "jpg" ? "jpeg" : extension;
       if (bytes === undefined || info === undefined) {
         // A file that exists but is no picture was reported as file_content, or has another type.
         findings.push(
@@ -227,6 +230,14 @@ export function checkMinigamePackage(archive: Buffer): MinigameCheck {
             bytes === undefined
               ? "the thumbnail is not in the package"
               : "the thumbnail is not a PNG, JPEG or WebP picture",
+          ),
+        );
+      } else if (named !== info.format) {
+        findings.push(
+          error(
+            thumbnail,
+            "thumbnail_missing",
+            `the thumbnail is a ${info.format.toUpperCase()} picture, but its name does not end in .${info.format === "jpeg" ? "jpg" : info.format}`,
           ),
         );
       } else if (

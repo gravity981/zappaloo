@@ -66,6 +66,12 @@ export function renderPackageDocument<Code extends string>(
         entry.schemaFile ? `\`${entry.schemaFile}\`` : "",
       ]),
     ),
+    ...(definition.sections ?? []).flatMap((section) => [
+      "",
+      `## ${section.title}`,
+      "",
+      section.text,
+    ]),
     "",
     "## Rules checked by the validator",
     "",

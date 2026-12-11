@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| ready | Opening | 6.4 | `feature/epic-7-minigame-platform` |
+| done | Opening | 6.4 | `feature/epic-7-minigame-platform` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -34,7 +34,7 @@ History: numbered 8 until 2026-12-02 (roadmap, "Renumbering of 2026-12-02"), as 
 14. **Capabilities instead of a format change for epic 7.1:** the SDK version 1 already has `saveProgress` and `getLeaderboard`; `init()` reports `capabilities.progress` and `capabilities.leaderboard`, which are `false` in epic 7 (`saveProgress` answers `{ saved: false }`, `getLeaderboard` answers `null`) and become `true` in epic 7.1. Neither the format version nor the SDK version changes in epic 7.1. The game preview's mock host implements both from story 7b on, so the world project can build its resume and end screens right away.
 15. **Completion and score are one call** (`finish({ completed, score?, data? })`), unlike the draft's separate `complete()` and `submitScore()`, so a completion is never stored without its score.
 16. The release plan stays: epics 7 and 7.1 come before the Opening (the project owner, 2026-12-10).
-17. **Confirmation before a game starts from the world** (2026-12-10): a tap on a minigame's object or NPC opens a dialogue with the game's thumbnail, name and description, "Spielen" and "Abbrechen"; aborting leaves the world untouched, and only "Spielen" tears it down. A game can take long to load and misclicks happen quickly in the world. The platform has no close button (changed 2026-12-11): the game provides its own and calls `exit()`. "Jetzt spielen" on the website needs no confirmation (MG-24).
+17. **Confirmation before a game starts from the world** (2026-12-10): a tap on a minigame's object or NPC opens a dialogue with the game's thumbnail, name and description, "Spielen" and "Abbrechen"; aborting leaves the world untouched, and only "Spielen" tears it down. A game can take long to load and misclicks happen quickly in the world. The platform has no close button (changed 2026-12-11): the game provides its own and calls `exit()`; only a game that has not loaded within 10 s gets "Zurück zur Welt" (story 7e). "Jetzt spielen" on the website needs no confirmation (MG-24).
 18. **Variants** (2026-12-10): a game may declare difficulty levels, levels or stages in `variants`, with a `variantLabel` and optional plausibility bounds per variant. One attempt is one variant (`start({ variant })`); completion and the personal best are per variant only, never for the game as a whole; every variant has its own leaderboard (epic 7.1); an achievement targets one variant, any or all (ACH-07). Stages played in a row are one attempt each. Like the scoring, this is a declaration in the manifest: the platform stays game-agnostic (MG-25).
 19. **Unlocking** (2026-12-10, option A): a variant may name in `requires` the variants that must be completed before it is unlocked. Unlocks follow from the stored completions (no state of their own, so they work from epic 7 on, without saved progress); `init()` reports `unlocked` per variant, the server refuses the start of a locked variant (`locked`); test play and the preview open everything (the preview can simulate locks). What happens inside a variant stays in the game's progress (MG-25).
 20. **Resuming** (2026-12-10): an attempt stays open when the game closes, without expiry, at most one per guest, game and variant; `start({ variant, resume: true })` continues it, so a half-solved puzzle can be finished another day and its server-measured duration still passes the plausibility check. The SDK sends `closing` before the frame is removed and waits for the game's last calls (up to 5 s). Saved progress is at most 64 KB (was 16 KB) (MG-06, MG-19, MG-23).
@@ -89,6 +89,105 @@ Decisions made while building it (2026-12-10):
 Requirements: MG-01, MG-02, MG-03, MG-04, MG-05, MG-06, MG-07, MG-08, MG-12, MG-22, MG-24.
 Re-verified: ACS-07, CFG-03.
 
+Also in 7d, agreed with the project owner and written into the spec: the edge indicators show Lucide icons by action (GAME-26), and objects, NPCs and portals act only after the figure has walked up to them (GAME-16).
+
+### Story 7e – Review fixes — Done (2026-12-11)
+
+From the review of the epic (2026-12-11; three reviewers on 7a/7b, 7c and 7d, the full suites in CI order). Decisions of the project owner on the review (2026-12-11) are marked *decided*.
+- **Image build:** the frontend stage of the Dockerfile copies `scripts/minigame-sdk`, which the frontend's Vite config imports (the image build broke).
+- **Test play:** the overlay keeps its host when the page re-renders (a tab switch reloads the event and closed the game's port); the backend of "Testen" is kept, not made in each render (also the `[LANG-01]` literal).
+- **Format document:** `minigame-v1.md` gets the manifest fields, the scoring types, the variants and the rules a game must follow (4.1, 4.8).
+- **Statistics:** the card shows the guests who completed each variant (4.7) and counts with plural forms; the mock gets them and "Testen".
+- **Oversized package:** the 413 of an import says the package's limit, also for the world and theme packages.
+- **Stale games** (*decided*): the guest's app reads the active games again when the confirmation opens, and refuses a game that is gone or switched off; when a game does not greet the SDK within 10 s, the overlay shows "Zurück zur Welt" (decision 17 relaxed for a game that does not load; 4.2, MG-24).
+- **Handshake:** the host answers every request on the port it came on and does not close earlier ports, so a repeated greeting on a busy phone loses no request.
+- **Preview fidelity** (*decided*): the game preview serves a game's files with the platform's CSP and sandbox headers (4.2).
+- **Unsolved completion** (*decided*): a game with the scoring `completion` may finish an attempt with `completed: false` (4.1, 4.4).
+- **Audit** (*decided*): the audit entries of a game carry its name, so "Zuletzt" names a removed game (4.7).
+- **Files at the root** (*decided*): a game's files may lie at the root of the package; the spec says so (4.1).
+- Smaller fixes: the platform's refusals reach the game as `unavailable`; a repeated `finish` in the test is answered again; an open attempt of a variant a new version dropped is closed as abandoned; the thumbnail's extension fits its format; the confirmation is modal (`aria-modal`, the world `inert`); the SDK document's wording; the preview's watch interval; the mock's old minigame overlay state and indicator text; the test tags `[MG-11]`, `[MG-21]`, `[CFG-03]`, a guest-access-off test of the minigame routes and a test of the game's `exit()`.
+Requirements: none new.
+Re-verified: MG-01, MG-03, MG-08, MG-11, MG-14, MG-16, MG-17, MG-18, MG-20, MG-21, MG-22, MG-24, ACS-07, CFG-03.
+
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-11)
+
+**Summary:** The admin imports minigames as packages on the page "Minispiele", switches them on, tests them and sees their statistics; guests start an active game from its object or NPC in the world, confirm it, and play it full screen over the torn-down world, with every attempt and result checked by the server. The world project has its contract: the format document, the manifest's JSON Schema, the SDK document with its TypeScript types, `zappaloo validate` and the game preview as a harness.
+
+**Stories:**
+- 7a – Package format and validator: done.
+- 7b – SDK and preview harness: done.
+- 7c – Import and overview: done.
+- 7d – Running minigames and results: done, changed. After the spike on the project owner's iPhone the platform has no close button over a game; the Lucide edge-indicator icons (GAME-26) and the arrival rule for objects (GAME-16) were added with the project owner.
+- 7e – Review fixes: done, added after the review of the epic.
+
+**Requirements:** 21 of 21 planned for this epic are implemented, all with passing tests (requirement report). Overall: 310 of 360 active requirements implemented, 50 not yet implemented.
+
+**Tests:**
+- **Final run, in CI order:**
+  - `npm run typecheck`: clean.
+  - Vitest: 2416 of 2416 passed, in 234 files (unit, component and integration). The first full run before story 7e had 1 failure, the `[LANG-01]` literal (fixed in 7e).
+  - Playwright, the local set (`npm run test:e2e`): 101 passed, 0 failed, 33 skipped. The skips are by design: `test.skip` per browser project, e.g. "phones only" or "one profile only".
+- **Lint:** `npm run lint` over the whole repository ran out of memory in the devcontainer (the default V8 heap of 2 GB). ESLint over every changed file, with a heap of 5 GB, is clean; CI lints the whole repository.
+- **After story 7e:**
+  - The minigame e2e test passed again, merged into the full run.
+  - `npm run build:image` passed with its smoke test, and the image contains `/app/frontend/dist/minigame-sdk/1/sdk.js`.
+- **Not run here:**
+  - `npm run test:deploy` (CI only). The local requirement report therefore shows 11 errors from the old `reports/vitest-deploy.json`, none of them from this epic.
+  - The 10 `@flaky` e2e tests, which run apart (CI runs them).
+  - WebKit and the mobile projects of the game tests; CI runs them nightly.
+- **Manual:** the spike on the project owner's iPhone (7d): tap on the object, world torn down, game, close, world loaded again at the same place; it worked without problems.
+
+**Spec changes and deviations:**
+- **Minigame decisions written into sw-architecture.md 4.1–4.8:**
+  - MG-01 and MG-11 reworded;
+  - SCR-05 withdrawn, and the couple quiz taken out of the platform;
+  - the CSP of 4.2 (7c);
+  - the platform has no close button (MG-24, 7d);
+  - the arrival rule GAME-16 and the indicator icons GAME-26 (7d).
+- **From the review (7e):**
+  - a "Zurück zur Welt" for a game that does not load (decision 17 relaxed, MG-24);
+  - the confirmation reads the active games again;
+  - a `completion` game may finish unsolved;
+  - files may lie at the package root;
+  - the thumbnail's extension matches its format;
+  - the audit entries keep the game's name;
+  - the platform's refusals reach the game as `unavailable`;
+  - the host keeps every port;
+  - the preview applies the platform's CSP (shared `minigame-headers.ts`).
+- **Mocks:**
+  - the confirmation and the stand-in for a running game;
+  - "Testen" and the completions on "Minispiele";
+  - the old minigame sheet removed;
+  - the indicator text updated.
+
+**Remaining requirements by epic:**
+
+| Epic | Requirements left |
+|---|---|
+| 1 | 1 |
+| 7.1 | 6 |
+| 8 | 2 |
+| 9 | 30 |
+| 10 | 7 |
+| 11 | 1 |
+| 12 | 3 |
+
+**Waiting on the project owner:**
+- **Epic 7.1:** it waits only for epic 7, so it is proposed as **ready** once this pull request is merged.
+- **UX decisions:** the decisions of story 7c in spec/mocks/README.md (page "Minispiele") are still marked "proposed".
+- **Release:** whether to cut a release before epic 7.1, so that the world project gets the contract (format document, schema, SDK document and types) as release assets (story 7b's proposal). The release "Opening" follows epics 7.1 and 8.
+
+**Risks and notes:**
+- **Smaller review findings left open**, as candidates for a later story:
+  - no rate limit on starting attempts;
+  - staging folders a crash may leave behind;
+  - every file request parses all manifests;
+  - a multi-range request answered 416;
+  - the MAP-08 warning stays until the world is imported again;
+  - the card shows the unpacked size;
+  - the import buttons of the three importers cannot be reached by keyboard;
+  - the JSON Schema is looser than the validator (stated in the format document).
+- **Arrival rule (GAME-16):** objects next to walls may need a second tap. Check the real world's hard-to-reach objects in the preview.
+- **Lint:** the whole-repository lint needs more memory than Node.js takes by default in the devcontainer; linting one workspace after another would fix it (a separate chore).

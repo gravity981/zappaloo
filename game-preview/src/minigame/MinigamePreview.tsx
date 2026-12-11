@@ -121,15 +121,21 @@ export default function MinigamePreview() {
   };
 
   // Watching: the server revalidates when the file changes; a new revision with a valid package reloads the game.
+  // One interval while watching: a render (every SDK call logs one) must not reset it, so `adopt` is read via a ref.
+  const adoptNow = useRef(adopt);
   useEffect(() => {
-    if (watch?.active !== true) return;
+    adoptNow.current = adopt;
+  });
+  const watching = watch?.active === true;
+  useEffect(() => {
+    if (!watching) return;
     const timer = window.setInterval(() => {
       void minigameWatchStatus().then(
         (status) => {
           setWatch(status);
           if (status.snapshot !== undefined && status.revision !== adoptedRevision.current) {
             adoptedRevision.current = status.revision;
-            adopt(status.snapshot);
+            adoptNow.current(status.snapshot);
           }
           if (status.error !== undefined) {
             setMessage(status.error.message);
@@ -142,7 +148,7 @@ export default function MinigamePreview() {
     return () => {
       window.clearInterval(timer);
     };
-  });
+  }, [watching]);
 
   // The host of the frame: it listens before the game loads, so the SDK's greeting is never missed.
   const token = snapshot?.token;

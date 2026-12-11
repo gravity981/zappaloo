@@ -10,7 +10,7 @@ import type {
   MinigameBackend,
   MinigameHost,
 } from "./host.ts";
-import { MinigameError } from "./protocol.ts";
+import { MINIGAME_CHANNEL, MINIGAME_PROTOCOL, MinigameError } from "./protocol.ts";
 import type { ZappalooSdk, ZappalooSession } from "./types.ts";
 
 const SESSION: ZappalooSession = {
@@ -388,5 +388,49 @@ describe("the SDK and the host (MG-19)", () => {
     await vi.advanceTimersByTimeAsync(600);
     vi.useRealTimers();
     await expect(session).resolves.toMatchObject({ player: { name: "Anna" } });
+  });
+});
+
+describe("greetings that cross the welcomes (MG-19)", () => {
+  it("[MG-19] answers a request on the port it came on, also when a later greeting got a port of its own", async () => {
+    const appListeners: ((event: HostMessageEvent) => void)[] = [];
+    const welcomed: { port: SdkPort & { close(): void; unref(): void } }[] = [];
+    const frame: HostFrameWindow = {
+      postMessage: (_message, _origin, transfer) => {
+        const [port] = transfer as (SdkPort & { close(): void; unref(): void })[];
+        if (port !== undefined) welcomed.push({ port });
+      },
+    };
+    let connects = 0;
+    const host = createMinigameHost({
+      backend: fakeBackend(),
+      frameWindow: () => frame,
+      listen: (handler) => {
+        appListeners.push(handler);
+        return () => appListeners.splice(appListeners.indexOf(handler), 1);
+      },
+      onConnect: () => {
+        connects++;
+      },
+    });
+    rigs.push(host);
+    // A busy page delivers two greetings of the SDK at once: two welcomes, two ports.
+    const hello = { channel: MINIGAME_CHANNEL, protocol: MINIGAME_PROTOCOL, type: "hello" };
+    for (let index = 0; index < 2; index++) {
+      for (const listener of appListeners) listener({ source: frame, data: hello });
+    }
+    expect(welcomed).toHaveLength(2);
+    expect(connects).toBe(1);
+    // The game took the first welcome and asks on its port before it saw the second one.
+    const first = welcomed[0]?.port;
+    if (first === undefined) throw new Error("no port");
+    const answer = new Promise<unknown>((resolve) => {
+      first.onmessage = (event) => {
+        resolve(event.data);
+      };
+    });
+    first.postMessage({ protocol: MINIGAME_PROTOCOL, id: 1, method: "init" });
+    await expect(answer).resolves.toMatchObject({ id: 1, ok: true, result: { mode: "preview" } });
+    for (const { port } of welcomed) port.close();
   });
 });

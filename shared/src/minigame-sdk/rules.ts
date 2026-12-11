@@ -66,14 +66,9 @@ export function checkResult(
 ): RuleFailure | null {
   const { type } = manifest.scoring;
   if (type === "completion") {
+    // An unsolved attempt ends with `completed: false` (decided 2026-12-11, story 7e).
     if (result.score !== undefined) {
       return { code: "invalid", message: "A game of the scoring type completion has no score" };
-    }
-    if (!result.completed) {
-      return {
-        code: "invalid",
-        message: "A game of the scoring type completion finishes completed",
-      };
     }
   } else {
     const { score } = result;
@@ -100,7 +95,9 @@ export function checkResult(
   ) {
     return { code: "implausible", message: "The score is outside the plausible bounds" };
   }
-  if (bounds.minDurationMs !== undefined && durationMs < bounds.minDurationMs) {
+  // Giving up on a riddle quickly is no cheat: the minimum duration guards a solution.
+  const unsolved = type === "completion" && !result.completed;
+  if (!unsolved && bounds.minDurationMs !== undefined && durationMs < bounds.minDurationMs) {
     return { code: "implausible", message: "The attempt was shorter than the game allows" };
   }
   return null;

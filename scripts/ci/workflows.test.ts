@@ -318,6 +318,17 @@ describe("Dockerfile", () => {
     expect(dockerfile).toContain('APP_VERSION="$APP_VERSION" npm run build -w frontend');
   });
 
+  it("[OPS-08] copies every folder of scripts/ that the frontend's Vite config imports into the frontend build", () => {
+    const config = read("frontend/vite.config.ts");
+    const folders = [...config.matchAll(/from "\.\.\/scripts\/([^/"]+)\//g)].map(
+      (match) => match[1],
+    );
+    expect(folders.length).toBeGreaterThan(0);
+    const frontendStage = dockerfile.slice(0, dockerfile.indexOf("npm run build -w frontend"));
+    for (const folder of folders)
+      expect(frontendStage).toContain(`COPY scripts/${folder} scripts/${folder}`);
+  });
+
   it("[OPS-17] provides the zappaloo command inside the container", () => {
     expect(dockerfile).toContain("/usr/local/bin/zappaloo");
     expect(read("infrastructure/docker/zappaloo")).toContain("node /app/backend/src/cli.ts");

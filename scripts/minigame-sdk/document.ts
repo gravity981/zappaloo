@@ -125,7 +125,7 @@ The host retries a request that failed for the network three times, after ${retr
 
 ## Closing
 
-The platform has no close button of its own: the game offers one and calls \`exit()\`. When the game calls \`exit()\`, the SDK first sends \`closing\`. The platform waits until the game's SDK calls of the next ${seconds(MINIGAME_CLOSING_WINDOW_MS)} seconds have been answered (for example a last \`saveProgress\`), at most ${seconds(MINIGAME_CLOSING_MAX_MS)} seconds, and then removes the frame. An attempt that is open stays open and can be resumed later.
+The platform has no close button of its own: the game offers one and calls \`exit()\`. Only when the SDK has not greeted the platform within ${seconds(MINIGAME_HOST_TIMEOUT_MS)} seconds (the game did not load) does the platform show a way back. When the game calls \`exit()\`, the platform sends it \`closing\` and waits until the game's SDK calls of the next ${seconds(MINIGAME_CLOSING_WINDOW_MS)} seconds have been answered (for example a last \`saveProgress\`), at most ${seconds(MINIGAME_CLOSING_MAX_MS)} seconds, and then removes the frame. An attempt that is open stays open and can be resumed later.
 
 ## The sandbox
 
@@ -135,8 +135,8 @@ The game runs in an \`iframe\` with \`sandbox="allow-scripts"\` and no \`allow-s
 
 Games use the methods above, never these messages; they are described for the people who build a host or debug a game. Every message carries the protocol version (${String(MINIGAME_PROTOCOL)}).
 
-1. **Greeting.** When the script loads, the SDK posts \`{ channel: "${MINIGAME_CHANNEL}", protocol: ${String(MINIGAME_PROTOCOL)}, type: "hello" }\` to its parent window, and repeats it every 500 ms while it waits for the host. The host accepts it only from its own frame.
-2. **Welcome.** The host answers \`{ channel, protocol, type: "welcome" }\` and transfers one end of a \`MessageChannel\` with it. The SDK accepts only a welcome from its parent window; everything else goes over this port.
+1. **Greeting.** When the script loads, the SDK posts \`{ channel: "${MINIGAME_CHANNEL}", protocol: ${String(MINIGAME_PROTOCOL)}, type: "hello" }\` to its parent window; while a method call waits for the host, it repeats the greeting every 500 ms, for up to ${seconds(MINIGAME_HOST_TIMEOUT_MS)} seconds (then the call fails with \`no_host\`). The host accepts it only from its own frame.
+2. **Welcome.** The host answers \`{ channel, protocol, type: "welcome" }\` and transfers one end of a \`MessageChannel\` with it. The SDK accepts only a welcome from its parent window; everything else goes over this port. Every greeting gets a port of its own: the SDK uses the newest one, and the host answers each request on the port it came on and keeps every port open, so a request is never lost when greetings and welcomes cross.
 3. **Requests.** The SDK sends \`{ protocol, id, method, params }\` with a number \`id\` and \`method\` one of \`init\`, \`start\`, \`finish\`, \`saveProgress\`, \`getLeaderboard\`. The host answers \`{ protocol, id, ok: true, result }\` or \`{ protocol, id, ok: false, error: { code, message } }\`. The host checks every request, because the frame is untrusted, and answers \`invalid\` to one that does not match.
 4. **Events.** The host sends \`{ protocol, event }\` with \`event\` one of \`pause\`, \`resume\`, \`closing\`.
 5. **Notification.** \`exit()\` sends \`{ protocol, notify: "exit" }\`; there is no answer.

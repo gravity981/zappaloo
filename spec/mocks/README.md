@@ -291,9 +291,10 @@ Screen: admin page «Minispiele» (mock `admin-minigames`).
 |---|---|
 | Where | A page of its own in the admin navigation, after «Erlebniswelt» (admins only), not a tab: an event has several games and the page is richer than the importers of the world and the theme (sw-architecture.md 4.7). |
 | Import | One card at the top with «Paket importieren» and the findings of a refused package; the list below stays as it was. A new game is added switched off. |
-| Card of a game | Thumbnail, name, id and version, the tag and the switch «Aktiv», the description, the facts of the manifest, the statistics (empty until story 7d), the objects of the world that use it and the warnings of the import. |
+| Card of a game | Thumbnail, name, id and version, the tag and the switch «Aktiv», the description, the facts of the manifest, the statistics (the guests who played and their attempts, then per variant the guests who completed it, with plural forms; story 7e), the objects of the world that use it and the warnings of the import. |
 | Removing | The hold-button «Entfernen», as for every deletion; its hint says that results and progress stay hidden. |
-| Not yet | «Testen» (story 7d). |
+| Testen | «Testen» left of «Entfernen» (story 7d, in the mock since story 7e), with its hint; disabled while the feature «Minispiele» is off. |
+| Too large | An upload above 20 MB says «Das Paket ist grösser als 20 MB.» (story 7e; the world and the theme name their own limits). |
 
 ## UX decisions for epic 7, story 7d (2026-12-11)
 
@@ -306,3 +307,5 @@ Screen: «Game world», state «Minispiel starten (Bestätigung)» (mock `game`)
 | Leaving it | «Abbrechen», Escape or a tap beside the box close it; the figure was held and walks on, and the world was never touched. Enter and Space press the button that has the focus; the focus starts on «Spielen». |
 | The game behind | It goes on (guests wander, the sound stays), the player's figure waits, as in the guest dialogue; the world is torn down only once «Spielen» is pressed. |
 | Tapping the object | The same box opens for the object's label, an NPC's tap and the arrival at it; a second tap while it is open does nothing. |
+| A game that is gone (story 7e) | The box asks the server for the game again; a game switched off or removed since the world loaded is not started, and the hint becomes «Dieses Spiel ist gerade nicht verfügbar.»; «Spielen» does nothing more, «Abbrechen» closes. |
+| A game that does not load (story 7e) | The platform has no close button over a game; only when the game's SDK has not greeted within 10 s does the overlay show «Das Spiel lädt nicht.» and «Zurück zur Welt» in its middle. In the mock, «Spielen» shows a stand-in for the running game with the game's own close button. |

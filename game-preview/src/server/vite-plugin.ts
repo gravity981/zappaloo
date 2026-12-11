@@ -1,6 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import { MINIGAME_LIMITS, WORLD_LIMITS } from "@zappaloo/shared";
+import {
+  MINIGAME_LIMITS,
+  WORLD_LIMITS,
+  mediaTypeOf,
+  minigameFolderCsp,
+  needsMinigameCsp,
+} from "@zappaloo/shared";
 import { MinigamePackageStore } from "./minigame-store.ts";
 import type { MinigamePreviewPackage } from "./minigame-store.ts";
 import { PreviewPackageStore } from "./package-store.ts";
@@ -13,23 +19,6 @@ interface Previews {
   minigames: MinigamePackageStore;
   localMinigame: LocalPackagePreview<MinigamePreviewPackage>;
 }
-
-const MINIGAME_CONTENT_TYPES: Record<string, string> = {
-  html: "text/html; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  mjs: "text/javascript; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  json: "application/json; charset=utf-8",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  mp3: "audio/mpeg",
-  woff2: "font/woff2",
-  txt: "text/plain; charset=utf-8",
-  md: "text/plain; charset=utf-8",
-};
 
 const API_PREFIX = "/__game-preview/api";
 
@@ -162,13 +151,22 @@ async function handleMinigameRequest(
       sendJson(response, 404, { error: "Preview minigame file not found" });
       return true;
     }
-    const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    const type = mediaTypeOf(path);
+    // The platform's policy for the game's own folder here (4.2): a game that needs eval or another address fails in
+    // the preview as it would on the platform.
+    const origin = `http://${request.headers.host ?? "localhost"}`;
+    const folder = `${filePrefix}${match?.[1] ?? ""}/`;
     response.writeHead(200, {
       // A frame without an origin loads these files from another origin, like the platform's (MG-18).
       "Access-Control-Allow-Origin": "*",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
-      "Content-Type": MINIGAME_CONTENT_TYPES[extension] ?? "application/octet-stream",
+      "Content-Type": type,
       "X-Content-Type-Options": "nosniff",
+      ...(needsMinigameCsp(type)
+        ? { "Content-Security-Policy": minigameFolderCsp(origin, folder) }
+        : {}),
     });
     response.end(file);
     return true;

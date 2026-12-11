@@ -61,5 +61,7 @@ export interface PackageDefinition<Code extends string> {
   limits: LimitEntry[];
   layout: LayoutEntry[];
   rules: RuleDefinition<Code>[];
+  /** Text sections after the layout: what the maker needs beyond the checks (fields, semantics, rules of play). */
+  sections?: { title: string; text: string }[];
   changes: ChangeEntry[];
 }

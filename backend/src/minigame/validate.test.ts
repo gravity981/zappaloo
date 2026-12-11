@@ -269,6 +269,11 @@ describe("the entrypoint, the thumbnail and the SDK script (MG-14, MG-15)", () =
     expect(thumbnail("preview/t.png", encodePng(512, 512, [1, 2, 3])).ok).toBe(true);
     expect(thumbnail("preview/t.jpg", jpeg(512, 100)).ok).toBe(true);
     expect(thumbnail("preview/t.webp", webpLossless(300, 512)).ok).toBe(true);
+    expect(thumbnail("preview/t.jpeg", jpeg(512, 100)).ok).toBe(true);
+    // It is served by its extension: a picture under another file type's name is refused.
+    expect(
+      thumbnail("preview/t.txt", encodePng(64, 64, [1, 2, 3])).findings.map((f) => f.code),
+    ).toContain("thumbnail_missing");
     for (const [path, bytes] of [
       ["preview/t.png", encodePng(513, 100, [1, 2, 3])],
       ["preview/t.jpg", jpeg(100, 600)],

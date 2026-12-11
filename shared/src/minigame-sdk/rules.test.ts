@@ -43,7 +43,11 @@ describe("the rules of a result (MG-03, MG-08, MG-25)", () => {
       scoring: { type: "completion", ranking: "none" },
     };
     expect(checkResult(completion, "", { completed: true }, 0)).toBeNull();
-    expect(checkResult(completion, "", { completed: false }, 0)?.code).toBe("invalid");
+    // An unsolved riddle ends without a score, also before the minimum duration (story 7e).
+    expect(checkResult(completion, "", { completed: false }, 0)).toBeNull();
+    const timed = { ...completion, plausibility: { minDurationMs: 5_000 } };
+    expect(checkResult(timed, "", { completed: false }, 100)).toBeNull();
+    expect(checkResult(timed, "", { completed: true }, 100)?.code).toBe("implausible");
     expect(checkResult(completion, "", { completed: true, score: 3 }, 0)?.code).toBe("invalid");
   });
 

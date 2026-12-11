@@ -58,7 +58,14 @@ export class MinigameAttempts {
   /** The admin's test attempts (MG-22): kept in memory for the checks, never in the database, and few. */
   readonly #testAttempts = new Map<
     string,
-    { userId: number; gameId: string; variant: string; startedAt: number }
+    {
+      userId: number;
+      gameId: string;
+      variant: string;
+      startedAt: number;
+      /** The result and its answer once finished: a repeat is answered again. */
+      finished?: { result: ZappalooResult; answer: ZappalooFinishResult };
+    }
   >();
 
   constructor(
@@ -207,7 +214,7 @@ export class MinigameAttempts {
     const game = this.#playable(gameId);
     const { manifest } = game;
     const outcome = this.#database.db.transaction(
-      (tx): ZappalooFinishResult | { refused: string } => {
+      (tx): ZappalooFinishResult | { refused: string; code: "implausible" | "unavailable" } => {
         const attempt = tx
           .select()
           .from(minigameAttempts)
@@ -247,7 +254,15 @@ export class MinigameAttempts {
           };
         }
         if (!variantIds(manifest).includes(attempt.variant)) {
-          throw new MinigameApiError("invalid", `the variant ${attempt.variant} no longer exists`);
+          // A new version dropped the variant: the attempt can never be finished, so it is closed (4.4).
+          tx.update(minigameAttempts)
+            .set({ state: "abandoned" })
+            .where(eq(minigameAttempts.id, attempt.id))
+            .run();
+          return {
+            refused: `the variant ${attempt.variant} no longer exists`,
+            code: "unavailable",
+          };
         }
         const now = this.#now();
         const failure = checkResult(
@@ -262,7 +277,7 @@ export class MinigameAttempts {
             .where(eq(minigameAttempts.id, attempt.id))
             .run();
           // Closing the attempt must be committed, so the refusal is thrown after the transaction.
-          return { refused: failure.message };
+          return { refused: failure.message, code: "implausible" };
         }
         if (failure !== null) throw new MinigameApiError(failure.code, failure.message);
         const before = bestOf(rows, manifest);
@@ -286,7 +301,7 @@ export class MinigameAttempts {
         };
       },
     );
-    if ("refused" in outcome) throw new MinigameApiError("implausible", outcome.refused);
+    if ("refused" in outcome) throw new MinigameApiError(outcome.code, outcome.refused);
     return outcome;
   }
 
@@ -356,6 +371,12 @@ export class MinigameAttempts {
     if (attempt?.userId !== user.id || attempt.gameId !== gameId) {
       throw new MinigameApiError("not_started", "that attempt is not open");
     }
+    if (attempt.finished !== undefined) {
+      // Idempotent as in play: the same result after a lost answer is answered again.
+      const { result: before, answer } = attempt.finished;
+      if (before.score === result.score && before.completed === result.completed) return answer;
+      throw new MinigameApiError("not_started", "that attempt is already finished");
+    }
     const failure = checkResult(
       manifest,
       attempt.variant,
@@ -367,12 +388,13 @@ export class MinigameAttempts {
       if (failure.code === "implausible") this.#testAttempts.delete(attemptId);
       throw new MinigameApiError(failure.code, failure.message);
     }
-    this.#testAttempts.delete(attemptId);
-    return {
+    const answer = {
       best: result.score ?? null,
       newBest: result.score !== undefined,
       completed: result.completed,
     };
+    attempt.finished = { result, answer };
+    return answer;
   }
 
   /** The statistics of a game for the admin's list (MG-17): guests who played, attempts, completions per variant. */

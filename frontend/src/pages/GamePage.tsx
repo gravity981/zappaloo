@@ -242,8 +242,8 @@ export default function GamePage() {
           {confirm !== undefined && (
             <MinigameConfirm
               game={confirm.game}
-              onPlay={() => {
-                playMinigame(confirm.game, confirm.place);
+              onPlay={(game) => {
+                playMinigame(game, confirm.place);
               }}
               onCancel={() => {
                 setConfirm(undefined);

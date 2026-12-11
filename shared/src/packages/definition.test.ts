@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MINIGAME_FORMAT_VERSIONS, MINIGAME_KIND, THEME_KIND, WORLD_KIND } from "../index.ts";
+import {
+  MINIGAME_FORMAT_VERSIONS,
+  MINIGAME_KIND,
+  THEME_KIND,
+  WORLD_KIND,
+  minigameManifestSchema,
+} from "../index.ts";
 import { THEME_FORMAT_VERSIONS, WORLD_FORMAT_VERSIONS } from "../index.ts";
 import {
   PACKAGE_DEFINITIONS,
@@ -169,5 +175,38 @@ describe("the minigame package definition (MG-14, MG-15)", () => {
     expect(document).toContain("`sdk_script_missing`");
     expect(document).toContain("at most 20 MB");
     expect(document).toContain("/minigame-sdk/1/sdk.js");
+  });
+
+  it("[MG-16] the document holds the manifest fields, the scoring, the variants and the rules a game must follow", () => {
+    const document = renderPackageDocument(minigameV1);
+    for (const heading of [
+      "## Manifest fields",
+      "## Scoring",
+      "## Variants",
+      "## Rules a game must follow",
+    ]) {
+      expect(document).toContain(heading);
+    }
+    // Every field of the manifest is described.
+    const fields = Object.keys(minigameManifestSchema.shape).filter((field) => field !== "$schema");
+    expect(fields.length).toBeGreaterThan(10);
+    for (const field of fields) expect(document, field).toContain(`| \`${field}\` |`);
+    expect(document).toContain("calls `exit()`");
+    expect(document).toContain("`completed: false`");
+  });
+
+  it("[MG-14] a game's files may lie at the root of the package or in folders (decided 2026-12-11)", () => {
+    for (const [path, expected] of [
+      ["main.js", true],
+      ["game/main.js", true],
+      ["game/assets/a.png", true],
+      [".hidden", false],
+      ["a b.js", false],
+    ] as const) {
+      expect(
+        minigameV1.layout.some((entry) => entry.kind === "file" && entry.match.test(path)),
+        path,
+      ).toBe(expected);
+    }
   });
 });

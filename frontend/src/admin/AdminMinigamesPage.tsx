@@ -8,15 +8,21 @@ import { minigameApiBase, serverMinigameBackend } from "../game/minigame-backend
 import { useFeature } from "../app/event.ts";
 import { useTranslation } from "react-i18next";
 import {
+  MINIGAME_LIMITS,
   minigameImportResultSchema,
   minigameRefusalSchema,
   minigamesStatusSchema,
 } from "@zappaloo/shared";
-import type { MinigameFindingInfo, MinigameItem, MinigamesStatus } from "@zappaloo/shared";
+import type {
+  MinigameBackend,
+  MinigameFindingInfo,
+  MinigameItem,
+  MinigamesStatus,
+} from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import { useEventFormat } from "../rsvp/format.ts";
-import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import { useAdminCall, useAdminData, usePackageErrorText } from "./data.ts";
 import { HoldButton, Switch } from "./ui.tsx";
 
 const PATH = "/api/admin/minigames";
@@ -65,10 +71,15 @@ function sizeText(bytes: number, language: string): string {
   return format(Math.max(bytes / 1024, 0.1), "KB");
 }
 
+/** The backend of the admin's test play (MG-22): the test routes, which store nothing. */
+function testBackend(gameId: string, csrfToken: string | null): MinigameBackend {
+  return serverMinigameBackend({ base: minigameApiBase(gameId, "test"), csrfToken });
+}
+
 export default function AdminMinigamesPage() {
   const { t, i18n } = useTranslation();
   const format = useEventFormat();
-  const errorText = useErrorText();
+  const errorText = usePackageErrorText(MINIGAME_LIMITS.archiveBytes);
   const call = useAdminCall();
   const { csrfToken } = useSession();
   const { data, failed, replace } = useAdminData(PATH, minigamesStatusSchema);
@@ -76,7 +87,8 @@ export default function AdminMinigamesPage() {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [findings, setFindings] = useState<MinigameFindingInfo[]>();
-  const [testing, setTesting] = useState<MinigameItem>();
+  // The game under test with its backend, made once when "Testen" is pressed: a render of the page keeps both.
+  const [testing, setTesting] = useState<{ game: MinigameItem; backend: MinigameBackend }>();
   const platformOn = useFeature("minigames");
 
   function show(status: MinigamesStatus) {
@@ -214,7 +226,7 @@ export default function AdminMinigamesPage() {
               }}
               canTest={platformOn}
               onTest={() => {
-                setTesting(game);
+                setTesting({ game, backend: testBackend(game.id, csrfToken) });
               }}
             />
           ))}
@@ -222,11 +234,8 @@ export default function AdminMinigamesPage() {
       )}
       {testing && (
         <MinigameOverlay
-          game={testing}
-          backend={serverMinigameBackend({
-            base: minigameApiBase(testing.id, "test"),
-            csrfToken,
-          })}
+          game={testing.game}
+          backend={testing.backend}
           onClose={() => {
             setTesting(undefined);
           }}
@@ -312,12 +321,38 @@ function GameCard({
         {game.stats.attempts === 0 ? (
           <span className="hint">{t("admin.minigames.statsNone")}</span>
         ) : (
-          <span className="hint">
-            {t("admin.minigames.stats", {
-              players: game.stats.players,
-              attempts: game.stats.attempts,
-            })}
-          </span>
+          <>
+            <span className="hint">
+              {t("admin.minigames.stats", {
+                count: game.stats.players,
+                attempts: t("admin.minigames.attempts", { count: game.stats.attempts }),
+              })}
+            </span>
+            {/* Completion is per variant only (4.1): one line per variant, or one for a game without variants. */}
+            {game.variants.length === 0 ? (
+              <span className="hint">
+                {t("admin.minigames.completed", {
+                  count: game.stats.completions[0]?.guests ?? 0,
+                })}
+              </span>
+            ) : (
+              <>
+                <span className="hint">{t("admin.minigames.completedTitle")}</span>
+                <ul className="list sm">
+                  {game.variants.map((variant) => (
+                    <li key={variant.id}>
+                      {t("admin.minigames.completedVariant", {
+                        variant: variant.name,
+                        count:
+                          game.stats.completions.find((entry) => entry.variant === variant.id)
+                            ?.guests ?? 0,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
         )}
       </div>
 

@@ -135,7 +135,7 @@ describe("the mock host of the minigame preview (MG-20)", () => {
     expect(backend.state("schwer")).toMatchObject({ best: null, completed: false });
   });
 
-  it("[MG-23][MG-20] saved progress and the leaderboard follow the capabilities", async () => {
+  it("[MG-20] the mock host's saved progress and the leaderboard follow the capabilities", async () => {
     const { backend, settings } = make();
     expect(await backend.saveProgress({ stage: 2 })).toEqual({ saved: true });
     expect((await backend.init()).progress).toEqual({
@@ -154,7 +154,7 @@ describe("the mock host of the minigame preview (MG-20)", () => {
     expect(await backend.getLeaderboard({ variant: "leicht" })).toBeNull();
   });
 
-  it("[MG-10][MG-20] the leaderboard ranks the made-up guests and the player's best by the game's ranking", async () => {
+  it("[MG-20] the mock host's leaderboard ranks the made-up guests and the player's best by the game's ranking", async () => {
     const { backend, clock } = make(undefined, { playerName: "Anna" });
     const attempt = await backend.start({ variant: "leicht", resume: false });
     clock.now += 1000;

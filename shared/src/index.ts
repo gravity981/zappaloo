@@ -17,6 +17,7 @@ export * from "./contrast.ts";
 export * from "./color.ts";
 export * from "./world.ts";
 export * from "./minigame.ts";
+export * from "./minigame-headers.ts";
 export * from "./minigame-admin.ts";
 export * from "./minigame-play.ts";
 export * from "./minigame-sdk/types.ts";

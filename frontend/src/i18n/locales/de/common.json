@@ -499,7 +499,15 @@
       "testHint": "Testen startet das Spiel im Testmodus: Versuche werden nicht gespeichert und zählen nicht in die Statistik. Das Spiel schliesst sich selbst, die Plattform hat keinen Schliessen-Knopf; zum Abbrechen die Seite neu laden.",
       "testOff": "Zum Testen muss die Funktion «Minispiele» eingeschaltet sein.",
       "statsNone": "Noch keine Versuche.",
-      "stats": "{{players}} Gäste haben {{attempts}} Versuche gemacht.",
+      "stats_one": "{{count}} Gast hat {{attempts}} gemacht.",
+      "stats_other": "{{count}} Gäste haben {{attempts}} gemacht.",
+      "attempts_one": "{{count}} Versuch",
+      "attempts_other": "{{count}} Versuche",
+      "completed_one": "{{count}} Gast hat es geschafft.",
+      "completed_other": "{{count}} Gäste haben es geschafft.",
+      "completedTitle": "Geschafft",
+      "completedVariant_one": "{{variant}}: {{count}} Gast",
+      "completedVariant_other": "{{variant}}: {{count}} Gäste",
       "usedTitle": "In der Welt",
       "usedNone": "Kein Objekt und keine Figur der Welt startet dieses Spiel.",
       "usedObject": "Objekt «{{object}}» auf der Karte {{map}}",
@@ -1190,10 +1198,13 @@
       "confirm": {
         "play": "Spielen",
         "cancel": "Abbrechen",
-        "hint": "Das Spiel öffnet sich im Vollbild."
+        "hint": "Das Spiel öffnet sich im Vollbild.",
+        "gone": "Dieses Spiel ist gerade nicht verfügbar."
       },
       "turnLandscape": "Dreh dein Handy: Dieses Spiel spielt man quer.",
-      "turnUpright": "Dreh dein Handy: Dieses Spiel spielt man hochkant."
+      "turnUpright": "Dreh dein Handy: Dieses Spiel spielt man hochkant.",
+      "stuck": "Das Spiel lädt nicht.",
+      "back": "Zurück zur Welt"
     },
     "soundOn": "Ton einschalten",
     "soundOff": "Ton ausschalten",
@@ -1459,6 +1470,7 @@
     "companion_decided": "Über diese Anfrage ist schon entschieden.",
     "companion_limit": "Du kannst höchstens {{count}} Begleitpersonen anmelden.",
     "platform_closed": "Die Tür ist noch zu. Sobald sie aufgeht, sagen wir dir Bescheid.",
+    "package_too_large": "Das Paket ist grösser als {{limit}}.",
     "already_open": "Die Plattform ist schon offen.",
     "already_closed": "Die Plattform ist schon geschlossen.",
     "email_taken": "Diese E-Mail-Adresse ist schon bei einem anderen Konto bestätigt. Trage im Profil eine andere ein.",

@@ -31,13 +31,23 @@ function isErrorCode(code: string | undefined): code is ZappalooErrorCode {
   return MINIGAME_ERROR_CODES.some((known) => known === code);
 }
 
+const PLATFORM_REFUSALS: ReadonlySet<string> = new Set([
+  "feature_disabled",
+  "platform_closed",
+  "world_access_disabled",
+  "setup_incomplete",
+  "unauthorized",
+  "forbidden",
+]);
+
 /** What a call that did not succeed means for the game: the server's own code, or `offline` for a lost connection. */
 function failure(result: ApiResult): MinigameError {
   if (result.errorCode === NETWORK_ERROR || [502, 503, 504].includes(result.status)) {
     return new MinigameError("offline");
   }
-  // A refusal of the platform (the game was switched off, the feature is off) is `unavailable` for the game.
-  if (result.errorCode === "feature_disabled" || result.errorCode === "platform_closed") {
+  // A refusal of the platform (the feature or the guests' world access is off, the platform is closed or not set up,
+  // the session ended) is `unavailable` for the game: it cannot be played now (sw-architecture.md 4.3).
+  if (result.errorCode !== undefined && PLATFORM_REFUSALS.has(result.errorCode)) {
     return new MinigameError("unavailable");
   }
   if (isErrorCode(result.errorCode)) return new MinigameError(result.errorCode);
