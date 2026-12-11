@@ -144,7 +144,7 @@ describe("the minigame overlay", () => {
     port.close();
   });
 
-  it("[MG-24] a game that does not greet the SDK within 10 s gets «Zurück zur Welt», which closes the overlay at once", () => {
+  it("[MG-24] a game that does not greet the SDK within 10 s gets «Zurück», which closes the overlay at once", () => {
     vi.useFakeTimers();
     stubOrientation(false);
     const onClose = vi.fn();
@@ -157,7 +157,7 @@ describe("the minigame overlay", () => {
       vi.advanceTimersByTime(1_000);
     });
     expect(screen.getByRole("alert")).toHaveTextContent("Das Spiel lädt nicht.");
-    fireEvent.click(screen.getByRole("button", { name: "Zurück zur Welt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
     return vi.waitFor(() => {
       expect(onClose).toHaveBeenCalledOnce();
     });

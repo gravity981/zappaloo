@@ -67,7 +67,12 @@
         "shared/src/minigame",
         "backend/src/api/achievements"
       ],
-      "specs": ["e2e/game-world.spec.ts", "e2e/game-preview.spec.ts", "e2e/skeleton.spec.ts"]
+      "specs": [
+        "e2e/game-world.spec.ts",
+        "e2e/game-preview.spec.ts",
+        "e2e/skeleton.spec.ts",
+        "e2e/games.spec.ts"
+      ]
     },
     {
       "name": "game preview and theme editor",
@@ -161,7 +166,8 @@
         "e2e/skeleton.spec.ts",
         "e2e/narrow.spec.ts",
         "e2e/footer.spec.ts",
-        "e2e/privacy.spec.ts"
+        "e2e/privacy.spec.ts",
+        "e2e/games.spec.ts"
       ]
     },
     {

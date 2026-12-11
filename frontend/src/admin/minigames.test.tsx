@@ -44,7 +44,7 @@ const puzzle: MinigameItem = {
       detail: "the entrypoint does not load the SDK",
     },
   ],
-  stats: { players: 0, attempts: 0, completions: [] },
+  stats: { players: 0, attempts: 0, completions: [], people: [] },
   usedBy: [{ map: "garten", object: "puzzle-tisch", kind: "object", label: "Puzzle" }],
 };
 
@@ -65,6 +65,7 @@ describe("the page Minispiele", () => {
           { variant: "leicht", guests: 1 },
           { variant: "schwer", guests: 0 },
         ],
+        people: [],
       },
     };
     const single = {
@@ -73,7 +74,7 @@ describe("the page Minispiele", () => {
       name: "Rätsel",
       variantLabel: null,
       variants: [],
-      stats: { players: 1, attempts: 4, completions: [{ variant: "", guests: 2 }] },
+      stats: { players: 1, attempts: 4, completions: [{ variant: "", guests: 2 }], people: [] },
     };
     fakeBackend({
       "GET /api/session": asAdmin,
@@ -261,5 +262,58 @@ describe("the page Minispiele", () => {
     hold(within(card).getByRole("button", { name: "Entfernen" }));
     expect(await screen.findByText(/Noch kein Minispiel importiert/)).toBeVisible();
     expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("[MG-26] the admin chooses a person with results and holds Zurücksetzen to reset their results in the game", async () => {
+    const played = {
+      ...puzzle,
+      stats: {
+        players: 2,
+        attempts: 3,
+        completions: [],
+        people: [
+          { id: 1, name: "Anna" },
+          { id: 2, name: "Ben" },
+        ],
+      },
+    };
+    const calls = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [played] } }),
+      "DELETE /api/admin/minigames/puzzle/people/2": () => ({
+        status: 200,
+        body: {
+          games: [{ ...played, stats: { ...played.stats, people: [{ id: 1, name: "Anna" }] } }],
+        },
+      }),
+    });
+    renderAt("/admin/minigames");
+    const card = (await screen.findByText("Hochzeitspuzzle")).closest("section");
+    if (!card) throw new Error("no card");
+    const reset = within(card).getByRole("button", { name: "Zurücksetzen" });
+    // Nobody is chosen yet: the button is off.
+    expect(reset).toBeDisabled();
+    fireEvent.change(within(card).getByRole("combobox", { name: "Person" }), {
+      target: { value: "2" },
+    });
+    expect(reset).toBeEnabled();
+    user.click(reset);
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    hold(reset);
+    expect(
+      await screen.findByText("Die Ergebnisse von Ben in «Hochzeitspuzzle» wurden zurückgesetzt."),
+    ).toBeVisible();
+    expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
+    expect(within(card).queryByRole("option", { name: "Ben" })).toBeNull();
+  });
+
+  it("[MG-26] a game without results offers no reset", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [puzzle] } }),
+    });
+    renderAt("/admin/minigames");
+    expect(await screen.findByText("Hochzeitspuzzle")).toBeVisible();
+    expect(screen.queryByText("Ergebnisse zurücksetzen")).toBeNull();
   });
 });

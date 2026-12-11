@@ -78,3 +78,29 @@ describe("saved progress (MG-23)", () => {
     expect(await codeOf(backend().saveProgress("x"))).toBe("invalid");
   });
 });
+
+describe("the leaderboard for the game (MG-10)", () => {
+  it("[MG-10] getLeaderboard asks the server for the variant and the limit and hands on its leaderboard, or null", async () => {
+    const paths: string[] = [];
+    const board = { entries: [{ rank: 1, name: "Anna", score: 4000, me: true }], me: null };
+    vi.stubGlobal("fetch", (path: string) => {
+      paths.push(path);
+      return Promise.resolve(
+        Response.json({ leaderboard: path.includes("leicht") ? board : null }),
+      );
+    });
+    expect(await backend().getLeaderboard({ variant: "leicht", limit: 5 })).toEqual(board);
+    expect(await backend().getLeaderboard({})).toBeNull();
+    expect(paths).toEqual([
+      "/api/minigames/puzzle/leaderboard?variant=leicht&limit=5",
+      "/api/minigames/puzzle/leaderboard",
+    ]);
+    // The admin's test play reads the event's real leaderboard through its own route (MG-22).
+    const test = serverMinigameBackend({
+      base: minigameApiBase("puzzle", "test"),
+      csrfToken: null,
+    });
+    await test.getLeaderboard({ variant: "leicht" });
+    expect(paths.at(-1)).toBe("/api/admin/minigames/puzzle/test/leaderboard?variant=leicht");
+  });
+});

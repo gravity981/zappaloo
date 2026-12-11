@@ -111,7 +111,7 @@ Every method returns a promise that rejects with an error whose \`code\` is one 
 
 ## Modes and capabilities
 
-- **Mode.** \`play\`: a guest plays and everything is stored. \`test\`: the admin's test play, the same calls but nothing is stored. \`preview\`: the game preview's mock host. A game behaves the same in all three.
+- **Mode.** \`play\`: a guest plays and everything is stored. \`test\`: the admin's test play, the same calls but nothing is stored; \`getLeaderboard\` answers the event's real leaderboard there, with no entry marked as the player's and \`me\` \`null\`. \`preview\`: the game preview's mock host. A game behaves the same in all three.
 - **Capabilities.** \`capabilities.progress\` and \`capabilities.leaderboard\` say whether the platform keeps progress and shows leaderboards. While one is \`false\`, \`saveProgress\` answers \`{ saved: false }\`, \`getLeaderboard\` answers \`null\` and \`progress\` is \`null\`. A game must work without them (the puzzle starts a fresh picture, the jump & run starts at its first stage); the game preview switches them on and off to test both.
 - **Unlocking.** \`stats[].unlocked\` is false for a variant whose \`requires\` the guest has not completed; build the level menu from it. \`start()\` of a locked variant is refused with \`locked\`. In the modes \`test\` and \`preview\` every variant is open.
 

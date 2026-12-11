@@ -1,7 +1,8 @@
 // The admin page "Minispiele" (sw-architecture.md 4.7, MG-17, MG-21; UX mock `admin-minigames`): the import of a
 // minigame package, the list of the imported games with their metadata, thumbnail, statistics, the objects and NPCs of
 // the world that name them and the warnings of their import, the "Aktiv" switch, and the removal of a game, which
-// needs the hold-button. A refused package lists every finding and changes nothing.
+// needs the hold-button, as does the reset of one person's results in a game (MG-26). A refused package lists every
+// finding and changes nothing.
 import { useState } from "react";
 import MinigameOverlay from "../game/MinigameOverlay.tsx";
 import { minigameApiBase, serverMinigameBackend } from "../game/minigame-backend.ts";
@@ -224,6 +225,18 @@ export default function AdminMinigamesPage() {
               onRemove={() => {
                 void change("DELETE", `${PATH}/${encodeURIComponent(game.id)}`);
               }}
+              onReset={(person) => {
+                void change(
+                  "DELETE",
+                  `${PATH}/${encodeURIComponent(game.id)}/people/${String(person.id)}`,
+                ).then((done) => {
+                  if (done) {
+                    setSaved(
+                      t("admin.minigames.resetDone", { name: person.name, game: game.name }),
+                    );
+                  }
+                });
+              }}
               canTest={platformOn}
               onTest={() => {
                 setTesting({ game, backend: testBackend(game.id, csrfToken) });
@@ -252,6 +265,7 @@ function GameCard({
   imported,
   onActive,
   onRemove,
+  onReset,
   canTest,
   onTest,
 }: {
@@ -261,11 +275,15 @@ function GameCard({
   imported: string;
   onActive: (active: boolean) => void;
   onRemove: () => void;
+  onReset: (person: { id: number; name: string }) => void;
   canTest: boolean;
   onTest: () => void;
 }) {
   const { t } = useTranslation();
   const { scoring } = game;
+  /** The person whose results the admin is about to reset (MG-26), by id; "" while none is chosen. */
+  const [person, setPerson] = useState("");
+  const chosen = game.stats.people.find((entry) => String(entry.id) === person);
   return (
     <section className="card minigame" aria-labelledby={`game-${game.id}`}>
       <div className="row">
@@ -355,6 +373,41 @@ function GameCard({
           </>
         )}
       </div>
+
+      {game.stats.people.length > 0 && (
+        <div className="card flat">
+          <b className="sm">{t("admin.minigames.resetTitle")}</b>
+          <div className="row">
+            <select
+              className="input auto grow"
+              aria-label={t("admin.minigames.resetPerson")}
+              value={chosen === undefined ? "" : person}
+              disabled={busy}
+              onChange={(event) => {
+                setPerson(event.target.value);
+              }}
+            >
+              <option value="">{t("admin.minigames.resetChoose")}</option>
+              {game.stats.people.map((entry) => (
+                <option key={entry.id} value={String(entry.id)}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+            <HoldButton
+              disabled={busy || chosen === undefined}
+              onConfirm={() => {
+                if (chosen === undefined) return;
+                setPerson("");
+                onReset(chosen);
+              }}
+            >
+              {t("admin.minigames.resetButton")}
+            </HoldButton>
+          </div>
+          <span className="hint">{t("admin.minigames.resetHint")}</span>
+        </div>
+      )}
 
       <div>
         <b className="sm">{t("admin.minigames.usedTitle")}</b>

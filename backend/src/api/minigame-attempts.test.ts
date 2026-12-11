@@ -311,7 +311,8 @@ describe("what the game is told (MG-02)", () => {
         },
       ],
       progress: null,
-      capabilities: { progress: true, leaderboard: false },
+      // The test game ranks its times (story 7.1b): the leaderboard is on.
+      capabilities: { progress: true, leaderboard: true },
     });
   });
 });
@@ -522,6 +523,10 @@ describe("the statistics of the admin's list (MG-17)", () => {
         { variant: "leicht", guests: 1 },
         { variant: "schwer", guests: 0 },
       ],
+      people: [
+        { id: expect.any(Number) as number, name: "anna" },
+        { id: expect.any(Number) as number, name: "ben" },
+      ],
     });
   });
 });
@@ -586,7 +591,7 @@ describe("the admin's test play (MG-22)", () => {
     expect(other.statusCode).toBe(409);
 
     // Progress takes the same path as in play: checked and answered as saved, but kept nowhere (MG-23).
-    expect(opened.capabilities).toEqual({ progress: true, leaderboard: false });
+    expect(opened.capabilities).toEqual({ progress: true, leaderboard: true });
     const saveTest = (data: unknown) =>
       ctx.app.inject({
         method: "PUT",

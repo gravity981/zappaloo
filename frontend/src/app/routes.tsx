@@ -19,6 +19,7 @@ import AvatarPage from "../pages/AvatarPage.tsx";
 import ContentPage from "../pages/ContentPage.tsx";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage.tsx";
 import GamePage from "../pages/GamePage.tsx";
+import GamesPage from "../pages/GamesPage.tsx";
 import HomePage from "../pages/HomePage.tsx";
 import InstallPage from "../pages/InstallPage.tsx";
 import InvitePage from "../pages/InvitePage.tsx";
@@ -89,6 +90,8 @@ export const routes: RouteObject[] = [
                       { path: "avatar", element: <AvatarPage /> },
                       { path: "programme", element: <ProgrammePage /> },
                       { path: "seating", element: <SeatingPage /> },
+                      // "Spiele & Ranglisten" (WEB-05, MG-09, MG-13; story 7.1b).
+                      { path: "games", element: <GamesPage /> },
                     ],
                   },
                   { path: "profile", element: <ProfilePage /> },
