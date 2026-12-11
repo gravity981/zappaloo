@@ -338,6 +338,7 @@ describe("resetting a person's results (MG-26)", () => {
       await ctx.app.inject({ url: "/api/admin/minigames", headers: admin }),
     );
     expect(listed.games[0]?.stats.people.map((person) => person.name)).toEqual(["anna", "ben"]);
+    expect(listed.games[0]?.stats.people.map((person) => person.username)).toEqual(["anna", "ben"]);
 
     const reset = await ctx.app.inject({
       method: "DELETE",

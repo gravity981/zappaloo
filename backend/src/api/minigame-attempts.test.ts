@@ -405,7 +405,7 @@ describe("saved progress (MG-23)", () => {
     expect(inactive.json()).toMatchObject({ error: { code: "unavailable" } });
   });
 
-  it("[MG-23][SEC-08] progress belongs to the membership and is deleted with it", async () => {
+  it("[MG-23] progress belongs to the membership and is deleted with it (SEC-08)", async () => {
     const { ctx, id, anna } = await setup();
     await save(ctx, anna, id, { stage: 1 });
     expect(ctx.database.db.select().from(minigameProgress).all()).toHaveLength(1);
@@ -525,8 +525,8 @@ describe("the statistics of the admin's list (MG-17)", () => {
         { variant: "schwer", guests: 0 },
       ],
       people: [
-        { id: expect.any(Number) as number, name: "anna" },
-        { id: expect.any(Number) as number, name: "ben" },
+        { id: expect.any(Number) as number, name: "anna", username: "anna" },
+        { id: expect.any(Number) as number, name: "ben", username: "ben" },
       ],
     });
   });

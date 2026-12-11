@@ -19,6 +19,8 @@ import {
   membershipProgramItems,
   membershipRoles,
   memberships,
+  minigameAttempts,
+  minigameProgress,
   oneTimeLinks,
   profiles,
   sessions,
@@ -799,6 +801,13 @@ export class AccountService {
     // The guest's own photo and lines go with the login (ACC-12); the companions' stay with the entry.
     tx.delete(profiles)
       .where(and(eq(profiles.userId, userId), isNull(profiles.companionId)))
+      .run();
+    // What the guest played goes too: attempts and saved progress of the minigames (the membership stays).
+    tx.delete(minigameAttempts)
+      .where(and(eq(minigameAttempts.eventId, eventId), eq(minigameAttempts.userId, userId)))
+      .run();
+    tx.delete(minigameProgress)
+      .where(and(eq(minigameProgress.eventId, eventId), eq(minigameProgress.userId, userId)))
       .run();
     tx.delete(membershipRoles)
       .where(

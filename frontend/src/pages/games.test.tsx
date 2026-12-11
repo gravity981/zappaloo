@@ -197,10 +197,27 @@ describe("the page Spiele & Ranglisten", () => {
     const games = await screen.findByRole("group", { name: "Spiel" });
     fireEvent.click(within(games).getByRole("button", { name: "Brauträtsel" }));
     expect(screen.queryByTestId("games-leaderboard")).toBeNull();
-    expect(screen.getByText("Geschafft von 18 Gästen")).toBeVisible();
-    expect(screen.getByText("Geschafft von 2 Gästen")).toBeVisible();
+    expect(screen.getByText("Geschafft von 18 Personen")).toBeVisible();
+    expect(screen.getByText("Geschafft von 2 Personen")).toBeVisible();
     expect(screen.getByText("Noch nicht")).toBeVisible();
     expect(screen.getByTestId("games-own")).toHaveTextContent("1 von 2 geschafft");
+  });
+
+  it("[WEB-05][MG-10] a locked variant of a game without ranking shows the lock and what unlocks it", async () => {
+    const [first, second] = riddle.variants as [MinigameRankingVariant, MinigameRankingVariant];
+    rankingsBackend([
+      { ...riddle, variants: [first, { ...second, unlocked: false, requires: [first.id] }] },
+    ]);
+    renderAt("/games");
+    expect(await screen.findByTestId("games-locked")).toHaveTextContent(
+      "Freigeschaltet, wenn du Rätsel 1 geschafft hast.",
+    );
+  });
+
+  it("[WEB-05] the card of a game is a region named by the game", async () => {
+    rankingsBackend([puzzle]);
+    renderAt("/games");
+    expect(await screen.findByRole("region", { name: "Hochzeitspuzzle" })).toBeVisible();
   });
 
   it("[WEB-05] without an active game the page says so", async () => {

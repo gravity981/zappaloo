@@ -89,6 +89,19 @@ export default function GamesPage() {
 
   const games = loaded?.kind === "ok" ? loaded.rankings.games : [];
   const game = games.find((entry) => entry.id === gameId) ?? games[0];
+  /** "Jetzt spielen": the game full screen; the achievements it unlocks wait for their cards until it closes (ACH-07). */
+  const play = (chosen: MinigameRankingGame) => {
+    setPlaying({
+      game: chosen,
+      backend: serverMinigameBackend({
+        base: minigameApiBase(chosen.id, "play"),
+        csrfToken,
+        onUnlocked: (unlocked) => {
+          setCards((waiting) => [...waiting, ...unlocked]);
+        },
+      }),
+    });
+  };
   return (
     <section className="games">
       <h1 className="h1">{t("games.title")}</h1>
@@ -121,16 +134,7 @@ export default function GamesPage() {
           key={game.id}
           game={game}
           onPlay={() => {
-            setPlaying({
-              game,
-              backend: serverMinigameBackend({
-                base: minigameApiBase(game.id, "play"),
-                csrfToken,
-                onUnlocked: (unlocked) => {
-                  setCards((waiting) => [...waiting, ...unlocked]);
-                },
-              }),
-            });
+            play(game);
           }}
         />
       )}
@@ -172,7 +176,7 @@ function GameRanking({ game, onPlay }: { game: MinigameRankingGame; onPlay: () =
   const score = (value: number) => formatScore(value, game.scoring, i18n.language);
   return (
     <div className="games-grid">
-      <div className="card" aria-labelledby={`games-${game.id}`}>
+      <section className="card" aria-labelledby={`games-${game.id}`}>
         <b className="h2" id={`games-${game.id}`}>
           {game.name}
         </b>
@@ -212,7 +216,7 @@ function GameRanking({ game, onPlay }: { game: MinigameRankingGame; onPlay: () =
         ) : (
           <Completions game={game} />
         )}
-      </div>
+      </section>
       <div className="card flat games-own" data-testid="games-own">
         <span className="eyebrow">{t("games.best")}</span>
         <OwnResult game={game} variant={variant} score={score} />
@@ -284,7 +288,7 @@ function Leaderboard({
 
 /** A game without a ranking: per variant how many completed it and whether the guest did (4.6). */
 function Completions({ game }: { game: MinigameRankingGame }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (game.variantLabel === null) {
     const [only] = game.variants;
     return <p className="hint">{t("games.completions", { count: only?.completions ?? 0 })}</p>;
@@ -296,8 +300,16 @@ function Completions({ game }: { game: MinigameRankingGame }) {
         {game.variants.map((variant) => (
           <li key={variant.id} className="li">
             <div className="grow">
-              <b>{variant.name}</b>
+              <b>
+                {!variant.unlocked && <SiteIcon path={SITE_ICON_PATHS.lock} />}
+                {variant.name}
+              </b>
               <span className="hint">{t("games.completions", { count: variant.completions })}</span>
+              {!variant.unlocked && (
+                <span className="hint" data-testid="games-locked">
+                  {t("games.locked", { names: requiredNames(game, variant, i18n.language) })}
+                </span>
+              )}
             </div>
             <span className={variant.completed ? "tag ok" : "tag line"}>
               {t(variant.completed ? "games.completedTag" : "games.notCompletedTag")}

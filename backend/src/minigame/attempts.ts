@@ -651,17 +651,17 @@ export class MinigameAttempts {
   }
 
   /** The people with attempts or saved progress in a game, by name: whom the admin can reset (MG-26). */
-  #people(gameId: string): { id: number; name: string }[] {
+  #people(gameId: string): { id: number; name: string; username: string | null }[] {
     const scope = (table: typeof minigameAttempts | typeof minigameProgress) =>
       and(eq(table.eventId, this.#event.eventId), eq(table.minigameId, gameId));
     const played = this.#database.db
-      .selectDistinct({ id: users.id, name: users.displayName })
+      .selectDistinct({ id: users.id, name: users.displayName, username: users.username })
       .from(minigameAttempts)
       .innerJoin(users, eq(users.id, minigameAttempts.userId))
       .where(scope(minigameAttempts))
       .all();
     const saved = this.#database.db
-      .selectDistinct({ id: users.id, name: users.displayName })
+      .selectDistinct({ id: users.id, name: users.displayName, username: users.username })
       .from(minigameProgress)
       .innerJoin(users, eq(users.id, minigameProgress.userId))
       .where(scope(minigameProgress))

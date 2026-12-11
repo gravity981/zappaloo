@@ -272,8 +272,8 @@ describe("the page Minispiele", () => {
         attempts: 3,
         completions: [],
         people: [
-          { id: 1, name: "Anna" },
-          { id: 2, name: "Ben" },
+          { id: 1, name: "Anna", username: "anna" },
+          { id: 2, name: "Ben", username: null },
         ],
       },
     };
@@ -283,7 +283,12 @@ describe("the page Minispiele", () => {
       "DELETE /api/admin/minigames/puzzle/people/2": () => ({
         status: 200,
         body: {
-          games: [{ ...played, stats: { ...played.stats, people: [{ id: 1, name: "Anna" }] } }],
+          games: [
+            {
+              ...played,
+              stats: { ...played.stats, people: [{ id: 1, name: "Anna", username: "anna" }] },
+            },
+          ],
         },
       }),
     });
@@ -305,6 +310,32 @@ describe("the page Minispiele", () => {
     ).toBeVisible();
     expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
     expect(within(card).queryByRole("option", { name: "Ben" })).toBeNull();
+  });
+
+  it("[MG-26] people with the same name are told apart by their username, or their number without one", async () => {
+    const played = {
+      ...puzzle,
+      stats: {
+        players: 3,
+        attempts: 3,
+        completions: [],
+        people: [
+          { id: 1, name: "Anna", username: "anna.m" },
+          { id: 2, name: "Anna", username: null },
+          { id: 3, name: "Ben", username: "ben" },
+        ],
+      },
+    };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/minigames": () => ({ status: 200, body: { games: [played] } }),
+    });
+    renderAt("/admin/minigames");
+    const card = (await screen.findByText("Hochzeitspuzzle")).closest("section");
+    if (!card) throw new Error("no card");
+    expect(within(card).getByRole("option", { name: "Anna (anna.m)" })).toBeVisible();
+    expect(within(card).getByRole("option", { name: "Anna (#2)" })).toBeVisible();
+    expect(within(card).getByRole("option", { name: "Ben" })).toBeVisible();
   });
 
   it("[MG-26] a game without results offers no reset", async () => {

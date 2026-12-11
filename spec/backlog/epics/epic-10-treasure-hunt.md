@@ -10,6 +10,8 @@
 
 Split from the minigames (then epic 8) on 2026-12-02 at the project owner's request, and numbered 10 in the renumbering of the same day (roadmap, "Renumbering of 2026-12-02"): the treasure hunt at the venue (3.7) is not needed before the Opening, so it comes with the Event-ready release. It depends on epic 6.2 for the achievements that its triggers unlock (3.9).
 
+Epic 7.1 took the treasure-hunt ranking out of the mock `highscores` ("Spiele & Ranglisten"). HUNT-06's ranking on the website must be drawn into that mock again in this epic.
+
 **Before the epic starts:**
 - The hunt items (names, hints, graphics) and the places at the venue where their QR codes are hidden.
 

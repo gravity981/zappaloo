@@ -37,7 +37,14 @@ export const minigameStatsSchema = z.object({
   /** Per variant (`""` for a game without variants): the guests who completed it. */
   completions: z.array(z.object({ variant: z.string(), guests: z.number().int().nonnegative() })),
   /** The people with attempts or saved progress in the game, by name: whom the admin can reset (MG-26). */
-  people: z.array(z.object({ id: z.number().int(), name: z.string() })),
+  people: z.array(
+    z.object({
+      id: z.number().int(),
+      name: z.string(),
+      /** The username, which tells apart people with the same name; `null` without one (a guest-list entry). */
+      username: z.string().nullable(),
+    }),
+  ),
 });
 export type MinigameStats = z.infer<typeof minigameStatsSchema>;
 

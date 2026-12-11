@@ -32,7 +32,9 @@ export function minigameGoalExists(
   if (goal === undefined) return false;
   const game = games.get(goal.game);
   if (game === undefined) return false;
-  return goal.goal !== "variant" || variantIds(game.manifest).includes(goal.variant);
+  // "any" and "all" mean something only for a game with variants; without them "completed" is the one target.
+  if (goal.goal !== "variant") return game.manifest.variants !== undefined;
+  return variantIds(game.manifest).includes(goal.variant);
 }
 
 /**

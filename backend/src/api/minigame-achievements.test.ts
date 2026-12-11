@@ -393,4 +393,40 @@ describe("a minigame target that points to nothing (ACH-06, ACH-07)", () => {
     });
     expect(saved.statusCode).toBe(200);
   });
+
+  it("[ACH-06] any and all are refused for a game without variants: «completed» is its one target", async () => {
+    const { importGame, link, linked, editorList } = await setup();
+    await importGame(riddleArchive());
+    for (const target of ["riddle:any", "riddle:all"]) {
+      const refused = await link(target, "Rätselkönig");
+      expect(refused.statusCode).toBe(422);
+    }
+    const once = await linked("riddle:variant:", "Rätselkönig");
+    expect((await editorList()).achievements.map((item) => item.id)).toEqual([once]);
+  });
+
+  it("[ACH-07][ACH-06] a new version without variants makes the any and all triggers missing, hidden from guests, and they unlock nothing", async () => {
+    const { ctx, anna, importGame, linked, record, achievements, editorList } = await setup();
+    const any = await linked("test-game:any", "Einsteiger");
+    const all = await linked("test-game:all", "Alles geschafft");
+    const missing = async () =>
+      Object.fromEntries((await editorList()).achievements.map((item) => [item.id, item.missing]));
+    expect(await missing()).toEqual({ [any]: false, [all]: false });
+
+    record("leicht", 10);
+    await importGame(
+      buildMinigameArchive(
+        withManifest((manifest) => {
+          const next: Record<string, unknown> = { ...manifest, version: "1.1.0" };
+          delete next.variants;
+          delete next.variantLabel;
+          return next;
+        }),
+      ),
+    );
+    expect(await missing()).toEqual({ [any]: true, [all]: true });
+    expect(await achievements(anna)).toEqual([]);
+    // The guest's list unlocks what stored completions fulfil: neither of the two.
+    expect(ctx.database.db.select().from(achievementUnlocks).all()).toHaveLength(0);
+  });
 });

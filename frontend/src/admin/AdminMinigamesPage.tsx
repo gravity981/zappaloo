@@ -19,6 +19,7 @@ import type {
   MinigameFindingInfo,
   MinigameItem,
   MinigamesStatus,
+  MinigameStats,
 } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
@@ -62,6 +63,14 @@ function reasonOf(
   return finding.code in FINDING_KEYS
     ? t(FINDING_KEYS[finding.code as FindingCode])
     : finding.detail;
+}
+
+type Person = MinigameStats["people"][number];
+
+/** A person's name; with the username (or the number) added when another person in the list has the same name (MG-26). */
+function personLabel(person: Person, all: readonly Person[]): string {
+  if (all.filter((other) => other.name === person.name).length < 2) return person.name;
+  return `${person.name} (${person.username ?? `#${String(person.id)}`})`;
 }
 
 /** The size of a package as «1,2 MB». */
@@ -390,7 +399,7 @@ function GameCard({
               <option value="">{t("admin.minigames.resetChoose")}</option>
               {game.stats.people.map((entry) => (
                 <option key={entry.id} value={String(entry.id)}>
-                  {entry.name}
+                  {personLabel(entry, game.stats.people)}
                 </option>
               ))}
             </select>

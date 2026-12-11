@@ -129,7 +129,9 @@ export default function GameCanvas({
   /** Reads where the player stands, for the place a minigame returns to (MG-01). */
   const readState = useRef<(() => GameState) | null>(null);
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
-  const [cards, setCards] = useState<UnlockedAchievement[]>(() => [...(unlockedBefore ?? [])]);
+  const [cards, setCards] = useState<UnlockedAchievement[]>([]);
+  /** The cards of the minigame before this entry wait until the world is entered, after its flash (ACH-07). */
+  const cardsBeforeEntry = useRef<readonly UnlockedAchievement[]>(unlockedBefore ?? []);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
   const entered = useRef(onEntered);
@@ -268,6 +270,9 @@ export default function GameCanvas({
           exposeState(reader);
         },
         onEntered: () => {
+          const before = cardsBeforeEntry.current;
+          cardsBeforeEntry.current = [];
+          if (before.length > 0) setCards((waiting) => [...before, ...waiting]);
           clearReturn(tabStorage());
           entered.current?.();
         },
