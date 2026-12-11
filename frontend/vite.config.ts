@@ -40,6 +40,8 @@ export default defineConfig({
       "/app-icons": { target: "http://localhost:3000", changeOrigin: false },
       // the font files of the event's theme (19.7): `/theme/fonts/<file>?v=<import>`
       "/theme": { target: "http://localhost:3000", changeOrigin: false },
+      // the files of an imported minigame (MG-18): its thumbnail and the game frame
+      "/minigames": { target: "http://localhost:3000", changeOrigin: false },
     },
   },
   preview: { headers: noIndexHeaders },

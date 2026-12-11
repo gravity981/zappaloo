@@ -2222,6 +2222,9 @@ button {
   border: 1.5px solid var(--a-line);
   object-fit: cover;
 }
+.admin .minigame b + .hint {
+  margin-left: 8px;
+}
 .admin .minigame .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
