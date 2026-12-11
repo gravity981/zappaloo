@@ -636,8 +636,10 @@ describe("Anmeldungen", () => {
       "GET /api/admin/rsvp": () => ({ status: 200, body: overview }),
     });
     renderAt("/admin/rsvp");
-    expect(await screen.findByRole("heading", { name: "Anmeldungen" })).toBeInTheDocument();
+    // Wait for the loaded page first: while loading, the page shows a heading of its own that the loaded page
+    // replaces, so a heading found before the data has arrived can be detached a moment later.
     expect(await screen.findAllByText("2 ja (2 Erwachsene) · 1 nein")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Anmeldungen" })).toBeInTheDocument();
     expect(screen.getByText("Menüs (Dinner)")).toBeInTheDocument();
     const table = screen.getByRole("table");
     expect(within(table).getByRole("columnheader", { name: /Allergien/ })).toBeInTheDocument();
