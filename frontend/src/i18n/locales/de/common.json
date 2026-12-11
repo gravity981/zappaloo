@@ -1184,6 +1184,11 @@
       "comingSoon": "Das gibt es hier bald."
     },
     "minigame": {
+      "confirm": {
+        "play": "Spielen",
+        "cancel": "Abbrechen",
+        "hint": "Das Spiel öffnet sich im Vollbild."
+      },
       "reloaded": "Welt {{ms}} ms nach dem Schliessen wieder betreten",
       "turnLandscape": "Dreh dein Handy: Dieses Spiel spielt man quer.",
       "turnUpright": "Dreh dein Handy: Dieses Spiel spielt man hochkant."

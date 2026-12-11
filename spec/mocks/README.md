@@ -294,3 +294,15 @@ Screen: admin page «Minispiele» (mock `admin-minigames`).
 | Card of a game | Thumbnail, name, id and version, the tag and the switch «Aktiv», the description, the facts of the manifest, the statistics (empty until story 7d), the objects of the world that use it and the warnings of the import. |
 | Removing | The hold-button «Entfernen», as for every deletion; its hint says that results and progress stay hidden. |
 | Not yet | «Testen» (story 7d). |
+
+## UX decisions for epic 7, story 7d (2026-12-11)
+
+Screen: «Game world», state «Minispiel starten (Bestätigung)» (mock `game`).
+
+| Topic | Decision or proposal |
+|---|---|
+| The box | The guest dialogue's box at the bottom of the game (white, dark outline, the same width), with the game's thumbnail on the left (160 × 160, a grey square with the first letter when the game has none), the name in bold, the description and the hint «Das Spiel öffnet sich im Vollbild.» On a phone the thumbnail stands above the text. |
+| Buttons | «Abbrechen» (light) and «Spielen» (dark), each at least 44 px high, under the text. «Spielen» is the only way to start; a tap on the dialogue's text or on the thumbnail does nothing. |
+| Leaving it | «Abbrechen», Escape or a tap beside the box close it; the figure was held and walks on, and the world was never touched. Enter and Space press the button that has the focus; the focus starts on «Spielen». |
+| The game behind | It goes on (guests wander, the sound stays), the player's figure waits, as in the guest dialogue; the world is torn down only once «Spielen» is pressed. |
+| Tapping the object | The same box opens for the object's label, an NPC's tap and the arrival at it; a second tap while it is open does nothing. |

@@ -5,9 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
-import { minigamePlayListSchema } from "@zappaloo/shared";
 import type { GuestFigure, MinigameBackend, MinigamePlayItem } from "@zappaloo/shared";
-import { apiRequest } from "../app/api.ts";
 import AvatarEditor from "../avatar/AvatarEditor.tsx";
 import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
@@ -20,7 +18,10 @@ import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
+import MinigameConfirm from "../game/MinigameConfirm.tsx";
 import MinigameOverlay from "../game/MinigameOverlay.tsx";
+import { rememberReturn, tabStorage } from "../game/minigame-return.ts";
+import type { ReturnPlace } from "../game/minigame-return.ts";
 import { SpikeBackend } from "../game/spike-backend.ts";
 import type { Overlay } from "../game/GameOverlay.tsx";
 import { ACHIEVEMENTS_SECTION } from "../profile/Achievements.tsx";
@@ -71,6 +72,8 @@ export default function GamePage() {
    * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
    * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
    */
+  /** The confirmation before a minigame starts, while it is open: the game, where the player stands (MG-24). */
+  const [confirm, setConfirm] = useState<{ game: MinigamePlayItem; place: ReturnPlace }>();
   const [minigame, setMinigame] = useState<{ game: MinigamePlayItem; backend: MinigameBackend }>();
   /** SPIKE (story 7d): when the minigame closed, and how long the world took to be entered again. */
   const closedAt = useRef<number>(undefined);
@@ -105,7 +108,13 @@ export default function GamePage() {
     welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
-  useHoldUpdate(overlay !== undefined || shownDialogue !== undefined || firstEntry !== false);
+  useHoldUpdate(
+    overlay !== undefined ||
+      shownDialogue !== undefined ||
+      confirm !== undefined ||
+      minigame !== undefined ||
+      firstEntry !== false,
+  );
 
   const openPage = useCallback((page: string, label: string) => {
     setOverlay({ action: { kind: "page", page }, label });
@@ -126,22 +135,11 @@ export default function GamePage() {
     closedAt.current = performance.now();
     setMinigame(undefined);
   }, []);
-  /** Starts the game of a `minigame` action; one that is not active (any more) opens the old placeholder. */
-  const startMinigame = useCallback(
-    async (minigameId: string, label: string | undefined) => {
-      const result = await apiRequest("GET", "/api/minigames");
-      const parsed = minigamePlayListSchema.safeParse(result.body);
-      const game =
-        result.ok && parsed.success
-          ? parsed.data.games.find((item) => item.id === minigameId)
-          : undefined;
-      if (game === undefined) {
-        setOverlay({
-          action: { kind: "minigame", minigameId },
-          ...(label === undefined ? {} : { label }),
-        });
-        return;
-      }
+  /** "Spielen": the place is kept for the entry after the game, and the world is torn down by the overlay (MG-01, MG-24). */
+  const playMinigame = useCallback(
+    (game: MinigamePlayItem, place: ReturnPlace) => {
+      rememberReturn(place, tabStorage());
+      setConfirm(undefined);
       setMinigame({
         game,
         backend: new SpikeBackend(session.user?.displayName ?? "", {
@@ -230,14 +228,16 @@ export default function GamePage() {
                 }}
                 talkingGuest={guestDialogue?.id}
                 onGuestTalk={setGuestDialogue}
-                onActivate={(activation) => {
+                holdPlayer={confirm !== undefined}
+                onActivate={(activation, minigameStart) => {
+                  // A minigame asks first (MG-24); a tap while the box is open does nothing.
+                  if (minigameStart !== undefined) {
+                    if (confirm === undefined) setConfirm(minigameStart);
+                    return;
+                  }
                   // A dialogue is not a page: its box stands over the game, which waits (CNT-02).
                   if (activation.action.kind === "dialog") {
                     setDialogue(activation.action.dialogId);
-                    return;
-                  }
-                  if (activation.action.kind === "minigame") {
-                    void startMinigame(activation.action.minigameId, activation.label);
                     return;
                   }
                   setOverlay({
@@ -247,6 +247,17 @@ export default function GamePage() {
                 }}
               />
             </Suspense>
+          )}
+          {confirm !== undefined && (
+            <MinigameConfirm
+              game={confirm.game}
+              onPlay={() => {
+                playMinigame(confirm.game, confirm.place);
+              }}
+              onCancel={() => {
+                setConfirm(undefined);
+              }}
+            />
           )}
           {guestDialogue !== undefined && shownDialogue === undefined && (
             <GuestDialogue

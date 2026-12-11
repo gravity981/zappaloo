@@ -4,6 +4,15 @@
 
 export const MINIGAME_RETURN_KEY = "zappaloo.game.minigameReturn";
 
+/** The tab's storage, if the browser allows it. */
+export function tabStorage(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ReturnPlace {
   mapId: string;
   x: number;

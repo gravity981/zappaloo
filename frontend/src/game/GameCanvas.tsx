@@ -33,22 +33,14 @@ import { AchievementCards } from "./achievement-cards.ts";
 import { CollectQueue, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
-import { clearReturn, readReturn, rememberReturn } from "./minigame-return.ts";
+import { clearReturn, readReturn, tabStorage } from "./minigame-return.ts";
+import type { ReturnPlace } from "./minigame-return.ts";
 import { objectTitle } from "./titles.ts";
 import { gamesById, hideUnavailableMinigames } from "./minigame-availability.ts";
 import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
 import GameLoadFailed from "./GameLoadFailed.tsx";
-
-/** The tab's storage, if the browser allows it (the finds still to send, GAME-47). */
-function tabStorage(): Storage | undefined {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
 
 /** The figure that applies to the signed-in player; undefined when it cannot be read. */
 async function ownFigure(): Promise<string | undefined> {
@@ -110,11 +102,21 @@ export default function GameCanvas({
   onOpenAchievements,
   talkingGuest,
   onGuestTalk,
+  holdPlayer: held = false,
 }: {
   paused: boolean;
   /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
   sound: { on: boolean; hushed: boolean };
-  onActivate: (activation: GameActivation) => void;
+  /**
+   * The player used an object or NPC (GAME-06). For a minigame it also says where the player stands and which game it
+   * is: the world keeps running behind the confirmation, and the place is kept only once the guest starts the game.
+   */
+  onActivate: (
+    activation: GameActivation,
+    minigame?: { game: MinigamePlayItem; place: ReturnPlace },
+  ) => void;
+  /** The player's figure waits, as long as a confirmation before a minigame is open (MG-24). */
+  holdPlayer?: boolean;
   /** The guest whose dialogue is open, if one is: the figure keeps standing and its speech bubble is gone (PRES-10). */
   talkingGuest?: string | undefined;
   /** A guest's speech bubble was tapped: the page shows the guest dialogue (PRES-10, story 6.4h). */
@@ -284,18 +286,24 @@ export default function GameCanvas({
           guestTalk.current?.(guest);
         },
         onActivate: (activation) => {
-          // Every activation opens a page or a dialogue, over a game that stands still. The game stops now, before
-          // React starts on the page, and not in the effect after its first commit: the page then opens without a
-          // game drawing behind it (GAME-44).
-          if (game.current) setGamePaused(game.current, true);
-          // A minigame tears the world down: where the player stands is kept for the entry after it (MG-01).
+          // A minigame asks for a confirmation first, over a world that goes on; its figure waits (MG-24). The place
+          // is handed on and kept only when the guest starts the game (MG-01).
           const state = readState.current?.();
-          if (activation.action.kind === "minigame" && state !== undefined) {
-            rememberReturn(
-              { mapId: state.mapId, x: state.x, y: state.y, direction: state.direction },
-              tabStorage(),
-            );
+          const minigame =
+            activation.action.kind === "minigame"
+              ? status.minigames.get(activation.action.minigameId)
+              : undefined;
+          if (minigame !== undefined && state !== undefined) {
+            activate.current(activation, {
+              game: minigame,
+              place: { mapId: state.mapId, x: state.x, y: state.y, direction: state.direction },
+            });
+            return;
           }
+          // Every other activation opens a page or a dialogue, over a game that stands still. The game stops now,
+          // before React starts on the page, and not in the effect after its first commit: the page then opens
+          // without a game drawing behind it (GAME-44).
+          if (game.current) setGamePaused(game.current, true);
           // The dialogue of an NPC opens: the guest talks to it (QST-03). A clickable object is no NPC.
           if (
             activation.action.kind === "dialog" &&
@@ -353,7 +361,7 @@ export default function GameCanvas({
 
   // The player's figure waits while a card or a guest dialogue is open; the world goes on (ACH-04, PRES-10).
   const cardOpen = cards.length > 0;
-  const holdPlayer = cardOpen || talkingGuest !== undefined;
+  const holdPlayer = cardOpen || talkingGuest !== undefined || held;
   useEffect(() => {
     if (game.current) setGamePlayerHeld(game.current, holdPlayer);
   }, [holdPlayer, status]);
