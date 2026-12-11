@@ -118,6 +118,8 @@ import {
   selectIndicators,
   indicatorShown,
   portalWantsIndicator,
+  indicatorSymbol,
+  type IndicatorSymbol,
   type Rect,
 } from "./indicators.ts";
 import { NO_DEBUG_SWITCHES, parseDebugSwitches, type DebugSwitches } from "./debug-switches.ts";
@@ -160,6 +162,8 @@ import {
 interface IndicatorSource {
   id: string;
   kind: "object" | "portal";
+  /** What its indicator shows: by the action for an object or NPC, a location pin for a portal. */
+  symbol: IndicatorSymbol;
   label: string;
   /** Its bounds and centre in map pixels. */
   bounds: Rect;
@@ -1028,6 +1032,7 @@ export class WorldScene extends Phaser.Scene {
         sources.push({
           id: `portal:${area.name}`,
           kind: "portal",
+          symbol: "portal",
           label:
             world.maps.get(area.portal.targetMap ?? "")?.name ?? area.portal.targetMap ?? area.name,
           bounds: portalBox,
@@ -1048,6 +1053,7 @@ export class WorldScene extends Phaser.Scene {
       sources.push({
         id: `object:${area.name}`,
         kind: "object",
+        symbol: indicatorSymbol(action),
         // The title of what the object opens, else its label, else its name (GAME-40).
         label: options.titleOf?.(action) ?? area.label ?? area.name,
         bounds: box,
@@ -1068,6 +1074,7 @@ export class WorldScene extends Phaser.Scene {
       sources.push({
         id: `portal:${portal.name}`,
         kind: "portal",
+        symbol: "portal",
         // A portal is labelled with where it leads (there may be several on a map): the name of its target map.
         label: world.maps.get(portal.targetMap ?? "")?.name ?? portal.targetMap ?? portal.name,
         bounds: box,
@@ -1110,6 +1117,10 @@ export class WorldScene extends Phaser.Scene {
         return {
           id: `npc:${body.name}`,
           kind: "object" as const,
+          symbol: indicatorSymbol(
+            world.actions.get(npcKey(map.id, body.name)) ?? body.preset ?? { kind: "none" },
+            true,
+          ),
           // The figure name of its dialogue, else the title of the page it opens, else its label or name (GAME-40).
           label: npcTitle(
             body,
@@ -1229,6 +1240,7 @@ export class WorldScene extends Phaser.Scene {
       selectIndicators(candidates).map(({ source, point, angle, side, width }) => ({
         id: source.id,
         kind: source.kind,
+        symbol: source.symbol,
         label: source.label,
         side,
         labelWidth: width,

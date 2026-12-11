@@ -125,7 +125,7 @@ The host retries a request that failed for the network three times, after ${retr
 
 ## Closing
 
-The platform's own close button is always there, also while the game loads. When the guest closes the game, or the game calls \`exit()\`, the SDK first sends \`closing\`. The platform waits until the game's SDK calls of the next ${seconds(MINIGAME_CLOSING_WINDOW_MS)} seconds have been answered (for example a last \`saveProgress\`), at most ${seconds(MINIGAME_CLOSING_MAX_MS)} seconds, and then removes the frame. An attempt that is open stays open and can be resumed later.
+The platform has no close button of its own: the game offers one and calls \`exit()\`. When the game calls \`exit()\`, the SDK first sends \`closing\`. The platform waits until the game's SDK calls of the next ${seconds(MINIGAME_CLOSING_WINDOW_MS)} seconds have been answered (for example a last \`saveProgress\`), at most ${seconds(MINIGAME_CLOSING_MAX_MS)} seconds, and then removes the frame. An attempt that is open stays open and can be resumed later.
 
 ## The sandbox
 

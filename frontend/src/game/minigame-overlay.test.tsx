@@ -1,5 +1,5 @@
 // The minigame over the whole screen (MG-01, MG-04, MG-12, MG-24; sw-architecture.md 4.2).
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MinigamePlayItem } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
@@ -51,14 +51,10 @@ describe("the minigame overlay", () => {
     expect(frame.getAttribute("src")).toBe(game.entrypoint);
   });
 
-  it("[MG-24] the close button is there from the first moment and closes the overlay", async () => {
+  it("[MG-24] the platform adds no close button: the game closes itself with exit()", () => {
     stubOrientation(false);
-    const onClose = vi.fn();
-    renderGame(onClose);
-    fireEvent.click(screen.getByRole("button", { name: "Schliessen" }));
-    await waitFor(() => {
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
+    renderGame(vi.fn());
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("[MG-12] a landscape game on an upright phone asks to turn the phone; on a landscape screen it does not", () => {

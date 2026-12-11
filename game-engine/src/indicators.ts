@@ -1,7 +1,29 @@
 // The edge indicators (GAME-26): small buttons at the edge of the game view that point towards the usable objects
 // and portals outside it. Which objects get one, where it sits and which ones are shown is decided here, in CSS
 // pixels of the game view, so that tests can check each rule without Phaser or a browser.
+import type { WorldObjectAction } from "@zappaloo/shared";
 import type { Point } from "./geometry.ts";
+
+/**
+ * The symbol of an object's or NPC's indicator, by what it does (GAME-26, decided 2026-12-11): an info sign for a page, a
+ * speech bubble with dots for a dialogue, a game controller for a minigame, an empty dashed slot for an object that has no action
+ * (unassigned); a portal has a location pin.
+ */
+export type IndicatorSymbol = "unassigned" | "info" | "dialog" | "minigame" | "portal";
+
+/** The symbol of an action; an NPC without an action of its own still talks, so its symbol is the speech bubble. */
+export function indicatorSymbol(action: WorldObjectAction, npc = false): IndicatorSymbol {
+  switch (action.kind) {
+    case "page":
+      return "info";
+    case "dialog":
+      return "dialog";
+    case "minigame":
+      return "minigame";
+    case "none":
+      return npc ? "dialog" : "unassigned";
+  }
+}
 
 /** The distance of an indicator's touch area from the edge of the game view, in CSS pixels. */
 export const INDICATOR_INSET = 12;

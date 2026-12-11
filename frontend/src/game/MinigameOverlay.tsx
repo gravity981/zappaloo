@@ -1,6 +1,6 @@
 // A minigame over the whole screen (MG-01, MG-12, sw-architecture.md 4.2): the game in a frame without an origin
-// (`sandbox="allow-scripts"`), the platform's close button from the first moment, and the hint to turn the phone
-// when the game's orientation does not fit. The SDK's host answers the game from `backend`.
+// (`sandbox="allow-scripts"`) and the hint to turn the phone when the game's orientation does not fit. The platform
+// has no close button: the game offers its own and calls `exit()` (decided 2026-12-11). The SDK's host answers the game from `backend`.
 import { createMinigameHost } from "@zappaloo/shared";
 import type { HostFrameWindow, MinigameBackend, MinigamePlayItem } from "@zappaloo/shared";
 import { useEffect, useRef, useState } from "react";
@@ -93,9 +93,6 @@ export default function MinigameOverlay({
         sandbox="allow-scripts"
         allow="autoplay"
       />
-      <button type="button" className="minigame-close" onClick={close}>
-        {t("game.minigame.close")}
-      </button>
       {misfit && (
         <p className="minigame-turn" role="status">
           {t(

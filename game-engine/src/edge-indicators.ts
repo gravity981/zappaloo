@@ -1,13 +1,27 @@
 // The edge indicators as buttons over the game canvas (GAME-26). The layout and the rules are in indicators.ts; this
 // only puts the buttons in place. They are HTML rather than part of the canvas, because their touch area is a size in
 // CSS pixels (at least 44 × 44) whatever the pixel ratio of the canvas, and a button can be named for screen readers.
-import { INDICATOR_TOUCH_SIZE, LABEL_GAP, type LabelSide } from "./indicators.ts";
-import { GLOW_COLOR } from "./walk-feedback.ts";
+import {
+  INDICATOR_TOUCH_SIZE,
+  LABEL_GAP,
+  type IndicatorSymbol,
+  type LabelSide,
+} from "./indicators.ts";
+import {
+  DIALOG_ICON,
+  INFO_ICON,
+  MINIGAME_ICON,
+  PORTAL_ICON,
+  UNASSIGNED_ICON,
+  type IconNode,
+} from "./edge-indicator-icons.ts";
 
 export interface IndicatorView {
   /** A key that stays the same for the same object. */
   id: string;
   kind: "object" | "portal";
+  /** The symbol of an object or NPC by its action (a portal has its arrow). */
+  symbol: IndicatorSymbol;
   /** The text beside the indicator: the name of the object, or the host's word for a portal. */
   label: string;
   /** The side of the circle the label is on, and the most width it may take (0: no room for a label). */
@@ -21,7 +35,6 @@ export interface IndicatorView {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-const hex = (color: number): string => `#${color.toString(16).padStart(6, "0")}`;
 
 function svg(name: string, attributes: Record<string, string>): SVGElement {
   const element = document.createElementNS(SVG, name);
@@ -45,29 +58,37 @@ function picture(view: IndicatorView): SVGElement {
   const turning = svg("g", { transform: `rotate(${String((view.angle * 180) / Math.PI)})` });
   // The pointer: a small white triangle outside the circle, towards the object.
   turning.append(svg("path", { d: "M27 0 L19 -6 L19 6 Z", fill: "#fff" }));
-  if (view.kind === "portal") {
-    // An arrow like the floating arrow of the portal, in its warm colour, pointing the same way.
-    turning.append(
-      svg("path", {
-        d: "M10 0 L-1 -9 L-1 -4 L-9 -4 L-9 4 L-1 4 L-1 9 Z",
-        fill: "#ffd23f",
-        stroke: "#5a4200",
-        "stroke-width": "1.5",
-        "stroke-linejoin": "round",
-      }),
-    );
-    root.append(turning);
-  } else {
-    root.append(turning);
-    // A sparkle in the colour of the sparkles on the objects (GAME-15), upright whatever the direction.
-    root.append(
-      svg("path", {
-        d: "M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2 Z",
-        fill: hex(GLOW_COLOR),
-      }),
-    );
-  }
+  root.append(turning);
+  // The symbol stays upright whatever the direction of the pointer.
+  root.append(symbol(view.symbol));
   return root;
+}
+
+const ICONS: Record<IndicatorSymbol, readonly IconNode[]> = {
+  unassigned: UNASSIGNED_ICON,
+  info: INFO_ICON,
+  dialog: DIALOG_ICON,
+  minigame: MINIGAME_ICON,
+  portal: PORTAL_ICON,
+};
+
+/** A Lucide icon drawn as strokes: its 24-point grid is scaled to fit the circle and centred on it. */
+function icon(nodes: readonly IconNode[], color: string, scale: number): SVGElement {
+  const group = svg("g", {
+    transform: `scale(${String(scale)}) translate(-12 -12)`,
+    fill: "none",
+    stroke: color,
+    "stroke-width": "2.2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  });
+  for (const [element, attributes] of nodes) group.append(svg(element, { ...attributes }));
+  return group;
+}
+
+/** The symbol of an indicator, white on the dark button. */
+function symbol(kind: IndicatorSymbol): SVGElement {
+  return icon(ICONS[kind], "#fff", 0.82);
 }
 
 /**
@@ -161,6 +182,7 @@ export class EdgeIndicatorLayer {
     button.setAttribute("data-testid", "edge-indicator");
     button.setAttribute("data-indicator", view.id);
     button.setAttribute("data-kind", view.kind);
+    button.setAttribute("data-symbol", view.symbol);
     button.setAttribute("aria-label", view.label);
     button.style.cssText =
       `position:absolute;left:0;top:0;z-index:4;display:flex;align-items:center;gap:${String(LABEL_GAP)}px;` +
