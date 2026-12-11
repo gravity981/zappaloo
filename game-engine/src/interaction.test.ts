@@ -60,10 +60,15 @@ describe("clickable objects in play (GAME-16, GAME-06, GAME-15, MAP-15)", () => 
     expect(clickableInReach(map, { x: 20, y: 200 })).toBeUndefined();
   });
 
-  it("[GAME-16] the action runs when the walk has ended at the approach point, or beside the object where the way was blocked", () => {
-    expect(arrivedAt(map, altar, { x: 25, y: 72 })).toBe(true);
-    expect(arrivedAt(map, altar, { x: 70, y: 20 })).toBe(true);
-    expect(arrivedAt(map, altar, { x: 200, y: 200 })).toBe(false);
+  it("[GAME-16] the action runs only when the walk has ended at the approach point, or at the nearest reachable point where the way was blocked", () => {
+    expect(arrivedAt(altar, altar.approach)).toBe(true);
+    expect(
+      arrivedAt(altar, { x: altar.approach.x + PORTAL_ARRIVAL - 1, y: altar.approach.y }),
+    ).toBe(true);
+    // Beside the object or a tile from it is not enough: the figure walks up first.
+    expect(arrivedAt(altar, { x: 70, y: 20 })).toBe(false);
+    expect(arrivedAt(altar, { x: altar.approach.x + 30, y: altar.approach.y })).toBe(false);
+    expect(arrivedAt(altar, { x: 200, y: 200 })).toBe(false);
   });
 
   // A train of 40 × 20 picture pixels at (100, 100), drawn 1:1: only a body (x 10–29, y 4–13) and a wheel two
@@ -130,16 +135,17 @@ describe("clickable objects in play (GAME-16, GAME-06, GAME-15, MAP-15)", () => 
     expect(visiblePoint({ ...trainPicture, alphaAt: () => 0 })).toBeUndefined();
   });
 
-  it("[GAME-16] a portal is taken only on its approach point, not beside its picture; a clickable object still within a tile width", () => {
+  it("[GAME-16] a portal and a clickable object alike are used only on the spot the walk led to, not beside their pictures", () => {
     // Right beside the picture, but away from the approach point: not arrived, so the figure walks first.
-    expect(arrivedAt(station, train, { x: 120, y: 125 })).toBe(false);
-    expect(arrivedAt(station, train, { x: 120, y: 150 })).toBe(false);
-    expect(arrivedAt(station, train, { x: 120 + PORTAL_ARRIVAL - 1, y: 160 })).toBe(true);
+    expect(arrivedAt(train, { x: 120, y: 125 })).toBe(false);
+    expect(arrivedAt(train, { x: 120, y: 150 })).toBe(false);
+    expect(arrivedAt(train, { x: 120 + PORTAL_ARRIVAL - 1, y: 160 })).toBe(true);
     // When the approach point cannot be reached, the walk's end takes its place.
-    expect(arrivedAt(station, train, { x: 140, y: 140 }, { x: 140, y: 141 })).toBe(true);
-    expect(arrivedAt(station, train, { x: 120, y: 160 }, { x: 140, y: 141 })).toBe(false);
-    // A clickable object keeps its tile width.
-    expect(arrivedAt(station, altar, { x: 70, y: 20 })).toBe(true);
+    expect(arrivedAt(train, { x: 140, y: 140 }, { x: 140, y: 141 })).toBe(true);
+    expect(arrivedAt(train, { x: 120, y: 160 }, { x: 140, y: 141 })).toBe(false);
+    // A clickable object is no different since 2026-12-11.
+    expect(arrivedAt(altar, { x: 70, y: 20 })).toBe(false);
+    expect(arrivedAt(altar, altar.approach)).toBe(true);
   });
 
   it("[GAME-16] Enter beside a portal's picture but away from its approach point does not mean the portal", () => {

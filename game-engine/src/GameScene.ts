@@ -1886,9 +1886,8 @@ export class WorldScene extends Phaser.Scene {
       if (area !== undefined) {
         this.#path = [];
         this.#pending = undefined;
-        // A portal is taken only on its approach point: the figure walks there first (story 6.2g.1).
-        if (area.portal === undefined) this.#activate(area);
-        else this.#walkToObject(map, area);
+        // The object in reach is chosen, and the figure walks up to it before its action runs (GAME-16).
+        this.#walkToObject(map, area);
       }
     }
     let toWaypoint: number | undefined;
@@ -1987,7 +1986,7 @@ export class WorldScene extends Phaser.Scene {
     const pending = this.#pending;
     if (pending !== undefined && this.#path.length === 0) {
       this.#pending = undefined;
-      if (arrivedAt(map, pending, this.#position, this.#pendingGoal)) this.#activate(pending);
+      if (arrivedAt(pending, this.#position, this.#pendingGoal)) this.#activate(pending);
     }
 
     // Walking onto an item picks it up (GAME-47).
@@ -2766,12 +2765,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * Walks to the approach point of an object; stands already there, the action runs at once. A portal is taken only
-   * on its approach point, however near the figure stands (story 6.2g.1); a clickable object or an NPC runs its
-   * action within one tile width of it.
+   * Walks to the approach point of an object (or the nearest point that can be reached); stands already there, the
+   * action runs at once. Portals, clickable objects and NPCs alike: the figure walks up to them, however near it
+   * stands (story 6.2g.1, GAME-16 changed 2026-12-11).
    */
   #walkToObject(map: ParsedMap, area: ClickableArea): void {
-    if (arrivedAt(map, area, this.#position)) {
+    if (arrivedAt(area, this.#position)) {
       this.#path = [];
       this.#activate(area);
       return;
