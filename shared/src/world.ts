@@ -977,6 +977,10 @@ export const avatarPersonSchema = z.object({
 export const avatarResponseSchema = z.object({ persons: z.array(avatarPersonSchema) });
 export type AvatarResponse = z.infer<typeof avatarResponseSchema>;
 
+/** `GET` and `PUT /api/profile/figure-visibility`: whether the account's own figure is shown in the world (PRES-16). */
+export const figureVisibilitySchema = z.strictObject({ visible: z.boolean() });
+export type FigureVisibility = z.infer<typeof figureVisibilitySchema>;
+
 /** `PUT /api/avatar/:person`. */
 export const avatarRequestSchema = z.strictObject({ figure: idSchema });
 

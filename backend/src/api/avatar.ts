@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   avatarRequestSchema,
   avatarResponseSchema,
+  figureVisibilitySchema,
   guestFiguresResponseSchema,
 } from "@zappaloo/shared";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
@@ -80,6 +81,39 @@ const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (app, { avatar, profi
         .header("x-content-type-options", "nosniff")
         .header("cache-control", "private, max-age=31536000, immutable")
         .send(photo.bytes);
+    },
+  );
+
+  // The switch "Meine Figur in der Welt zeigen" (PRES-16): the account's own profile reads it; only an account with
+  // `admin` and `vip` sets it.
+  app.get(
+    "/api/profile/figure-visibility",
+    {
+      preHandler: requireUser,
+      schema: { querystring: noQuery, response: { 200: figureVisibilitySchema } },
+    },
+    (request) => ({ visible: avatar.figureVisible(signedIn(request).user.id) }),
+  );
+
+  app.put(
+    "/api/profile/figure-visibility",
+    {
+      preHandler: requireUser,
+      schema: {
+        querystring: noQuery,
+        body: figureVisibilitySchema,
+        response: { 200: figureVisibilitySchema, 403: errorBody },
+      },
+    },
+    async (request, reply) => {
+      const { user } = signedIn(request);
+      if (!user.roles.includes("admin") || !user.roles.includes("vip")) {
+        return await reply.status(403).send({
+          error: { code: "forbidden", message: 'The roles "admin" and "vip" are required.' },
+        });
+      }
+      avatar.setFigureVisible(user.id, request.body.visible);
+      return await reply.send({ visible: request.body.visible });
     },
   );
 

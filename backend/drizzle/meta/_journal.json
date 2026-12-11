@@ -393,6 +393,13 @@
       "when": 1797003853066,
       "tag": "0055_minigame_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1797014734936,
+      "tag": "0056_show_figure",
+      "breakpoints": true
     }
   ]
 }

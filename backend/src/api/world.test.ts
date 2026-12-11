@@ -883,7 +883,7 @@ describe("guest access to the world (MAP-19)", () => {
     expect((await ctx.app.inject({ url: "/api/world", headers: guest })).statusCode).toBe(200);
   });
 
-  it("[MAP-19] switched off, guests get 403 for the world, its files and the avatar routes; the world stays, and staff and admins still reach it", async () => {
+  it("[MAP-19][ROLE-08] switched off, guests get 403 for the world, its files and the avatar routes; the world stays, and staff and admins (an admin without vip too) still reach it", async () => {
     context = await createTestApp();
     const ctx = context;
     ctx.event.setSetting("platformOpen", true, "cli");

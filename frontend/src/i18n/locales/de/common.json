@@ -1199,7 +1199,6 @@
       "continue": "Weiter",
       "hello": {
         "title": "Sag hallo",
-        "skip": "Überspringen",
         "go": "Los geht's"
       }
     },
@@ -1220,6 +1219,7 @@
       "stuck": "Das Spiel lädt nicht.",
       "back": "Zurück"
     },
+    "info": "Info",
     "soundOn": "Ton einschalten",
     "soundOff": "Ton ausschalten",
     "defaultGreeting": "Hallo 🙂",
@@ -1256,7 +1256,10 @@
     "finish": "Fertig",
     "cardTitle": "Figur",
     "cardText": "Andere Gäste sehen deine Figur in der Erlebniswelt herumspazieren.",
-    "cardButton": "Avatar bearbeiten"
+    "cardButton": "Avatar bearbeiten",
+    "showFigure": "Meine Figur in der Welt zeigen",
+    "showFigureHint": "Aus: Andere Gäste sehen deine Figur nicht. Deine Begleitpersonen bleiben sichtbar, Sitzplan, Tischfinder und Gästeliste ändern sich nicht.",
+    "showFigureFailed": "Die Einstellung konnte nicht gespeichert werden."
   },
   "notFound": {
     "title": "Seite nicht gefunden",
@@ -1516,7 +1519,7 @@
     "attendanceOnce": "Kommst du?",
     "yes": "Ja",
     "no": "Nein",
-    "deadline": "Die Anmeldung ist bis am {{date}} möglich.",
+    "deadline": "Die Anmeldung ist bis am <b>{{date}}</b> möglich.",
     "adminMode": "Admin-Modus: Die Frist gilt hier nicht. Jede Änderung wird protokolliert.",
     "noProgramItems": "Es sind noch keine Programmpunkte festgelegt. Melde dich bei den Gastgebern.",
     "attending": "Dabei",
@@ -1541,10 +1544,8 @@
     "remarksGiven": "Anmerkungen angegeben",
     "songTitle": "Musik",
     "song": "Songwunsch (optional)",
-    "done": "Danke, {{name}}! Deine Antwort ist angekommen.",
-    "declined": "Schade, dass du nicht dabei sein kannst, {{name}}. Danke für deine Antwort!",
+    "done": "Danke, {{name}}! Wir haben deine Antwort erhalten.",
     "editUntil": "Änderbar bis {{date}}.",
-    "editUntilProfile": "Änderbar bis {{date}}, in deinem Profil.",
     "closed": "Die Frist ist vorbei. Für Änderungen melde dich bei den Gastgebern.",
     "change": "Ändern",
     "later": "Später",

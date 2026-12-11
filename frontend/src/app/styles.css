@@ -286,10 +286,17 @@ body {
   white-space: nowrap;
   pointer-events: auto;
 }
-/* The right side (GAME-14, GAME-48): the speaker button left of "Webseite", as before story 6.5d. */
+/* The right side (GAME-14, GAME-48, GAME-57; story 7.2g): a column, right-aligned. The top row is the Info button left of
+   "Webseite"; the speaker button is below "Webseite". */
 .game-bar .game-bar-end {
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   flex: 0 0 auto;
+  gap: 8px;
+}
+.game-bar .game-bar-row {
+  display: flex;
   gap: 8px;
 }
 /* The reminder on the title (RSVP-27, Q78, story 6.5l): the title of the website's header and of the game's bar with a red
@@ -374,7 +381,8 @@ body {
     animation: none;
   }
 }
-.game-bar .game-bar-sound {
+.game-bar .game-bar-sound,
+.game-bar .game-bar-info {
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;

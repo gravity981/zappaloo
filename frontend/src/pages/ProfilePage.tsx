@@ -10,6 +10,7 @@ import { useInstall } from "../app/install.ts";
 import { useWorldActive } from "../app/gameEntry.ts";
 import { useSession } from "../app/session.ts";
 import Achievements from "../profile/Achievements.tsx";
+import FigureVisibility from "../profile/FigureVisibility.tsx";
 import OwnFigure from "../profile/OwnFigure.tsx";
 import RsvpSection from "../profile/RsvpSection.tsx";
 import ProfileEditor from "../profile/ProfileEditor.tsx";
@@ -191,6 +192,7 @@ export default function ProfilePage() {
                 </Link>
               </div>
               <span className="hint">{t("avatar.cardText")}</span>
+              <FigureVisibility />
             </section>
           )}
           {user.roles.includes("vip") && <RsvpSection />}

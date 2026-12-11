@@ -164,9 +164,12 @@ describe("the RSVP wizard", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung. Die Anmeldung ist bis am 1. Mai 2027 möglich.",
+        "Bitte teile uns sobald wie möglich mit, ob du mit uns feiern kannst. Das hilft uns bei der Planung.",
+        { exact: false },
       ),
     ).toBeInTheDocument();
+    // The deadline date is bold (epic 7.2b).
+    expect(screen.getByText("1. Mai 2027").tagName).toBe("B");
     // No × in the header, and "Später" only in the footer of step 1 (Q86).
     expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Später" })).toBeInTheDocument();
@@ -196,7 +199,9 @@ describe("the RSVP wizard", () => {
     user.click(screen.getByRole("button", { name: "Antwort senden" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Danke, Erika! Deine Antwort ist angekommen." }),
+      await screen.findByRole("heading", {
+        name: "Danke, Erika! Wir haben deine Antwort erhalten.",
+      }),
     ).toBeInTheDocument();
     const put = calls.find((c) => c.method === "PUT");
     expect(put?.csrf).toBe("csrf-1");
@@ -219,7 +224,7 @@ describe("the RSVP wizard", () => {
     expect(screen.queryByRole("button", { name: "Später" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Schliessen" })).not.toBeInTheDocument();
-    expect(screen.getByText("Änderbar bis 1. Mai 2027, in deinem Profil.")).toBeInTheDocument();
+    expect(screen.getByText("Änderbar bis 1. Mai 2027.")).toBeInTheDocument();
   });
 
   it("[RSVP-03] without the meal program item there is no menu question, only allergies", async () => {
@@ -265,7 +270,7 @@ describe("the RSVP wizard", () => {
     user.click(screen.getByRole("button", { name: "Antwort senden" }));
     expect(
       await screen.findByRole("heading", {
-        name: "Schade, dass du nicht dabei sein kannst, Erika. Danke für deine Antwort!",
+        name: "Danke, Erika! Wir haben deine Antwort erhalten.",
       }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Allergien oder Unverträglichkeiten")).not.toBeInTheDocument();
@@ -2094,7 +2099,7 @@ describe("landing on the Anmeldung after redeeming (RSVP-24)", () => {
       user.click(await screen.findByRole("button", { name: `${programItem}: Nicht dabei` }));
     }
     user.click(screen.getByRole("button", { name: "Antwort senden" }));
-    await screen.findByRole("heading", { name: /Schade, dass du nicht dabei sein kannst/ });
+    await screen.findByRole("heading", { name: "Danke, Erika! Wir haben deine Antwort erhalten." });
     user.click(screen.getByRole("button", { name: "Fertig" }));
     expect(await screen.findByText("Willkommen!")).toBeInTheDocument();
   });

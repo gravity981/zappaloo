@@ -653,8 +653,8 @@ test('[GAME-11][GAME-13][GAME-12][GAME-14][RSVP-24][RSVP-27] after "Später" the
   await expect(guest).toHaveURL(/\/game$/);
   await guest.getByRole("group", { name: de.avatar.kind }).getByRole("button").first().click();
   await guest.getByRole("button", { name: de.game.first.continue }).click();
-  // The second step of the first entry is the profile ("Sag hallo"); it is skipped here.
-  await guest.getByRole("button", { name: de.game.first.hello.skip }).click();
+  // The second step of the first entry is the profile ("Sag hallo"); "Los geht's" leads on.
+  await guest.getByRole("button", { name: de.game.first.hello.go }).click();
 
   // The first entry has no RSVP step: the game opens without it, and the title in the bar opens it (RSVP-27).
   await expect(guest.getByTestId("game-boot")).toHaveCount(0);

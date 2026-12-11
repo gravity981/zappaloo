@@ -1,0 +1,1 @@
+ALTER TABLE `memberships` ADD `show_figure` integer DEFAULT true NOT NULL;

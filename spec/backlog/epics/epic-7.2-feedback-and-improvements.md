@@ -66,7 +66,7 @@ Mock screens: game (bar), profile (admin with `vip`), Erlebniswelt › Dialoge (
 - The achievements editor with the trigger "Gäste kennengelernt" and its number (decision 9).
 Requirements: none new.
 
-### Story 7.2b – Guest flow: "Ausloggen" as a link, RSVP texts, "Sag hallo" without "Überspringen"
+### Story 7.2b – Guest flow: "Ausloggen" as a link, RSVP texts, "Sag hallo" without "Überspringen" — Done (2026-12-11)
 
 Mock screens: invite (signed in), RSVP 1, RSVP summary, "Sag hallo".
 - "Ausloggen" on the invitation page looks like the link of the mock (a `button.link` style for the guest screens).
@@ -82,12 +82,13 @@ Re-verified: RSVP-24, GAME-13.
 Requirements: SEC-12.
 Re-verified: SEC-02, ACC-10.
 
-### Story 7.2d – Admins who are guests can hide their figure
+### Story 7.2d – Admins who are guests can hide their figure — Done (2026-12-11)
 
 Mock screens: profile.
 - The setting per account (migration), the switch in the profile for accounts with `admin` and `vip`, the figures of the world without a hidden admin (decision 5).
-Requirements: none yet (a new presence requirement, decision 5).
-Re-verified: PRES-01, PRES-04.
+Requirements: PRES-16.
+Re-verified: PRES-01, PRES-04, ROLE-08, MAP-19.
+- **Built** (2026-12-11): the setting is a column of the account's membership (migration `0056_show_figure`), read and set with `GET`/`PUT /api/profile/figure-visibility` (403 unless the account has `admin` and `vip`); not audited, like the guest's other own profile saves. The switch applies only while the account has both roles: a stored "off" is kept, but an account that loses `admin` appears again.
 
 ### Story 7.2e – The admin's own dialogue Kennung
 
@@ -104,12 +105,13 @@ Requirements: MAP-38, GAME-56.
 Re-verified: GAME-30, GAME-48, MAP-29.
 - **Built** (2026-12-11): a new finding code `loading_sound` (no MP3 or over 3 MB); a total over 15 MB stays `audio_file`. The sound goes to the master gain, not the map bus, so the fade of the map change leaves it alone; it plays only from the portal transition, never on the first entry. v4.2.0 (released after epic 7) does not have it either, so MAP-38 says "v4.2.0 and older". A note for the world project: `world/zappaloo-7.2f-loading-sound.md` (not in the repository).
 
-### Story 7.2g – Info button in the game bar
+### Story 7.2g – Info button in the game bar — Done (2026-12-11)
 
 Mock screens: game (bar).
 - Info left of "Webseite", the speaker below "Webseite"; Info, shown only with a welcome dialogue, opens it again (decision 8).
-Requirements: none yet (a new game requirement and a change of GAME-14, decision 8).
+Requirements: GAME-57 (GAME-14 changed).
 Re-verified: GAME-17, GAME-48.
+- **Built** (2026-12-11): the Info button opens the welcome dialogue in the dialogue box of the NPCs; it replaces an open NPC dialogue and does nothing while a page, a minigame or its confirmation is open. During the white screen of a portal it can be pressed: the dialogue shows above the white screen and the map change waits until it is closed. No e2e test: the e2e world has no welcome dialogue; Vitest covers it.
 
 ### Story 7.2h – Achievement: getting to know other guests
 

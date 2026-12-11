@@ -173,9 +173,6 @@ export default function GamePage() {
         <p className="hint">{t("profileCard.text")}</p>
         <ProfileEditor />
         <div className="rsvp-actions">
-          <button type="button" className="btn ghost" onClick={finishFirstEntry}>
-            {t("game.first.hello.skip")}
-          </button>
           <button type="button" className="btn" onClick={finishFirstEntry}>
             {t("game.first.hello.go")}
           </button>
@@ -205,6 +202,15 @@ export default function GamePage() {
         <GameBar
           sound={sound}
           onSound={toggleSound}
+          // The Info button opens the welcome dialogue again, whenever no page, minigame or confirmation is in front (GAME-57).
+          {...(welcome === null
+            ? {}
+            : {
+                onInfo: () => {
+                  if (overlay === undefined && minigame === undefined && confirm === undefined)
+                    setDialogue(welcome);
+                },
+              })}
           reminder={reminderShown(rsvpState)}
           onReminder={() => {
             openPage(RSVP_PAGE, t("nav.rsvp"));

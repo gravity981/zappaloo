@@ -465,7 +465,7 @@ describe("accompanying persons in the wizard", () => {
     user.click(screen.getByRole("button", { name: "Antwort senden" }));
     expect(
       await screen.findByRole("heading", {
-        name: /Schade, dass du nicht dabei sein kannst, Erika/,
+        name: "Danke, Erika! Wir haben deine Antwort erhalten.",
       }),
     ).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({

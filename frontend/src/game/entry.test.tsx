@@ -1,6 +1,6 @@
 // Entering the game (GAME-12 – GAME-14, GAME-17; UX mocks game, onboard-avatar, home). The Phaser canvas and the
 // avatar editor are replaced by stand-ins: they are tested elsewhere (end-to-end, avatar.test.tsx).
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
 import { hasVisitedWebsite, markWebsiteVisit } from "../app/gameEntry.ts";
@@ -284,10 +284,10 @@ describe("entering the game", () => {
       expect(await screen.findByRole("heading", { name: "Figur auswählen" })).toBeVisible();
       expect(screen.queryByTestId("game-canvas")).toBeNull();
       user.click(await screen.findByRole("button", { name: "Weiter" }));
-      // Then the guest says hello (profile photo, greeting, relation); skipping goes on.
+      // Then the guest says hello (profile photo, greeting, relation); "Los geht's" is the only way on (no skip, epic 7.2b).
       expect(await screen.findByRole("heading", { name: "Sag hallo" })).toBeVisible();
       expect(screen.queryByTestId("game-canvas")).toBeNull();
-      user.click(screen.getByRole("button", { name: "Überspringen" }));
+      user.click(screen.getByRole("button", { name: "Los geht's" }));
       expect(await screen.findByTestId("game-canvas")).toBeVisible();
       expect(screen.queryByRole("dialog")).toBeNull();
       cleanup();
@@ -366,7 +366,7 @@ describe("entering the game", () => {
     expect(within(bar).queryByRole("status")).toBeNull();
   });
 
-  it('[GAME-14][RSVP-27] while the RSVP is open the title has a red «!» and opens it in the overlay, whether or not the guest chose "Später"; the speaker button stays left of Webseite', async () => {
+  it('[GAME-14][RSVP-27] while the RSVP is open the title has a red «!» and opens it in the overlay, whether or not the guest chose "Später"; the speaker button stays below Webseite', async () => {
     for (const later of [false, true]) {
       setup({ chosen: true, answered: false, later });
       renderAt("/game");
@@ -374,14 +374,16 @@ describe("entering the game", () => {
       const title = await within(bar).findByRole("button", { name: "Anmeldung offen" });
       expect(title).toHaveClass("game-bar-name");
       expect(title).toHaveTextContent("!");
-      // The speaker button and Webseite are in the end column, the speaker button first, no further button.
+      // Webseite and the speaker button are in the end column, the speaker button below Webseite (story 7.2g), no Info without a welcome dialogue.
       expect(
         within(bar)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label")),
       ).toEqual(["Anmeldung offen", "Ton einschalten"]);
       const sound = within(bar).getByRole("button", { name: "Ton einschalten" });
-      expect(sound.nextElementSibling).toBe(within(bar).getByRole("link", { name: "Webseite" }));
+      expect(
+        within(bar).getByRole("link", { name: "Webseite" }).parentElement?.nextElementSibling,
+      ).toBe(sound);
       user.click(title);
       const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
       expect(rsvp).toBeVisible();
@@ -449,7 +451,7 @@ describe("entering the game", () => {
     });
     user.click(screen.getByRole("button", { name: "Weiter" }));
     await screen.findByRole("heading", { name: "Sag hallo" });
-    user.click(screen.getByRole("button", { name: "Überspringen" }));
+    user.click(screen.getByRole("button", { name: "Los geht's" }));
     await screen.findByTestId("game-canvas");
   };
 
@@ -490,6 +492,47 @@ describe("entering the game", () => {
     await throughFirstEntry();
     expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
     expect(screen.queryByRole("dialog", { name: "Anmeldung" })).toBeNull();
+  });
+
+  it("[GAME-57] with a welcome dialogue the bar has an Info button that opens it again, as often as wanted; without one there is none", async () => {
+    const backend = (welcomeDialogue: string | null) =>
+      fakeBackend({
+        "GET /api/session": () => signedIn,
+        "GET /api/world": () => ({ status: 200, body: { ...world, welcomeDialogue } }),
+        "GET /api/avatar": () => ({ status: 200, body: { persons: [person(true)] } }),
+        "GET /api/rsvp": () => ({ status: 200, body: rsvpState(true) }),
+        "GET /api/programme": () => ({ status: 200, body: programme }),
+        "GET /api/dialogues/willkommen": () => ({
+          status: 200,
+          body: { id: "willkommen", npcName: "Brautpaar", lines: ["Hallo!"], portrait: null },
+        }),
+      });
+    backend("willkommen");
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    await screen.findByTestId("game-canvas");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const info = within(bar).getByRole("button", { name: "Info" });
+    // Info is left of Webseite, the speaker button below it.
+    expect(info.compareDocumentPosition(within(bar).getByRole("link", { name: "Webseite" }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    for (let time = 0; time < 2; time++) {
+      user.click(info);
+      const dialogue = await screen.findByRole("dialog", { name: "Brautpaar" });
+      expect(dialogue).toBeVisible();
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+    }
+    cleanup();
+    backend(null);
+    renderAt("/game");
+    await screen.findByTestId("game-canvas");
+    expect(
+      within(await screen.findByRole("banner")).queryByRole("button", { name: "Info" }),
+    ).toBeNull();
   });
 
   it("[GAME-17] a guest who already has a figure enters without the welcome", async () => {

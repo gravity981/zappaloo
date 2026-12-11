@@ -84,6 +84,16 @@
   text-decoration: underline;
   cursor: pointer;
 }
+/* A link that is a button (the guest screens' "Ausloggen"): looks like the link beside it (`.guest a`). */
+.guest button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .admin-nav {
   display: flex;
   gap: 6px;

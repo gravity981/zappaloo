@@ -1,12 +1,13 @@
 // The avatar editor's API (AVA-01, AVA-02; sw-architecture.md 7.3): which figures a person may choose by the tiers
 // and the roles, the choice, the fallback, and the companions.
 import { afterEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { AvatarResponse, GuestFiguresResponse, Role } from "@zappaloo/shared";
 import {
   companionAttendance,
   companions,
+  membershipRoles,
   memberships,
   programItems,
   rsvpAttendance,
@@ -388,5 +389,145 @@ describe("the wandering guest figures (PRES-01, PRES-04, AVA-04)", () => {
       (await ctx.app.inject({ url: `/api/world/guests/u${String(carlId)}/photo`, headers: viewer }))
         .statusCode,
     ).toBe(404);
+  });
+});
+
+describe("an admin who is also a vip hides their figure (PRES-16, PRES-04)", () => {
+  const url = "/api/profile/figure-visibility";
+  const setVisible = (ctx: TestContext, headers: Headers, visible: boolean) =>
+    ctx.app.inject({ method: "PUT", url, headers, payload: { visible } });
+  const visibleOf = async (ctx: TestContext, headers: Headers) =>
+    (await ctx.app.inject({ url, headers })).json<{ visible: boolean }>().visible;
+  const guests = async (ctx: TestContext, headers: Headers) =>
+    (await ctx.app.inject({ url: "/api/world/guests", headers })).json<GuestFiguresResponse>();
+
+  /** A yes for one program item for the given user and companion. */
+  function attend(ctx: TestContext, userId: number, companionId: number) {
+    const { db } = ctx.database;
+    const item = db
+      .insert(programItems)
+      .values({ eventId: "event1", name: "Trauung", createdAt: new Date() })
+      .returning({ id: programItems.id })
+      .get().id;
+    db.insert(rsvpAttendance)
+      .values({ eventId: "event1", userId, programItemId: item, attending: true })
+      .run();
+    db.insert(companionAttendance)
+      .values({ eventId: "event1", companionId, programItemId: item, attending: true })
+      .run();
+  }
+
+  it("[PRES-16] the setting is on by default, stored for the account and read back", async () => {
+    const { ctx } = await setup();
+    const host = await userWith(ctx, "host", ["admin", "vip"]);
+    expect(await visibleOf(ctx, host)).toBe(true);
+    const off = await setVisible(ctx, host, false);
+    expect(off.statusCode).toBe(200);
+    expect(off.json()).toEqual({ visible: false });
+    expect(await visibleOf(ctx, host)).toBe(false);
+    expect((await setVisible(ctx, host, true)).statusCode).toBe(200);
+    expect(await visibleOf(ctx, host)).toBe(true);
+  });
+
+  it("[PRES-16] only an account with admin and vip may set it; others are refused with 403 and nothing changes", async () => {
+    const { ctx } = await setup();
+    const adminOnly = await userWith(ctx, "nurchef", ["admin"]);
+    const vipOnly = await userWith(ctx, "gast", ["vip"]);
+    for (const headers of [adminOnly, vipOnly]) {
+      const refused = await setVisible(ctx, headers, false);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json()).toMatchObject({ error: { code: "forbidden" } });
+      expect(await visibleOf(ctx, headers)).toBe(true);
+    }
+    expect(
+      (await ctx.app.inject({ method: "PUT", url, payload: { visible: false } })).statusCode,
+    ).toBe(401);
+  });
+
+  it("[PRES-16][PRES-01] a hidden admin who is a vip is not a figure for others, while their accompanying persons stay", async () => {
+    const { ctx } = await setup();
+    const host = await userWith(ctx, "host", ["admin", "vip"]);
+    const anna = await userWith(ctx, "anna", ["vip"]);
+    const hostId = await idOf(ctx, host);
+    await put(ctx, host, "me", "pastor");
+    await put(ctx, anna, "me", "kid");
+    const companion = ctx.database.db
+      .insert(companions)
+      .values({
+        eventId: "event1",
+        hostUserId: hostId,
+        name: "Mia",
+        status: "approved",
+        avatarFigure: "wedding-guest",
+        createdAt: new Date(),
+      })
+      .returning({ id: companions.id })
+      .get().id;
+    attend(ctx, hostId, companion);
+    attend(ctx, await idOf(ctx, anna), companion);
+    const names = async () => (await guests(ctx, anna)).guests.map((guest) => guest.name);
+    expect(await names()).toContain("host");
+    await setVisible(ctx, host, false);
+    expect(await names()).not.toContain("host");
+    expect(await names()).toContain("Mia");
+    await setVisible(ctx, host, true);
+    expect(await names()).toContain("host");
+  });
+
+  it("[PRES-16] the switch applies only while the account has both roles", async () => {
+    const { ctx } = await setup();
+    const host = await userWith(ctx, "host", ["admin", "vip"]);
+    const anna = await userWith(ctx, "anna", ["vip"]);
+    const hostId = await idOf(ctx, host);
+    await put(ctx, host, "me", "pastor");
+    attend(
+      ctx,
+      hostId,
+      ctx.database.db
+        .insert(companions)
+        .values({
+          eventId: "event1",
+          hostUserId: hostId,
+          name: "Mia",
+          status: "approved",
+          createdAt: new Date(),
+        })
+        .returning({ id: companions.id })
+        .get().id,
+    );
+    await setVisible(ctx, host, false);
+    ctx.database.db
+      .delete(membershipRoles)
+      .where(and(eq(membershipRoles.userId, hostId), eq(membershipRoles.role, "admin")))
+      .run();
+    expect((await guests(ctx, anna)).guests.map((guest) => guest.name)).toContain("host");
+  });
+
+  it("[PRES-16] the seating plan and the guest list still hold the hidden admin", async () => {
+    const { ctx, admin } = await setup();
+    const host = await userWith(ctx, "host", ["admin", "vip"]);
+    const hostId = await idOf(ctx, host);
+    attend(
+      ctx,
+      hostId,
+      ctx.database.db
+        .insert(companions)
+        .values({
+          eventId: "event1",
+          hostUserId: hostId,
+          name: "Mia",
+          status: "approved",
+          createdAt: new Date(),
+        })
+        .returning({ id: companions.id })
+        .get().id,
+    );
+    await setVisible(ctx, host, false);
+    const plan = (await ctx.app.inject({ url: "/api/admin/seating", headers: admin })).json<{
+      unassigned: { key: string }[];
+    }>();
+    expect(plan.unassigned.map((person) => person.key)).toContain(`u${String(hostId)}`);
+    const list = await ctx.app.inject({ url: "/api/admin/users", headers: admin });
+    expect(JSON.stringify(list.json())).toContain("host");
   });
 });

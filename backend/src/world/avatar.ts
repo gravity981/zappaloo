@@ -15,6 +15,7 @@ import type {
 import {
   companionAttendance,
   companions,
+  membershipRoles,
   memberships,
   rsvpAttendance,
   users,
@@ -105,6 +106,20 @@ export class AvatarService {
     );
   }
 
+  /** Whether the account has switched its own figure off and still has both roles that allow it (PRES-16). */
+  #hidden(userId: number): boolean {
+    if (this.figureVisible(userId)) return false;
+    const roles = this.#database.db
+      .select({ role: membershipRoles.role })
+      .from(membershipRoles)
+      .where(
+        and(eq(membershipRoles.eventId, this.#event.eventId), eq(membershipRoles.userId, userId)),
+      )
+      .all()
+      .map((row) => row.role);
+    return roles.includes("admin") && roles.includes("vip");
+  }
+
   /** The figure that applies: the chosen one if it is still allowed, otherwise the first allowed one. */
   #effective(chosen: string | null, allowed: WorldFigure[]): string | null {
     return allowed.find((figure) => figure.id === chosen)?.id ?? allowed[0]?.id ?? null;
@@ -153,7 +168,7 @@ export class AvatarService {
           .all()
           .map((row) => row.id),
       ),
-    ].filter((id) => id !== user.id);
+    ].filter((id) => id !== user.id && !this.#hidden(id));
     const guests: Omit<GuestFigure, "greeting" | "badge" | "line" | "photo">[] =
       userIds.length === 0
         ? []
@@ -206,6 +221,26 @@ export class AvatarService {
       }
     }
     return guests;
+  }
+
+  /** Whether the account's own figure is shown to others (PRES-16); true unless switched off. */
+  figureVisible(userId: number): boolean {
+    return (
+      this.#database.db
+        .select({ show: memberships.showFigure })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get()?.show ?? true
+    );
+  }
+
+  /** Stores the switch of the user's own figure (PRES-16); the caller checks that the user has `admin` and `vip`. */
+  setFigureVisible(userId: number, visible: boolean): void {
+    this.#database.db
+      .update(memberships)
+      .set({ showFigure: visible })
+      .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+      .run();
   }
 
   /** Stores the choice for the user (`me`) or one of their approved companions. */
