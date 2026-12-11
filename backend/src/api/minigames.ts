@@ -9,6 +9,8 @@ import {
   minigameAttemptSchema,
   minigameFinishSchema,
   minigamePlayListSchema,
+  minigameProgressRequestSchema,
+  minigameProgressSavedSchema,
   minigameResultRequestSchema,
   minigameSessionSchema,
   minigameStartRequestSchema,
@@ -167,6 +169,30 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
     },
   );
 
+  // The guest's saved progress of the game (4.5, MG-23): one value, replaced by every save.
+  app.put(
+    "/api/minigames/:id/progress",
+    {
+      ...play,
+      schema: {
+        querystring: noQuery,
+        params: guestParams,
+        body: minigameProgressRequestSchema,
+        response: { 200: minigameProgressSavedSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.saveProgress(signedIn(request).user, request.params.id, request.body.data),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
   // The admin's test play (MG-22): the same calls for any imported game, also an inactive one, in the mode `test`;
   // nothing is stored. The feature switch turns it off like the play (CFG-03).
   const testing = { preHandler: [requireRole("admin"), requireFeature(event, "minigames")] };
@@ -238,6 +264,27 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
             request.body,
           ),
         );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.put(
+    "/api/admin/minigames/:id/test/progress",
+    {
+      ...testing,
+      schema: {
+        querystring: noQuery,
+        params: testParams,
+        body: minigameProgressRequestSchema,
+        response: { 200: minigameProgressSavedSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(attempts.testSaveProgress(request.params.id, request.body.data));
       } catch (error) {
         const { status, body } = refused(error);
         return reply.status(status).send(body);

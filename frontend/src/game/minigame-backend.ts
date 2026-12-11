@@ -1,12 +1,13 @@
 // The platform behind the SDK host (sw-architecture.md 4.3, 4.4): the calls of a game become requests to the minigame
 // API, and the server's refusals become the errors the SDK knows (MG-03, MG-19). The same backend plays for a guest
-// and, with the admin's test routes, for the admin's test play (MG-22). Saved progress and leaderboards belong to
-// epic 7.1: until then the host answers them itself.
+// and, with the admin's test routes, for the admin's test play (MG-22). Saved progress goes to the server
+// (MG-23); the leaderboards follow in story 7.1b, until then the backend answers that there is none.
 import {
   MINIGAME_ERROR_CODES,
   MinigameError,
   minigameAttemptSchema,
   minigameFinishSchema,
+  minigameProgressSavedSchema,
   minigameSessionSchema,
 } from "@zappaloo/shared";
 import type {
@@ -90,8 +91,11 @@ export function serverMinigameBackend(options: {
       );
       return read(result, minigameFinishSchema);
     },
-    // Epic 7.1: the capabilities are off, so the game does not rely on either.
-    saveProgress: () => Promise.resolve({ saved: false }),
+    async saveProgress(data): Promise<{ saved: boolean }> {
+      const result = await apiRequest("PUT", `${base}/progress`, { body: { data }, csrfToken });
+      return read(result, minigameProgressSavedSchema);
+    },
+    // Story 7.1b: the capability `leaderboard` is off, so the game does not rely on it.
     getLeaderboard: () => Promise.resolve(null),
   };
 }

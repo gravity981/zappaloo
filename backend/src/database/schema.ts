@@ -1267,3 +1267,31 @@ export const minigameAttempts = sqliteTable(
     ofMembership(table),
   ],
 );
+
+/**
+ * The saved progress of the minigames (sw-architecture.md 4.5, MG-23): one value per guest and game, at most 64 KB of
+ * JSON, with the version of the game that saved it. As for the attempts, the game's id is no foreign key: progress
+ * stays, hidden, when a game is removed and is kept when a new version is imported. It belongs to the membership and
+ * goes with it (SEC-08).
+ */
+export const minigameProgress = sqliteTable(
+  "minigame_progress",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    minigameId: text("minigame_id").notNull(),
+    /** The game's value as JSON. */
+    data: text("data").notNull(),
+    /** The version of the game that saved it. */
+    version: text("version").notNull(),
+    savedAt: integer("saved_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.minigameId] }),
+    ofMembership(table),
+  ],
+);

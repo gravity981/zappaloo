@@ -1,10 +1,17 @@
 // The attempts at the minigames and their results (sw-architecture.md 4.4, MG-03, MG-05 – MG-08): the server issues
 // the attempt, measures its duration and accepts one result for an open attempt, after the checks of
 // `shared/src/minigame-sdk/rules.ts`, which the game preview's mock host applies too. A guest has at most one open
-// attempt per game and variant. Saved progress and leaderboards belong to epic 7.1; the capabilities answer `false`.
+// attempt per game and variant. Saved progress (4.5, MG-23) is one value per guest and game; leaderboards follow in
+// story 7.1b, until then the capability `leaderboard` answers `false`.
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { checkResult, checkVariant, variantIds } from "@zappaloo/shared";
+import {
+  MINIGAME_LIMITS,
+  checkResult,
+  checkVariant,
+  jsonBytes,
+  variantIds,
+} from "@zappaloo/shared";
 import type {
   MinigameManifest,
   MinigameStats,
@@ -16,7 +23,7 @@ import type {
   ZappalooVariantStats,
 } from "@zappaloo/shared";
 import type { Database } from "../database/database.ts";
-import { minigameAttempts } from "../database/schema.ts";
+import { minigameAttempts, minigameProgress } from "../database/schema.ts";
 import type { EventService } from "../event/service.ts";
 import type { ImportedMinigame } from "./service.ts";
 
@@ -45,6 +52,19 @@ function bestOf(rows: readonly AttemptRow[], manifest: MinigameManifest): number
   );
   if (scores.length === 0) return null;
   return manifest.scoring.ranking === "ascending" ? Math.min(...scores) : Math.max(...scores);
+}
+
+/** The progress a game sends, checked as the host checks it: JSON of at most 64 KB (4.5, MG-23). */
+function progressJson(data: unknown): string {
+  const bytes = jsonBytes(data);
+  if (bytes === null || bytes > MINIGAME_LIMITS.progressBytes) {
+    throw new MinigameApiError(
+      "invalid",
+      `the progress is not JSON or is larger than ${String(MINIGAME_LIMITS.progressBytes)} bytes`,
+    );
+  }
+  // `undefined` has no JSON form: it is saved as null.
+  return JSON.stringify(data ?? null);
 }
 
 const isBetter = (manifest: MinigameManifest, score: number, best: number | null): boolean =>
@@ -140,9 +160,45 @@ export class MinigameAttempts {
       player: { name: user.displayName },
       game: { id: manifest.id, version: manifest.version },
       stats,
-      progress: null,
-      capabilities: { progress: false, leaderboard: false },
+      progress: this.#progressOf(user.id, gameId),
+      capabilities: { progress: true, leaderboard: false },
     };
+  }
+
+  /** The guest's saved progress of a game with the version that saved it, or null (4.5). */
+  #progressOf(userId: number, minigameId: string): ZappalooSession["progress"] {
+    const row = this.#database.db
+      .select()
+      .from(minigameProgress)
+      .where(
+        and(
+          eq(minigameProgress.eventId, this.#event.eventId),
+          eq(minigameProgress.userId, userId),
+          eq(minigameProgress.minigameId, minigameId),
+        ),
+      )
+      .get();
+    return row === undefined
+      ? null
+      : { data: JSON.parse(row.data) as unknown, savedByVersion: row.version };
+  }
+
+  /**
+   * Replaces the guest's progress of an active game (4.5, MG-23), with the version of the game that saves it. A value
+   * that is not JSON or is larger than 64 KB is refused as `invalid`.
+   */
+  saveProgress(user: Pick<User, "id">, gameId: string, data: unknown): { saved: boolean } {
+    const { manifest } = this.#playable(gameId);
+    const values = { data: progressJson(data), version: manifest.version, savedAt: this.#now() };
+    this.#database.db
+      .insert(minigameProgress)
+      .values({ eventId: this.#event.eventId, userId: user.id, minigameId: gameId, ...values })
+      .onConflictDoUpdate({
+        target: [minigameProgress.eventId, minigameProgress.userId, minigameProgress.minigameId],
+        set: values,
+      })
+      .run();
+    return { saved: true };
   }
 
   /**
@@ -314,8 +370,8 @@ export class MinigameAttempts {
   }
 
   /**
-   * What the game gets at `init` in the admin's test play (MG-22, mode `test`): no statistics of earlier plays, every
-   * variant open, nothing stored. The answers are made up from the calls, with the same checks as in play.
+   * What the game gets at `init` in the admin's test play (MG-22, mode `test`): no statistics of earlier plays and no
+   * saved progress, every variant open, nothing stored. The answers are made up from the calls, with the same checks as in play.
    */
   testSession(user: Pick<User, "displayName">, gameId: string): ZappalooSession {
     const { manifest } = this.#imported(gameId);
@@ -332,9 +388,17 @@ export class MinigameAttempts {
         best: null,
         completed: false,
       })),
+      // The game takes the same path as in play, but a test keeps nothing: there is never progress to resume (MG-22).
       progress: null,
-      capabilities: { progress: false, leaderboard: false },
+      capabilities: { progress: true, leaderboard: false },
     };
+  }
+
+  /** The test play's `saveProgress` (MG-22): checked as in play and answered as saved, but not stored. */
+  testSaveProgress(gameId: string, data: unknown): { saved: boolean } {
+    this.#imported(gameId);
+    progressJson(data);
+    return { saved: true };
   }
 
   testStart(

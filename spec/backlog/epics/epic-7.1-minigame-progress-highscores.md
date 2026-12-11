@@ -19,9 +19,10 @@ Refined 2026-12-10; ready 2026-12-11 (epic 7 done, confirmed by the project owne
 
 ## Stories
 
-### Story 7.1a – Saved progress
+### Story 7.1a – Saved progress — Done (2026-12-11)
 
 - Storage of one progress value per guest and game (at most 64 KB of JSON, the version of the game that saved it), kept when a new version is imported and, hidden, when the game is removed; `saveProgress` stores it and `init` returns it; the capability `progress` is `true`. The mode `test` still stores nothing.
+- Decided 2026-12-11: in the mode `test` the capability `progress` is `true` as in play; `saveProgress` is checked and answered as saved without storing, and `init` returns no progress (sw-architecture.md 4.3, "Modes").
 - Progress is personal data: the shutdown deletes it with the minigame results (SEC-08).
 Requirements: MG-23.
 

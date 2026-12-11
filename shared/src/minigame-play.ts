@@ -61,3 +61,7 @@ export const minigameFinishSchema = z.object({
   newBest: z.boolean(),
   completed: z.boolean(),
 });
+
+/** `PUT /api/minigames/:id/progress`: replaces the guest's saved progress of the game (4.5, MG-23). */
+export const minigameProgressRequestSchema = z.strictObject({ data: z.unknown() });
+export const minigameProgressSavedSchema = z.object({ saved: z.boolean() });

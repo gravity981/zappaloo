@@ -7,7 +7,7 @@ import type {
   ZappalooSession,
 } from "@zappaloo/shared";
 import { buildMinigameArchive, buildTestMinigame, withManifest } from "../minigame/build.ts";
-import { minigameAttempts } from "../database/schema.ts";
+import { minigameAttempts, minigameProgress } from "../database/schema.ts";
 import { createTestApp, signIn } from "../test-support.ts";
 import { buildTestWorld } from "../world/build.ts";
 import type { TestContext } from "../test-support.ts";
@@ -311,8 +311,106 @@ describe("what the game is told (MG-02)", () => {
         },
       ],
       progress: null,
-      capabilities: { progress: false, leaderboard: false },
+      capabilities: { progress: true, leaderboard: false },
     });
+  });
+});
+
+describe("saved progress (MG-23)", () => {
+  const save = (ctx: Ctx, headers: Headers, id: string, data: unknown) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: `/api/minigames/${id}/progress`,
+      headers,
+      payload: { data },
+    });
+  const replace = (ctx: Ctx, admin: Headers, version: string) =>
+    ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/minigames",
+      headers: { ...admin, "content-type": "application/vnd.zappaloo.minigame" },
+      payload: buildMinigameArchive(withManifest((manifest) => ({ ...manifest, version }))),
+    });
+
+  it("[MG-23] a game saves one progress value per guest, init returns it with the version that saved it, and a new save replaces it", async () => {
+    const { ctx, id, anna, ben } = await setup();
+    expect((await session(ctx, anna, id)).progress).toBeNull();
+    const saved = await save(ctx, anna, id, { stage: 2, pieces: [1, 2, 3] });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toEqual({ saved: true });
+    expect((await session(ctx, anna, id)).progress).toEqual({
+      data: { stage: 2, pieces: [1, 2, 3] },
+      savedByVersion: "1.0.0",
+    });
+    await save(ctx, anna, id, { stage: 3 });
+    expect((await session(ctx, anna, id)).progress?.data).toEqual({ stage: 3 });
+    // Another guest has their own progress, and progress is no result: the statistics stay empty.
+    expect((await session(ctx, ben, id)).progress).toBeNull();
+    expect((await statsOf(ctx, anna, id, "leicht"))?.attempts).toBe(0);
+  });
+
+  it("[MG-23] at most 64 KB of JSON is saved; more is refused as invalid and the progress before stays", async () => {
+    const { ctx, id, anna } = await setup();
+    await save(ctx, anna, id, "first");
+    // The JSON of a string of n characters has n + 2 bytes with its quotes.
+    const fits = "a".repeat(64 * 1024 - 2);
+    expect((await save(ctx, anna, id, fits)).statusCode).toBe(200);
+    const larger = await save(ctx, anna, id, `${fits}a`);
+    expect(larger.statusCode).toBe(422);
+    expect(larger.json()).toMatchObject({ error: { code: "invalid" } });
+    expect((await session(ctx, anna, id)).progress?.data).toBe(fits);
+  });
+
+  it("[MG-23][MG-17][MG-21] progress is kept when a new version is imported and, hidden, when the game is removed; an inactive game saves nothing", async () => {
+    const { ctx, admin, id, anna } = await setup();
+    await save(ctx, anna, id, { stage: 4 });
+    expect((await replace(ctx, admin, "1.1.0")).statusCode).toBe(200);
+    // The game decides what to do with what an older version saved.
+    expect((await session(ctx, anna, id)).progress).toEqual({
+      data: { stage: 4 },
+      savedByVersion: "1.0.0",
+    });
+    await save(ctx, anna, id, { stage: 5 });
+    expect((await session(ctx, anna, id)).progress?.savedByVersion).toBe("1.1.0");
+
+    const removed = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/admin/minigames/${id}`,
+      headers: admin,
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((await save(ctx, anna, id, { stage: 6 })).statusCode).toBe(404);
+    expect((await replace(ctx, admin, "1.2.0")).statusCode).toBe(200);
+    await ctx.app.inject({
+      method: "PUT",
+      url: `/api/admin/minigames/${id}/active`,
+      headers: admin,
+      payload: { active: true },
+    });
+    expect((await session(ctx, anna, id)).progress).toEqual({
+      data: { stage: 5 },
+      savedByVersion: "1.1.0",
+    });
+
+    await ctx.app.inject({
+      method: "PUT",
+      url: `/api/admin/minigames/${id}/active`,
+      headers: admin,
+      payload: { active: false },
+    });
+    const inactive = await save(ctx, anna, id, { stage: 7 });
+    expect(inactive.statusCode).toBe(404);
+    expect(inactive.json()).toMatchObject({ error: { code: "unavailable" } });
+  });
+
+  it("[MG-23][SEC-08] progress belongs to the membership and is deleted with it", async () => {
+    const { ctx, id, anna } = await setup();
+    await save(ctx, anna, id, { stage: 1 });
+    expect(ctx.database.db.select().from(minigameProgress).all()).toHaveLength(1);
+    ctx.database.sqlite.exec(
+      "DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE username = 'anna')",
+    );
+    expect(ctx.database.db.select().from(minigameProgress).all()).toEqual([]);
   });
 });
 
@@ -486,6 +584,20 @@ describe("the admin's test play (MG-22)", () => {
       score: 5,
     });
     expect(other.statusCode).toBe(409);
+
+    // Progress takes the same path as in play: checked and answered as saved, but kept nowhere (MG-23).
+    expect(opened.capabilities).toEqual({ progress: true, leaderboard: false });
+    const saveTest = (data: unknown) =>
+      ctx.app.inject({
+        method: "PUT",
+        url: `/api/admin/minigames/${id}/test/progress`,
+        headers: admin,
+        payload: { data },
+      });
+    expect((await saveTest({ stage: 2 })).json()).toEqual({ saved: true });
+    expect((await saveTest("a".repeat(64 * 1024))).statusCode).toBe(422);
+    expect(bodyOf<ZappalooSession>(await testCall(ctx, admin, id, "session")).progress).toBeNull();
+    expect(ctx.database.db.select().from(minigameProgress).all()).toEqual([]);
 
     // Nothing was stored, and the statistics of the list stay empty.
     expect(ctx.database.db.select().from(minigameAttempts).all()).toEqual([]);

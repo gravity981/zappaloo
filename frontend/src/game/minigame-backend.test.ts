@@ -51,3 +51,30 @@ describe("the server's refusals for the game (MG-19)", () => {
     expect(await codeOf(backend().init())).toBe("offline");
   });
 });
+
+describe("saved progress (MG-23)", () => {
+  it("[MG-23] saveProgress replaces the progress on the server, in play and in the admin's test play", async () => {
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? "GET", body: JSON.parse(init.body as string) });
+      return Promise.resolve(
+        new Response(JSON.stringify({ saved: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+    expect(await backend().saveProgress({ stage: 3 })).toEqual({ saved: true });
+    const test = serverMinigameBackend({ base: minigameApiBase("puzzle", "test"), csrfToken: "t" });
+    expect(await test.saveProgress([1, 2])).toEqual({ saved: true });
+    expect(calls).toEqual([
+      { url: "/api/minigames/puzzle/progress", method: "PUT", body: { data: { stage: 3 } } },
+      { url: "/api/admin/minigames/puzzle/test/progress", method: "PUT", body: { data: [1, 2] } },
+    ]);
+  });
+
+  it("[MG-23] a refused save reaches the game with the server's code", async () => {
+    serverAnswers(422, "invalid");
+    expect(await codeOf(backend().saveProgress("x"))).toBe("invalid");
+  });
+});
