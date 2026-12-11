@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| refined | Opening | 7 | `feature/epic-7.1-minigame-progress-highscores` |
+| ready | Opening | 7 | `feature/epic-7.1-minigame-progress-highscores` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -13,7 +13,7 @@ Added 2026-12-10 at the project owner's request, in the refinement of epic 7: th
 **Before the epic starts:**
 - Epic 7 is done. Nothing else: the results stored since epic 7 count for the leaderboards and the achievement.
 
-Refined 2026-12-10; waits for epic 7.
+Refined 2026-12-10; ready 2026-12-11 (epic 7 done, confirmed by the project owner).
 
 **Decisions** (2026-12-10, with the project owner): see the decisions of epic 7 (4, 5, 7, 10, 14, 18, 19, 20) and sw-architecture.md 4.1 ("Variants"), 4.5, 4.6 and 3.9.
 
