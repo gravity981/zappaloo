@@ -50,6 +50,7 @@ Added 2026-12-11 at the project owner's request. The epic collects the project o
     - **B: a minimum time of 3 seconds.** An open bubble stays open at least 3 seconds, also when the player walks on or a nearer guest passes.
     - Considered and rejected: a 10-second pause before a guest whose bubble closed can get it again (A's margin already prevents the jumping, and a player who steps back to the guest would see no bubble), all guests near the player stop (a ring of still figures), guests keep a distance from the player (changes the wander paths, costs a check per figure).
     GAME-37 and PRES-10 change.
+    Corrected 2026-12-11 (the project owner, story 7.2i): "the close range (2.25 tiles)" is the range of a greeting of an object or NPC; a guest's bubble opens within 0.8 tiles and closes beyond 1.1, and keeps the 1.1 tiles.
 
 ## Stories
 
