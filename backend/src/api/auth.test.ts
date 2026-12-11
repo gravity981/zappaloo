@@ -243,6 +243,54 @@ describe("rate limiting", () => {
     for (let i = 0; i < 4; i++) expect((await attempt("wrong-password")).statusCode).toBe(401);
   });
 
+  it("[SEC-12][ACC-10] a password set with the admin's reset link lifts the account's login lockout", async () => {
+    const ctx = await setup();
+    const anna = await makeUser(ctx, "anna");
+    await makeUser(ctx, "root", ["admin"]);
+    const root = await login(ctx, "root");
+    const attempt = (password: string) =>
+      ctx.app.inject({
+        method: "POST",
+        url: "/api/session",
+        payload: { username: "anna", password },
+      });
+    for (let i = 0; i < 5; i++) expect((await attempt("wrong-password")).statusCode).toBe(401);
+    expect((await attempt(PASSWORD)).statusCode).toBe(429);
+
+    const issued = await ctx.app.inject({
+      method: "POST",
+      url: `/api/admin/users/${String(anna.id)}/reset-link`,
+      headers: asUser(root, true),
+    });
+    expect(issued.statusCode).toBe(201);
+    const token = issued.json<{ resetUrl: string }>().resetUrl.split("/").pop();
+    const set = await ctx.app.inject({
+      method: "POST",
+      url: "/api/password/set",
+      payload: { token, newPassword: "a-brand-new-password" },
+    });
+    expect(set.statusCode).toBe(204);
+    expect((await attempt("a-brand-new-password")).statusCode).toBe(200);
+  });
+
+  it("[SEC-12] setting a password does not lift the lockout of the client address", async () => {
+    const ctx = await setup();
+    const anna = await makeUser(ctx, "anna");
+    const attempt = (username: string, password: string) =>
+      ctx.app.inject({ method: "POST", url: "/api/session", payload: { username, password } });
+    for (let i = 0; i < 20; i++) {
+      expect((await attempt(`user${String(i)}`, "wrong-password")).statusCode).toBe(401);
+    }
+    const link = ctx.auth.accounts.createLink(anna.id, "reset", "cli");
+    const set = await ctx.app.inject({
+      method: "POST",
+      url: "/api/password/set",
+      payload: { token: link.token, newPassword: "a-brand-new-password" },
+    });
+    expect(set.statusCode).toBe(204);
+    expect((await attempt("anna", "a-brand-new-password")).statusCode).toBe(429);
+  });
+
   it("[SEC-02] limits login attempts per client address", async () => {
     const ctx = await setup();
     const attempt = (username: string) =>

@@ -366,6 +366,8 @@ export type WorldFlyer = z.infer<typeof worldFlyerSchema>;
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";
 export const WORLD_LOADING_FRAMES_DIR = "loading/frames/";
 export const WORLD_LOADING_STILL = "loading/still.png";
+/** The optional sound of the loading screen (MAP-38, GAME-56): an MP3, counted in the total of the sound of MAP-27. */
+export const WORLD_LOADING_SOUND = "loading/sound.mp3";
 
 /** The folder of the sound files of format version 3 (14.4, MAP-27): MP3s, no sub-folders. */
 export const WORLD_AUDIO_DIR = "audio/";
@@ -401,7 +403,8 @@ export type WorldLoadingAnimation = z.infer<typeof worldLoadingAnimationSchema>;
 export function loadingSummary(
   animation: string | undefined,
   still: boolean,
-): { frames: { file: string; duration: number }[]; still: boolean } {
+  sound = false,
+): { frames: { file: string; duration: number }[]; still: boolean; sound: boolean } {
   let frames: { file: string; duration: number }[] = [];
   if (animation !== undefined) {
     try {
@@ -416,7 +419,7 @@ export function loadingSummary(
       // No animation.
     }
   }
-  return { frames, still };
+  return { frames, still, sound };
 }
 
 /**
@@ -928,8 +931,10 @@ export const publicWorldSchema = z.object({
     .object({
       frames: z.array(z.object({ file: z.string(), duration: z.number() })),
       still: z.boolean(),
+      /** Whether the package has `loading/sound.mp3` (MAP-38, GAME-56). */
+      sound: z.boolean().default(false),
     })
-    .default({ frames: [], still: false }),
+    .default({ frames: [], still: false, sound: false }),
   /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
   collected: z.array(worldCollectedSchema).default([]),
   /**

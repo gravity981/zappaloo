@@ -51,6 +51,7 @@ declare global {
                 sounds: { name: string; gain: number; playing: boolean }[];
                 loaded: string[];
                 pickups: number;
+                loadingSounds: number;
                 flyer: { gain: number; playing: boolean };
               };
               drawOrder: {

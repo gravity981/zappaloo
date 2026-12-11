@@ -36,6 +36,7 @@ import {
   WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
+  WORLD_LOADING_SOUND,
   WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
@@ -202,7 +203,7 @@ export interface StoredWorld {
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json|mp3)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
+  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json|mp3)|loading\\/(?:animation\\.json|still\\.png|sound\\.mp3|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -426,6 +427,7 @@ export class WorldService {
     return loadingSummary(
       existsSync(file) ? readFileSync(file, "utf8") : undefined,
       existsSync(join(folder, WORLD_LOADING_STILL)),
+      existsSync(join(folder, WORLD_LOADING_SOUND)),
     );
   }
 

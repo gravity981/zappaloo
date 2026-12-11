@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| open | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
+| in progress | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -25,8 +25,10 @@ Added 2026-12-11 at the project owner's request. The epic collects the project o
 
 **Before the epic starts:**
 - The project owner answers the open questions. Done 2026-12-11 (decisions 1 – 10).
-- The project owner confirms the stories. Not yet.
-- Epic 7.1 is done. Not yet.
+- The project owner confirms the stories. Done 2026-12-11.
+- Epic 7.1 is done. Done (v4.2.0).
+
+**How the epic is built** (2026-12-11, the project owner): the stories run in parallel waves (1: 7.2a, 7.2c, 7.2f, 7.2i; 2: 7.2b, 7.2d, 7.2g; 3: 7.2e; then 7.2h), one commit per wave. The new requirement IDs are written into the spec before each wave.
 
 **Answers to the project owner's questions** (2026-12-11, read in the code):
 - *Does "Überspringen" do the same as "Los geht's"?* Yes, exactly (see above). Story 7.2b removes "Überspringen".
@@ -53,7 +55,7 @@ Added 2026-12-11 at the project owner's request. The epic collects the project o
 
 The order is proposed; 7.2a comes first because the stories with a "Mock" line follow it.
 
-### Story 7.2a – UX mocks: game bar with Info, figure switch, dialogue Kennung, RSVP summary
+### Story 7.2a – UX mocks: game bar with Info, figure switch, dialogue Kennung, RSVP summary — Done (2026-12-11)
 
 Mock screens: game (bar), profile (admin with `vip`), Erlebniswelt › Dialoge (editor), RSVP 1 and summary, "Sag hallo".
 - The game bar with the Info button left of "Webseite" and the speaker button below it (decision 8).
@@ -73,10 +75,10 @@ Mock screens: invite (signed in), RSVP 1, RSVP summary, "Sag hallo".
 Requirements: none new.
 Re-verified: RSVP-24, GAME-13.
 
-### Story 7.2c – A new password lifts the login lockout
+### Story 7.2c – A new password lifts the login lockout — Done (2026-12-11)
 
 - Setting a password with a one-time link clears the account's login lockout (decision 3); a backend test: five failed logins, an admin reset link, the new password, a successful login at once.
-Requirements: none yet (a new security requirement, decision 3; its ID is set when it is written into the spec).
+Requirements: SEC-12.
 Re-verified: SEC-02, ACC-10.
 
 ### Story 7.2d – Admins who are guests can hide their figure
@@ -93,12 +95,13 @@ Mock screens: Erlebniswelt › Dialoge.
 Requirements: none yet (a new content requirement and a change of CNT-09, decision 6).
 Re-verified: MAP-08, QST-04.
 
-### Story 7.2f – A sound for the portal's loading screen
+### Story 7.2f – A sound for the portal's loading screen — Done (2026-12-11)
 
 - World format 4 takes the optional `loading/sound.mp3` (decision 7): format definition, validator, `npm run schemas`, the format document, the test world, the game preview.
 - The game plays it once when the white screen of a portal appears, with sound on.
-Requirements: none yet (a new format requirement and a new game requirement, decision 7).
+Requirements: MAP-38, GAME-56.
 Re-verified: GAME-30, GAME-48, MAP-29.
+- **Built** (2026-12-11): a new finding code `loading_sound` (no MP3 or over 3 MB); a total over 15 MB stays `audio_file`. The sound goes to the master gain, not the map bus, so the fade of the map change leaves it alone; it plays only from the portal transition, never on the first entry. v4.2.0 (released after epic 7) does not have it either, so MAP-38 says "v4.2.0 and older". A note for the world project: `world/zappaloo-7.2f-loading-sound.md` (not in the repository).
 
 ### Story 7.2g – Info button in the game bar
 
@@ -114,7 +117,7 @@ Mock screens: Erfolge (editor).
 Requirements: none yet (a new achievement requirement, decision 9).
 Re-verified: ACH-02, ACH-04, ACH-06.
 
-### Story 7.2i – Calmer speech bubbles among many guest figures
+### Story 7.2i – Calmer speech bubbles among many guest figures — Done (2026-12-11)
 
 - The bubble stays with its figure (A) and stays open at least 3 seconds (B) (decision 10); engine tests with several figures walking towards a standing player.
 Requirements: none new (GAME-37 and PRES-10 change, decision 10).

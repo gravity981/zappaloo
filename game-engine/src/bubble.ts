@@ -112,11 +112,51 @@ export interface BubbleCandidate {
   distance: number;
 }
 
+/** An open bubble stays open at least this long, in milliseconds, whatever else happens (GAME-37, decision 10 of epic 7.2). */
+export const BUBBLE_MIN_OPEN_MS = 3000;
+/** While the player walks, the bubble moves to another figure only when that one is nearer by this many tile widths. */
+export const BUBBLE_SWITCH_MARGIN_TILES = 0.5;
+
+/** What is known of the open bubble: its figure and when it opened (milliseconds, the clock of `now`). */
+export interface OpenBubble {
+  id: string;
+  openedAt: number;
+}
+
+export interface BubbleChoice {
+  /** The open bubble of the last frame, if any. */
+  current?: OpenBubble | undefined;
+  now: number;
+  /** Whether the player walks this frame. */
+  moving: boolean;
+  /** The margin in map pixels (half a tile width) by which another figure must be nearer to take the bubble while walking. */
+  margin: number;
+}
+
 /**
- * The bubble to show (GAME-37, decision 4 of epic 6.1): exactly one at a time, the nearest figure's of all those whose
- * range the player is in. The input order does not matter. No candidate: none.
+ * The bubble to show (GAME-37, decisions 4 of epic 6.1 and 10 of epic 7.2): exactly one at a time. `candidates` are the
+ * figures whose range the player is in; the input order does not matter. An open bubble stays with its figure while
+ * the player stands still (until the figure leaves `candidates`, i.e. is beyond its close range), and while the player
+ * walks it moves only to a figure nearer by `margin`. It stays open at least `BUBBLE_MIN_OPEN_MS`, even when its figure
+ * is no candidate any more; the caller then still has to place it. Otherwise the nearest candidate's. None: no bubble.
  */
-export function chooseBubbles(candidates: readonly BubbleCandidate[]): string[] {
-  const [first] = [...candidates].sort((a, b) => a.distance - b.distance);
-  return first === undefined ? [] : [first.id];
+export function chooseBubbles(
+  candidates: readonly BubbleCandidate[],
+  choice?: BubbleChoice,
+): string[] {
+  let nearest: BubbleCandidate | undefined;
+  for (const candidate of candidates) {
+    if (nearest === undefined || candidate.distance < nearest.distance) nearest = candidate;
+  }
+  const current = choice?.current;
+  if (choice === undefined || current === undefined) {
+    return nearest === undefined ? [] : [nearest.id];
+  }
+  if (choice.now - current.openedAt < BUBBLE_MIN_OPEN_MS) return [current.id];
+  const own = candidates.find((candidate) => candidate.id === current.id);
+  if (own === undefined || nearest === undefined) return nearest === undefined ? [] : [nearest.id];
+  if (nearest.id !== own.id && choice.moving && nearest.distance <= own.distance - choice.margin) {
+    return [nearest.id];
+  }
+  return [own.id];
 }

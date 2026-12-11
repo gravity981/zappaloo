@@ -2607,6 +2607,39 @@ describe("format version 3: the loading animation (MAP-29, GAME-50)", () => {
     expectAccepted({ ...world(), [STILL]: encodePng(300, 300, [1, 2, 3]) });
   });
 
+  it("[MAP-38] loading/sound.mp3 is optional: the test world has it, an MP3 is accepted, a non-MP3 and a file over 3 MB are refused", () => {
+    const SOUND = "loading/sound.mp3";
+    expect(world()[SOUND]).toBeDefined();
+    expectAccepted(without(world(), SOUND));
+    expectAccepted(world());
+    expectAccepted({ ...world(), [SOUND]: silentMp3(180) });
+    expectRefused(
+      { ...world(), [SOUND]: Buffer.from("OggS\u0000\u0002not an mp3") },
+      "loading_sound",
+    );
+    const big = silentMp3(200);
+    expect(big.length).toBeGreaterThan(3 * 1024 * 1024);
+    expectRefused({ ...world(), [SOUND]: big }, "loading_sound");
+  });
+
+  it("[MAP-38][MAP-27] the loading sound counts towards the 15 MB of sound", () => {
+    const filled = without(world(), "loading/sound.mp3");
+    for (let index = 0; index < 8; index++)
+      filled[`audio/extra-${String(index)}.mp3`] = silentMp3(110);
+    expectAccepted(filled);
+    const findings = expectRefused(
+      { ...filled, "loading/sound.mp3": silentMp3(110) },
+      "audio_file",
+    );
+    expect(findings.some((finding) => finding.file === "audio/")).toBe(true);
+  });
+
+  it("[MAP-38] a different sound file in loading/ is still an error", () => {
+    expectRefused({ ...world(), "loading/sound.ogg": Buffer.from("OggS") }, "file_not_in_layout");
+    expectRefused({ ...world(), "loading/other.mp3": silentMp3(1) }, "file_not_in_layout");
+    expectRefused({ ...world(), "loading/frames/sound.mp3": silentMp3(1) }, "file_not_in_layout");
+  });
+
   it("[MAP-29] a still image without animation.json, and a frame it does not name, are warnings; every other file in loading/ is refused", () => {
     const onlyStill = without(
       without(without(world(), ANIMATION), FRAME),

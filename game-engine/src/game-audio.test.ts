@@ -287,6 +287,63 @@ describe("the game's sound", () => {
     expect(source?.loop).toBe(false);
   });
 
+  it("[GAME-56] the loading sound plays once per call at the white screen, only with sound on and its file loaded; without one nothing plays", async () => {
+    const { GameAudio, unlockGameSound } = await load();
+    const urls = new Map([...URLS, ["loading/sound.mp3", "/a/loading/sound.mp3"]]);
+    const audio = new GameAudio(urls);
+    audio.setLoadingSound("loading/sound.mp3");
+    audio.enter("garten", [], undefined, TILE);
+    // Sound off: nothing plays and nothing is fetched.
+    audio.playLoadingSound();
+    expect(audio.state.loadingSounds).toBe(0);
+    expect(fetched).toEqual([]);
+    unlockGameSound();
+    audio.setOn(true);
+    // The file is not decoded yet: nothing plays.
+    audio.playLoadingSound();
+    expect(audio.state.loadingSounds).toBe(0);
+    await settle();
+    expect(fetched).toEqual(["/a/loading/sound.mp3"]);
+    audio.playLoadingSound();
+    expect(audio.state.loadingSounds).toBe(1);
+    const source = sources.find((item) => item.buffer?.file === "sound.mp3");
+    expect(source?.loop).toBe(false);
+    // Sound off again: it does not play.
+    audio.setOn(false);
+    audio.playLoadingSound();
+    expect(audio.state.loadingSounds).toBe(1);
+    // A world without a loading sound plays nothing.
+    const without = new GameAudio(URLS);
+    without.setOn(true);
+    await settle();
+    without.playLoadingSound();
+    expect(without.state.loadingSounds).toBe(0);
+  });
+
+  it("[GAME-56] the loading sound is no sound of the map: the fade of a change of map does not stop it, and a new map keeps its file", async () => {
+    const { GameAudio, MAP_FADE_S, unlockGameSound } = await load();
+    vi.useFakeTimers();
+    const urls = new Map([...URLS, ["loading/sound.mp3", "/a/loading/sound.mp3"]]);
+    const audio = new GameAudio(urls);
+    audio.setLoadingSound("loading/sound.mp3");
+    audio.enter("garten", [BRUNNEN], undefined, TILE);
+    unlockGameSound();
+    audio.setOn(true);
+    await settle();
+    audio.update({ x: 0, y: 0 });
+    audio.leave(undefined);
+    audio.playLoadingSound();
+    const source = sources.find((item) => item.buffer?.file === "sound.mp3");
+    expect(source?.started).toBe(true);
+    vi.advanceTimersByTime(MAP_FADE_S * 1000);
+    // The map's sounds stopped; the loading sound was not cut off.
+    expect(sources.find((item) => item.buffer?.file === "brunnen.mp3")?.stopped).toBe(true);
+    expect(source?.stopped).toBe(false);
+    audio.enter("saal", [], undefined, TILE);
+    await settle();
+    expect(audio.state.loaded).toContain("loading/sound.mp3");
+  });
+
   it("[GAME-48][GAME-30] the music that plays on dips to a tenth while a portal is taken and comes back at the entry", async () => {
     const { GameAudio, MUSIC_DIP, unlockGameSound } = await load();
     const audio = new GameAudio(URLS);

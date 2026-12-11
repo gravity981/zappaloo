@@ -280,7 +280,7 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     expect(sound.headers["content-type"]).toBe("audio/mpeg");
   });
 
-  it("[MAP-29] the loading animation of the world is served as PNG frames and named in the public world", async () => {
+  it("[MAP-29][MAP-38] the loading animation of the world is served as PNG frames and named in the public world", async () => {
     context = await createTestApp();
     const ctx = context;
     ctx.event.setSetting("platformOpen", true, "cli");
@@ -296,7 +296,13 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
         { file: "loading/frames/frame-2.png", duration: 300 },
       ],
       still: true,
+      sound: true,
     });
+    const sound = await ctx.app.inject({
+      url: `/api/world/${id}/loading/sound.mp3`,
+      headers: player,
+    });
+    expect(sound.statusCode).toBe(200);
     const frame = await ctx.app.inject({
       url: `/api/world/${id}/loading/frames/frame-1.png`,
       headers: player,
@@ -355,7 +361,11 @@ describe("the world of the event (MAP-04, MAP-05, MAP-06, MAP-08, MAP-09, MAP-10
     await upload(ctx, admin, buildArchive(files));
     const player = await signIn(ctx, "gast", ["vip"]);
     const world = await ctx.app.inject({ url: "/api/world", headers: player });
-    expect(world.json<PublicWorld>().loading).toEqual({ frames: [], still: false });
+    expect(world.json<PublicWorld>().loading).toEqual({
+      frames: [],
+      still: false,
+      sound: false,
+    });
   });
 
   it("[MAP-10] nothing else of a world is served: the door folder, the manifest, other import ids", async () => {

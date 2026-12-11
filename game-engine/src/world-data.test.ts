@@ -309,7 +309,7 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     expect(world.showIndicator).toEqual(new Map([["courtyard/altar", false]]));
   });
 
-  it("[GAME-50] names the URLs of the loading animation and its still image, as far as the world has them", () => {
+  it("[GAME-50][GAME-56] names the URLs of the loading animation and its still image, as far as the world has them", () => {
     const base = {
       version: "import-1",
       name: "Test world",
@@ -319,13 +319,22 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
       maps: [],
       figures: [],
     };
-    const prepare = (loading?: { frames: { file: string; duration: number }[]; still: boolean }) =>
+    const prepareWorldOf = (loading?: {
+      frames: { file: string; duration: number }[];
+      still: boolean;
+      sound?: boolean;
+    }) =>
       prepareWorld({
-        summary: { ...base, ...(loading === undefined ? {} : { loading }) },
+        summary: {
+          ...base,
+          ...(loading === undefined ? {} : { loading: { sound: false, ...loading } }),
+        },
         maps: new Map(),
         atlas: EMPTY_ATLAS,
         resolveAsset: (path) => `/world/${path}`,
-      }).loading;
+      });
+    const prepare = (loading?: Parameters<typeof prepareWorldOf>[0]) =>
+      prepareWorldOf(loading).loading;
     const frames = [
       { file: "loading/frames/a.png", duration: 100 },
       { file: "loading/frames/b.png", duration: 250 },
@@ -339,6 +348,15 @@ describe("preparing world input (MAP-10, AVA-02)", () => {
     });
     expect(prepare({ frames: [], still: false })).toEqual({ frames: [] });
     expect(prepare()).toEqual({ frames: [] });
+    // The loading sound (MAP-38, GAME-56) is a file of the world's sounds under its package path.
+    expect(prepare({ frames: [], still: false, sound: true })).toEqual({
+      frames: [],
+      sound: "loading/sound.mp3",
+    });
+    expect(
+      prepareWorldOf({ frames: [], still: false, sound: true }).audio.get("loading/sound.mp3"),
+    ).toBe("/world/loading/sound.mp3");
+    expect(prepareWorldOf({ frames: [], still: false }).audio.size).toBe(0);
   });
   it("[MAP-30] with the atlas index, the frames come from the index and packed pictures are frames of their atlas pages", () => {
     const map = {

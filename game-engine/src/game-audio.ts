@@ -49,6 +49,8 @@ export interface SoundState {
   loaded: string[];
   /** How many pickup sounds have started in this game (GAME-47). */
   pickups: number;
+  /** How many times the loading sound of the world has started in this game (MAP-38, GAME-56). */
+  loadingSounds: number;
   /** The sound of the flyer in flight (story 6.4s): its gain at the player's place, and whether it plays. */
   flyer: { gain: number; playing: boolean };
 }
@@ -170,6 +172,9 @@ export class GameAudio {
   /** The sounds of the map's collectibles, played when one is picked up. */
   #pickups: MusicSpec[] = [];
   #pickupsPlayed = 0;
+  /** The key of the world's loading sound in the URLs (MAP-38), loaded with the map's files; undefined: the world has none. */
+  #loadingFile?: string;
+  #loadingSoundsPlayed = 0;
   /** The flyers' sound files (story 6.4s), loaded with the map's, and the sound of the flight that is in the air. */
   #flyerFiles: string[] = [];
   #flyerGain = 0;
@@ -297,6 +302,33 @@ export class GameAudio {
     };
     source.start();
     this.#pickupsPlayed += 1;
+  }
+
+  /** The world's loading sound (MAP-38): the key of its file in the URLs; it loads with the map's files and is never let go. */
+  setLoadingSound(file: string | undefined): void {
+    this.#loadingFile = file;
+    if (file !== undefined && this.#on && !this.#destroyed) this.#loadFiles();
+  }
+
+  /**
+   * The white screen of a portal has appeared (GAME-30, GAME-56): the loading sound plays once at full volume. It goes
+   * straight to the master, not through the map's bus, so the fade of the map that was left does not cut it off, and
+   * it is not part of any map's sounds. Without sound, or before its file is there, nothing plays; under a page it is
+   * hushed like every sound (GAME-48). It is never played on the first entry, which has no portal.
+   */
+  playLoadingSound(): void {
+    const audio = this.#on && !this.#destroyed ? pageContext : undefined;
+    const buffer =
+      this.#loadingFile === undefined ? undefined : this.#buffers.get(this.#loadingFile);
+    if (audio === undefined || this.#master === undefined || buffer === undefined) return;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.onended = () => {
+      source.disconnect();
+    };
+    source.connect(this.#master);
+    source.start();
+    this.#loadingSoundsPlayed += 1;
   }
 
   /** The sound files of the world's flyers (story 6.4s): they load like the map's, so a flight has its sound at hand. */
@@ -432,6 +464,7 @@ export class GameAudio {
       })),
       loaded: [...this.#buffers.keys()].sort(),
       pickups: this.#pickupsPlayed,
+      loadingSounds: this.#loadingSoundsPlayed,
       flyer: {
         gain: Math.round(this.#flyerGain * 100) / 100,
         playing: this.#flyerSource !== undefined,
@@ -617,6 +650,7 @@ export class GameAudio {
         ),
         ...this.#pickups.map((sound) => sound.file),
         ...this.#flyerFiles,
+        ...(this.#loadingFile === undefined ? [] : [this.#loadingFile]),
       ]),
     ];
   }

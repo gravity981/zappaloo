@@ -326,7 +326,12 @@ export class AccountService {
    */
   loginKey(identifier: string): string {
     const row = this.#findForLogin(identifier);
-    return row ? `user:${String(row.id)}` : `name:${identifier.trim().toLowerCase()}`;
+    return row ? this.loginKeyOfUser(row.id) : `name:${identifier.trim().toLowerCase()}`;
+  }
+
+  /** The key of the account itself: the one every identifier (username, email) of it maps to. */
+  loginKeyOfUser(userId: number): string {
+    return `user:${String(userId)}`;
   }
 
   /**
