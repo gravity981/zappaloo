@@ -5,6 +5,7 @@ import fp from "fastify-plugin";
 import { z } from "zod";
 import {
   avatarRequestSchema,
+  canHideFigure,
   avatarResponseSchema,
   figureVisibilitySchema,
   guestFiguresResponseSchema,
@@ -85,7 +86,7 @@ const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (app, { avatar, profi
   );
 
   // The switch "Meine Figur in der Welt zeigen" (PRES-16): the account's own profile reads it; only an account with
-  // `admin` and `vip` sets it.
+  // `admin` or `staff` sets it.
   app.get(
     "/api/profile/figure-visibility",
     {
@@ -107,9 +108,9 @@ const avatarPlugin: FastifyPluginAsyncZod<AvatarOptions> = (app, { avatar, profi
     },
     async (request, reply) => {
       const { user } = signedIn(request);
-      if (!user.roles.includes("admin") || !user.roles.includes("vip")) {
+      if (!canHideFigure(user.roles)) {
         return await reply.status(403).send({
-          error: { code: "forbidden", message: 'The roles "admin" and "vip" are required.' },
+          error: { code: "forbidden", message: 'The role "admin" or "staff" is required.' },
         });
       }
       avatar.setFigureVisible(user.id, request.body.visible);

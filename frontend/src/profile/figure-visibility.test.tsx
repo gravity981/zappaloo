@@ -54,8 +54,21 @@ describe("the switch for the own figure", () => {
     expect(put?.csrf).toBe("csrf-1");
   });
 
-  it("[PRES-16] is not shown to an account with only one of the two roles, which does not even ask", async () => {
-    for (const roles of [["vip"], ["admin"], ["staff", "vip"]] as Role[][]) {
+  it("[PRES-16] is shown to an account with admin or staff, with or without vip", async () => {
+    for (const roles of [["admin"], ["staff"], ["staff", "vip"]] as Role[][]) {
+      fakeBackend({
+        "GET /api/profile/figure-visibility": () => ({ status: 200, body: { visible: true } }),
+      });
+      const { unmount } = renderOnce(roles);
+      expect(
+        await screen.findByRole("switch", { name: "Meine Figur in der Welt zeigen" }),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("[PRES-16] is not shown to an account without admin and staff, which does not even ask", async () => {
+    for (const roles of [["vip"], []] as Role[][]) {
       const calls = fakeBackend({});
       const { container } = renderOnce(roles);
       await new Promise((resolve) => setTimeout(resolve, 20));

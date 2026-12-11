@@ -1,16 +1,16 @@
 // The switch "Meine Figur in der Welt zeigen" in the profile card "Figur" (PRES-16; UX mock `profile`, state "Konto mit
-// admin und vip"): only an account with `admin` and `vip` has it, on by default; it is saved when it is switched.
+// admin oder staff"): an account with `admin` or `staff`, with or without `vip`, has it, on by default; it is saved
+// when it is switched.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { figureVisibilitySchema } from "@zappaloo/shared";
+import { canHideFigure, figureVisibilitySchema } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 
 export default function FigureVisibility() {
   const { t } = useTranslation();
   const session = useSession();
-  const allowed =
-    session.user?.roles.includes("admin") === true && session.user.roles.includes("vip");
+  const allowed = session.user !== null && canHideFigure(session.user.roles);
   const [visible, setVisible] = useState<boolean>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {

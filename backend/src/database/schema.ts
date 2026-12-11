@@ -134,7 +134,7 @@ export const memberships = sqliteTable(
       .default("adult"),
     /** The id of the figure the user chose in the avatar editor (AVA-02); null until chosen. */
     avatarFigure: text("avatar_figure"),
-    /** Whether the account's own figure is shown to others in the world (PRES-16); only an account with `admin` and `vip` can switch it off. */
+    /** Whether the account's own figure is shown to others in the world (PRES-16); only an account with `admin` or `staff` can switch it off. */
     showFigure: integer("show_figure", { mode: "boolean" }).notNull().default(true),
     /** The guest chose "Später" in the RSVP: the reminder's badge shows until they answer (RSVP-27). Cleared by the answer. */
     rsvpLater: integer("rsvp_later", { mode: "boolean" }).notNull().default(false),

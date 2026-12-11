@@ -3,6 +3,7 @@
 // accepts, and the limits of the validator. Shared, so the validator, the JSON Schemas and the admin
 // area read the same rules.
 import { z } from "zod";
+import type { Role } from "./account.ts";
 import { doorSheetSchema } from "./waiting.ts";
 import { unlockedAchievementSchema } from "./achievements.ts";
 
@@ -980,6 +981,11 @@ export type AvatarResponse = z.infer<typeof avatarResponseSchema>;
 /** `GET` and `PUT /api/profile/figure-visibility`: whether the account's own figure is shown in the world (PRES-16). */
 export const figureVisibilitySchema = z.strictObject({ visible: z.boolean() });
 export type FigureVisibility = z.infer<typeof figureVisibilitySchema>;
+
+/** Whether an account has the switch of PRES-16 and it applies: it has `admin` or `staff`, with or without `vip`. */
+export function canHideFigure(roles: readonly Role[]): boolean {
+  return roles.includes("admin") || roles.includes("staff");
+}
 
 /** `PUT /api/avatar/:person`. */
 export const avatarRequestSchema = z.strictObject({ figure: idSchema });

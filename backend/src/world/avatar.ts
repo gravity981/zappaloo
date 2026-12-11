@@ -3,7 +3,7 @@
 // for admin; exact, and the union for several roles. Accompanying persons always choose from tier1. The server
 // checks the choice, not only the editor.
 import { and, eq, inArray } from "drizzle-orm";
-import { WORLD_ROLE_TIERS } from "@zappaloo/shared";
+import { WORLD_ROLE_TIERS, canHideFigure } from "@zappaloo/shared";
 import type {
   AvatarFigure,
   AvatarResponse,
@@ -106,7 +106,7 @@ export class AvatarService {
     );
   }
 
-  /** Whether the account has switched its own figure off and still has both roles that allow it (PRES-16). */
+  /** Whether the account has switched its own figure off and still has `admin` or `staff`, which allow it (PRES-16). */
   #hidden(userId: number): boolean {
     if (this.figureVisible(userId)) return false;
     const roles = this.#database.db
@@ -117,7 +117,7 @@ export class AvatarService {
       )
       .all()
       .map((row) => row.role);
-    return roles.includes("admin") && roles.includes("vip");
+    return canHideFigure(roles);
   }
 
   /** The figure that applies: the chosen one if it is still allowed, otherwise the first allowed one. */
@@ -234,7 +234,7 @@ export class AvatarService {
     );
   }
 
-  /** Stores the switch of the user's own figure (PRES-16); the caller checks that the user has `admin` and `vip`. */
+  /** Stores the switch of the user's own figure (PRES-16); the caller checks that the user has `admin` or `staff`. */
   setFigureVisible(userId: number, visible: boolean): void {
     this.#database.db
       .update(memberships)
