@@ -1966,6 +1966,11 @@ button {
   background: rgba(18, 18, 18, 0.5);
   cursor: pointer;
 }
+/* Over a page of the website (a minigame closed on "Spiele & Ranglisten", ACH-07): over the bar and the navigation. */
+.achievement-layer.on-page {
+  position: fixed;
+  z-index: 15;
+}
 .achievement-card {
   display: flex;
   flex-direction: column;
@@ -2250,4 +2255,57 @@ button {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* "Spiele & Ranglisten" (UX mock highscores, story 7.1b): the game's card with its leaderboard and the guest's own
+   card beside it on a wide screen; the guest's own row highlighted; a locked variant greyed, still selectable. */
+.games {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.games-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .games-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.games .table tr.me td {
+  background: color-mix(in srgb, var(--a-warn) 14%, var(--a-card));
+  font-weight: 600;
+}
+.games .table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.games .table th:first-child,
+.games .table td:first-child {
+  width: 3em;
+}
+.games .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.games .chip.locked {
+  opacity: 0.55;
+}
+.games .chip .site-icon {
+  width: 14px;
+  height: 14px;
+}
+.games-own .games-play {
+  align-self: flex-start;
+  gap: 8px;
+}
+.games-locked {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }

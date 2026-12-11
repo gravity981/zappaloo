@@ -1,12 +1,15 @@
 // The platform behind the SDK host (sw-architecture.md 4.3, 4.4): the calls of a game become requests to the minigame
 // API, and the server's refusals become the errors the SDK knows (MG-03, MG-19). The same backend plays for a guest
-// and, with the admin's test routes, for the admin's test play (MG-22). Saved progress and leaderboards belong to
-// epic 7.1: until then the host answers them itself.
+// and, with the admin's test routes, for the admin's test play (MG-22). Saved progress goes to the server
+// (MG-23), and the leaderboards come from it (MG-10; the test play's is the event's real one, read only). The
+// achievements a result unlocks (ACH-07) go to the app, never to the game (MG-02).
 import {
   MINIGAME_ERROR_CODES,
   MinigameError,
   minigameAttemptSchema,
-  minigameFinishSchema,
+  minigameFinishResponseSchema,
+  minigameLeaderboardResponseSchema,
+  minigameProgressSavedSchema,
   minigameSessionSchema,
 } from "@zappaloo/shared";
 import type {
@@ -14,8 +17,10 @@ import type {
   ZappalooAttempt,
   ZappalooErrorCode,
   ZappalooFinishResult,
+  ZappalooLeaderboard,
   ZappalooResult,
   ZappalooSession,
+  UnlockedAchievement,
 } from "@zappaloo/shared";
 import type { z } from "zod";
 import { apiRequest, NETWORK_ERROR } from "../app/api.ts";
@@ -65,8 +70,10 @@ function read<Schema extends z.ZodType>(result: ApiResult, schema: Schema): z.in
 export function serverMinigameBackend(options: {
   base: string;
   csrfToken: string | null;
+  /** Hears the achievements a result unlocked (ACH-07); the card shows when the game is closed. */
+  onUnlocked?: (achievements: UnlockedAchievement[]) => void;
 }): MinigameBackend {
-  const { base, csrfToken } = options;
+  const { base, csrfToken, onUnlocked } = options;
   return {
     async init(): Promise<ZappalooSession> {
       return read(await apiRequest("GET", `${base}/session`), minigameSessionSchema);
@@ -88,10 +95,21 @@ export function serverMinigameBackend(options: {
         `${base}/attempts/${encodeURIComponent(attemptId)}/result`,
         { body: answer, csrfToken },
       );
-      return read(result, minigameFinishSchema);
+      const { unlocked, best, newBest, completed } = read(result, minigameFinishResponseSchema);
+      if (unlocked.length > 0) onUnlocked?.(unlocked);
+      return { best, newBest, completed };
     },
-    // Epic 7.1: the capabilities are off, so the game does not rely on either.
-    saveProgress: () => Promise.resolve({ saved: false }),
-    getLeaderboard: () => Promise.resolve(null),
+    async saveProgress(data): Promise<{ saved: boolean }> {
+      const result = await apiRequest("PUT", `${base}/progress`, { body: { data }, csrfToken });
+      return read(result, minigameProgressSavedSchema);
+    },
+    async getLeaderboard(request): Promise<ZappalooLeaderboard | null> {
+      const query = new URLSearchParams();
+      if (request.variant !== undefined) query.set("variant", request.variant);
+      if (request.limit !== undefined) query.set("limit", String(request.limit));
+      const search = query.toString() === "" ? "" : `?${query.toString()}`;
+      const result = await apiRequest("GET", `${base}/leaderboard${search}`);
+      return read(result, minigameLeaderboardResponseSchema).leaderboard;
+    },
   };
 }

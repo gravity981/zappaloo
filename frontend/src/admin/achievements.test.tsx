@@ -154,7 +154,7 @@ describe("admin › Erfolge", () => {
     fireEvent.change(await screen.findByLabelText(/^Hinweis/), { target: { value: "Im Garten" } });
     user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(
-      await screen.findByText("Dieser Satz löst schon einen anderen Erfolg aus."),
+      await screen.findByText("Dieser Auslöser schaltet schon einen anderen Erfolg frei."),
     ).toBeVisible();
     expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
       title: "Eheringe",
@@ -212,5 +212,101 @@ describe("admin › Erfolge", () => {
     expect(calls.some((call) => call.method === "DELETE")).toBe(false);
     hold(screen.getByRole("button", { name: "Erfolg löschen" }));
     expect(await screen.findByText(/Noch kein Erfolg/)).toBeVisible();
+  });
+});
+
+describe("admin › Erfolge › minigames (ACH-07)", () => {
+  const puzzle = { game: "Hochzeitspuzzle", variantLabel: "Schwierigkeit" };
+  const minigameTriggers = [
+    {
+      kind: "minigame",
+      target: "puzzle:variant:leicht",
+      label: "Hochzeitspuzzle",
+      takenBy: null,
+      minigame: { ...puzzle, goal: "variant", variant: "Leicht" },
+    },
+    {
+      kind: "minigame",
+      target: "puzzle:any",
+      label: "Hochzeitspuzzle",
+      takenBy: { id: "p", title: "Einsteiger" },
+      minigame: { ...puzzle, goal: "any", variant: null },
+    },
+    {
+      kind: "minigame",
+      target: "puzzle:all",
+      label: "Hochzeitspuzzle",
+      takenBy: null,
+      minigame: { ...puzzle, goal: "all", variant: null },
+    },
+    {
+      kind: "minigame",
+      target: "raetsel:variant:",
+      label: "Brauträtsel",
+      takenBy: null,
+      minigame: { game: "Brauträtsel", goal: "completed", variant: null, variantLabel: null },
+    },
+  ];
+  const pro = {
+    ...rings,
+    id: "pro",
+    title: "Puzzleprofi",
+    trigger: { kind: "minigame", target: "puzzle:variant:schwer" },
+    triggerLabel: "Hochzeitspuzzle",
+    triggerMinigame: { ...puzzle, goal: "variant", variant: "Schwer" },
+    unlocked: 3,
+  };
+  const gone = {
+    ...pro,
+    id: "gone",
+    title: "Alter Profi",
+    trigger: { kind: "minigame", target: "alt:any" },
+    triggerLabel: "alt:any",
+    triggerMinigame: null,
+    missing: true,
+  };
+  const minigameList = (achievements: unknown[]) => () => ({
+    status: 200,
+    body: { achievements, triggers: minigameTriggers },
+  });
+
+  it("[ACH-07][ACH-06] the list names the game and the variant; the select offers each variant, any and all, and a game without variants once", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": minigameList([pro]),
+    });
+    renderAt("/admin/achievements");
+    expect(
+      await screen.findByText(/Minispiel geschafft: Hochzeitspuzzle \(Schwierigkeit: Schwer\)/),
+    ).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Erfolg hinzufügen" }));
+    const trigger = await screen.findByRole("combobox", { name: /Auslöser/ });
+    const options = within(trigger)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(options).toEqual([
+      "– kein Auslöser –",
+      "Minispiel geschafft: Hochzeitspuzzle (Schwierigkeit: Leicht)",
+      "Minispiel geschafft: Hochzeitspuzzle (Schwierigkeit: beliebig) (schon bei «Einsteiger»)",
+      "Minispiel geschafft: Hochzeitspuzzle (Schwierigkeit: alle)",
+      "Minispiel geschafft: Brauträtsel",
+    ]);
+    expect(within(trigger).getByRole("option", { name: /beliebig/ })).toBeDisabled();
+  });
+
+  it("[ACH-07][ACH-06] an achievement whose game or variant is gone is explained, and its own trigger stays selected", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/achievements": minigameList([gone]),
+    });
+    renderAt("/admin/achievements");
+    expect(await screen.findByText("Auslöser fehlt")).toBeVisible();
+    user.click(screen.getByRole("button", { name: "Alter Profi bearbeiten" }));
+    expect(await screen.findByText(/nicht mehr importiert/)).toBeVisible();
+    const trigger = screen.getByRole("combobox", { name: /Auslöser/ });
+    expect(trigger).toHaveValue("minigame:alt:any");
+    expect(
+      within(trigger).getByRole("option", { name: "Minispiel geschafft: alt:any (fehlt)" }),
+    ).toBeVisible();
   });
 });

@@ -46,16 +46,56 @@ export const ACHIEVEMENT_ICON = { side: 128, bytes: 100 * 1024 } as const;
 /** The most achievements an event can have. */
 export const ACHIEVEMENT_MAX = 100;
 
-/** The kinds of trigger (ACH-06): a complete collectible set or a completed quest; later features add theirs. */
-export const achievementTriggerKindSchema = z.enum(["collectibles", "quest"]);
+/** The kinds of trigger (ACH-06): a complete collectible set, a completed quest or a minigame (ACH-07). */
+export const achievementTriggerKindSchema = z.enum(["collectibles", "quest", "minigame"]);
 export type AchievementTriggerKind = z.infer<typeof achievementTriggerKindSchema>;
 
-/** What unlocks an achievement (ACH-06): `target` is the id of the set (`collectibles`) or of the quest (`quest`). */
+/**
+ * What unlocks an achievement (ACH-06): `target` is the id of the set (`collectibles`) or of the quest (`quest`), or a
+ * minigame's target (`minigame`, see `minigameTarget`).
+ */
 export const achievementTriggerSchema = z.strictObject({
   kind: achievementTriggerKindSchema,
-  target: z.string().trim().min(1).max(60),
+  target: z.string().trim().min(1).max(100),
 });
 export type AchievementTrigger = z.infer<typeof achievementTriggerSchema>;
+
+/**
+ * The target of a minigame trigger (sw-architecture.md 3.9, ACH-07): one variant completed (`""` for a game without
+ * variants: completed), any variant or all variants of the game's current version.
+ */
+export type MinigameGoal =
+  | { game: string; goal: "variant"; variant: string }
+  | { game: string; goal: "any" }
+  | { game: string; goal: "all" };
+
+/** The target as stored: `<game>:variant:<variant>`, `<game>:any` or `<game>:all` (ids have no colon). */
+export function minigameTarget(goal: MinigameGoal): string {
+  return goal.goal === "variant"
+    ? `${goal.game}:variant:${goal.variant}`
+    : `${goal.game}:${goal.goal}`;
+}
+
+/** A stored target read back; undefined when it is none. */
+export function parseMinigameTarget(target: string): MinigameGoal | undefined {
+  const [game, goal, variant, ...rest] = target.split(":");
+  if (game === undefined || game === "" || rest.length > 0) return undefined;
+  if (goal === "variant" && variant !== undefined) return { game, goal, variant };
+  if ((goal === "any" || goal === "all") && variant === undefined) return { game, goal };
+  return undefined;
+}
+
+/** What the editor shows of a minigame trigger: the game's name and the target in its words (ACH-07). */
+export const achievementMinigameSchema = z.object({
+  game: z.string(),
+  /** `completed`: the one variant of a game without variants. */
+  goal: z.enum(["variant", "any", "all", "completed"]),
+  /** The variant's name for `variant`. */
+  variant: z.string().nullable(),
+  /** The game's `variantLabel`, null without variants. */
+  variantLabel: z.string().nullable(),
+});
+export type AchievementMinigame = z.infer<typeof achievementMinigameSchema>;
 
 /** An empty or blank text is no text (ACH-06). */
 const textField = (max: number) =>
@@ -102,6 +142,8 @@ export const achievementAdminSchema = z.object({
   triggerLabel: z.string().nullable(),
   /** True when the trigger points to nothing (the active world has no such set): guests do not see the achievement. */
   missing: z.boolean(),
+  /** A minigame trigger in words, when the game is imported (story 7.1c); null otherwise. */
+  triggerMinigame: achievementMinigameSchema.nullable().default(null),
   /** How many guests have unlocked it. */
   unlocked: z.number().int().nonnegative(),
 });
@@ -113,6 +155,8 @@ export const achievementTriggerChoiceSchema = z.object({
   target: z.string(),
   label: z.string(),
   takenBy: z.object({ id: z.string(), title: z.string() }).nullable(),
+  /** A minigame trigger in words (story 7.1c); null for the other kinds. */
+  minigame: achievementMinigameSchema.nullable().default(null),
 });
 export type AchievementTriggerChoice = z.infer<typeof achievementTriggerChoiceSchema>;
 

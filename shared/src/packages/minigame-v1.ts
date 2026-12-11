@@ -60,7 +60,7 @@ export const minigameV1: PackageDefinition<MinigameFindingCode> = {
     },
     {
       label: "Saved progress",
-      value: `at most ${String(MINIGAME_LIMITS.progressBytes / 1024)} KB of JSON per guest and game (epic 7.1)`,
+      value: `at most ${String(MINIGAME_LIMITS.progressBytes / 1024)} KB of JSON per guest and game, returned by \`init\` with the version that saved it and kept when a new version is imported`,
       requirement: "MG-23",
     },
   ],

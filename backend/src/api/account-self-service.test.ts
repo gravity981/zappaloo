@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Role } from "@zappaloo/shared";
 import { AccountService, LINK_VALIDITY_MS } from "../auth/accounts.ts";
-import { users } from "../database/schema.ts";
+import { minigameAttempts, minigameProgress, users } from "../database/schema.ts";
 import { createTestApp } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 import { SESSION_COOKIE } from "./auth.ts";
@@ -421,6 +421,67 @@ describe("deleting the own account", () => {
     expect(audit).toMatchObject({ actor: `user:${String(anna.id)}`, details: { userId: anna.id } });
     // The log keeps only the id: no entry names the deleted account.
     expect(JSON.stringify(ctx.event.auditEntries())).not.toContain("anna");
+  });
+
+  it("[ACC-12] a guest's minigame attempts and saved progress go with the account, the others' stay", async () => {
+    const ctx = await setup();
+    await makeUser(ctx, "root", ["admin"]);
+    const anna = await makeUser(ctx, "anna", ["vip"]);
+    const ben = await makeUser(ctx, "ben", ["vip"]);
+    const eventId = ctx.event.eventId;
+    for (const user of [anna, ben]) {
+      ctx.database.db
+        .insert(minigameAttempts)
+        .values({
+          id: `attempt-${String(user.id)}`,
+          eventId,
+          userId: user.id,
+          minigameId: "game",
+          variant: "",
+          version: "1.0.0",
+          startedAt: new Date(1000),
+          state: "finished",
+          score: 10,
+          completed: true,
+          finishedAt: new Date(2000),
+        })
+        .run();
+      ctx.database.db
+        .insert(minigameProgress)
+        .values({
+          eventId,
+          userId: user.id,
+          minigameId: "game",
+          data: "{}",
+          version: "1.0.0",
+          savedAt: new Date(3000),
+        })
+        .run();
+    }
+    const session = await login(ctx, "anna");
+    expect((await remove(ctx, session, PASSWORD)).statusCode).toBe(204);
+    // The guest-list entry stays (inactive), what the guest played is gone.
+    expect(
+      ctx.database.db
+        .select()
+        .from(users)
+        .all()
+        .map((u) => u.id),
+    ).toContain(anna.id);
+    expect(
+      ctx.database.db
+        .select()
+        .from(minigameAttempts)
+        .all()
+        .map((a) => a.userId),
+    ).toEqual([ben.id]);
+    expect(
+      ctx.database.db
+        .select()
+        .from(minigameProgress)
+        .all()
+        .map((p) => p.userId),
+    ).toEqual([ben.id]);
   });
 
   it("[ACC-12] a guest who registered with an invitation leaves only ids in the log", async () => {

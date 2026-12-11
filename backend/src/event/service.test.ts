@@ -224,6 +224,7 @@ describe("data model", () => {
       "memberships",
       "menu_options",
       "minigame_attempts",
+      "minigame_progress",
       "minigames",
       "portraits",
       "privacy_notice",

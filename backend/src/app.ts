@@ -137,6 +137,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     options.auth.world,
     attempts,
   ));
+  options.auth.world.useMinigames(minigames);
   await app.register(minigameRoutes, {
     minigames,
     attempts,
@@ -144,7 +145,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     world: options.auth.world,
   });
   await app.register(achievementRoutes, {
-    achievements: new AchievementService(options.database, options.event, options.auth.world),
+    achievements: new AchievementService(
+      options.database,
+      options.event,
+      options.auth.world,
+      minigames,
+    ),
   });
   await app.register(questRoutes, {
     quests: new QuestService(options.database, options.event, options.auth.world),

@@ -109,6 +109,10 @@
       "listHint": "Reihenfolge wie im Profil der Gäste. Ohne gültigen Auslöser (oder ganz ohne) ist ein Erfolg für Gäste unsichtbar.",
       "triggerSet": "Sammelobjekte vollständig: {{name}}",
       "triggerQuest": "Quest abgeschlossen: {{name}}",
+      "triggerMinigame": "Minispiel geschafft: {{name}}",
+      "triggerMinigameVariant": "Minispiel geschafft: {{name}} ({{label}}: {{variant}})",
+      "minigameAny": "beliebig",
+      "minigameAll": "alle",
       "triggerMissing": "Auslöser fehlt",
       "noTrigger": "Kein Auslöser",
       "noTriggerList": "wird nie freigeschaltet",
@@ -121,6 +125,7 @@
       "newTitle": "Neuer Erfolg",
       "missingTitle": "Der Auslöser fehlt.",
       "missingQuest": "Die Quest dieses Erfolgs wurde gelöscht. Gäste sehen den Erfolg nicht, bis du einen anderen Auslöser wählst. Die Freischaltungen bleiben erhalten.",
+      "missingMinigame": "Das Minispiel dieses Erfolgs ist nicht mehr importiert, oder seine neue Version hat die Variante nicht mehr. Gäste sehen den Erfolg nicht, bis das Spiel sie wieder hat oder du einen anderen Auslöser wählst. Die Freischaltungen bleiben erhalten.",
       "missingText": "Das aktive Weltpaket hat den Satz «{{set}}» nicht mehr. Gäste sehen diesen Erfolg nicht, bis ein Paket den Satz wieder hat oder du einen anderen Auslöser wählst. Die Freischaltungen bleiben erhalten.",
       "iconLabel": "Icon",
       "iconHint": "Pflicht. PNG, höchstens {{side}} × {{side}} Pixel. Wird scharf, ohne Glättung gezeigt.",
@@ -138,8 +143,9 @@
       "triggerNone": "– kein Auslöser –",
       "triggerGone": "Sammelobjekte vollständig: {{set}} (fehlt im Paket)",
       "triggerGoneQuest": "Quest abgeschlossen: {{set}} (Quest gelöscht)",
+      "triggerGoneMinigame": "Minispiel geschafft: {{set}} (fehlt)",
       "triggerTakenBy": "(schon bei «{{title}}»)",
-      "triggerHint": "Höchstens einer. Ein Set oder eine Quest löst nur einen Erfolg aus.",
+      "triggerHint": "Höchstens einer. Ein Set, eine Quest oder ein Minispiel-Ziel löst nur einen Erfolg aus.",
       "create": "Erfolg anlegen",
       "save": "Speichern",
       "saved": "Gespeichert.",
@@ -149,8 +155,8 @@
       "errors": {
         "validation": "Bitte prüfe die Eingaben: Titel (höchstens 40 Zeichen), Text (200) und Hinweis (120).",
         "limit": "Es sind höchstens 100 Erfolge möglich.",
-        "triggerNotFound": "Das aktive Weltpaket hat diesen Satz nicht.",
-        "triggerTaken": "Dieser Satz löst schon einen anderen Erfolg aus.",
+        "triggerNotFound": "Diesen Auslöser gibt es nicht (mehr).",
+        "triggerTaken": "Dieser Auslöser schaltet schon einen anderen Erfolg frei.",
         "iconRequired": "Ein Erfolg braucht ein Icon.",
         "iconTooLarge": "Das Icon ist zu gross: höchstens 128 × 128 Pixel und 100 KB.",
         "iconType": "Das Icon muss ein PNG-Bild sein.",
@@ -460,7 +466,9 @@
       "minigame_disable": "Das Minispiel «{{name}}» wurde ausgeschaltet",
       "minigame_disable_unnamed": "Ein Minispiel wurde ausgeschaltet",
       "minigame_remove": "Das Minispiel «{{name}}» wurde entfernt",
-      "minigame_remove_unnamed": "Ein Minispiel wurde entfernt"
+      "minigame_remove_unnamed": "Ein Minispiel wurde entfernt",
+      "minigame_reset": "Die Ergebnisse einer Person in «{{name}}» wurden zurückgesetzt",
+      "minigame_reset_unnamed": "Die Ergebnisse einer Person in einem Minispiel wurden zurückgesetzt"
     },
     "minigames": {
       "title": "Minispiele",
@@ -538,7 +546,13 @@
         "thumbnail_missing": "Vorschaubild fehlt oder ist kein Bild",
         "thumbnail_size": "Vorschaubild grösser als 512 × 512 Pixel",
         "sdk_script_missing": "die Einstiegsseite lädt das SDK nicht; das Spiel kann keine Versuche und Ergebnisse melden"
-      }
+      },
+      "resetTitle": "Ergebnisse zurücksetzen",
+      "resetPerson": "Person",
+      "resetChoose": "Person wählen",
+      "resetButton": "Zurücksetzen",
+      "resetHint": "Zum Zurücksetzen gedrückt halten. Löscht die Versuche, Bestleistungen und den Spielstand dieser Person in diesem Spiel; sie verschwindet aus seinen Ranglisten. Erfolge bleiben.",
+      "resetDone": "Die Ergebnisse von {{name}} in «{{game}}» wurden zurückgesetzt."
     },
     "rsvp": {
       "title": "Anmeldungen",
@@ -1204,7 +1218,7 @@
       "turnLandscape": "Dreh dein Handy: Dieses Spiel spielt man quer.",
       "turnUpright": "Dreh dein Handy: Dieses Spiel spielt man hochkant.",
       "stuck": "Das Spiel lädt nicht.",
-      "back": "Zurück zur Welt"
+      "back": "Zurück"
     },
     "soundOn": "Ton einschalten",
     "soundOff": "Ton ausschalten",
@@ -1674,5 +1688,38 @@
       "link": "Zu deinen Erfolgen",
       "close": "Tippen zum Schliessen"
     }
+  },
+  "games": {
+    "title": "Spiele & Ranglisten",
+    "none": "Gerade gibt es keine Spiele. Schau später wieder vorbei.",
+    "chooseGame": "Spiel",
+    "locked": "Freigeschaltet, wenn du {{names}} geschafft hast.",
+    "lockedChip": "{{name}} (gesperrt)",
+    "rank": "#",
+    "name": "Name",
+    "column": {
+      "points": "Punkte",
+      "distance": "Distanz",
+      "time": "Zeit",
+      "moves": "Züge"
+    },
+    "empty": "Noch niemand hat ein Ergebnis.",
+    "best": "Deine Bestleistung",
+    "bestRank": "{{score}} · Rang {{rank}}",
+    "noResult": "Noch kein Ergebnis",
+    "stillLocked": "{{name}} ist noch gesperrt.",
+    "attempts_one": "{{count}} Versuch gespielt",
+    "attempts_other": "{{count}} Versuche gespielt",
+    "attemptsIn_one": "{{count}} Versuch in «{{variant}}»",
+    "attemptsIn_other": "{{count}} Versuche in «{{variant}}»",
+    "play": "Jetzt spielen",
+    "completions_one": "Geschafft von {{count}} Person",
+    "completions_other": "Geschafft von {{count}} Personen",
+    "completedTag": "Geschafft",
+    "notCompletedTag": "Noch nicht",
+    "completedOf": "{{done}} von {{count}} geschafft",
+    "completedSingle": "Geschafft",
+    "notCompletedSingle": "Noch nicht geschafft",
+    "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals."
   }
 }

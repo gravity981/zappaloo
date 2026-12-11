@@ -308,4 +308,30 @@ Screen: «Game world», state «Minispiel starten (Bestätigung)» (mock `game`)
 | The game behind | It goes on (guests wander, the sound stays), the player's figure waits, as in the guest dialogue; the world is torn down only once «Spielen» is pressed. |
 | Tapping the object | The same box opens for the object's label, an NPC's tap and the arrival at it; a second tap while it is open does nothing. |
 | A game that is gone (story 7e) | The box asks the server for the game again; a game switched off or removed since the world loaded is not started, and the hint becomes «Dieses Spiel ist gerade nicht verfügbar.»; «Spielen» does nothing more, «Abbrechen» closes. |
-| A game that does not load (story 7e) | The platform has no close button over a game; only when the game's SDK has not greeted within 10 s does the overlay show «Das Spiel lädt nicht.» and «Zurück zur Welt» in its middle. In the mock, «Spielen» shows a stand-in for the running game with the game's own close button. |
+| A game that does not load (story 7e) | The platform has no close button over a game; only when the game's SDK has not greeted within 10 s does the overlay show «Das Spiel lädt nicht.» and «Zurück» in its middle (until story 7.1b «Zurück zur Welt»; «Zurück» fits the website's start too). In the mock, «Spielen» shows a stand-in for the running game with the game's own close button. |
+
+## UX decisions for epic 7.1, story 7.1b (2026-12-11)
+
+Screens: «Spiele & Ranglisten» (mock `highscores`, fixed in this story), the start page (mock `home`, the event-day card «Paar-Quiz» removed) and «Minispiele» (mock `admin-minigames`, the reset).
+
+| Topic | Decision |
+|---|---|
+| Where | «Spiele & Ranglisten» at `/games`, an entry in «Mehr» after «Wo sitze ich?», shown while the feature «Minispiele» is on and the guest may enter the game world (MAP-19). Without them the entry is missing and the address leads to «Mehr». |
+| Choosing | With several active games, chips of the games on top; the card of the selected game shows the chips of its variants under its `variantLabel`. A game without variants has no variant chips. |
+| Leaderboard | The top 10 of the selected variant, the guest's own row highlighted; when the guest is not among them, a row «…» and then the guest's own row. The column is named by the score type: Zeit, Punkte, Distanz, Züge. Empty: «Noch niemand hat ein Ergebnis.» |
+| Locked variant | Greyed chip with a lock, still selectable; under the chips the line «Freigeschaltet, wenn du … geschafft hast.» with the names of the variants it requires; the leaderboard is shown. |
+| «Deine Bestleistung» | Follows the selected variant: the best and the rank («1:52.30 · Rang 14»), the attempts in it («4 Versuche in «Mittel»»); without a result «Noch kein Ergebnis». «Jetzt spielen» opens the game full screen, without the confirmation of the game world; closing it returns to the page, which reads the rankings again. |
+| Without ranking | A game with ranking `none`: per variant «Geschafft von N Personen» (every member counts, whatever the role) and the tag «Geschafft» or «Noch nicht»; a locked variant is greyed with the lock and the line «Freigeschaltet, wenn du … geschafft hast.»; the card says how many variants the guest completed. |
+| Nothing live | No treasure hunt (epic 10), no «live» mark: the page is read when it opens and after a game. |
+| No games | «Gerade gibt es keine Spiele. Schau später wieder vorbei.» |
+| Reset (admin) | In the card of a game with results: «Ergebnisse zurücksetzen», a select of the people with attempts or saved progress in it and the hold-button «Zurücksetzen», as for every deletion. Achievements stay. |
+
+## UX decisions for epic 7.1, story 7.1c (2026-12-11)
+
+Screens: «Erfolge» (mock `admin-achievements`), «Spiele & Ranglisten» (mock `highscores`) and the game (mock `game`, state «Erfolg freigeschaltet»).
+
+| Topic | Decision |
+|---|---|
+| Choosing the trigger | The one select of the editor, as for sets and quests: per imported game (also a switched-off one) «Minispiel geschafft: <Spiel> (<variantLabel>: <Variante>)» for each variant, then «… (<variantLabel>: beliebig)» and «… (<variantLabel>: alle)»; a game without variants has the one entry «Minispiel geschafft: <Spiel>». A target already used by another achievement is greyed out with its title, as before. |
+| Missing | A removed game or a dropped variant: «Auslöser fehlt», hidden from guests, as for a missing set or quest. A switched-off game is not missing. |
+| The card | The card «Erfolg freigeschaltet» of the game, unchanged, when the minigame has closed: in the world after it has loaded again, on «Spiele & Ranglisten» over the dimmed page; its link opens the profile at «Erfolge». |

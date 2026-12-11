@@ -53,6 +53,7 @@ const INDEX_HTML = `<!doctype html>
     <main>
       <button id="dot" type="button">Warten …</button>
       <p id="status"></p>
+      <button id="close" type="button">Schliessen</button>
     </main>
     <script src="${minigameSdkPath(MINIGAME_SDK_VERSION)}"></script>
     <script src="main.js"></script>
@@ -70,6 +71,8 @@ main { display: grid; place-items: center; height: 100%; gap: 1rem; align-conten
 const MAIN_JS = `(async () => {
   const dot = document.getElementById("dot");
   const status = document.getElementById("status");
+  // The game's own close button: the platform has none (sw-architecture.md 4.2).
+  document.getElementById("close").addEventListener("click", () => window.zappaloo.exit());
   const session = await window.zappaloo.init();
   const variant = session.stats[0]?.variant ?? "";
   async function round() {

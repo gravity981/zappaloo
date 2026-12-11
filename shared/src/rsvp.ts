@@ -503,6 +503,7 @@ export const ACTIVITY_ACTIONS = [
   "minigame.enable",
   "minigame.disable",
   "minigame.remove",
+  "minigame.reset",
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

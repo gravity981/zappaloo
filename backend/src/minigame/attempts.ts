@@ -1,13 +1,23 @@
 // The attempts at the minigames and their results (sw-architecture.md 4.4, MG-03, MG-05 – MG-08): the server issues
 // the attempt, measures its duration and accepts one result for an open attempt, after the checks of
 // `shared/src/minigame-sdk/rules.ts`, which the game preview's mock host applies too. A guest has at most one open
-// attempt per game and variant. Saved progress and leaderboards belong to epic 7.1; the capabilities answer `false`.
+// attempt per game and variant. Saved progress (4.5, MG-23) is one value per guest and game. The leaderboards (4.6,
+// MG-09, MG-10) are computed from the attempts when they are read; the admin can reset one person's results (MG-26).
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { checkResult, checkVariant, variantIds } from "@zappaloo/shared";
+import { and, eq, isNotNull } from "drizzle-orm";
+import {
+  MINIGAME_LIMITS,
+  checkResult,
+  checkVariant,
+  jsonBytes,
+  variantIds,
+} from "@zappaloo/shared";
 import type {
+  MinigameLeaderboard,
   MinigameManifest,
+  MinigameRankingGame,
   MinigameStats,
+  UnlockedAchievement,
   User,
   ZappalooAttempt,
   ZappalooFinishResult,
@@ -16,8 +26,10 @@ import type {
   ZappalooVariantStats,
 } from "@zappaloo/shared";
 import type { Database } from "../database/database.ts";
-import { minigameAttempts } from "../database/schema.ts";
-import type { EventService } from "../event/service.ts";
+import { minigameAttempts, minigameProgress, users } from "../database/schema.ts";
+import type { Actor, EventService } from "../event/service.ts";
+import { unlockMinigameAchievements } from "./achievements.ts";
+import { MinigameNotFound } from "./service.ts";
 import type { ImportedMinigame } from "./service.ts";
 
 /** What the server refuses with, by the code the SDK knows (4.3): the platform's frontend hands it on unchanged. */
@@ -45,6 +57,76 @@ function bestOf(rows: readonly AttemptRow[], manifest: MinigameManifest): number
   );
   if (scores.length === 0) return null;
   return manifest.scoring.ranking === "ascending" ? Math.min(...scores) : Math.max(...scores);
+}
+
+/** The SDK's default number of entries of a leaderboard, and the page's (4.6). */
+const LEADERBOARD_DEFAULT = 10;
+
+/** A member's best result in a variant: the score and when it was reached. */
+interface RankedEntry {
+  userId: number;
+  name: string;
+  score: number;
+  /** The time of the result that reached the best (the earlier of equal ones), for the tie (MG-09). */
+  at: number;
+}
+
+/**
+ * The ranking of a variant (4.6, MG-09): each member's best score by the game's ranking, of equal scores the earlier
+ * result; then the members by their best, of equal bests the earlier result.
+ */
+function rankingOf(
+  results: readonly { userId: number; name: string; score: number; at: number }[],
+  ascending: boolean,
+): RankedEntry[] {
+  const better = (a: number, b: number) => (ascending ? a < b : a > b);
+  const best = new Map<number, RankedEntry>();
+  for (const result of results) {
+    const current = best.get(result.userId);
+    if (
+      current === undefined ||
+      better(result.score, current.score) ||
+      (result.score === current.score && result.at < current.at)
+    ) {
+      best.set(result.userId, { ...result });
+    }
+  }
+  return [...best.values()].sort(
+    (a, b) =>
+      (ascending ? a.score - b.score : b.score - a.score) || a.at - b.at || a.userId - b.userId,
+  );
+}
+
+/** The top entries of a ranking and the player's own rank and best; `userId` null marks nobody (the test play). */
+function leaderboardOf(
+  ranking: readonly RankedEntry[],
+  userId: number | null,
+  limit: number,
+): MinigameLeaderboard {
+  const own = userId === null ? -1 : ranking.findIndex((entry) => entry.userId === userId);
+  const mine = ranking[own];
+  return {
+    entries: ranking.slice(0, limit).map((entry, index) => ({
+      rank: index + 1,
+      name: entry.name,
+      score: entry.score,
+      me: entry.userId === userId,
+    })),
+    me: mine === undefined ? null : { rank: own + 1, score: mine.score },
+  };
+}
+
+/** The progress a game sends, checked as the host checks it: JSON of at most 64 KB (4.5, MG-23). */
+function progressJson(data: unknown): string {
+  const bytes = jsonBytes(data);
+  if (bytes === null || bytes > MINIGAME_LIMITS.progressBytes) {
+    throw new MinigameApiError(
+      "invalid",
+      `the progress is not JSON or is larger than ${String(MINIGAME_LIMITS.progressBytes)} bytes`,
+    );
+  }
+  // `undefined` has no JSON form: it is saved as null.
+  return JSON.stringify(data ?? null);
 }
 
 const isBetter = (manifest: MinigameManifest, score: number, best: number | null): boolean =>
@@ -140,9 +222,46 @@ export class MinigameAttempts {
       player: { name: user.displayName },
       game: { id: manifest.id, version: manifest.version },
       stats,
-      progress: null,
-      capabilities: { progress: false, leaderboard: false },
+      progress: this.#progressOf(user.id, gameId),
+      // A game without a ranking has no leaderboard (4.3).
+      capabilities: { progress: true, leaderboard: manifest.scoring.ranking !== "none" },
     };
+  }
+
+  /** The guest's saved progress of a game with the version that saved it, or null (4.5). */
+  #progressOf(userId: number, minigameId: string): ZappalooSession["progress"] {
+    const row = this.#database.db
+      .select()
+      .from(minigameProgress)
+      .where(
+        and(
+          eq(minigameProgress.eventId, this.#event.eventId),
+          eq(minigameProgress.userId, userId),
+          eq(minigameProgress.minigameId, minigameId),
+        ),
+      )
+      .get();
+    return row === undefined
+      ? null
+      : { data: JSON.parse(row.data) as unknown, savedByVersion: row.version };
+  }
+
+  /**
+   * Replaces the guest's progress of an active game (4.5, MG-23), with the version of the game that saves it. A value
+   * that is not JSON or is larger than 64 KB is refused as `invalid`.
+   */
+  saveProgress(user: Pick<User, "id">, gameId: string, data: unknown): { saved: boolean } {
+    const { manifest } = this.#playable(gameId);
+    const values = { data: progressJson(data), version: manifest.version, savedAt: this.#now() };
+    this.#database.db
+      .insert(minigameProgress)
+      .values({ eventId: this.#event.eventId, userId: user.id, minigameId: gameId, ...values })
+      .onConflictDoUpdate({
+        target: [minigameProgress.eventId, minigameProgress.userId, minigameProgress.minigameId],
+        set: values,
+      })
+      .run();
+    return { saved: true };
   }
 
   /**
@@ -201,7 +320,8 @@ export class MinigameAttempts {
   }
 
   /**
-   * Accepts the result of an open attempt, once (MG-07, MG-08): the checks of the manifest and the bounds of its
+   * Accepts the result of an open attempt, once (MG-07, MG-08), and stores the achievements a completion unlocks in the
+   * same transaction (ACH-07); they are answered beside the SDK's answer, for the card when the game closes: the checks of the manifest and the bounds of its
    * variant, the duration from the server's own clock. A result outside the plausible bounds closes the attempt without
    * a result; an invalid one leaves it open. The same result sent again for a finished attempt is answered again.
    */
@@ -210,11 +330,15 @@ export class MinigameAttempts {
     gameId: string,
     attemptId: string,
     result: ZappalooResult,
-  ): ZappalooFinishResult {
+  ): ZappalooFinishResult & { unlocked: UnlockedAchievement[] } {
     const game = this.#playable(gameId);
     const { manifest } = game;
     const outcome = this.#database.db.transaction(
-      (tx): ZappalooFinishResult | { refused: string; code: "implausible" | "unavailable" } => {
+      (
+        tx,
+      ):
+        | (ZappalooFinishResult & { unlocked: UnlockedAchievement[] })
+        | { refused: string; code: "implausible" | "unavailable" } => {
         const attempt = tx
           .select()
           .from(minigameAttempts)
@@ -251,6 +375,8 @@ export class MinigameAttempts {
             best: bestOf(rows, manifest),
             newBest: attempt.newBest,
             completed: MinigameAttempts.#completedIn(rows, attempt.variant),
+            // Its achievements were answered the first time.
+            unlocked: [],
           };
         }
         if (!variantIds(manifest).includes(attempt.variant)) {
@@ -298,6 +424,14 @@ export class MinigameAttempts {
           best: newBest && result.score !== undefined ? result.score : before,
           newBest,
           completed: result.completed || MinigameAttempts.#completedIn(rows, attempt.variant),
+          unlocked: result.completed
+            ? unlockMinigameAchievements(tx, {
+                eventId: this.#event.eventId,
+                userId: user.id,
+                games: this.#games,
+                only: gameId,
+              })
+            : [],
         };
       },
     );
@@ -314,8 +448,8 @@ export class MinigameAttempts {
   }
 
   /**
-   * What the game gets at `init` in the admin's test play (MG-22, mode `test`): no statistics of earlier plays, every
-   * variant open, nothing stored. The answers are made up from the calls, with the same checks as in play.
+   * What the game gets at `init` in the admin's test play (MG-22, mode `test`): no statistics of earlier plays and no
+   * saved progress, every variant open, nothing stored. The answers are made up from the calls, with the same checks as in play.
    */
   testSession(user: Pick<User, "displayName">, gameId: string): ZappalooSession {
     const { manifest } = this.#imported(gameId);
@@ -332,9 +466,17 @@ export class MinigameAttempts {
         best: null,
         completed: false,
       })),
+      // The game takes the same path as in play, but a test keeps nothing: there is never progress to resume (MG-22).
       progress: null,
-      capabilities: { progress: false, leaderboard: false },
+      capabilities: { progress: true, leaderboard: manifest.scoring.ranking !== "none" },
     };
+  }
+
+  /** The test play's `saveProgress` (MG-22): checked as in play and answered as saved, but not stored. */
+  testSaveProgress(gameId: string, data: unknown): { saved: boolean } {
+    this.#imported(gameId);
+    progressJson(data);
+    return { saved: true };
   }
 
   testStart(
@@ -365,7 +507,7 @@ export class MinigameAttempts {
     gameId: string,
     attemptId: string,
     result: ZappalooResult,
-  ): ZappalooFinishResult {
+  ): ZappalooFinishResult & { unlocked: UnlockedAchievement[] } {
     const { manifest } = this.#imported(gameId);
     const attempt = this.#testAttempts.get(attemptId);
     if (attempt?.userId !== user.id || attempt.gameId !== gameId) {
@@ -374,7 +516,9 @@ export class MinigameAttempts {
     if (attempt.finished !== undefined) {
       // Idempotent as in play: the same result after a lost answer is answered again.
       const { result: before, answer } = attempt.finished;
-      if (before.score === result.score && before.completed === result.completed) return answer;
+      if (before.score === result.score && before.completed === result.completed) {
+        return { ...answer, unlocked: [] };
+      }
       throw new MinigameApiError("not_started", "that attempt is already finished");
     }
     const failure = checkResult(
@@ -394,7 +538,177 @@ export class MinigameAttempts {
       completed: result.completed,
     };
     attempt.finished = { result, answer };
-    return answer;
+    // A test stores nothing and unlocks nothing (MG-22).
+    return { ...answer, unlocked: [] };
+  }
+
+  /** The ranking of a variant: the finished attempts with a score, with the names of their members (4.6). */
+  #ranking(manifest: MinigameManifest, variant: string): RankedEntry[] {
+    const results = this.#database.db
+      .select({
+        userId: minigameAttempts.userId,
+        name: users.displayName,
+        score: minigameAttempts.score,
+        finishedAt: minigameAttempts.finishedAt,
+      })
+      .from(minigameAttempts)
+      .innerJoin(users, eq(users.id, minigameAttempts.userId))
+      .where(
+        and(
+          eq(minigameAttempts.eventId, this.#event.eventId),
+          eq(minigameAttempts.minigameId, manifest.id),
+          eq(minigameAttempts.variant, variant),
+          eq(minigameAttempts.state, "finished"),
+          isNotNull(minigameAttempts.score),
+        ),
+      )
+      .all();
+    return rankingOf(
+      results.flatMap(({ userId, name, score, finishedAt }) =>
+        score === null ? [] : [{ userId, name, score, at: finishedAt?.getTime() ?? 0 }],
+      ),
+      manifest.scoring.ranking === "ascending",
+    );
+  }
+
+  /** A leaderboard as the SDK answers it: null without a ranking, `invalid` for a variant the game does not have. */
+  #leaderboard(
+    manifest: MinigameManifest,
+    userId: number | null,
+    request: { variant?: string | undefined; limit?: number | undefined },
+  ): MinigameLeaderboard | null {
+    const failure = checkVariant(manifest, request.variant);
+    if (failure !== null) throw new MinigameApiError("invalid", failure.message);
+    if (manifest.scoring.ranking === "none") return null;
+    return leaderboardOf(
+      this.#ranking(manifest, request.variant ?? ""),
+      userId,
+      request.limit ?? LEADERBOARD_DEFAULT,
+    );
+  }
+
+  /** `getLeaderboard` of a guest (MG-10): the top entries of a variant and the guest's own rank and best. */
+  leaderboard(
+    user: Pick<User, "id">,
+    gameId: string,
+    request: { variant?: string | undefined; limit?: number | undefined },
+  ): MinigameLeaderboard | null {
+    return this.#leaderboard(this.#playable(gameId).manifest, user.id, request);
+  }
+
+  /** `getLeaderboard` in the admin's test play (MG-22): the event's real leaderboard, read only, nobody marked. */
+  testLeaderboard(
+    gameId: string,
+    request: { variant?: string | undefined; limit?: number | undefined },
+  ): MinigameLeaderboard | null {
+    return this.#leaderboard(this.#imported(gameId).manifest, null, request);
+  }
+
+  /**
+   * A game on the page "Spiele & Ranglisten" (4.6, MG-09, WEB-05): per variant the guest's own statistics, the
+   * unlock, the members who completed it and the top 10 with the guest's own row.
+   */
+  ranking(
+    user: Pick<User, "id">,
+    gameId: string,
+  ): Pick<MinigameRankingGame, "scoring" | "variantLabel" | "variants"> {
+    const { manifest } = this.#playable(gameId);
+    const own = this.#rowsOf(user.id, gameId);
+    const completed = this.#database.db
+      .selectDistinct({ userId: minigameAttempts.userId, variant: minigameAttempts.variant })
+      .from(minigameAttempts)
+      .where(
+        and(
+          eq(minigameAttempts.eventId, this.#event.eventId),
+          eq(minigameAttempts.minigameId, gameId),
+          eq(minigameAttempts.state, "finished"),
+          eq(minigameAttempts.completed, true),
+        ),
+      )
+      .all();
+    return {
+      scoring: manifest.scoring,
+      variantLabel: manifest.variantLabel ?? null,
+      variants: variantIds(manifest).map((variant) => {
+        const declared = manifest.variants?.find((entry) => entry.id === variant);
+        const mine = own.filter((row) => row.variant === variant);
+        return {
+          id: variant,
+          name: declared?.name ?? "",
+          requires: declared?.requires ?? [],
+          unlocked: MinigameAttempts.#unlocked(manifest, own, variant),
+          attempts: mine.length,
+          best: bestOf(mine, manifest),
+          completed: MinigameAttempts.#completedIn(own, variant),
+          completions: completed.filter((row) => row.variant === variant).length,
+          leaderboard:
+            manifest.scoring.ranking === "none"
+              ? null
+              : leaderboardOf(this.#ranking(manifest, variant), user.id, LEADERBOARD_DEFAULT),
+        };
+      }),
+    };
+  }
+
+  /** The people with attempts or saved progress in a game, by name: whom the admin can reset (MG-26). */
+  #people(gameId: string): { id: number; name: string; username: string | null }[] {
+    const scope = (table: typeof minigameAttempts | typeof minigameProgress) =>
+      and(eq(table.eventId, this.#event.eventId), eq(table.minigameId, gameId));
+    const played = this.#database.db
+      .selectDistinct({ id: users.id, name: users.displayName, username: users.username })
+      .from(minigameAttempts)
+      .innerJoin(users, eq(users.id, minigameAttempts.userId))
+      .where(scope(minigameAttempts))
+      .all();
+    const saved = this.#database.db
+      .selectDistinct({ id: users.id, name: users.displayName, username: users.username })
+      .from(minigameProgress)
+      .innerJoin(users, eq(users.id, minigameProgress.userId))
+      .where(scope(minigameProgress))
+      .all();
+    const people = new Map([...played, ...saved].map((person) => [person.id, person]));
+    return [...people.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+  }
+
+  /**
+   * Resets one person's results in a game (4.7, MG-26): their attempts (results, completions, open attempts) and
+   * their saved progress of it are deleted, so they leave its leaderboards. Achievements stay. Audited when anything
+   * was deleted. Throws `MinigameNotFound` for a game that is not imported.
+   */
+  reset(gameId: string, userId: number, actor: Actor): void {
+    const game = this.#games.get(gameId);
+    if (game === undefined) throw new MinigameNotFound(gameId);
+    this.#database.db.transaction((tx) => {
+      const attempts = tx
+        .delete(minigameAttempts)
+        .where(
+          and(
+            eq(minigameAttempts.eventId, this.#event.eventId),
+            eq(minigameAttempts.minigameId, gameId),
+            eq(minigameAttempts.userId, userId),
+          ),
+        )
+        .run();
+      const progress = tx
+        .delete(minigameProgress)
+        .where(
+          and(
+            eq(minigameProgress.eventId, this.#event.eventId),
+            eq(minigameProgress.minigameId, gameId),
+            eq(minigameProgress.userId, userId),
+          ),
+        )
+        .run();
+      if (attempts.changes + progress.changes === 0) return;
+      // The name stays in the entry, like the other minigame entries, so "Zuletzt" names a removed game too. The
+      // person is `personId`, not `userId`: "Zuletzt" names the game, not the person (sw-architecture.md 4.7).
+      this.#event.audit(
+        actor,
+        "minigame.reset",
+        { minigameId: gameId, name: game.manifest.name, personId: userId },
+        tx,
+      );
+    });
   }
 
   /** The statistics of a game for the admin's list (MG-17): guests who played, attempts, completions per variant. */
@@ -420,6 +734,7 @@ export class MinigameAttempts {
             .map((row) => row.userId),
         ).size,
       })),
+      people: this.#people(manifest.id),
     };
   }
 }

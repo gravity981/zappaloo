@@ -1,0 +1,125 @@
+# Epic 7.2 – Feedback and Improvements
+
+| Status | Release | Depends on | Branch |
+|---|---|---|---|
+| open | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
+
+[Roadmap](../roadmap.md) · [How we work on epics](../README.md)
+
+## Refinement
+
+Added 2026-12-11 at the project owner's request. The epic collects the project owner's findings after the Feedback and fixes release (v4.1.0) and epic 7: smaller fixes in the guest flow, a login lockout that a new password does not lift, a choice for admins who are also guests, editable dialogue ids, a sound for the portal's loading screen, an Info button in the game, an achievement for greeting other guests, and calmer speech bubbles among many guest figures. The list may grow while the epic is open.
+
+**Starting point** (2026-12-11, read in the code):
+- **"Ausloggen" on the invitation page** (`frontend/src/pages/InvitePage.tsx`, signed-in user with the invitation of an account that already has `vip`, or of another account): the button has `className="link"`, but `button.link` is styled only inside `.admin-head` (`frontend/src/app/ui.css`), so the guest screen shows the browser's default button. The mock shows "Ausloggen" as a link (`<a data-go="login">`). It is the only `button.link` outside the admin.
+- **Login lockout** (SEC-02, `backend/src/api/auth.ts`, `backend/src/auth/rate-limit.ts`): 5 failed logins per account in 15 minutes block the account's key `login:<loginKey>` (and 20 per IP address block `login:ip:<ip>`); only a successful login clears the account's key. Setting a new password with a one-time link (`POST /api/password/set`: the admin's reset link ACC-10, the CLI's ACC-15, the emailed link ACC-03, the setup link ACC-20) ends the sessions but leaves the lockout, so a guest whose password the admin just reset can still be locked out for up to 15 minutes. The limiter is in memory.
+- **RSVP step 1:** the text ends with "Die Anmeldung ist bis am {date} möglich." (`rsvp.deadline`, `frontend/src/rsvp/RsvpWizard.tsx` line 267), built as one plain string; the mock already shows the date bold (`<b>1. Mai 2027</b>`), so the app deviates from the mock.
+- **RSVP summary:** the title is `rsvp.done` "Danke, {name}! Deine Antwort ist angekommen." (or `rsvp.declined` "Schade, dass du nicht dabei sein kannst, {name}. Danke für deine Antwort!" for a guest who declined everything); the line under it is `rsvp.editUntilProfile` "Änderbar bis {date}, in deinem Profil." (the admin mode and the profile section use `rsvp.editUntil` without the profile). The mock has the same texts.
+- **"Sag hallo"** (`frontend/src/pages/GamePage.tsx`): "Überspringen" and "Los geht's" both call `finishFirstEntry`. The profile editor saves each field on its own (`saveText` in `frontend/src/profile/ProfileEditor.tsx`), so "Los geht's" saves nothing either: the two buttons do exactly the same.
+- **Roles in the world:** an account with only `admin` (or only `staff`) enters the game world, also while guest access is off (`backend/src/api/world-access.ts`, MAP-19), chooses a figure, skips "Sag hallo" and plays like a guest. It never appears to others as a figure: only VIPs who accepted the RSVP for at least one program item and have an avatar do (PRES-01). An admin who is also a VIP and has accepted appears like any guest; a guest cannot hide their figure (PRES-04, decided 2026-11-10).
+- **Dialogue id ("Kennung"):** made from the figure name when the dialogue is created and never changed (CNT-09, `shared/src/dialogue.ts`, `backend/src/database/schema.ts` table `dialogues`); the admin cannot enter it. It is referenced by the admin's assignments in "Objekte, NPCs & Portale" (`world_object_actions`, an action `{ kind: "dialog", dialogId }`) and by the quests (`quest_stage_dialogues.dialogue_id`); the welcome dialogue is a flag on the dialogue itself. A world package may also name a dialogue as an object's preset (`contentId` in Tiled, `shared/src/world.ts`), which the editor's hint mentions ("In Tiled: contentId = …"), but this is optional: dialogues are made and assigned in the admin. "Verwendet von" (`backend/src/dialogue/service.ts` `usedBy`) lists both. The list of dialogues shows the figure name, so several dialogues of one figure look alike.
+- **Portal loading screen** (GAME-30, GAME-50, MAP-29): white screen with a loading text and the optional loading animation `loading/`; no sound. Every other file in `loading/` is an error of the validator. The current world format is 4 (`WORLD_FORMAT_VERSIONS`); sound files are MP3 (MAP-27: at most 3 MB each, 15 MB together); a flyer's sound has the fixed name `sound.mp3` in its folder (MAP-33).
+- **Game bar** (GAME-14, GAME-48): the event's name top left, the speaker button left of "Webseite" top right (moved back there in story 6.5l after it was below "Webseite" in 6.5d). The welcome dialogue (GAME-17) opens once, after the first entry, and there is no way to see it again.
+- **Achievements** (ACH-02, ACH-06, ACH-07 in epic 7.1): triggers are a complete collectible set, a completed quest and, with epic 7.1, a minigame. A guest's speech bubble opens by itself when the player comes within 2 tiles of the figure (PRES-10); a tap on it opens the guest dialogue (story 6.4h). Nothing about a bubble or a guest dialogue is stored on the server.
+- **Speech bubbles among many figures** (`game-engine/src/bubble.ts` `chooseBubbles`, `game-engine/src/bubble-board.ts`, `game-engine/src/guest-crowd.ts`): every frame the bubble goes to the nearest candidate within its range (opens within 2 tiles, closes beyond 2.25). Only the figure with the open bubble stands still (`wanderer.held`); the other guests in range keep walking. So when a second guest walks closer than the one that greets, the bubble jumps to it, the first starts walking again, comes closer, takes the bubble back, and so on. With more figures on the map (up to 100, PERF-05) this happens more often.
+
+**Before the epic starts:**
+- The project owner answers the open questions. Done 2026-12-11 (decisions 1 – 10).
+- The project owner confirms the stories. Not yet.
+- Epic 7.1 is done. Not yet.
+
+**Answers to the project owner's questions** (2026-12-11, read in the code):
+- *Does "Überspringen" do the same as "Los geht's"?* Yes, exactly (see above). Story 7.2b removes "Überspringen".
+- *Do accounts with admin only have access to the world?* Yes: they enter it, also while guest access is off, with a figure of their own, but they never appear to the guests as a figure (PRES-01 counts VIPs only). ROLE-08 ("an admin without `vip` has no access to VIP areas") does not hold for the game world today: the world counts as admin management too (MAP-19). Decision 4 keeps it.
+
+**Decisions** (2026-12-11, with the project owner):
+1. **Release: the Opening**, which stays after epic 8 (the roadmap does not change). The epic depends on 7.1, because story 7.2h extends the achievements editor that 7.1 changes (ACH-07).
+2. **One title for the RSVP summary**, whether the guest accepted or declined: "Danke, {name}! Wir haben deine Antwort erhalten." (`rsvp.declined` is removed). The line under it is "Änderbar bis {date}." without ", in deinem Profil.".
+3. **A new password lifts the login lockout.** Setting a password with any one-time link (the admin's reset link, the CLI's, the emailed one, a setup link) clears the account's login lockout; the lockout per IP address stays. New requirement (SEC).
+4. **Admin-only accounts keep entering the world** and never appear as a figure. ROLE-08 and MAP-19 say so as an exception (hosts test the world).
+5. **An admin who is also a VIP can hide their figure:** a switch "Meine Figur in der Welt zeigen" in the profile, shown only to accounts with `admin` and `vip`, on by default. It hides the admin's own figure only; their accompanying persons keep theirs; the seating plan, the table finder and the guest list are not affected. New requirement (PRES); PRES-04 gets the exception.
+6. **The admin gives a dialogue its own Kennung** (the project owner: dialogues are made in the admin, as many as wanted, and get the admin's own ids). When creating, the Kennung field is filled from the figure name as a suggestion and can be changed; afterwards it can be changed in the editor. Rules as now: `a–z 0–9 -`, unique in the event. A changed Kennung follows into the admin's assignments ("Objekte, NPCs & Portale") and the quest stages, so nothing breaks; the change is audited. An object whose preset in the world package names the old Kennung (optional `contentId` in Tiled) is listed in "Verwendet von" as before and, after the change, marked like any preset that names a missing dialogue (MAP-08). CNT-09 changes ("not entered by the admin" is dropped); new requirement (CNT).
+7. **Loading-screen sound in world format 4, no new format version** (the project owner's request; like the tall terrain tiles of story 6.4f an explicit exception to the rule "a contract change is a new format version"; v4.1.0 and older refuse a package that has the sound, as an unknown file in `loading/`). An optional `loading/sound.mp3` (fixed name, like a flyer's `sound.mp3`), at most 3 MB and counted in the 15 MB of sound, no volume setting. It plays once, when the white screen of a portal appears (GAME-30), only when sound is on (GAME-48), and is not cut off when the new map appears; not on the first entry of the game. New requirements (MAP, GAME).
+8. **Info button:** a square box with the Lucide icon `info` left of "Webseite", the speaker button below "Webseite", both in the look of GAME-14. The Info button is shown only when the admin picked a welcome dialogue (GAME-17), and opens it again, at any time and as often as wanted. UX mock first (story 7.2a). GAME-14 changes; new requirement (GAME).
+9. **Achievement "Gäste kennengelernt":** a guest counts when the player **opens their guest dialogue** (a tap or click on their speech bubble, story 6.4h), once per guest; a bubble that opens by itself does not count. Accompanying persons with a figure of their own count; the player's own party does not. The guests are stored per account on the server (like the NPC talks of QST-03), sent by the game and sent again when the server has not taken them yet; a guest who is later deleted or no longer appears still counts. "Gäste kennengelernt" is a trigger of its own in the achievements editor, next to a collectible set, a quest and a minigame, with a number set per achievement (1 to 100, default 10); several achievements may use the trigger with different numbers; guests met before the achievement was made count. The card "Erfolg freigeschaltet" (ACH-04) appears when the guest dialogue that reached the number is closed. New requirement (ACH).
+
+10. **Calmer speech bubbles: A and B.**
+    - **A: a bubble stays with its figure.** While the player stands still, an open bubble stays with its guest until that guest is beyond the close range (2.25 tiles). When the player walks, the bubble moves to another guest only when that one is nearer by at least half a tile.
+    - **B: a minimum time of 3 seconds.** An open bubble stays open at least 3 seconds, also when the player walks on or a nearer guest passes.
+    - Considered and rejected: a 10-second pause before a guest whose bubble closed can get it again (A's margin already prevents the jumping, and a player who steps back to the guest would see no bubble), all guests near the player stop (a ring of still figures), guests keep a distance from the player (changes the wander paths, costs a check per figure).
+    GAME-37 and PRES-10 change.
+
+## Stories
+
+The order is proposed; 7.2a comes first because the stories with a "Mock" line follow it.
+
+### Story 7.2a – UX mocks: game bar with Info, figure switch, dialogue Kennung, RSVP summary
+
+Mock screens: game (bar), profile (admin with `vip`), Erlebniswelt › Dialoge (editor), RSVP 1 and summary, "Sag hallo".
+- The game bar with the Info button left of "Webseite" and the speaker button below it (decision 8).
+- The profile's switch "Meine Figur in der Welt zeigen" (decision 5).
+- The dialogue editor and "Neuer Dialog" with the editable Kennung (decision 6).
+- The RSVP texts (bold date, one summary title for accepted and declined, "Änderbar bis …" without the profile) and "Sag hallo" without "Überspringen", so that the mock and the app agree.
+- The achievements editor with the trigger "Gäste kennengelernt" and its number (decision 9).
+Requirements: none new.
+
+### Story 7.2b – Guest flow: "Ausloggen" as a link, RSVP texts, "Sag hallo" without "Überspringen"
+
+Mock screens: invite (signed in), RSVP 1, RSVP summary, "Sag hallo".
+- "Ausloggen" on the invitation page looks like the link of the mock (a `button.link` style for the guest screens).
+- RSVP step 1: the date in "Die Anmeldung ist bis am {date} möglich." is bold.
+- RSVP summary: the title "Danke, {name}! Wir haben deine Antwort erhalten." for accepted and declined (decision 2; `rsvp.declined` is removed); the line under it "Änderbar bis {date}." (`rsvp.editUntilProfile` is removed).
+- "Sag hallo" has only "Los geht's".
+Requirements: none new.
+Re-verified: RSVP-24, GAME-13.
+
+### Story 7.2c – A new password lifts the login lockout
+
+- Setting a password with a one-time link clears the account's login lockout (decision 3); a backend test: five failed logins, an admin reset link, the new password, a successful login at once.
+Requirements: none yet (a new security requirement, decision 3; its ID is set when it is written into the spec).
+Re-verified: SEC-02, ACC-10.
+
+### Story 7.2d – Admins who are guests can hide their figure
+
+Mock screens: profile.
+- The setting per account (migration), the switch in the profile for accounts with `admin` and `vip`, the figures of the world without a hidden admin (decision 5).
+Requirements: none yet (a new presence requirement, decision 5).
+Re-verified: PRES-01, PRES-04.
+
+### Story 7.2e – The admin's own dialogue Kennung
+
+Mock screens: Erlebniswelt › Dialoge.
+- The Kennung is entered when creating (suggested from the figure name) and can be changed later; the assignments and quest stages follow it; audited (decision 6).
+Requirements: none yet (a new content requirement and a change of CNT-09, decision 6).
+Re-verified: MAP-08, QST-04.
+
+### Story 7.2f – A sound for the portal's loading screen
+
+- World format 4 takes the optional `loading/sound.mp3` (decision 7): format definition, validator, `npm run schemas`, the format document, the test world, the game preview.
+- The game plays it once when the white screen of a portal appears, with sound on.
+Requirements: none yet (a new format requirement and a new game requirement, decision 7).
+Re-verified: GAME-30, GAME-48, MAP-29.
+
+### Story 7.2g – Info button in the game bar
+
+Mock screens: game (bar).
+- Info left of "Webseite", the speaker below "Webseite"; Info, shown only with a welcome dialogue, opens it again (decision 8).
+Requirements: none yet (a new game requirement and a change of GAME-14, decision 8).
+Re-verified: GAME-17, GAME-48.
+
+### Story 7.2h – Achievement: getting to know other guests
+
+Mock screens: Erfolge (editor).
+- The guests met per account on the server (migration, API), reported by the game when the player opens a guest dialogue (decision 9); the trigger "Gäste kennengelernt" with its number in the achievements editor; the unlock and the card ACH-04.
+Requirements: none yet (a new achievement requirement, decision 9).
+Re-verified: ACH-02, ACH-04, ACH-06.
+
+### Story 7.2i – Calmer speech bubbles among many guest figures
+
+- The bubble stays with its figure (A) and stays open at least 3 seconds (B) (decision 10); engine tests with several figures walking towards a standing player.
+Requirements: none new (GAME-37 and PRES-10 change, decision 10).
+Re-verified: GAME-37, PRES-10.
+
+## Report
+
+<Added when the epic is complete, from the template in README.md.>

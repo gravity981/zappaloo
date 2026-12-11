@@ -1,13 +1,18 @@
 // The achievements editor (sw-architecture.md 3.9, ACH-06): the admin creates, orders, edits and deletes the
 // achievements of the event on the page "Erfolge". Each has an icon (a PNG up to 128 × 128 pixels, kept as uploaded),
 // a title, a text, a hint and exactly one trigger: a complete collectible set of the active world or a completed
-// quest. A set or a quest is the trigger of at most one achievement. A trigger that points to nothing (a set the
+// quest or a minigame completed (ACH-07). A set, a quest or a minigame target is the trigger of at most one achievement. A trigger that points to nothing (a set the
 // active world no longer has, a deleted quest) is marked and stays when the achievement is saved unchanged. Every change and its audit entry (ids only)
 // run in one transaction.
 import { randomUUID } from "node:crypto";
 import { and, count, eq } from "drizzle-orm";
 import sharp from "sharp";
-import { ACHIEVEMENT_ICON, ACHIEVEMENT_MAX } from "@zappaloo/shared";
+import {
+  ACHIEVEMENT_ICON,
+  ACHIEVEMENT_MAX,
+  minigameTarget,
+  parseMinigameTarget,
+} from "@zappaloo/shared";
 import type {
   AchievementTrigger,
   AchievementAdmin,
@@ -19,6 +24,12 @@ import { detectImage } from "../content/images.ts";
 import { achievementUnlocks, achievements, quests } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
+import {
+  describeMinigameGoal,
+  minigameGoalExists,
+  minigameGoals,
+  type MinigameCatalog,
+} from "../minigame/achievements.ts";
 import type { WorldService } from "./service.ts";
 
 export class AchievementError extends Error {
@@ -44,21 +55,27 @@ export class AchievementService {
   readonly #database: Database;
   readonly #event: EventService;
   readonly #world: WorldService;
+  readonly #games: MinigameCatalog;
   readonly #now: () => Date;
 
   constructor(
     database: Database,
     event: EventService,
     world: WorldService,
+    games: MinigameCatalog,
     now: () => Date = () => new Date(),
   ) {
     this.#database = database;
     this.#event = event;
     this.#world = world;
+    this.#games = games;
     this.#now = now;
   }
 
-  /** The achievements in the admin's order and the triggers the platform offers (the sets of the active world). */
+  /**
+   * The achievements in the admin's order and the triggers the platform offers: the sets of the active world, the
+   * quests and the targets of the imported minigames (ACH-07).
+   */
   list(): AchievementsAdmin {
     const eventId = this.#event.eventId;
     const rows = this.#database.db
@@ -96,42 +113,71 @@ export class AchievementService {
       collectibles: new Map(sets.map((set) => [set.id, set.label])),
       quest: new Map(questRows.map((quest) => [quest.id, quest.title])),
     };
+    const minigameOf = (target: string) =>
+      describeMinigameGoal(parseMinigameTarget(target), this.#games) ?? null;
+    /** The trigger's label (the game's name for a minigame) and whether it points to something. */
+    const about = (kind: AchievementTrigger["kind"], target: string) => {
+      if (kind !== "minigame") {
+        const label = labels[kind].get(target);
+        return { label: label ?? target, exists: label !== undefined, minigame: null };
+      }
+      const minigame = minigameOf(target);
+      return { label: minigame?.game ?? target, exists: minigame !== null, minigame };
+    };
     const owner = new Map(
       rows
         .filter((row) => row.kind !== null && row.target !== null)
         .map((row) => [`${row.kind}\n${row.target}`, { id: row.id, title: row.title }]),
     );
-    const items: AchievementAdmin[] = rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      text: row.text,
-      hint: row.hint,
-      picture:
-        row.hasIcon === null
-          ? null
-          : `/api/achievements/${encodeURIComponent(row.id)}/icon?v=${String(row.updatedAt.getTime())}`,
-      trigger: triggerOf(row),
-      triggerLabel:
-        row.kind === null || row.target === null
-          ? null
-          : (labels[kindOf(row.kind)].get(row.target) ?? row.target),
-      missing:
-        row.kind !== null && row.target !== null && !labels[kindOf(row.kind)].has(row.target),
-      unlocked: unlocked.get(row.id) ?? 0,
-    }));
+    const items: AchievementAdmin[] = rows.map((row) => {
+      const trigger = triggerOf(row);
+      const info = trigger === null ? null : about(trigger.kind, trigger.target);
+      return {
+        id: row.id,
+        title: row.title,
+        text: row.text,
+        hint: row.hint,
+        picture:
+          row.hasIcon === null
+            ? null
+            : `/api/achievements/${encodeURIComponent(row.id)}/icon?v=${String(row.updatedAt.getTime())}`,
+        trigger,
+        triggerLabel: info?.label ?? null,
+        triggerMinigame: info?.minigame ?? null,
+        missing: info !== null && !info.exists,
+        unlocked: unlocked.get(row.id) ?? 0,
+      };
+    });
     const triggers: AchievementTriggerChoice[] = [
       ...sets.map((set) => ({
         kind: "collectibles" as const,
         target: set.id,
         label: set.label,
         takenBy: owner.get(`collectibles\n${set.id}`) ?? null,
+        minigame: null,
       })),
       ...questRows.map((quest) => ({
         kind: "quest" as const,
         target: quest.id,
         label: quest.title,
         takenBy: owner.get(`quest\n${quest.id}`) ?? null,
+        minigame: null,
       })),
+      ...minigameGoals(this.#games).flatMap((goal) => {
+        const target = minigameTarget(goal);
+        const minigame = minigameOf(target);
+        return minigame === null
+          ? []
+          : [
+              {
+                kind: "minigame" as const,
+                target,
+                label: minigame.game,
+                takenBy: owner.get(`minigame\n${target}`) ?? null,
+                minigame,
+              },
+            ];
+      }),
     ];
     return { achievements: items, triggers };
   }
@@ -277,8 +323,9 @@ export class AchievementService {
   }
 
   /**
-   * The set must exist in the active world and the quest in the event (unless the achievement keeps the trigger it has,
-   * ACH-06), and the trigger must not be the one of another achievement.
+   * The set must exist in the active world, the quest in the event and the minigame target in an imported game (unless
+   * the achievement keeps the trigger it has, ACH-06, ACH-07), and the trigger must not be the one of another
+   * achievement.
    */
   #checkTrigger(
     db: Pick<Database["db"], "select">,
@@ -288,20 +335,24 @@ export class AchievementService {
   ): void {
     const { kind, target } = trigger;
     const exists =
-      kind === "quest"
-        ? db
-            .select({ id: quests.id })
-            .from(quests)
-            .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, target)))
-            .get() !== undefined
-        : this.#world.collectibleSets().some((set) => set.id === target);
+      kind === "minigame"
+        ? minigameGoalExists(parseMinigameTarget(target), this.#games)
+        : kind === "quest"
+          ? db
+              .select({ id: quests.id })
+              .from(quests)
+              .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, target)))
+              .get() !== undefined
+          : this.#world.collectibleSets().some((set) => set.id === target);
     const keeps = unchanged?.kind === kind && unchanged.target === target;
     if (!exists && !keeps) {
       throw new AchievementError(
         "achievement_trigger_not_found",
         kind === "quest"
           ? `there is no quest ${target}`
-          : `the active world has no collectible set ${target}`,
+          : kind === "minigame"
+            ? `no imported minigame has the target ${target}`
+            : `the active world has no collectible set ${target}`,
       );
     }
     const taken = db
@@ -318,7 +369,7 @@ export class AchievementService {
     if (taken !== undefined && taken.id !== own) {
       throw new AchievementError(
         "achievement_trigger_taken",
-        `the ${kind === "quest" ? "quest" : "set"} ${target} already unlocks another achievement`,
+        `the ${kind === "collectibles" ? "set" : kind} ${target} already unlocks another achievement`,
       );
     }
   }
@@ -358,7 +409,7 @@ function triggerOf(row: { kind: string | null; target: string | null }): Achieve
 
 /** The trigger kind a row stores (the column is free text). */
 function kindOf(kind: string): AchievementTrigger["kind"] {
-  return kind === "quest" ? "quest" : "collectibles";
+  return kind === "quest" || kind === "minigame" ? kind : "collectibles";
 }
 
 /** A blank text is no text. */

@@ -43,6 +43,7 @@ import {
   worldActionSchema,
   worldCollectiblesSchema,
   setAchievementId,
+  parseMinigameTarget,
 } from "@zappaloo/shared";
 import type {
   MinigameUsage,
@@ -70,6 +71,11 @@ import { mapSummaries } from "./summary.ts";
 import type { InstallationNames } from "./presets.ts";
 import { warningFinding } from "./findings.ts";
 import { isSafePath } from "../packages/archive.ts";
+import {
+  minigameGoalExists,
+  unlockMinigameAchievements,
+  type MinigameManifests,
+} from "../minigame/achievements.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -225,6 +231,8 @@ export class WorldService {
   readonly #event: EventService;
   readonly #eventsDir: string;
   readonly #now: () => Date;
+  /** The imported minigames, for the achievements they unlock (ACH-07); none until `useMinigames`. */
+  #games: MinigameManifests = { get: () => undefined };
   /** The end of the imports and rollbacks so far: each one waits for the one before it (see #exclusive). */
   #queue: Promise<unknown> = Promise.resolve();
   /** The objects of each imported world, read once: the files of an import never change. */
@@ -903,6 +911,18 @@ export class WorldService {
     return fresh.map((item) => item.id);
   }
 
+  /**
+   * Where the achievements read the imported minigames (ACH-07, story 7.1c): the minigame service, which is made after
+   * this service (it needs the world for its usage).
+   */
+  useMinigames(games: MinigameManifests): void {
+    this.#games = games;
+  }
+
+  /** Whether a minigame target points to an imported game and, for a variant, one of its current version (ACH-07). */
+  #minigameExists = (target: string): boolean =>
+    minigameGoalExists(parseMinigameTarget(target), this.#games);
+
   /** The achievements of the event in the admin's order, without their pictures (ACH-06). */
   #achievementInfos(db: Reader): AchievementInfo[] {
     return db
@@ -931,7 +951,10 @@ export class WorldService {
         trigger:
           row.kind === null || row.target === null
             ? null
-            : { kind: row.kind === "quest" ? "quest" : "collectibles", target: row.target },
+            : {
+                kind: row.kind === "quest" || row.kind === "minigame" ? row.kind : "collectibles",
+                target: row.target,
+              },
       }));
   }
 
@@ -975,6 +998,12 @@ export class WorldService {
     const { rows, unlocked, questIds } = this.#database.db.transaction((tx) => {
       this.#unlockCompleteSets(sets, userId, tx);
       this.#unlockCompletedQuests(userId, tx);
+      // Completions stored before the achievement was linked unlock it now (ACH-07).
+      unlockMinigameAchievements(tx, {
+        eventId: this.#event.eventId,
+        userId,
+        games: this.#games,
+      });
       return {
         rows: this.#achievementInfos(tx),
         questIds: this.#questIds(tx),
@@ -993,7 +1022,14 @@ export class WorldService {
         ),
       };
     });
-    return listAchievements(rows, sets, unlocked, (row) => this.#iconAddress(row), questIds);
+    return listAchievements(
+      rows,
+      sets,
+      unlocked,
+      (row) => this.#iconAddress(row),
+      questIds,
+      this.#minigameExists,
+    );
   }
 
   /** The achievement linked to a set, by the set's id. */

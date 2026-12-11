@@ -5,7 +5,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
-import type { GuestFigure, MinigameBackend, MinigamePlayItem } from "@zappaloo/shared";
+import type {
+  GuestFigure,
+  MinigameBackend,
+  MinigamePlayItem,
+  UnlockedAchievement,
+} from "@zappaloo/shared";
 import AvatarEditor from "../avatar/AvatarEditor.tsx";
 import { useFeature } from "../app/event.ts";
 import { useSession } from "../app/session.ts";
@@ -75,6 +80,8 @@ export default function GamePage() {
   /** The confirmation before a minigame starts, while it is open: the game, where the player stands (MG-24). */
   const [confirm, setConfirm] = useState<{ game: MinigamePlayItem; place: ReturnPlace }>();
   const [minigame, setMinigame] = useState<{ game: MinigamePlayItem; backend: MinigameBackend }>();
+  /** What the last minigame unlocked: the cards show in the world once it is loaded again (ACH-07). */
+  const [minigameUnlocks, setMinigameUnlocks] = useState<UnlockedAchievement[]>([]);
   /** The id of the dialogue an NPC or object shows in the dialogue box (CNT-02), if one is open. */
   const [dialogue, setDialogue] = useState<string>();
   /** The guest whose dialogue is open: a tap on their speech bubble (PRES-10, story 6.4h). The game is not paused. */
@@ -135,11 +142,15 @@ export default function GamePage() {
     (game: MinigamePlayItem, place: ReturnPlace) => {
       rememberReturn(place, tabStorage());
       setConfirm(undefined);
+      setMinigameUnlocks([]);
       setMinigame({
         game,
         backend: serverMinigameBackend({
           base: minigameApiBase(game.id, "play"),
           csrfToken: session.csrfToken,
+          onUnlocked: (unlocked) => {
+            setMinigameUnlocks((before) => [...before, ...unlocked]);
+          },
         }),
       });
     },
@@ -220,6 +231,7 @@ export default function GamePage() {
                 talkingGuest={guestDialogue?.id}
                 onGuestTalk={setGuestDialogue}
                 holdPlayer={confirm !== undefined}
+                unlockedBefore={minigameUnlocks}
                 onActivate={(activation, minigameStart) => {
                   // A minigame asks first (MG-24); a tap while the box is open does nothing.
                   if (minigameStart !== undefined) {

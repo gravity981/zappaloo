@@ -7,4 +7,6 @@ export const SITE_ICON_PATHS = {
   calendar: "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4",
   menu: "M4 7h16M4 12h16M4 17h16",
   play: "M7 4l13 8-13 8z",
+  /** A variant the guest has not unlocked yet ("Spiele & Ranglisten", story 7.1b). */
+  lock: "M5 11h14v10H5z M8 11V8a4 4 0 0 1 8 0v3",
 };

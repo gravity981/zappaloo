@@ -1,5 +1,6 @@
 // The minigames of the event (sw-architecture.md 4.7, MG-11, MG-17, MG-18, MG-21): the admin imports packages,
-// switches games on and off and removes them; the files of an imported game are served without sign-in.
+// switches games on and off, removes them and resets a person's results (MG-26); the files of an imported game are
+// served without sign-in. The guests' calls behind the SDK and the leaderboards (4.4, 4.6) live here too.
 import fp from "fastify-plugin";
 import { z } from "zod";
 import {
@@ -7,8 +8,13 @@ import {
   minigameActiveRequestSchema,
   minigameImportResultSchema,
   minigameAttemptSchema,
-  minigameFinishSchema,
+  minigameFinishResponseSchema,
+  minigameLeaderboardQuerySchema,
+  minigameLeaderboardResponseSchema,
   minigamePlayListSchema,
+  minigameRankingsSchema,
+  minigameProgressRequestSchema,
+  minigameProgressSavedSchema,
   minigameResultRequestSchema,
   minigameSessionSchema,
   minigameStartRequestSchema,
@@ -67,6 +73,24 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
       schema: { querystring: noQuery, response: { 200: minigamePlayListSchema } },
     },
     () => ({ games: minigames.playable() }),
+  );
+
+  // The page "Spiele & Ranglisten" (4.6, MG-09, MG-13, WEB-05): the active games with their leaderboards and the
+  // guest's own results, with the checks of the play (ACS-07).
+  app.get(
+    "/api/minigames/rankings",
+    {
+      preHandler: [requireUser, worldGuestAccess(world), requireFeature(event, "minigames")],
+      schema: { querystring: noQuery, response: { 200: minigameRankingsSchema } },
+    },
+    (request) => {
+      const { user } = signedIn(request);
+      return {
+        games: minigames
+          .playable()
+          .map((game) => ({ ...game, ...attempts.ranking(user, game.id) })),
+      };
+    },
   );
 
   // The attempts API behind the SDK host (MG-03, MG-06 – MG-08). Every call checks the same: signed in, guest access
@@ -147,7 +171,7 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
         querystring: noQuery,
         params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(60) }),
         body: minigameResultRequestSchema,
-        response: { 200: minigameFinishSchema, ...refusals },
+        response: { 200: minigameFinishResponseSchema, ...refusals },
       },
     },
     async (request, reply) => {
@@ -159,6 +183,57 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
             request.params.attemptId,
             request.body,
           ),
+        );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  // The SDK's getLeaderboard (4.6, MG-10): the top entries of a variant and the guest's own rank and best.
+  app.get(
+    "/api/minigames/:id/leaderboard",
+    {
+      ...play,
+      schema: {
+        querystring: minigameLeaderboardQuerySchema,
+        params: guestParams,
+        response: { 200: minigameLeaderboardResponseSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send({
+          leaderboard: attempts.leaderboard(
+            signedIn(request).user,
+            request.params.id,
+            request.query,
+          ),
+        });
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  // The guest's saved progress of the game (4.5, MG-23): one value, replaced by every save.
+  app.put(
+    "/api/minigames/:id/progress",
+    {
+      ...play,
+      schema: {
+        querystring: noQuery,
+        params: guestParams,
+        body: minigameProgressRequestSchema,
+        response: { 200: minigameProgressSavedSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(
+          attempts.saveProgress(signedIn(request).user, request.params.id, request.body.data),
         );
       } catch (error) {
         const { status, body } = refused(error);
@@ -225,7 +300,7 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
         querystring: noQuery,
         params: z.strictObject({ id: z.string().max(40), attemptId: z.string().max(80) }),
         body: minigameResultRequestSchema,
-        response: { 200: minigameFinishSchema, ...refusals },
+        response: { 200: minigameFinishResponseSchema, ...refusals },
       },
     },
     async (request, reply) => {
@@ -238,6 +313,50 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
             request.body,
           ),
         );
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  app.put(
+    "/api/admin/minigames/:id/test/progress",
+    {
+      ...testing,
+      schema: {
+        querystring: noQuery,
+        params: testParams,
+        body: minigameProgressRequestSchema,
+        response: { 200: minigameProgressSavedSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send(attempts.testSaveProgress(request.params.id, request.body.data));
+      } catch (error) {
+        const { status, body } = refused(error);
+        return reply.status(status).send(body);
+      }
+    },
+  );
+
+  // The test play's getLeaderboard: the event's real leaderboard, read only (4.3, decided 2026-12-11).
+  app.get(
+    "/api/admin/minigames/:id/test/leaderboard",
+    {
+      ...testing,
+      schema: {
+        querystring: minigameLeaderboardQuerySchema,
+        params: testParams,
+        response: { 200: minigameLeaderboardResponseSchema, ...refusals },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await reply.send({
+          leaderboard: attempts.testLeaderboard(request.params.id, request.query),
+        });
       } catch (error) {
         const { status, body } = refused(error);
         return reply.status(status).send(body);
@@ -318,6 +437,31 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
     async (request, reply) => {
       try {
         await minigames.remove(request.params.id, actor(request));
+      } catch (error) {
+        if (error instanceof MinigameNotFound) {
+          return reply.status(404).send(missing(request.params.id));
+        }
+        throw error;
+      }
+      return await reply.send({ games: minigames.list() });
+    },
+  );
+
+  // Resets one person's results in a game (MG-26): their attempts and saved progress of it.
+  app.delete(
+    "/api/admin/minigames/:id/people/:userId",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ id: z.string().max(40), userId: z.coerce.number().int() }),
+        body: noBody,
+        response: { 200: minigamesStatusSchema, 404: notFound },
+      },
+    },
+    async (request, reply) => {
+      try {
+        attempts.reset(request.params.id, request.params.userId, actor(request));
       } catch (error) {
         if (error instanceof MinigameNotFound) {
           return reply.status(404).send(missing(request.params.id));

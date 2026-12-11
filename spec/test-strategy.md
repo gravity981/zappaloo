@@ -87,17 +87,15 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | Prefix | IDs | Count |
 |---|---|---|
 | HUNT | HUNT-01 – HUNT-07 | 7 |
-| MG | MG-09, MG-10, MG-13, MG-23 | 4 |
-| WEB | WEB-05, WEB-06 | 2 |
+| WEB | WEB-06 | 1 |
 | SCR | SCR-01, SCR-02, SCR-04, SCR-07 | 4 |
-| ACH | ACH-07 | 1 |
 | ACS | ACS-04 | 1 |
 | PHO | PHO-01 – PHO-03, PHO-05 – PHO-19 | 18 |
 | MOD | MOD-01 – MOD-05 | 5 |
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| **Total** | | **50** |
+| **Total** | | **44** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 
