@@ -21,9 +21,10 @@ import {
   collectResponseSchema,
   contentResponseSchema,
   guestFiguresResponseSchema,
+  minigamePlayListSchema,
   talkResponseSchema,
 } from "@zappaloo/shared";
-import type { GuestFigure, UnlockedAchievement } from "@zappaloo/shared";
+import type { GuestFigure, MinigamePlayItem, UnlockedAchievement } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
@@ -34,6 +35,7 @@ import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
 import { clearReturn, readReturn, rememberReturn } from "./minigame-return.ts";
 import { objectTitle } from "./titles.ts";
+import { gamesById, hideUnavailableMinigames } from "./minigame-availability.ts";
 import { accentColorAt } from "./silhouette-color.ts";
 import { loadWorld } from "./world-data.ts";
 import GameLoading from "./GameLoading.tsx";
@@ -71,6 +73,13 @@ async function pageTitles(): Promise<Map<string, string>> {
     : new Map();
 }
 
+/** The active minigames by their ids (MG-24); none when unreadable or while the feature is off. */
+async function activeMinigames(): Promise<Map<string, MinigamePlayItem>> {
+  const result = await apiRequest("GET", "/api/minigames");
+  const parsed = minigamePlayListSchema.safeParse(result.body);
+  return result.ok && parsed.success ? gamesById(parsed.data.games) : new Map();
+}
+
 type Status =
   | { kind: "loading" }
   | { kind: "none" }
@@ -81,6 +90,7 @@ type Status =
       figure: string | undefined;
       guests: GuestFigure[];
       titles: Map<string, string>;
+      minigames: Map<string, MinigamePlayItem>;
     };
 
 function silhouetteOption(element: Element): { silhouetteColor?: number } {
@@ -142,13 +152,15 @@ export default function GameCanvas({
   useEffect(() => {
     let active = true;
     // The world, and the figure the player chose in the avatar editor (AVA-04); without one, the world's first.
-    Promise.all([loadWorld(), ownFigure(), guestFigures(), pageTitles()]).then(
-      ([world, figure, guests, titles]) => {
+    Promise.all([loadWorld(), ownFigure(), guestFigures(), pageTitles(), activeMinigames()]).then(
+      ([world, figure, guests, titles, minigames]) => {
         if (active) {
+          // An object whose game is not active has no action, indicator or label (4.2).
+          if (world !== undefined) hideUnavailableMinigames(world, minigames);
           setStatus(
             world === undefined
               ? { kind: "none" }
-              : { kind: "ready", world, figure, guests, titles },
+              : { kind: "ready", world, figure, guests, titles, minigames },
           );
         }
       },
@@ -302,9 +314,15 @@ export default function GameCanvas({
         defaultGreeting: translate.current("game.defaultGreeting"),
       },
       // The name of what an object or NPC shows names its edge indicator and its label (GAME-40): the figure name of a
-      // dialogue, the title of a page. A minigame has none yet (stage 7).
+      // dialogue, the title of a page, the name of a minigame.
       titleOf: (action) =>
-        objectTitle(action, translate.current, status.titles, status.world.dialogues),
+        objectTitle(
+          action,
+          translate.current,
+          status.titles,
+          status.world.dialogues,
+          status.minigames,
+        ),
       // The photo of a guest for the speech bubble (PRES-10); the version lets the browser keep it.
       guestPhoto: guestPhotoUrl,
       // The silhouettes of figures behind objects are in the event's accent colour (GAME-42).
