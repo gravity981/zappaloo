@@ -1,7 +1,8 @@
 // The dialogues of the game world (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09): the admin edits them in
 // Erlebniswelt › Dialoge; a clickable object or an NPC with the action `dialog` shows one, and the portrait is picked
-// from the library of Erlebniswelt › Porträts (CNT-11). The id is made from the figure's name when the dialogue is created and never changes, so the assignments and the Tiled presets that name it
-// stay valid. A dialogue in use cannot be deleted. Every change and its audit entry (ids only) run in one transaction.
+// from the library of Erlebniswelt › Porträts (CNT-11). The id (the Kennung, CNT-12) is entered by the admin, with a
+// suggestion made from the figure's name; a changed one follows into the assignments and the quest stages, while the
+// Tiled presets that name the old one point to a missing dialogue (MAP-08). A dialogue in use cannot be deleted. Every change and its audit entry (ids only) run in one transaction.
 import { and, eq } from "drizzle-orm";
 import type {
   DialogueDetail,
@@ -10,7 +11,12 @@ import type {
   DialogueSummary,
   DialogueUse,
 } from "@zappaloo/shared";
-import { dialogues, portraits } from "../database/schema.ts";
+import {
+  dialogues,
+  portraits,
+  questStageDialogues,
+  worldObjectActions,
+} from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
 import type { WorldService } from "../world/service.ts";
@@ -18,7 +24,8 @@ import { questDialogueUses } from "../world/quest-service.ts";
 import { newDialogueId } from "./id.ts";
 
 export class DialogueError extends Error {
-  readonly code: "dialogue_not_found" | "dialogue_in_use" | "portrait_not_found";
+  readonly code:
+    "dialogue_not_found" | "dialogue_in_use" | "dialogue_id_taken" | "portrait_not_found";
   /** For `dialogue_in_use`: the objects and the quest stages that show the dialogue. */
   readonly used: DialogueUse[];
 
@@ -154,11 +161,16 @@ export class DialogueService {
     return this.#detail(this.#require(id));
   }
 
-  /** Creates a dialogue; its id is made from the figure's name (CNT-09). */
+  /** Creates a dialogue; its Kennung is the one asked for, else made from the figure's name (CNT-09, CNT-12). */
   create(request: DialogueRequest, actor: Actor): DialogueDetail {
     const eventId = this.#event.eventId;
     this.#checkPortrait(request.portraitId);
-    const id = newDialogueId(request.npcName, (candidate) => this.#row(candidate) !== undefined);
+    const id =
+      request.id ??
+      newDialogueId(request.npcName, (candidate) => this.#row(candidate) !== undefined);
+    if (request.id !== undefined && this.#row(id) !== undefined) {
+      throw new DialogueError("dialogue_id_taken", "this Kennung is taken");
+    }
     this.#database.db.transaction((tx) => {
       tx.insert(dialogues)
         .values({
@@ -181,14 +193,49 @@ export class DialogueService {
     return this.get(id);
   }
 
-  /** Changes a dialogue. The id stays: the assignments and the presets of the Tiled files that name it stay valid. */
+  /**
+   * Changes a dialogue. A different `request.id` renames it (CNT-12): the admin's assignments and the quest stages that
+   * name it follow in the same transaction (nothing else refers to it: the welcome flag is on the row, talks and finds
+   * are kept by object), the audit entry names the old Kennung; a Tiled preset that names it points to nothing after.
+   */
   update(id: string, request: DialogueRequest, actor: Actor): DialogueDetail {
     const eventId = this.#event.eventId;
     this.#require(id);
     this.#checkPortrait(request.portraitId);
+    const next = request.id ?? id;
+    if (next !== id && this.#row(next) !== undefined) {
+      throw new DialogueError("dialogue_id_taken", "this Kennung is taken");
+    }
     this.#database.db.transaction((tx) => {
+      if (next !== id) {
+        for (const row of tx
+          .select()
+          .from(worldObjectActions)
+          .where(eq(worldObjectActions.eventId, eventId))
+          .all()) {
+          const action = JSON.parse(row.action) as { kind?: string; dialogId?: string };
+          if (action.kind !== "dialog" || action.dialogId !== id) continue;
+          tx.update(worldObjectActions)
+            .set({ action: JSON.stringify({ ...action, dialogId: next }) })
+            .where(
+              and(
+                eq(worldObjectActions.eventId, eventId),
+                eq(worldObjectActions.mapId, row.mapId),
+                eq(worldObjectActions.objectName, row.objectName),
+              ),
+            )
+            .run();
+        }
+        tx.update(questStageDialogues)
+          .set({ dialogueId: next })
+          .where(
+            and(eq(questStageDialogues.eventId, eventId), eq(questStageDialogues.dialogueId, id)),
+          )
+          .run();
+      }
       tx.update(dialogues)
         .set({
+          id: next,
           npcName: request.npcName,
           greeting: request.greeting === "" ? null : request.greeting,
           lines: JSON.stringify(request.lines),
@@ -200,11 +247,15 @@ export class DialogueService {
       this.#event.audit(
         actor,
         "dialogue.update",
-        { dialogue: id, portrait: request.portraitId },
+        {
+          dialogue: next,
+          portrait: request.portraitId,
+          ...(next === id ? {} : { previous: id }),
+        },
         tx,
       );
     });
-    return this.get(id);
+    return this.get(next);
   }
 
   /** Deletes a dialogue that no object shows; the error names the objects that do. */

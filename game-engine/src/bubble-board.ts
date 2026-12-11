@@ -146,6 +146,9 @@ export class BubbleBoard {
         places.set(item.id, this.place(item, maxWidth, view));
       }
     }
+    // The walk counts for the open bubble until it closes or moves on, also once the player stands again (story 7.2i).
+    if (moving && this.#current !== undefined)
+      this.#current = { ...this.#current, playerMoved: true };
     const talking = this.#dialogue;
     const choice = {
       current: this.#current,

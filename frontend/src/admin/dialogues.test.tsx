@@ -1,5 +1,5 @@
-// Erlebniswelt › Dialoge (CNT-02, CNT-03, CNT-08, CNT-09): the list, the editor with the greeting and the lines, the
-// preview, the portrait picked from the library, the id that is made from the name and shown read-only, and deleting only by a long press and
+// Erlebniswelt › Dialoge (CNT-02, CNT-03, CNT-08, CNT-09, CNT-12): the list, the editor with the greeting and the lines, the
+// preview, the portrait picked from the library, the Kennung (suggested from the name, editable, errors at the field), and deleting only by a long press and
 // never while an object shows the dialogue.
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -84,33 +84,30 @@ async function openTab() {
 }
 
 describe("the list of dialogues", () => {
-  it("[CNT-02] lists the dialogues with their id, number of lines and the objects that show them or «nicht verwendet»", async () => {
+  it("[CNT-02][CNT-12] lists the dialogues with their Kennung as a tag, number of lines and the objects that show them or «nicht verwendet»", async () => {
     backend();
     await openTab();
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Koch");
-    expect(rows[0]).toHaveTextContent("koch · 2 Zeilen · nicht verwendet");
+    expect(rows[0]).toHaveTextContent("Koch koch");
+    expect(rows[0]).toHaveTextContent("2 Zeilen · nicht verwendet");
     expect(rows[1]).toHaveTextContent("Pfarrer Keller");
-    expect(rows[1]).toHaveTextContent("pfarrer · 3 Zeilen · Kirche & Garten › pfarrer");
+    expect(rows[1]).toHaveTextContent("Pfarrer Keller pfarrer");
+    expect(rows[1]).toHaveTextContent("3 Zeilen · Kirche & Garten › pfarrer");
   });
 });
 
 describe("the editor", () => {
-  it("[CNT-02][CNT-09] shows the name, the read-only id, the greeting, the lines, a preview of the first line and where the dialogue is used", async () => {
+  it("[CNT-02][CNT-12] shows the name, the editable Kennung, the greeting, the lines, a preview of the first line and where the dialogue is used", async () => {
     backend();
     await openTab();
     user.click(await screen.findByRole("button", { name: "Dialog Pfarrer Keller bearbeiten" }));
     expect(await screen.findByLabelText("Name der Figur")).toHaveValue("Pfarrer Keller");
-    // The id is shown, and cannot be changed: it is made from the name when the dialogue is created.
     const id = screen.getByLabelText(/Kennung/);
     expect(id).toHaveValue("pfarrer");
-    expect(id).toHaveAttribute("readonly");
-    expect(
-      screen.getByText(
-        "Wird beim Anlegen aus dem Namen gebildet und bleibt gleich. In Tiled: contentId = pfarrer.",
-      ),
-    ).toBeVisible();
+    expect(id).not.toHaveAttribute("readonly");
+    expect(screen.getByText(/contentId = pfarrer\) zeigt dann ins Leere/)).toBeVisible();
     expect(screen.getByLabelText(/Begrüssung/)).toHaveValue("Grüss Gott!");
     expect(screen.getByLabelText("Zeile 2")).toHaveValue("Die Trauung beginnt um **14:00**.");
     const preview = screen.getByTestId("dialogue-preview");
@@ -119,7 +116,7 @@ describe("the editor", () => {
     expect(screen.getByText("Kirche & Garten › pfarrer")).toBeVisible();
   });
 
-  it("[CNT-02][CNT-09] lines are added, moved and removed, and saving sends the name, the greeting and the whole dialogue, without an id", async () => {
+  it("[CNT-02][CNT-12] lines are added, moved and removed, and saving sends the Kennung, the name, the greeting and the whole dialogue", async () => {
     const calls = backend({
       "PUT /api/admin/dialogues/koch": () => ({
         status: 200,
@@ -143,6 +140,7 @@ describe("the editor", () => {
     user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => {
       expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+        id: "koch",
         npcName: "Chefkoch",
         greeting: "Hallo, Hunger?",
         lines: ["Es gibt Fondue.", "Hunger?", "Guten Appetit!"],
@@ -158,15 +156,15 @@ describe("the editor", () => {
     expect(screen.getByRole("button", { name: "Zeile 1 entfernen" })).toBeDisabled();
   });
 
-  it("[CNT-02][CNT-09] a new dialogue has no id field to fill in; saving sends the name, the greeting, the lines and the portrait (none)", async () => {
+  it("[CNT-02][CNT-12] a new dialogue has a Kennung field that follows the name until it is edited by hand; saving sends it with the name, the greeting, the lines and the portrait (none)", async () => {
     const calls = backend({
       "POST /api/admin/dialogues": () => ({
         status: 201,
-        body: { ...koch, id: "braut", npcName: "Braut", greeting: "Ich freue mich!" },
+        body: { ...koch, id: "braut-vor-altar", npcName: "Braut", greeting: "Ich freue mich!" },
       }),
-      "GET /api/admin/dialogues/braut": () => ({
+      "GET /api/admin/dialogues/braut-vor-altar": () => ({
         status: 200,
-        body: { ...koch, id: "braut", npcName: "Braut", greeting: "Ich freue mich!" },
+        body: { ...koch, id: "braut-vor-altar", npcName: "Braut", greeting: "Ich freue mich!" },
       }),
     });
     await openTab();
@@ -175,24 +173,84 @@ describe("the editor", () => {
       "aria-pressed",
       "true",
     );
-    // The id is made from the name when the dialogue is saved: there is nothing to type.
-    expect(screen.getByText("Wird aus dem Namen gebildet.")).toBeVisible();
-    expect(screen.queryByLabelText(/Kennung/)).toBeNull();
+    const id = screen.getByLabelText(/Kennung/);
+    expect(id).toHaveValue("");
     expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    // The suggestion follows the name (umlauts spelled out) ...
+    user.type(screen.getByLabelText("Name der Figur"), "Küster Fritz");
+    expect(id).toHaveValue("kuester-fritz");
+    // ... until the admin edits the Kennung by hand.
+    user.clear(id);
+    user.type(id, "braut-vor-altar");
+    user.clear(screen.getByLabelText("Name der Figur"));
     user.type(screen.getByLabelText("Name der Figur"), "Braut");
+    expect(id).toHaveValue("braut-vor-altar");
     user.type(screen.getByLabelText(/Begrüssung/), "Ich freue mich!");
     user.type(screen.getByLabelText("Zeile 1"), "Ja, ich will!");
     user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => {
       expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+        id: "braut-vor-altar",
         npcName: "Braut",
         greeting: "Ich freue mich!",
         lines: ["Ja, ich will!"],
         portraitId: null,
       });
     });
-    // From then on it is edited under its id, which is shown read-only.
-    expect(await screen.findByLabelText(/Kennung/)).toHaveValue("braut");
+    // From then on it is edited under its Kennung.
+    expect(await screen.findByLabelText(/Kennung/)).toHaveValue("braut-vor-altar");
+  });
+
+  it("[CNT-12] a taken Kennung is shown at the field, a Kennung with forbidden characters is refused before asking the server", async () => {
+    const calls = backend({
+      "POST /api/admin/dialogues": () => ({
+        status: 409,
+        body: { error: { code: "dialogue_id_taken", message: "taken" } },
+      }),
+    });
+    await openTab();
+    user.click(await screen.findByRole("button", { name: "+ Dialog" }));
+    user.type(await screen.findByLabelText("Name der Figur"), "Koch");
+    user.type(screen.getByLabelText("Zeile 1"), "Hunger?");
+    const id = screen.getByLabelText(/Kennung/);
+    expect(id).toHaveValue("koch");
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    const alert = await screen.findByText("Diese Kennung ist schon vergeben.");
+    expect(alert).toBeVisible();
+    expect(id).toHaveAttribute("aria-invalid", "true");
+    // Typing in the field takes the message away.
+    user.clear(id);
+    user.type(id, "Koch!");
+    expect(screen.queryByText("Diese Kennung ist schon vergeben.")).toBeNull();
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/darf nur a–z, 0–9 und - enthalten/)).toBeVisible();
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("[CNT-12] the Kennung of an existing dialogue can be changed; the editor goes on under the new one", async () => {
+    const calls = backend({
+      "PUT /api/admin/dialogues/koch": () => ({
+        status: 200,
+        body: { ...koch, id: "koch-trauung" },
+      }),
+      "GET /api/admin/dialogues/koch-trauung": () => ({
+        status: 200,
+        body: { ...koch, id: "koch-trauung" },
+      }),
+    });
+    await openTab();
+    user.click(await screen.findByRole("button", { name: "Dialog Koch bearbeiten" }));
+    const id = await screen.findByLabelText(/Kennung/);
+    user.clear(id);
+    user.type(id, "koch-trauung");
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => {
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        id: "koch-trauung",
+      });
+    });
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    expect(screen.getByLabelText(/Kennung/)).toHaveValue("koch-trauung");
   });
 
   it("[CNT-09] the greeting has at most 120 characters and may stay empty (then there is no speech bubble)", async () => {

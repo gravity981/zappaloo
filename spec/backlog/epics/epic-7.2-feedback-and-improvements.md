@@ -53,6 +53,13 @@ Added 2026-12-11 at the project owner's request. The epic collects the project o
     GAME-37 and PRES-10 change.
     Corrected 2026-12-11 (the project owner, story 7.2i): "the close range (2.25 tiles)" is the range of a greeting of an object or NPC; a guest's bubble opens within 0.8 tiles and closes beyond 1.1, and keeps the 1.1 tiles.
 
+11. **"Gäste kennengelernt", the details** (2026-12-11, with the project owner, at the start of story 7.2h):
+    - **The server checks a reported guest:** it counts only a guest who is a figure for this player at that moment (PRES-01), and not the player's own accompanying person; anything else is refused and the game drops it.
+    - **No progress for the guest:** a locked achievement shows its hint only, like every other one.
+    - **The admin can reset** the guests one person has met, on the page "Erfolge" with a hold-to-confirm, audited; the achievements of the trigger are locked again (like the quest reset QST-07). Deleting an account deletes its guests met.
+    - **Guests met earlier** unlock as minigame completions do (ACH-07): when the profile lists the achievements (no card) or at the next guest dialogue (card).
+    - **The number** is set in "Erfolge" › "Erfolg bearbeiten": the trigger "Gäste kennengelernt" shows the field "Anzahl Gäste" (mock 7.2a). Two achievements with the same number are refused (the trigger is unique, as for every trigger).
+
 ## Stories
 
 The order is proposed; 7.2a comes first because the stories with a "Mock" line follow it.
@@ -91,12 +98,13 @@ Requirements: PRES-16.
 Re-verified: PRES-01, PRES-04, ROLE-08, MAP-19.
 - **Built** (2026-12-11): the setting is a column of the account's membership (migration `0056_show_figure`), read and set with `GET`/`PUT /api/profile/figure-visibility` (403 without `admin` and `staff`); not audited, like the guest's other own profile saves. The rule "admin or staff" is one function, `canHideFigure` in `shared/src/world.ts`, used by the API, the profile and the figures of the world. It applies only while the account has `admin` or `staff`: a stored "off" is kept, but an account that loses both appears again.
 
-### Story 7.2e – The admin's own dialogue Kennung
+### Story 7.2e – The admin's own dialogue Kennung — Done (2026-12-11)
 
 Mock screens: Erlebniswelt › Dialoge.
 - The Kennung is entered when creating (suggested from the figure name) and can be changed later; the assignments and quest stages follow it; audited (decision 6).
-Requirements: none yet (a new content requirement and a change of CNT-09, decision 6).
+Requirements: CNT-12 (CNT-09 changed).
 Re-verified: MAP-08, QST-04.
+- **Built** (2026-12-11): no migration (no foreign key points at a dialogue); a rename updates `world_object_actions`, `quest_stage_dialogues` and the dialogue in one transaction and writes one audit entry `dialogue.update` with the old Kennung as `previous`. An invalid Kennung is refused with 400, a taken one with 409 `dialogue_id_taken`, and the editor shows both at the field (new mock state «Neuer Dialog: Kennung vergeben»). A name without letters suggests no Kennung: the admin types one.
 
 ### Story 7.2f – A sound for the portal's loading screen — Done (2026-12-11)
 
@@ -118,7 +126,7 @@ Re-verified: GAME-17, GAME-48.
 
 Mock screens: Erfolge (editor).
 - The guests met per account on the server (migration, API), reported by the game when the player opens a guest dialogue (decision 9); the trigger "Gäste kennengelernt" with its number in the achievements editor; the unlock and the card ACH-04.
-Requirements: none yet (a new achievement requirement, decision 9).
+Requirements: ACH-08, ACH-09.
 Re-verified: ACH-02, ACH-04, ACH-06.
 
 ### Story 7.2i – Calmer speech bubbles among many guest figures — Done (2026-12-11)
@@ -126,6 +134,7 @@ Re-verified: ACH-02, ACH-04, ACH-06.
 - The bubble stays with its figure (A) and stays open at least 3 seconds (B) (decision 10); engine tests with several figures walking towards a standing player.
 Requirements: none new (GAME-37 and PRES-10 change, decision 10).
 Re-verified: GAME-37, PRES-10.
+- **Changed after the story** (2026-12-11, the project owner, found by the e2e test `[GAME-37][CNT-09]` in wave 3): a player who walked to a nearer figure inside the 3 seconds and stopped there kept the old bubble, as rule A held it while standing. Now the margin rule applies once the player has walked since the bubble opened, also when they stand again; a bubble opened while the player stood and only figures moved stays with its figure.
 
 ## Report
 

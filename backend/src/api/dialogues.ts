@@ -30,6 +30,7 @@ const idParams = z.strictObject({ id: z.string().min(1).max(40) });
 const STATUS = {
   dialogue_not_found: 404,
   dialogue_in_use: 409,
+  dialogue_id_taken: 409,
   portrait_not_found: 422,
 } as const;
 
@@ -87,7 +88,7 @@ const dialoguePlugin: FastifyPluginAsyncZod<DialogueOptions> = (app, { dialogue,
       schema: {
         querystring: noQuery,
         body: dialogueRequestSchema,
-        response: { 201: dialogueDetailSchema },
+        response: { 201: dialogueDetailSchema, 409: errorBody, 422: errorBody },
       },
     },
     async (request, reply) => {
@@ -107,7 +108,7 @@ const dialoguePlugin: FastifyPluginAsyncZod<DialogueOptions> = (app, { dialogue,
         querystring: noQuery,
         params: idParams,
         body: dialogueRequestSchema,
-        response: { 200: dialogueDetailSchema, 404: errorBody },
+        response: { 200: dialogueDetailSchema, 404: errorBody, 409: errorBody, 422: errorBody },
       },
     },
     async (request, reply) => {

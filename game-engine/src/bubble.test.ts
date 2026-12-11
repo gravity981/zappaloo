@@ -147,6 +147,17 @@ describe("which bubble stays (GAME-37, PRES-10, decision 10 of epic 7.2)", () =>
     expect(chooseBubbles(two, choice("a", 0, 10_000, false))).toEqual(["a"]);
   });
 
+  it("[GAME-37] a player who walked to a nearer figure within the minimum time gets its bubble once standing there", () => {
+    // The walk ended inside the 3 seconds; standing again, the margin rule still applies (decided 2026-12-11, 7.2i).
+    const walked = {
+      ...choice("a", 0, 3_500, false),
+      current: { id: "a", openedAt: 0, playerMoved: true },
+    };
+    expect(chooseBubbles(two, walked)).toEqual(["b"]);
+    // Within the minimum time it still stays, walked or not.
+    expect(chooseBubbles(two, { ...walked, now: 2_000 })).toEqual(["a"]);
+  });
+
   it("[GAME-37] while the player walks, another figure must be nearer by the margin", () => {
     expect(
       chooseBubbles(

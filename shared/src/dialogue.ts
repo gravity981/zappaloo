@@ -17,6 +17,32 @@ export const DIALOGUE_LIMITS = {
 
 export const DIALOGUE_ID_PATTERN = /^[a-z0-9-]+$/;
 
+/** The Kennung of a dialogue (CNT-12): 1–40 characters of `a–z 0–9 -`; unique in the event (the server checks that). */
+export const dialogueIdSchema = z
+  .string()
+  .min(1)
+  .max(DIALOGUE_LIMITS.id)
+  .regex(DIALOGUE_ID_PATTERN);
+
+/** Whether a text is a valid Kennung (the editor checks it before it asks the server). */
+export const isDialogueId = (value: string): boolean => dialogueIdSchema.safeParse(value).success;
+
+/** A name as a Kennung: German umlauts spelled out, other accents dropped, runs of anything else one dash; at most 40 characters. */
+export function dialogueSlug(name: string): string {
+  const spelled = name
+    .toLowerCase()
+    .replaceAll("ä", "ae")
+    .replaceAll("ö", "oe")
+    .replaceAll("ü", "ue")
+    .replaceAll("ß", "ss");
+  const plain = spelled
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return plain.slice(0, DIALOGUE_LIMITS.id).replace(/-+$/, "");
+}
+
 /**
  * The object of a map that shows a dialogue: by its action, or (with `quest`) as the entry of an NPC at a state of a
  * quest (QST-04; decided 2026-12-02, mock question 73). `stage` 0 is "nicht begonnen", 1 … `stages` a stage and
@@ -40,11 +66,13 @@ export const dialogueUseSchema = z.object({
 export type DialogueUse = z.infer<typeof dialogueUseSchema>;
 
 /**
- * `POST /api/admin/dialogues` and `PUT /api/admin/dialogues/:id`: a dialogue without its portrait. The admin does not
- * enter the id: it is made from the figure's name when the dialogue is created and never changes (CNT-09). The greeting
- * may be empty: then the object or NPC has no speech bubble.
+ * `POST /api/admin/dialogues` and `PUT /api/admin/dialogues/:id`: a dialogue without its portrait. The admin gives the
+ * Kennung (`id`, CNT-12); without one, a new dialogue gets one made from the figure's name and an existing one keeps
+ * its Kennung. The greeting may be empty: then the object or NPC has no speech bubble.
  */
 export const dialogueRequestSchema = z.strictObject({
+  /** The Kennung of the dialogue; on `PUT` a different one renames it (CNT-12). */
+  id: dialogueIdSchema.optional(),
   npcName: z.string().trim().min(1).max(DIALOGUE_LIMITS.npcName),
   greeting: z.string().trim().max(DIALOGUE_LIMITS.greeting).default(""),
   lines: z

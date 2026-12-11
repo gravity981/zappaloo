@@ -1,8 +1,9 @@
 // Erlebniswelt › Dialoge (sw-architecture.md 6.2, 14.4; CNT-02, CNT-03, CNT-08, CNT-09; UX mock `admin-world`, variants
 // "Dialoge" and "Dialog bearbeiten"): the dialogues of the game world, each with the figure's name, a greeting for the
 // speech bubble, lines in Markdown, an optional portrait picked from the portrait library (CNT-11, story 6.4g; it is
-// uploaded in the tab Porträts, not here) and the objects that show it. The id is made from the name
-// when the dialogue is created and shown read-only; it never changes. Deleting needs a long press and is refused while
+// uploaded in the tab Porträts, not here) and the objects that show it. The Kennung (the id, CNT-12) is
+// suggested from the name while the dialogue is new, until the admin edits it by hand, and can be changed later; a
+// taken or invalid one is shown at the field. Deleting needs a long press and is refused while
 // an object or the stage of a quest shows the dialogue (decided 2026-12-02, mock question 73).
 import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
@@ -10,6 +11,8 @@ import { useTranslation } from "react-i18next";
 import {
   DIALOGUE_LIMITS,
   dialogueDetailSchema,
+  dialogueSlug,
+  isDialogueId,
   dialoguesResponseSchema,
   portraitsResponseSchema,
 } from "@zappaloo/shared";
@@ -101,9 +104,9 @@ export default function AdminDialogues() {
                 }}
               >
                 <span className="grow">
-                  <b>{dialogue.npcName}</b>
+                  <b>{dialogue.npcName}</b> <span className="tag line">{dialogue.id}</span>
                   <span className="hint">
-                    {dialogue.id} · {t("admin.dialogues.lines", { count: dialogue.lines })} ·{" "}
+                    {t("admin.dialogues.lines", { count: dialogue.lines })} ·{" "}
                     {dialogue.usedBy.length === 0
                       ? t("admin.dialogues.unused")
                       : dialogue.usedBy.map(name).join(", ")}
@@ -134,6 +137,11 @@ function DialogueEditor({
   const name = useName();
   const call = useAdminCall();
   const errorText = useErrorText({ portrait_not_found: t("admin.dialogues.portraitGone") });
+  const [dialogueId, setDialogueId] = useState("");
+  /** Whether the admin typed in the Kennung of a new dialogue: from then on the name no longer suggests one. */
+  const [idEdited, setIdEdited] = useState(false);
+  /** The message at the Kennung field: taken, or breaking the rules (CNT-12). */
+  const [idError, setIdError] = useState<string>();
   const { data: library } = useAdminData("/api/admin/portraits", portraitsResponseSchema);
   /** The portrait picked for the dialogue; null: none (CNT-11). */
   const [portraitId, setPortraitId] = useState<number | null>(null);
@@ -156,6 +164,7 @@ function DialogueEditor({
   function take(next: DialogueDetail) {
     known.current = next.id;
     setDetail(next);
+    setDialogueId(next.id);
     setNpcName(next.npcName);
     setGreeting(next.greeting);
     setLines(next.lines);
@@ -183,7 +192,14 @@ function DialogueEditor({
 
   async function save(form: SubmitEvent<HTMLFormElement>) {
     form.preventDefault();
+    const wanted = dialogueId.trim();
+    if (!isDialogueId(wanted)) {
+      setSaved(false);
+      setIdError(t("admin.dialogues.idInvalid"));
+      return;
+    }
     const body = {
+      id: wanted,
       npcName: npcName.trim(),
       greeting: greeting.trim(),
       lines: lines.map((line) => line.trim()),
@@ -194,10 +210,15 @@ function DialogueEditor({
     const parsed = dialogueDetailSchema.safeParse(result.body);
     if (result.ok && parsed.success) {
       setError(undefined);
+      setIdError(undefined);
       setSaved(true);
       take(parsed.data);
       // A new dialogue is edited under its id from now on.
       if (parsed.data.id !== id) onSwitch(parsed.data.id);
+    } else if (result.errorCode === "dialogue_id_taken") {
+      setSaved(false);
+      setError(undefined);
+      setIdError(t("admin.dialogues.idTaken"));
     } else {
       setSaved(false);
       setError(errorText(result.errorCode));
@@ -240,7 +261,12 @@ function DialogueEditor({
       <button type="button" className="btn ghost sm" onClick={onBack}>
         {t("admin.dialogues.back")}
       </button>
-      <h2 className="h2">{npcName.trim() === "" ? t("admin.dialogues.newTitle") : npcName}</h2>
+      <div className="row">
+        <h2 className="h2 grow">
+          {npcName.trim() === "" ? t("admin.dialogues.newTitle") : npcName}
+        </h2>
+        {detail !== undefined && <span className="tag line">{detail.id}</span>}
+      </div>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -256,19 +282,42 @@ function DialogueEditor({
             required
             onChange={(event) => {
               setNpcName(event.target.value);
+              if (id === undefined && !idEdited) {
+                setDialogueId(dialogueSlug(event.target.value));
+                setIdError(undefined);
+              }
               setSaved(false);
             }}
           />
         </label>
         <label className="field">
           <span>{t("admin.dialogues.id")}</span>
-          {id === undefined ? (
-            <small className="hint">{t("admin.dialogues.idNew")}</small>
+          <input
+            className="input"
+            value={dialogueId}
+            maxLength={DIALOGUE_LIMITS.id}
+            required
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-invalid={idError !== undefined}
+            aria-describedby="dialogue-id-hint"
+            onChange={(event) => {
+              setDialogueId(event.target.value);
+              setIdEdited(true);
+              setIdError(undefined);
+              setSaved(false);
+            }}
+          />
+          {idError === undefined ? (
+            <small id="dialogue-id-hint" className="hint">
+              {id === undefined
+                ? t("admin.dialogues.idNew")
+                : t("admin.dialogues.idHint", { id: detail?.id ?? id })}
+            </small>
           ) : (
-            <>
-              <input className="input" value={id} readOnly />
-              <small className="hint">{t("admin.dialogues.idHint", { id })}</small>
-            </>
+            <small id="dialogue-id-hint" role="alert" className="error">
+              {idError}
+            </small>
           )}
         </label>
         <label className="field grid-span">
@@ -420,7 +469,11 @@ function DialogueEditor({
         </div>
       )}
       <div className="row">
-        <button type="submit" className="btn" disabled={!filled || npcName.trim() === ""}>
+        <button
+          type="submit"
+          className="btn"
+          disabled={!filled || npcName.trim() === "" || dialogueId.trim() === ""}
+        >
           {t("admin.dialogues.save")}
         </button>
         {saved && (

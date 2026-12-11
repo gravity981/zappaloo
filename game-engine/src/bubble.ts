@@ -114,13 +114,22 @@ export interface BubbleCandidate {
 
 /** An open bubble stays open at least this long, in milliseconds, whatever else happens (GAME-37, decision 10 of epic 7.2). */
 export const BUBBLE_MIN_OPEN_MS = 3000;
-/** While the player walks, the bubble moves to another figure only when that one is nearer by this many tile widths. */
+/**
+ * Once the player has walked since the bubble opened, it moves to another figure only when that one is nearer by this
+ * many tile widths.
+ */
 export const BUBBLE_SWITCH_MARGIN_TILES = 0.5;
 
 /** What is known of the open bubble: its figure and when it opened (milliseconds, the clock of `now`). */
 export interface OpenBubble {
   id: string;
   openedAt: number;
+  /**
+   * Whether the player has walked since it opened. Then the margin rule applies also once they stand again, so that a
+   * short walk to a nearer figure, inside the minimum time, still hands the bubble over when they stop (decided
+   * 2026-12-11, story 7.2i); a bubble opened while the player stood and only figures moved stays with its figure.
+   */
+  playerMoved?: boolean;
 }
 
 export interface BubbleChoice {
@@ -136,8 +145,8 @@ export interface BubbleChoice {
 /**
  * The bubble to show (GAME-37, decisions 4 of epic 6.1 and 10 of epic 7.2): exactly one at a time. `candidates` are the
  * figures whose range the player is in; the input order does not matter. An open bubble stays with its figure while
- * the player stands still (until the figure leaves `candidates`, i.e. is beyond its close range), and while the player
- * walks it moves only to a figure nearer by `margin`. It stays open at least `BUBBLE_MIN_OPEN_MS`, even when its figure
+ * the player stands still and has not walked since it opened (until the figure leaves `candidates`, i.e. is beyond its
+ * close range); once the player walks, or has walked since it opened, it moves only to a figure nearer by `margin`. It stays open at least `BUBBLE_MIN_OPEN_MS`, even when its figure
  * is no candidate any more; the caller then still has to place it. Otherwise the nearest candidate's. None: no bubble.
  */
 export function chooseBubbles(
@@ -155,7 +164,8 @@ export function chooseBubbles(
   if (choice.now - current.openedAt < BUBBLE_MIN_OPEN_MS) return [current.id];
   const own = candidates.find((candidate) => candidate.id === current.id);
   if (own === undefined || nearest === undefined) return nearest === undefined ? [] : [nearest.id];
-  if (nearest.id !== own.id && choice.moving && nearest.distance <= own.distance - choice.margin) {
+  const walked = choice.moving || current.playerMoved === true;
+  if (nearest.id !== own.id && walked && nearest.distance <= own.distance - choice.margin) {
     return [nearest.id];
   }
   return [own.id];
