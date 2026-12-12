@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
+| done | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -153,4 +153,71 @@ Re-verified: ACH-08, ACH-09, PRES-16, GAME-56, MAP-38, GAME-48, GAME-57, SEC-12,
 
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-12)
+
+**Summary:**
+- **Guests** get clearer RSVP texts and a simpler "Sag hallo", can reopen the welcome dialogue with an Info button in the game, hear a sound on a portal's loading screen when the world has one, and unlock an achievement by getting to know other guests (opening their guest dialogues).
+- **Speech bubbles** stay calm among many figures.
+- **Hosts and admins:**
+  - a guest whose password the admin reset can sign in at once, because a new password lifts the login lockout;
+  - admins and staff can hide their own figure;
+  - dialogues get the admin's own Kennung, which can be changed later;
+  - the admin can reset a person's guests met.
+
+**Stories:**
+- 7.2a – UX mocks: done.
+- 7.2b – Guest flow ("Ausloggen" as a link, RSVP texts, "Sag hallo" without "Überspringen"): done.
+- 7.2c – A new password lifts the login lockout: done.
+- 7.2d – Admins who are guests can hide their figure: done, changed. The switch is for every account with `admin` or `staff`, with or without `vip` (decision 5, changed by the project owner after the story).
+- 7.2e – The admin's own dialogue Kennung: done.
+- 7.2f – A sound for the portal's loading screen: done. MAP-38 says "v4.2.0 and older", since v4.2.0 was released after epic 7.1.
+- 7.2g – Info button in the game bar: done.
+- 7.2h – Achievement "Gäste kennengelernt": done.
+- 7.2i – Calmer speech bubbles: done, changed. The margin rule applies once the player has walked since the bubble opened (found by the e2e test `[GAME-37][CNT-09]`).
+- 7.2j – Fixes from the epic review: done, added after the review (three read-only reviews, no critical or high finding; all findings fixed).
+
+**Requirements:** 8 of 8 planned for this epic are implemented, all with passing tests (requirement report): SEC-12, PRES-16, CNT-12, MAP-38, GAME-56, GAME-57, ACH-08, ACH-09. Overall: 325 of 369 active requirements implemented, 44 not yet implemented.
+
+**Tests:**
+- **Full runs** (2026-12-12, on the final code of 7.2j):
+  - `npm run lint`, `npm run format:check`, `npm run migration-check` (an empty database; a v4.2.0 database with 3 new migrations) and `npm run build`: passed.
+  - `npm run typecheck`: passed.
+  - Vitest: 2522 of 2522 passed, in 242 files (unit, component and integration).
+  - Playwright, the local set (`npm run test:e2e`): 106 passed, 0 failed, 33 skipped. The skips are the `@flaky` tests, which run apart, and `test.skip` per browser project.
+  - Playwright, the flaky set (`npm run test:e2e:flaky`): 37 of 37 passed, none needing a retry. It includes `rsvp.spec.ts`, which covers the RSVP texts of 7.2b.
+- **Found by the epic review:** the e2e test `[GAME-48][MAP-27]` had failed since 7.2f; it is fixed in 7.2j, and a new e2e test `[GAME-56][MAP-38]` covers when the loading sound plays.
+- **Layer 2:** `npm run precommit -- --worktree` passed on the changed files of 7.2j and of the epic report.
+- **Not run here:**
+  - `npm run test:deploy` (CI only). The local requirement report therefore shows 11 errors from the old `reports/vitest-deploy.json`, none of them from this epic.
+  - WebKit and the mobile projects of the game tests; CI runs them nightly.
+  - The Info button has no e2e test (the e2e world has no welcome dialogue); Vitest covers it.
+- **Unit test that timed out once:** `[GAME-12][RSVP-24]` in `frontend/src/game/entry.test.tsx` timed out once under load (15 s) during 7.2j. It passed alone, in every later run and in the full run. It is not tracked as flaky (section 8.8 tracks e2e tests only); this is to watch.
+
+**Spec changes and deviations:**
+- **Changed requirements:**
+  - CNT-09: the Kennung is the admin's own.
+  - GAME-14: the Info button, and the speaker button below Webseite.
+  - GAME-37 and PRES-10: rules A and B for the speech bubbles.
+  - PRES-04: the exception for PRES-16.
+  - ROLE-08 and MAP-19: admin-only accounts keep entering the world.
+  - RSVP-24: one summary title and "Änderbar bis {date}.".
+- **Written into sw-architecture.md:**
+  - the implementation of 7.2h (3.9);
+  - the loading sound in the response shape and the served files (14.4);
+  - when the Info button does nothing (GAME-57).
+- **Format exception:** the loading sound is an explicit exception to "a contract change is a new format version" (decision 7, like the tall terrain tiles of 6.4f). World format 4 takes it; v4.2.0 and older refuse a package that has it.
+- **Mocks:** game bar with Info, the profile's figure switch, the dialogue editor with the Kennung (40 characters), RSVP texts, "Sag hallo", the achievements editor with "Gäste kennengelernt".
+
+**Remaining requirements by epic:** 1 → 1, 8 → 2, 9 → 30, 10 → 7, 11 → 1, 12 → 3 (requirement report).
+
+**Waiting on the project owner:**
+- **Pull request:** merging it.
+- **No release falls due:** the next release point, the Opening, comes after epic 8.
+- **No epic becomes ready:** none depends on 7.2.
+- **Release notes:** commit `3313e5e` (the admin-or-staff change of decision 5) repeats the release note of `67772ff` as a second `feat:`, so the notes of the next release list two near-identical entries. Edit them by hand at the release, or reword the commit before merging.
+- **The world project:** a world can now ship `loading/sound.mp3`; the note for it is outside the repository (`world/zappaloo-7.2f-loading-sound.md`).
+
+**Risks and notes:**
+- **Two migrations:** `0056_show_figure` and `0057_guests_met`. An epic merged in parallel regenerates its migration on top of them.
+- **`npm run lint` runs ESLint once per workspace and once for the rest, one after the other** (`scripts/lint/`, 2026-12-12). One `eslint .` ran out of memory in the devcontainer (Node's heap limit of about 2 GB) and took WSL down with it.
+- **Guests met grow with the number of figures:** at most one row per guest per player, bounded by the figures (PRES-01). The meet endpoint has no rate limit, like the NPC talks; each call computes the figures once.

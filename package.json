@@ -17,7 +17,7 @@
     "frontend"
   ],
   "scripts": {
-    "lint": "eslint . --max-warnings 0",
+    "lint": "node scripts/lint/cli.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",

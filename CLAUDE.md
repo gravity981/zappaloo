@@ -71,7 +71,7 @@ Zappaloo is a reusable event platform (first use: a wedding) that combines a bro
 | `npm run migration-check` | Schema has no change without a migration; migrations apply to an empty database and to the latest release's schema; released migrations unchanged |
 | `npm run build:image` | Local image build (`ghcr.io/gravity981/zappaloo:local`, version `<last release>+local.<commit>`) plus smoke test |
 | `npm run test:deploy` | Deployment test: the bundle in `infrastructure/deploy/` with the image (default `:local`, or `ZAPPALOO_TEST_IMAGE`) in Docker; results in `reports/vitest-deploy.json`. Runs on CI only: it does not work in the devcontainer under WSL, so never run it here; the local `npm run req-report` then reads old results and shows their errors |
-| `npm run lint` | ESLint (type-checked rules), no warnings allowed |
+| `npm run lint` | ESLint (type-checked rules), no warnings allowed; one run per workspace and one for the rest, one after the other, because one `eslint .` runs out of memory in the devcontainer (`scripts/lint/`) |
 | `npm run format` / `npm run format:check` | Prettier (Markdown is excluded) |
 | `npm run typecheck` | `tsc` for the root (scripts, e2e, configs) and every workspace |
 | `npm test` | Vitest, all workspaces; JSON results in `reports/vitest.json` |
