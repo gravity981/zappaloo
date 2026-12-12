@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CollectQueue, findsKey, RETRY_MS, talksKey } from "./collect-queue.ts";
+import { CollectQueue, findsKey, guestsKey, RETRY_MS, talksKey } from "./collect-queue.ts";
 
 const find = { mapId: "garten", object: "ring-1" };
 
@@ -163,5 +163,63 @@ describe("the queue of talks (QST-03)", () => {
     await next.flush();
     expect(send).toHaveBeenCalledWith(talk);
     expect(storage.has(talksKey(7))).toBe(false);
+  });
+});
+
+describe("the queue of guests met (ACH-08)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A tab storage under the meetings' own key, as the game sets it up. */
+  const tab = () => {
+    const storage = new Map<string, string>();
+    return {
+      storage,
+      store: {
+        userId: 7,
+        key: guestsKey(7),
+        storage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => void storage.set(key, value),
+          removeItem: (key: string) => void storage.delete(key),
+        },
+      },
+    };
+  };
+  const meeting = { mapId: "guests", object: "u12" };
+
+  it("[ACH-08] a meeting the server did not take is sent again silently, under its own key in the tab", async () => {
+    const { storage, store } = tab();
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValue({ ok: true, status: 200 });
+    const queue = new CollectQueue(send, store);
+    queue.add(meeting);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.waiting).toBe(1);
+    expect(storage.has(guestsKey(7))).toBe(true);
+    expect(storage.has(findsKey(7)) || storage.has(talksKey(7))).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(queue.waiting).toBe(0);
+    expect(storage.has(guestsKey(7))).toBe(false);
+    queue.stop();
+  });
+
+  it("[ACH-08] a guest the server refuses (404: no figure for the player, or their own companion) is dropped, not sent again", async () => {
+    const { storage, store } = tab();
+    const send = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    const queue = new CollectQueue(send, store);
+    queue.add(meeting);
+    await vi.advanceTimersByTimeAsync(RETRY_MS * 2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(queue.waiting).toBe(0);
+    expect(storage.has(guestsKey(7))).toBe(false);
+    queue.stop();
   });
 });

@@ -1059,6 +1059,8 @@ export function loadingFiles(side = 16, frames = 2): Record<string, Buffer> {
       ]),
     ),
     "loading/still.png": encodePng(16, 16, [0xf2, 0xd3, 0x8a]),
+    // The sound of the loading screen (MAP-38).
+    "loading/sound.mp3": silentMp3(1),
   };
 }
 

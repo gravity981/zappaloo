@@ -7,7 +7,7 @@ import "../app/ui.css";
 import { useState } from "react";
 import { Navigate } from "react-router";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { rsvpStateSchema, rsvpStatus } from "@zappaloo/shared";
 import type { Companion, PersonType, RsvpAnswerRequest, RsvpState } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
@@ -261,11 +261,20 @@ function WizardForm({
   /** One help text for both modes (Q79); the overlay in the game shows the short one without the deadline (Q88). */
   const help = (
     <p className="muted">
-      {short
-        ? t("rsvp.helpShort")
-        : state.deadline
-          ? `${t("rsvp.help")} ${t("rsvp.deadline", { date: format.day(state.deadline) })}`
-          : t("rsvp.help")}
+      {short ? (
+        t("rsvp.helpShort")
+      ) : state.deadline ? (
+        <>
+          {t("rsvp.help")}{" "}
+          <Trans
+            i18nKey="rsvp.deadline"
+            values={{ date: format.day(state.deadline) }}
+            components={{ b: <b /> }}
+          />
+        </>
+      ) : (
+        t("rsvp.help")
+      )}
     </p>
   );
 
@@ -345,11 +354,9 @@ function WizardForm({
       >
         {admin && <p className="hint">{t("rsvp.adminMode")}</p>}
         <h1 className="h1">
-          {status === "attending"
+          {status === "attending" || status === "declined"
             ? t("rsvp.done", { name: state.name })
-            : status === "declined"
-              ? t("rsvp.declined", { name: state.name })
-              : t("rsvp.notAnswered")}
+            : t("rsvp.notAnswered")}
         </h1>
         <AnswerCards state={state} />
         <Contact text={state.contact} />
@@ -357,11 +364,7 @@ function WizardForm({
           <div className="card flat sm">{t("rsvp.closed")}</div>
         ) : (
           state.deadline && (
-            <p className="muted sm">
-              {t(admin ? "rsvp.editUntil" : "rsvp.editUntilProfile", {
-                date: format.day(state.deadline),
-              })}
-            </p>
+            <p className="muted sm">{t("rsvp.editUntil", { date: format.day(state.deadline) })}</p>
           )
         )}
       </Frame>

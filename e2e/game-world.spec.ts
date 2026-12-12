@@ -403,6 +403,32 @@ test("[GAME-30][GAME-11] a page that opens as the white-out is complete holds th
   await expect(page.getByTestId("map-loading")).toHaveCount(0);
 });
 
+test("[GAME-56][MAP-38] with sound on, the world's loading sound plays once when a portal's white screen appears, and not on the first entry", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await enterGame(page);
+  await gameState(page);
+  // The tap on the speaker button turns the sound on and lets the page play; the loading sound is decoded with the map's.
+  await page.getByRole("button", { name: "Ton einschalten" }).click();
+  await expect
+    .poll(async () => (await gameState(page)).sound, { timeout: 10_000 })
+    .toMatchObject({ on: true, audible: true, loadingSounds: 0 });
+  await expect
+    .poll(async () => (await gameState(page)).sound.loaded, { timeout: 10_000 })
+    .toContain("loading/sound.mp3");
+  // The game moves only by the time advanced here, so the walk into the portal does not depend on the machine's speed.
+  await advance(page, 0);
+  const target = await pagePoint(page, { x: 32, y: 176 });
+  await page.mouse.click(target.x, target.y);
+  await advanceUntil(page, async () => (await readState(page))?.mapId === "garten", 30_000, 100);
+  expect((await gameState(page)).sound.loadingSounds).toBe(1);
+  // Once on the new map, nothing plays it again.
+  await advance(page, 3_000);
+  expect((await gameState(page)).sound.loadingSounds).toBe(1);
+});
+
 test("[GAME-16] a portal is taken only at its approach point: Enter beside its picture does nothing, and a tap on it from close by walks to the approach point first", async ({
   page,
   context,
@@ -653,8 +679,8 @@ test('[GAME-11][GAME-13][GAME-12][GAME-14][RSVP-24][RSVP-27] after "Später" the
   await expect(guest).toHaveURL(/\/game$/);
   await guest.getByRole("group", { name: de.avatar.kind }).getByRole("button").first().click();
   await guest.getByRole("button", { name: de.game.first.continue }).click();
-  // The second step of the first entry is the profile ("Sag hallo"); it is skipped here.
-  await guest.getByRole("button", { name: de.game.first.hello.skip }).click();
+  // The second step of the first entry is the profile ("Sag hallo"); "Los geht's" leads on.
+  await guest.getByRole("button", { name: de.game.first.hello.go }).click();
 
   // The first entry has no RSVP step: the game opens without it, and the title in the bar opens it (RSVP-27).
   await expect(guest.getByTestId("game-boot")).toHaveCount(0);
@@ -878,7 +904,7 @@ test("[PRES-01][PRES-02][PRES-04][PRES-08][AVA-04] the figures of the attending 
   await page.screenshot({ path: testInfo.outputPath("game-guests.png") });
 });
 
-test("[PRES-10] a guest figure stands still and opens its speech bubble when the player comes close; a tap on it opens the guest dialogue, which a tap anywhere closes", async ({
+test("[PRES-10][ACH-08] a guest figure stands still and opens its speech bubble when the player comes close; a tap on it opens the guest dialogue, which a tap anywhere closes, and the guest counts as met", async ({
   page,
   context,
 }, testInfo) => {
@@ -894,6 +920,12 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
     photo: null,
   }));
   await page.route("**/api/world/guests", (route) => route.fulfill({ json: { guests } }));
+  // The guests are made up, so the server would refuse them: the report of a meeting is caught here (ACH-08).
+  const met: string[] = [];
+  await page.route("**/api/world/guests/*/meet", (route) => {
+    met.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { unlocked: [] } });
+  });
   await signInAsAdmin(page, context);
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
@@ -945,10 +977,13 @@ test("[PRES-10] a guest figure stands still and opens its speech bubble when the
 
   // A tap on the bubble opens the guest dialogue in the box of an NPC dialogue: the bubble is gone, the figure keeps
   // standing and the game is not paused (PRES-10, story 6.4h).
+  expect(met).toEqual([]);
   await bubble.click();
   const dialogue = page.getByTestId("guest-dialogue");
   await expect(dialogue).toBeVisible();
   await expect(dialogue).toHaveAccessibleName(first.name);
+  // Opening the dialogue reports the guest as met (ACH-08).
+  await expect.poll(() => met).toEqual([`/api/world/guests/${first.id}/meet`]);
   await expect(dialogue).toContainText("Freunde Braut");
   await expect(dialogue).toContainText("WG-Gspänli aus Bern");
   await advance(page, 100);
@@ -1279,7 +1314,10 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
       on: true,
       audible: true,
       music: "musik.mp3",
-      loaded: ["ambient/flyers/airplane/sound.mp3", "musik.mp3"],
+      // The loading sound of a portal (MAP-38) is decoded with them, so that it is ready at the first portal.
+      loaded: ["ambient/flyers/airplane/sound.mp3", "loading/sound.mp3", "musik.mp3"],
+      // The first entry plays no loading sound (GAME-56).
+      loadingSounds: 0,
     });
 
   // The garden plays the same music on; its fountain is heard at the start, the bell far away is not.
@@ -1294,12 +1332,15 @@ test("[GAME-48][MAP-27] sound is off until the speaker button turns it on; the m
         "brunnen.mp3",
         "fund.mp3",
         "glocke.mp3",
+        "loading/sound.mp3",
         "musik.mp3",
       ],
       sounds: [
         { name: "brunnen", playing: true },
         { name: "glocke", gain: 0, playing: false },
       ],
+      // A map change without a portal (here the test's own jump) has no white screen and no loading sound (GAME-56).
+      loadingSounds: 0,
     });
   // Near the fountain (volume 0.8), but not on its point: softer than its volume, louder than silence.
   const fountain = (await gameState(page)).sound.sounds[0]?.gain ?? 0;

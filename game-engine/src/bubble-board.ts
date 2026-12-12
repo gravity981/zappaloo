@@ -6,12 +6,14 @@ import { BubbleLayer, type BubbleView } from "./bubble-layer.ts";
 import {
   bubbleHeight,
   bubbleWidth,
+  BUBBLE_SWITCH_MARGIN_TILES,
   chooseBubbles,
   greetingBubbleSize,
   isNear,
   placeBubble,
   type BubbleCandidate,
   type BubbleContent,
+  type OpenBubble,
 } from "./bubble.ts";
 import type { Point } from "./geometry.ts";
 
@@ -60,6 +62,8 @@ export class BubbleBoard {
   readonly #states = new Map<string, State>();
   readonly #taps = new Map<string, () => void>();
   #dialogue: string | undefined;
+  /** The open bubble and when it opened (decision 10 of epic 7.2). */
+  #current: OpenBubble | undefined;
 
   constructor(setup: BubbleSetup, tileWidth: number) {
     this.#setup = setup;
@@ -112,14 +116,16 @@ export class BubbleBoard {
   /**
    * One frame: the bubble of the figure the player is close to, the nearest. Returns the ids of the open bubbles; a
    * figure with an open bubble stands still and faces the player. While a guest dialogue is open, no bubble is drawn and
-   * only its figure is returned.
+   * only its figure is returned. `now` is the clock in milliseconds and `moving` whether the player walks: an open
+   * bubble stays with its figure and open at least 3 seconds (GAME-37, decision 10 of epic 7.2).
    */
-  update(participants: readonly BubbleParticipant[]): Set<string> {
+  update(participants: readonly BubbleParticipant[], now: number, moving = false): Set<string> {
     const setup = this.#setup;
     const view = setup.viewSize();
     const maxWidth = bubbleWidth(view.width);
     const known = new Set(participants.map((item) => item.id));
     for (const id of this.#states.keys()) if (!known.has(id)) this.#states.delete(id);
+    if (this.#current !== undefined && !known.has(this.#current.id)) this.#current = undefined;
     this.#taps.clear();
     if (this.#dialogue !== undefined && !known.has(this.#dialogue)) this.#dialogue = undefined;
     const places = new Map<string, ReturnType<BubbleBoard["place"]>>();
@@ -134,12 +140,26 @@ export class BubbleBoard {
         item.openTiles,
         item.closeTiles,
       );
-      if (!near) continue;
-      places.set(item.id, this.place(item, maxWidth, view));
-      candidates.push({ id: item.id, distance: item.distance });
+      // The open bubble is placed even beyond its range: it may stay open for its minimum time.
+      if (near) candidates.push({ id: item.id, distance: item.distance });
+      if (near || item.id === this.#current?.id) {
+        places.set(item.id, this.place(item, maxWidth, view));
+      }
     }
+    // The walk counts for the open bubble until it closes or moves on, also once the player stands again (story 7.2i).
+    if (moving && this.#current !== undefined)
+      this.#current = { ...this.#current, playerMoved: true };
     const talking = this.#dialogue;
-    const shown = new Set(talking === undefined ? chooseBubbles(candidates) : [talking]);
+    const choice = {
+      current: this.#current,
+      now,
+      moving,
+      margin: BUBBLE_SWITCH_MARGIN_TILES * this.#tileWidth,
+    };
+    const shown = new Set(talking === undefined ? chooseBubbles(candidates, choice) : [talking]);
+    const [first] = shown;
+    if (talking !== undefined || first === undefined) this.#current = undefined;
+    else if (this.#current?.id !== first) this.#current = { id: first, openedAt: now };
     for (const [id, state] of this.#states) state.open = talking === undefined && shown.has(id);
     if (talking !== undefined) {
       this.#layer.update([]);

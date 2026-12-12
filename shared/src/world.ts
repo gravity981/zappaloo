@@ -3,6 +3,7 @@
 // accepts, and the limits of the validator. Shared, so the validator, the JSON Schemas and the admin
 // area read the same rules.
 import { z } from "zod";
+import type { Role } from "./account.ts";
 import { doorSheetSchema } from "./waiting.ts";
 import { unlockedAchievementSchema } from "./achievements.ts";
 
@@ -366,6 +367,8 @@ export type WorldFlyer = z.infer<typeof worldFlyerSchema>;
 export const WORLD_LOADING_ANIMATION = "loading/animation.json";
 export const WORLD_LOADING_FRAMES_DIR = "loading/frames/";
 export const WORLD_LOADING_STILL = "loading/still.png";
+/** The optional sound of the loading screen (MAP-38, GAME-56): an MP3, counted in the total of the sound of MAP-27. */
+export const WORLD_LOADING_SOUND = "loading/sound.mp3";
 
 /** The folder of the sound files of format version 3 (14.4, MAP-27): MP3s, no sub-folders. */
 export const WORLD_AUDIO_DIR = "audio/";
@@ -401,7 +404,8 @@ export type WorldLoadingAnimation = z.infer<typeof worldLoadingAnimationSchema>;
 export function loadingSummary(
   animation: string | undefined,
   still: boolean,
-): { frames: { file: string; duration: number }[]; still: boolean } {
+  sound = false,
+): { frames: { file: string; duration: number }[]; still: boolean; sound: boolean } {
   let frames: { file: string; duration: number }[] = [];
   if (animation !== undefined) {
     try {
@@ -416,7 +420,7 @@ export function loadingSummary(
       // No animation.
     }
   }
-  return { frames, still };
+  return { frames, still, sound };
 }
 
 /**
@@ -928,8 +932,10 @@ export const publicWorldSchema = z.object({
     .object({
       frames: z.array(z.object({ file: z.string(), duration: z.number() })),
       still: z.boolean(),
+      /** Whether the package has `loading/sound.mp3` (MAP-38, GAME-56). */
+      sound: z.boolean().default(false),
     })
-    .default({ frames: [], still: false }),
+    .default({ frames: [], still: false, sound: false }),
   /** The collectibles the signed-in guest has picked up; the game does not show them (GAME-47). */
   collected: z.array(worldCollectedSchema).default([]),
   /**
@@ -971,6 +977,15 @@ export const avatarPersonSchema = z.object({
 /** `GET /api/avatar`: the user and the approved companions, with the figures each may choose. */
 export const avatarResponseSchema = z.object({ persons: z.array(avatarPersonSchema) });
 export type AvatarResponse = z.infer<typeof avatarResponseSchema>;
+
+/** `GET` and `PUT /api/profile/figure-visibility`: whether the account's own figure is shown in the world (PRES-16). */
+export const figureVisibilitySchema = z.strictObject({ visible: z.boolean() });
+export type FigureVisibility = z.infer<typeof figureVisibilitySchema>;
+
+/** Whether an account has the switch of PRES-16 and it applies: it has `admin` or `staff`, with or without `vip`. */
+export function canHideFigure(roles: readonly Role[]): boolean {
+  return roles.includes("admin") || roles.includes("staff");
+}
 
 /** `PUT /api/avatar/:person`. */
 export const avatarRequestSchema = z.strictObject({ figure: idSchema });

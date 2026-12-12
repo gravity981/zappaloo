@@ -3,7 +3,7 @@
 // for admin; exact, and the union for several roles. Accompanying persons always choose from tier1. The server
 // checks the choice, not only the editor.
 import { and, eq, inArray } from "drizzle-orm";
-import { WORLD_ROLE_TIERS } from "@zappaloo/shared";
+import { WORLD_ROLE_TIERS, canHideFigure } from "@zappaloo/shared";
 import type {
   AvatarFigure,
   AvatarResponse,
@@ -15,6 +15,7 @@ import type {
 import {
   companionAttendance,
   companions,
+  membershipRoles,
   memberships,
   rsvpAttendance,
   users,
@@ -105,6 +106,31 @@ export class AvatarService {
     );
   }
 
+  /**
+   * The accounts whose figure is hidden: switched off and still with `admin` or `staff`, which allow it (PRES-16).
+   * Two queries for all accounts, not one per figure: `guests()` runs on every figure, photo and meeting request.
+   */
+  #hiddenUsers(): Set<number> {
+    const eventId = this.#event.eventId;
+    const { db } = this.#database;
+    const off = db
+      .select({ id: memberships.userId })
+      .from(memberships)
+      .where(and(eq(memberships.eventId, eventId), eq(memberships.showFigure, false)))
+      .all()
+      .map((row) => row.id);
+    if (off.length === 0) return new Set();
+    const roles = new Map<number, Role[]>();
+    for (const row of db
+      .select({ id: membershipRoles.userId, role: membershipRoles.role })
+      .from(membershipRoles)
+      .where(and(eq(membershipRoles.eventId, eventId), inArray(membershipRoles.userId, off)))
+      .all()) {
+      roles.set(row.id, [...(roles.get(row.id) ?? []), row.role]);
+    }
+    return new Set(off.filter((id) => canHideFigure(roles.get(id) ?? [])));
+  }
+
   /** The figure that applies: the chosen one if it is still allowed, otherwise the first allowed one. */
   #effective(chosen: string | null, allowed: WorldFigure[]): string | null {
     return allowed.find((figure) => figure.id === chosen)?.id ?? allowed[0]?.id ?? null;
@@ -144,6 +170,7 @@ export class AvatarService {
     const known = new Set((this.#world.active()?.figures ?? []).map((figure) => figure.id));
     const eventId = this.#event.eventId;
     const { db } = this.#database;
+    const hidden = this.#hiddenUsers();
     const userIds = [
       ...new Set(
         db
@@ -153,7 +180,7 @@ export class AvatarService {
           .all()
           .map((row) => row.id),
       ),
-    ].filter((id) => id !== user.id);
+    ].filter((id) => id !== user.id && !hidden.has(id));
     const guests: Omit<GuestFigure, "greeting" | "badge" | "line" | "photo">[] =
       userIds.length === 0
         ? []
@@ -206,6 +233,26 @@ export class AvatarService {
       }
     }
     return guests;
+  }
+
+  /** Whether the account's own figure is shown to others (PRES-16); true unless switched off. */
+  figureVisible(userId: number): boolean {
+    return (
+      this.#database.db
+        .select({ show: memberships.showFigure })
+        .from(memberships)
+        .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+        .get()?.show ?? true
+    );
+  }
+
+  /** Stores the switch of the user's own figure (PRES-16); the caller checks that the user has `admin` or `staff`. */
+  setFigureVisible(userId: number, visible: boolean): void {
+    this.#database.db
+      .update(memberships)
+      .set({ showFigure: visible })
+      .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+      .run();
   }
 
   /** Stores the choice for the user (`me`) or one of their approved companions. */

@@ -73,8 +73,23 @@ describe("the bar floats over the game (GAME-14)", () => {
   });
 });
 
+describe("the Info button of the bar (GAME-57)", () => {
+  it("[GAME-57][GAME-14] is a square box of the speaker button's look that takes taps, left of Webseite", () => {
+    const info = rule(styles, ".game-bar .game-bar-info");
+    expect(info).toContain("width: 40px");
+    expect(info).toContain("height: 40px");
+    expect(info).toContain("border-radius: 12px");
+    expect(info).toContain("border: 1.5px solid #fff");
+    expect(info).toContain("pointer-events: auto");
+    const bar = read("GameBar.tsx");
+    expect(bar.indexOf('className="game-bar-info"')).toBeLessThan(
+      bar.indexOf('className="game-bar-web"'),
+    );
+  });
+});
+
 describe("the speaker button of the bar (GAME-48)", () => {
-  it("[GAME-48][GAME-14] is a square translucent box with a white border, left of Webseite, and takes taps", () => {
+  it("[GAME-48][GAME-14] is a square translucent box with a white border and takes taps", () => {
     const sound = rule(styles, ".game-bar .game-bar-sound");
     expect(sound).toContain("width: 40px");
     expect(sound).toContain("height: 40px");
@@ -82,11 +97,15 @@ describe("the speaker button of the bar (GAME-48)", () => {
     expect(sound).toContain("rgba(18, 18, 18, 0.45)");
     expect(sound).toContain("border: 1.5px solid #fff");
     expect(sound).toContain("pointer-events: auto");
+  });
+
+  it("[GAME-14][GAME-48] the speaker button is below Webseite, right-aligned in a column (story 7.2g)", () => {
     const bar = read("GameBar.tsx");
-    // Left of "Webseite" in one row, as before story 6.5d moved the reminder to the title (6.5l).
-    expect(bar.indexOf('className="game-bar-sound"')).toBeLessThan(
-      bar.indexOf('className="game-bar-web"'),
+    expect(bar.indexOf('className="game-bar-web"')).toBeLessThan(
+      bar.indexOf('className="game-bar-sound"'),
     );
-    expect(rule(styles, ".game-bar .game-bar-end")).not.toContain("flex-direction: column");
+    const end = rule(styles, ".game-bar .game-bar-end");
+    expect(end).toContain("flex-direction: column");
+    expect(end).toContain("align-items: flex-end");
   });
 });

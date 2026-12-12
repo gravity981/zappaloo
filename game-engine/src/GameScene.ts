@@ -668,6 +668,8 @@ export class WorldScene extends Phaser.Scene {
     if (world === undefined) return;
     // The loading animation of a map change is fetched now, so that it plays at once when a portal is slow (GAME-50).
     preloadLoadingArt(world.loading);
+    // The loading sound of the world (MAP-38) is fetched with the map's sounds, so that it is ready at the first portal.
+    gameAudioOf(this.game)?.setLoadingSound(world.loading.sound);
     // The bar of the start screen follows the loader (GAME-43); after a portal the screen is gone.
     if (startScreenIsUp(this.game)) {
       this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
@@ -867,6 +869,7 @@ export class WorldScene extends Phaser.Scene {
           sounds: [],
           loaded: [],
           pickups: 0,
+          loadingSounds: 0,
           flyer: { gain: 0, playing: false },
         },
         entries: (this.game.registry.get(ENTRIES_REGISTRY_KEY) as number | undefined) ?? 0,
@@ -1954,11 +1957,15 @@ export class WorldScene extends Phaser.Scene {
       ]),
     );
     const shown =
-      this.#board?.update([
-        ...(this.#crowd?.participants(this.#position) ?? []),
-        ...(this.#npcs?.participants(this.#position) ?? []),
-        ...this.#objectGreetings(labels),
-      ]) ?? new Set<string>();
+      this.#board?.update(
+        [
+          ...(this.#crowd?.participants(this.#position) ?? []),
+          ...(this.#npcs?.participants(this.#position) ?? []),
+          ...this.#objectGreetings(labels),
+        ],
+        time,
+        moved,
+      ) ?? new Set<string>();
     // A figure whose greeting bubble is open has no label this frame (GAME-41, decided 2026-11-20).
     this.#openBubbles = shown;
     if (!this.#debug.off.has("guests")) this.#crowd?.update(delta, this.#position, shown);
@@ -3257,6 +3264,8 @@ export class WorldScene extends Phaser.Scene {
       (_camera: unknown, progress: number) => {
         if (progress < 1) return;
         showWhiteout(this.game);
+        // The loading sound plays once as the white screen appears, outside the fade of the map's sounds (GAME-56).
+        gameAudioOf(this.game)?.playLoadingSound();
         const pool = options.texts?.mapLoadingSteps ?? [];
         this.#mapLoadingText = pickStepText(pool, this.#mapLoadingText, gameRandom);
         showLoadingOverlay(

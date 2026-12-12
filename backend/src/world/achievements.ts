@@ -1,6 +1,7 @@
 // The rules of the achievements (sw-architecture.md 3.9, ACH-01, ACH-03), without the database: which achievements a
 // guest's finds and completed quests unlock, and the order the profile lists them in. A trigger is a complete
 // collectible set (ACH-03), a completed quest (QST-05) or a minigame completed (ACH-07).
+import { parseGuestsTarget } from "@zappaloo/shared";
 import type { Achievement, AchievementTriggerKind } from "@zappaloo/shared";
 
 /** A collectible set of the active world: its label and icon from `collectibles.json` and the keys of its items. */
@@ -25,7 +26,7 @@ export interface AchievementInfo {
   iconVersion: number | null;
   /**
    * What unlocks it: a complete set (`collectibles`) or a completed quest (`quest`), by the id `target`, or a minigame
-   * target (`minigame`, ACH-07).
+   * target (`minigame`, ACH-07), or a number of guests met (`guests`, ACH-08).
    */
   trigger: { kind: AchievementTriggerKind; target: string } | null;
 }
@@ -68,7 +69,7 @@ export function unlockedByQuests(
 /**
  * The achievements as the guest sees them (ACH-01): the unlocked ones first, in the order they were unlocked, then the
  * locked ones in the admin's order. One whose trigger points to nothing (a set the world no longer has, a deleted
- * quest, a removed minigame or a dropped variant) or has no trigger is left out; a switched-off minigame still counts
+ * quest, a removed minigame or a dropped variant) or has no trigger is left out; a number of guests met always counts; a switched-off minigame still counts
  * (ACH-07).
  */
 export function listAchievements(
@@ -88,7 +89,9 @@ export function listAchievements(
           ? quests.has(item.trigger.target)
           : item.trigger.kind === "minigame"
             ? minigameExists(item.trigger.target)
-            : present.has(item.trigger.target),
+            : item.trigger.kind === "guests"
+              ? parseGuestsTarget(item.trigger.target) !== undefined
+              : present.has(item.trigger.target),
     )
     .map((item) => ({ item, at: unlocked.get(item.id) }))
     .sort((a, b) => {

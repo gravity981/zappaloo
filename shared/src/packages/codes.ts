@@ -49,6 +49,7 @@ export const WORLD_FINDING_CODES = [
   "map_animation",
   // The loading animation of format version 3
   "loading_animation",
+  "loading_sound",
   // The collectibles of format version 3
   "collectibles_list",
   "collectible_icon",

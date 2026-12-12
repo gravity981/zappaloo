@@ -1,5 +1,6 @@
-// The bar over the top of the game (GAME-14, UX mock `game`): the event's name at the left and, at the right, the speaker
-// button (GAME-48) and "Webseite", which leaves the game, as translucent rounded pills. While the RSVP is open and
+// The bar over the top of the game (GAME-14, UX mock `game`): the event's name at the left and, at the right, the Info
+// button (GAME-57, only with a welcome dialogue) left of "Webseite", which leaves the game, and the speaker button
+// (GAME-48) below them, as translucent rounded boxes. While the RSVP is open and
 // unanswered the name carries a red «!» and opens the RSVP (RSVP-27). There are no further buttons on top of the game:
 // the programme, the RSVP and the upload are reached through the objects of the world (GAME-16).
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,7 @@ export default function GameBar({
   onSound,
   reminder = false,
   onReminder,
+  onInfo,
 }: {
   /** Whether the game's sound is on (GAME-48). */
   sound: boolean;
@@ -26,6 +28,8 @@ export default function GameBar({
   reminder?: boolean;
   /** The name was pressed while the reminder shows: the RSVP opens in the overlay. */
   onReminder?: () => void;
+  /** The welcome dialogue (GAME-17) is picked: the Info button shows and opens it again (GAME-57). */
+  onInfo?: () => void;
 }) {
   const { t } = useTranslation();
   const name = useSiteName();
@@ -60,6 +64,23 @@ export default function GameBar({
         <div className="game-bar-name">{title}</div>
       )}
       <div className="game-bar-end">
+        <div className="game-bar-row">
+          {onInfo && (
+            <button
+              type="button"
+              className="game-bar-info"
+              aria-label={t("game.info")}
+              title={t("game.info")}
+              onClick={onInfo}
+            >
+              <SiteIcon path={SITE_ICON_PATHS.info} />
+            </button>
+          )}
+          <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
+            <SiteIcon path={SITE_ICON_PATHS.home} />
+            {t("nav.site")}
+          </Link>
+        </div>
         <button
           type="button"
           className="game-bar-sound"
@@ -69,10 +90,6 @@ export default function GameBar({
         >
           <SiteIcon path={sound ? SITE_ICON_PATHS.soundOn : SITE_ICON_PATHS.soundOff} />
         </button>
-        <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
-          <SiteIcon path={SITE_ICON_PATHS.home} />
-          {t("nav.site")}
-        </Link>
       </div>
     </header>
   );

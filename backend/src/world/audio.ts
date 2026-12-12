@@ -1,7 +1,12 @@
 // The sound files of the world package, format version 3 (sw-architecture.md 14.4 "Sound", MAP-27): MP3s in `audio/`,
 // without sub-folders (the layout refuses everything else before this check), at most 3 MB each and 15 MB together (`WORLD_LIMITS.audio`).
 // Which file a map names is checked with the map (`maps.ts`); a file no map names is a warning (`checkAudioUsed`).
-import { WORLD_AUDIO_DIR, WORLD_AUDIO_NAME_PATTERN, WORLD_LIMITS } from "@zappaloo/shared";
+import {
+  WORLD_AUDIO_DIR,
+  WORLD_AUDIO_NAME_PATTERN,
+  WORLD_LIMITS,
+  WORLD_LOADING_SOUND,
+} from "@zappaloo/shared";
 import { megabytes } from "../packages/archive.ts";
 import { errorFinding, warningFinding } from "./findings.ts";
 import type { WorldFinding } from "./findings.ts";
@@ -78,6 +83,22 @@ export function checkAudio(files: Map<string, Buffer>): {
       continue;
     }
     names.add(name);
+  }
+  // The loading sound (MAP-38): an MP3 of the size of a file in `audio/`, counted in the total of the sound.
+  const loadingSound = files.get(WORLD_LOADING_SOUND);
+  if (loadingSound !== undefined) {
+    total += loadingSound.length;
+    if (!isMp3(loadingSound)) {
+      findings.push(errorFinding(WORLD_LOADING_SOUND, "loading_sound", "not an MP3 file"));
+    } else if (loadingSound.length > WORLD_LIMITS.audio.fileBytes) {
+      findings.push(
+        errorFinding(
+          WORLD_LOADING_SOUND,
+          "loading_sound",
+          `larger than ${megabytes(WORLD_LIMITS.audio.fileBytes)} MB`,
+        ),
+      );
+    }
   }
   if (total > WORLD_LIMITS.audio.totalBytes) {
     findings.push(

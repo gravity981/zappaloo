@@ -21,6 +21,7 @@ import {
   memberships,
   minigameAttempts,
   minigameProgress,
+  worldGuestsMet,
   oneTimeLinks,
   profiles,
   sessions,
@@ -326,7 +327,12 @@ export class AccountService {
    */
   loginKey(identifier: string): string {
     const row = this.#findForLogin(identifier);
-    return row ? `user:${String(row.id)}` : `name:${identifier.trim().toLowerCase()}`;
+    return row ? this.loginKeyOfUser(row.id) : `name:${identifier.trim().toLowerCase()}`;
+  }
+
+  /** The key of the account itself: the one every identifier (username, email) of it maps to. */
+  loginKeyOfUser(userId: number): string {
+    return `user:${String(userId)}`;
   }
 
   /**
@@ -808,6 +814,10 @@ export class AccountService {
       .run();
     tx.delete(minigameProgress)
       .where(and(eq(minigameProgress.eventId, eventId), eq(minigameProgress.userId, userId)))
+      .run();
+    // And the guests the player has met in the world (ACH-09).
+    tx.delete(worldGuestsMet)
+      .where(and(eq(worldGuestsMet.eventId, eventId), eq(worldGuestsMet.userId, userId)))
       .run();
     tx.delete(membershipRoles)
       .where(

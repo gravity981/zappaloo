@@ -11,6 +11,7 @@ import {
   ACHIEVEMENT_ICON,
   ACHIEVEMENT_MAX,
   minigameTarget,
+  parseGuestsTarget,
   parseMinigameTarget,
 } from "@zappaloo/shared";
 import type {
@@ -42,7 +43,8 @@ export class AchievementError extends Error {
     | "icon_too_large"
     | "icon_type"
     | "icon_invalid"
-    | "achievement_invalid";
+    | "achievement_invalid"
+    | "user_not_found";
 
   constructor(code: AchievementError["code"], message: string) {
     super(message);
@@ -117,6 +119,10 @@ export class AchievementService {
       describeMinigameGoal(parseMinigameTarget(target), this.#games) ?? null;
     /** The trigger's label (the game's name for a minigame) and whether it points to something. */
     const about = (kind: AchievementTrigger["kind"], target: string) => {
+      // A number of guests met always points to something (ACH-08); its label is the number.
+      if (kind === "guests") {
+        return { label: target, exists: parseGuestsTarget(target) !== undefined, minigame: null };
+      }
       if (kind !== "minigame") {
         const label = labels[kind].get(target);
         return { label: label ?? target, exists: label !== undefined, minigame: null };
@@ -335,24 +341,28 @@ export class AchievementService {
   ): void {
     const { kind, target } = trigger;
     const exists =
-      kind === "minigame"
-        ? minigameGoalExists(parseMinigameTarget(target), this.#games)
-        : kind === "quest"
-          ? db
-              .select({ id: quests.id })
-              .from(quests)
-              .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, target)))
-              .get() !== undefined
-          : this.#world.collectibleSets().some((set) => set.id === target);
+      kind === "guests"
+        ? parseGuestsTarget(target) !== undefined
+        : kind === "minigame"
+          ? minigameGoalExists(parseMinigameTarget(target), this.#games)
+          : kind === "quest"
+            ? db
+                .select({ id: quests.id })
+                .from(quests)
+                .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, target)))
+                .get() !== undefined
+            : this.#world.collectibleSets().some((set) => set.id === target);
     const keeps = unchanged?.kind === kind && unchanged.target === target;
     if (!exists && !keeps) {
       throw new AchievementError(
         "achievement_trigger_not_found",
         kind === "quest"
           ? `there is no quest ${target}`
-          : kind === "minigame"
-            ? `no imported minigame has the target ${target}`
-            : `the active world has no collectible set ${target}`,
+          : kind === "guests"
+            ? `${target} is no number of guests from 1 to 100`
+            : kind === "minigame"
+              ? `no imported minigame has the target ${target}`
+              : `the active world has no collectible set ${target}`,
       );
     }
     const taken = db
@@ -369,7 +379,9 @@ export class AchievementService {
     if (taken !== undefined && taken.id !== own) {
       throw new AchievementError(
         "achievement_trigger_taken",
-        `the ${kind === "collectibles" ? "set" : kind} ${target} already unlocks another achievement`,
+        kind === "guests"
+          ? `${target} guests met already unlock another achievement`
+          : `the ${kind === "collectibles" ? "set" : kind} ${target} already unlocks another achievement`,
       );
     }
   }
@@ -409,7 +421,7 @@ function triggerOf(row: { kind: string | null; target: string | null }): Achieve
 
 /** The trigger kind a row stores (the column is free text). */
 function kindOf(kind: string): AchievementTrigger["kind"] {
-  return kind === "quest" || kind === "minigame" ? kind : "collectibles";
+  return kind === "quest" || kind === "minigame" || kind === "guests" ? kind : "collectibles";
 }
 
 /** A blank text is no text. */

@@ -204,3 +204,27 @@ describe("one account per verified address (ACC-16)", () => {
     expect(ctx.mailer.sent.map((m) => m.to)).toEqual(["anna@example.ch"]);
   });
 });
+
+describe("the login lockout of an address (SEC-12)", () => {
+  it("[SEC-12][ACC-16] a lockout built up with the email address is lifted by a password set with a setup link", async () => {
+    const ctx = await setup();
+    const anna = await account(ctx, "anna", "Anna.Muster@Example.ch");
+    // Failed logins in another case count for the account itself, not for the spelling.
+    for (let i = 0; i < 5; i++) {
+      expect((await login(ctx, "ANNA.muster@example.ch", "falsches-passwort-123")).statusCode).toBe(
+        401,
+      );
+    }
+    expect((await login(ctx, "anna")).statusCode).toBe(429);
+    const link = ctx.auth.accounts.createLink(anna.id, "setup", "cli");
+    const set = await ctx.app.inject({
+      method: "POST",
+      url: "/api/password/set",
+      payload: { token: link.token, newPassword: "a-brand-new-password" },
+    });
+    expect(set.statusCode).toBe(204);
+    expect((await login(ctx, "anna.muster@example.ch", "a-brand-new-password")).statusCode).toBe(
+      200,
+    );
+  });
+});

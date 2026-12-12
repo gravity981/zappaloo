@@ -8,6 +8,7 @@ import {
   WORLD_FLYER_FOLDER,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
+  WORLD_LOADING_SOUND,
   WORLD_LOADING_STILL,
   type PublicWorld,
 } from "@zappaloo/shared";
@@ -87,6 +88,7 @@ export class PreviewPackageStore {
           loading: loadingSummary(
             result.package.files.get(WORLD_LOADING_ANIMATION)?.toString("utf8"),
             result.package.files.has(WORLD_LOADING_STILL),
+            result.package.files.has(WORLD_LOADING_SOUND),
           ),
           // A preview has no installation: the presets of the maps apply (MAP-15).
           actions: [],

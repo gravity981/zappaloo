@@ -6,6 +6,7 @@ import {
   WORLD_DIRECTIONS,
   WORLD_AUDIO_DIR,
   WORLD_FLYER_SOUND,
+  WORLD_LOADING_SOUND,
   WORLD_LOADING_STILL,
   type PublicNpc,
   type PublicWorld,
@@ -76,7 +77,12 @@ export interface LoadedWorld {
   /** The flyers of the world; without one there are no flyers. */
   flyers: FlyerData[];
   /** The loading animation of the world (MAP-29, GAME-50), as URLs: the frames in order; the still image is missing when the world has none. */
-  loading: { frames: { url: string; duration: number }[]; still?: string };
+  loading: {
+    frames: { url: string; duration: number }[];
+    still?: string;
+    /** The key of the loading sound in `audio` (MAP-38, GAME-56); missing when the world has none. */
+    sound?: string;
+  };
   /** Every image the world draws that is not packed into an atlas (a sheet tileset, a picture larger than a page), by its texture key, with its URL. */
   images: Map<string, string>;
   /** The atlases the pictures are drawn from (MAP-30). */
@@ -253,6 +259,7 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
         duration: frame.duration,
       })),
       ...(summary.loading.still ? { still: source.resolveAsset(WORLD_LOADING_STILL) } : {}),
+      ...(summary.loading.sound ? { sound: WORLD_LOADING_SOUND } : {}),
     },
     images,
     atlases,
@@ -267,6 +274,9 @@ export function prepareWorld(source: WorldSource): LoadedWorld {
         ])
         .map((name): [string, string] => [name, source.resolveAsset(`${WORLD_AUDIO_DIR}${name}`)])
         .concat(
+          summary.loading.sound
+            ? [[WORLD_LOADING_SOUND, source.resolveAsset(WORLD_LOADING_SOUND)] as [string, string]]
+            : [],
           flyers.flatMap((flyer): [string, string][] =>
             flyer.sound === undefined ? [] : [[flyer.sound, source.resolveAsset(flyer.sound)]],
           ),

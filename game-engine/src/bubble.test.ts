@@ -130,3 +130,64 @@ describe("which bubble is shown (GAME-37, decision 4 of epic 6.1)", () => {
     expect(shown).toEqual(["near"]);
   });
 });
+
+describe("which bubble stays (GAME-37, PRES-10, decision 10 of epic 7.2)", () => {
+  const choice = (current: string, openedAt: number, now: number, moving: boolean) => ({
+    current: { id: current, openedAt },
+    now,
+    moving,
+    margin: 32,
+  });
+  const two = [
+    { id: "a", distance: 50 },
+    { id: "b", distance: 10 },
+  ];
+
+  it("[GAME-37] the open bubble stays with its figure while the player stands still, however near another is", () => {
+    expect(chooseBubbles(two, choice("a", 0, 10_000, false))).toEqual(["a"]);
+  });
+
+  it("[GAME-37] a player who walked to a nearer figure within the minimum time gets its bubble once standing there", () => {
+    // The walk ended inside the 3 seconds; standing again, the margin rule still applies (decided 2026-12-11, 7.2i).
+    const walked = {
+      ...choice("a", 0, 3_500, false),
+      current: { id: "a", openedAt: 0, playerMoved: true },
+    };
+    expect(chooseBubbles(two, walked)).toEqual(["b"]);
+    // Within the minimum time it still stays, walked or not.
+    expect(chooseBubbles(two, { ...walked, now: 2_000 })).toEqual(["a"]);
+  });
+
+  it("[GAME-37] while the player walks, another figure must be nearer by the margin", () => {
+    expect(
+      chooseBubbles(
+        [
+          { id: "a", distance: 50 },
+          { id: "b", distance: 19 },
+        ],
+        choice("a", 0, 10_000, true),
+      ),
+    ).toEqual(["a"]);
+    // 50 - 18 is exactly the margin of 32: it moves.
+    expect(
+      chooseBubbles(
+        [
+          { id: "a", distance: 50 },
+          { id: "b", distance: 18 },
+        ],
+        choice("a", 0, 10_000, true),
+      ),
+    ).toEqual(["b"]);
+  });
+
+  it("[GAME-37] within the minimum time the bubble stays, even when its figure is not a candidate any more", () => {
+    expect(chooseBubbles(two, choice("a", 0, 2999, true))).toEqual(["a"]);
+    expect(chooseBubbles([{ id: "b", distance: 10 }], choice("a", 0, 2999, true))).toEqual(["a"]);
+    expect(chooseBubbles([], choice("a", 0, 2999, false))).toEqual(["a"]);
+  });
+
+  it("[GAME-37] after the minimum time a figure that is no candidate gives the bubble to the nearest, or to none", () => {
+    expect(chooseBubbles([{ id: "b", distance: 10 }], choice("a", 0, 3000, false))).toEqual(["b"]);
+    expect(chooseBubbles([], choice("a", 0, 3000, false))).toEqual([]);
+  });
+});

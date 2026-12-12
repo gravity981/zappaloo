@@ -36,6 +36,7 @@ import {
   WORLD_COLLECTIBLES_FILE,
   WORLD_LOADING_ANIMATION,
   loadingSummary,
+  WORLD_LOADING_SOUND,
   WORLD_LOADING_STILL,
   WORLD_BUILTIN_PAGES,
   WORLD_FILE_SEGMENT,
@@ -76,6 +77,7 @@ import {
   unlockMinigameAchievements,
   type MinigameManifests,
 } from "../minigame/achievements.ts";
+import { unlockGuestAchievements } from "./guests-met.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -202,7 +204,7 @@ export interface StoredWorld {
  */
 const SEGMENT = WORLD_FILE_SEGMENT.source.slice(1, -1);
 const SERVED_FILE = new RegExp(
-  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json|mp3)|loading\\/(?:animation\\.json|still\\.png|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
+  `^(?:atlas\\/v[0-9]{1,3}\\/(?:index\\.json|${SEGMENT}\\.png)|maps\\/[a-z0-9-]{1,40}\\.json|tilesets\\/${SEGMENT}\\.png|avatar\\/figures\\.json|avatar\\/(?:${SEGMENT}\\/)+${SEGMENT}\\.(?:png|json)|ambient\\/flyers\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.(?:png|json|mp3)|loading\\/(?:animation\\.json|still\\.png|sound\\.mp3|frames\\/${SEGMENT}\\.png)|audio\\/${SEGMENT}\\.mp3|collectibles\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.png)$`,
 );
 
 type Row = typeof worldPackages.$inferSelect;
@@ -426,6 +428,7 @@ export class WorldService {
     return loadingSummary(
       existsSync(file) ? readFileSync(file, "utf8") : undefined,
       existsSync(join(folder, WORLD_LOADING_STILL)),
+      existsSync(join(folder, WORLD_LOADING_SOUND)),
     );
   }
 
@@ -952,7 +955,10 @@ export class WorldService {
           row.kind === null || row.target === null
             ? null
             : {
-                kind: row.kind === "quest" || row.kind === "minigame" ? row.kind : "collectibles",
+                kind:
+                  row.kind === "quest" || row.kind === "minigame" || row.kind === "guests"
+                    ? row.kind
+                    : "collectibles",
                 target: row.target,
               },
       }));
@@ -1004,6 +1010,8 @@ export class WorldService {
         userId,
         games: this.#games,
       });
+      // So do guests met before an achievement "Gäste kennengelernt" was made (ACH-08).
+      unlockGuestAchievements(tx, { eventId: this.#event.eventId, userId });
       return {
         rows: this.#achievementInfos(tx),
         questIds: this.#questIds(tx),

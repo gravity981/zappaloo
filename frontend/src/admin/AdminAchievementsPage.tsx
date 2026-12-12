@@ -1,8 +1,9 @@
 // The admin page "Erfolge" (sw-architecture.md 3.9, ACH-06; UX mock `admin-achievements`): the achievements in the
 // admin's order, and an editor with the icon (a required PNG up to 128 × 128 pixels), title, text, hint and at most one
-// trigger (a complete collectible set, a completed quest or a minigame completed, ACH-07; none is allowed, the
-// achievement is then marked and hidden from guests). A trigger that already unlocks another achievement is not offered; an achievement whose trigger points to
-// nothing is marked. Deleting needs the hold-button; the guests' unlocks go with it.
+// trigger (a complete collectible set, a completed quest, a minigame completed (ACH-07) or a number of guests met
+// (ACH-08); none is allowed, the achievement is then marked and hidden from guests). A trigger that already unlocks
+// another achievement is not offered; an achievement whose trigger points to nothing is marked. Deleting needs the
+// hold-button; the guests' unlocks go with it. Below the list, the reset of the guests one person has met (ACH-09).
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 import type { TFunction } from "i18next";
@@ -14,25 +15,38 @@ import {
   achievementCreatedSchema,
   achievementsAdminSchema,
   achievementTriggerSchema,
+  GUESTS_MET,
+  guestsMetPeopleSchema,
+  guestsTarget,
+  parseGuestsTarget,
 } from "@zappaloo/shared";
 import type {
   AchievementAdmin,
   AchievementMinigame,
   AchievementsAdmin,
   AchievementTrigger,
+  GuestsMetPerson,
 } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
 import { HoldButton } from "./ui.tsx";
 
 const PATH = "/api/admin/achievements";
 
-/** The picture of a row or the preview of the one just picked; pixel art is drawn without smoothing. */
+/** The select's value of the trigger "Gäste kennengelernt" (ACH-08): its number is a field of its own. */
+const GUESTS = "guests";
+
 /** The select's value for a trigger: `<kind>:<target>`; a set id may contain colons, so only the first one splits. */
 function choiceOf(kind: string, target: string): string {
   return `${kind}:${target}`;
 }
 
-function triggerOf(choice: string): AchievementTrigger | undefined {
+function triggerOf(choice: string, guests: string): AchievementTrigger | undefined {
+  if (choice === GUESTS) {
+    // The number field may hold leading zeros ("025"), which the browser takes as valid: read it as the number it is.
+    const typed = guests.trim();
+    const count = /^[0-9]+$/.test(typed) ? parseGuestsTarget(String(Number(typed))) : undefined;
+    return count === undefined ? undefined : { kind: "guests", target: guestsTarget(count) };
+  }
   const parsed = achievementTriggerSchema.safeParse({
     kind: choice.slice(0, Math.max(choice.indexOf(":"), 0)),
     target: choice.slice(choice.indexOf(":") + 1),
@@ -51,6 +65,7 @@ function triggerText(
   minigame: AchievementMinigame | null,
 ): string {
   if (kind === "quest") return t("admin.achievements.triggerQuest", { name });
+  if (kind === "guests") return t("admin.achievements.triggerGuests", { number: name });
   if (kind === "collectibles") return t("admin.achievements.triggerSet", { name });
   if (minigame === null || minigame.goal === "completed" || minigame.variantLabel === null) {
     return t("admin.achievements.triggerMinigame", { name });
@@ -82,7 +97,103 @@ const GONE = {
     option: "admin.achievements.triggerGoneMinigame",
     notice: "admin.achievements.missingMinigame",
   },
+  // A number of guests met never points to nothing (ACH-08); the keys only complete the table.
+  guests: {
+    option: "admin.achievements.triggerGone",
+    notice: "admin.achievements.missingText",
+  },
 } as const;
+
+/** A person in the reset list, with the login name when another has the same name (as on «Minispiele»). */
+function personLabel(
+  t: TFunction,
+  person: GuestsMetPerson,
+  all: readonly GuestsMetPerson[],
+): string {
+  const name =
+    all.filter((other) => other.name === person.name).length < 2
+      ? person.name
+      : `${person.name} (${person.username ?? `#${String(person.id)}`})`;
+  return t("admin.achievements.guestsResetPerson", { name, count: person.count });
+}
+
+/**
+ * The reset of the guests one person has met (ACH-09; UX mock `admin-achievements`): shown while an achievement uses
+ * the trigger "Gäste kennengelernt" and someone has met guests; a person is picked and the button held.
+ */
+function GuestsReset() {
+  const { t } = useTranslation();
+  const call = useAdminCall();
+  const errorText = useErrorText();
+  const loaded = useAdminData(`${PATH}/guests-met`, guestsMetPeopleSchema);
+  const people = loaded.data?.people;
+  const [person, setPerson] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "done" | "error"; text: string }>();
+  if (people === undefined || people.length === 0) {
+    return message === undefined ? null : (
+      <p role={message.kind === "error" ? "alert" : "status"} className="hint">
+        {message.text}
+      </p>
+    );
+  }
+  const chosen = people.find((entry) => String(entry.id) === person);
+  async function reset(target: GuestsMetPerson) {
+    setBusy(true);
+    setMessage(undefined);
+    const result = await call("DELETE", `${PATH}/guests-met/${String(target.id)}`);
+    setBusy(false);
+    const parsed = guestsMetPeopleSchema.safeParse(result.body);
+    if (result.ok && parsed.success) {
+      loaded.replace(parsed.data);
+      setMessage({
+        kind: "done",
+        text: t("admin.achievements.guestsResetDone", { name: target.name }),
+      });
+    } else {
+      setMessage({ kind: "error", text: errorText(result.errorCode) });
+    }
+  }
+  return (
+    <section className="card" aria-labelledby="guests-reset">
+      <b id="guests-reset">{t("admin.achievements.guestsResetTitle")}</b>
+      <div className="row">
+        <select
+          className="input auto grow"
+          aria-label={t("admin.achievements.guestsResetChoose")}
+          value={chosen === undefined ? "" : person}
+          disabled={busy}
+          onChange={(event) => {
+            setPerson(event.target.value);
+          }}
+        >
+          <option value="">{t("admin.achievements.guestsResetChoose")}</option>
+          {people.map((entry) => (
+            <option key={entry.id} value={String(entry.id)}>
+              {personLabel(t, entry, people)}
+            </option>
+          ))}
+        </select>
+        <HoldButton
+          disabled={busy || chosen === undefined}
+          onConfirm={() => {
+            if (chosen === undefined) return;
+            setPerson("");
+            void reset(chosen);
+          }}
+        >
+          {t("admin.achievements.guestsResetButton")}
+        </HoldButton>
+      </div>
+      <span className="hint">{t("admin.achievements.guestsResetHint")}</span>
+      {message !== undefined && (
+        <p role={message.kind === "error" ? "alert" : "status"} className="hint">
+          {message.text}
+        </p>
+      )}
+    </section>
+  );
+}
 
 function Picture({ src }: { src: string | null }) {
   return <div className="achievement-picture">{src !== null && <img src={src} alt="" />}</div>;
@@ -257,6 +368,7 @@ export default function AdminAchievementsPage() {
           </p>
         )}
       </section>
+      {data.achievements.some((item) => item.trigger?.kind === "guests") && <GuestsReset />}
     </>
   );
 }
@@ -291,7 +403,15 @@ function Editor({
   const [hint, setHint] = useState(item?.hint ?? "");
   /** The trigger that unlocks it as `<kind>:<target>`, or "" for none. */
   const [choice, setChoice] = useState(
-    item?.trigger == null ? "" : choiceOf(item.trigger.kind, item.trigger.target),
+    item?.trigger == null
+      ? ""
+      : item.trigger.kind === "guests"
+        ? GUESTS
+        : choiceOf(item.trigger.kind, item.trigger.target),
+  );
+  /** The number of guests of the trigger "Gäste kennengelernt" as typed (ACH-08). */
+  const [guests, setGuests] = useState(
+    item?.trigger?.kind === "guests" ? item.trigger.target : String(GUESTS_MET.default),
   );
   /** The picture just picked: the Base64 to send and a preview address. */
   const [picked, setPicked] = useState<{ base64: string; preview: string }>();
@@ -320,7 +440,11 @@ function Editor({
     setError(undefined);
     setSaved(false);
     // "" is no trigger: the achievement is saved, marked and hidden from guests (ACH-06).
-    const trigger = triggerOf(choice) ?? null;
+    const trigger = triggerOf(choice, guests) ?? null;
+    if (choice === GUESTS && trigger === null) {
+      setError(t("admin.achievements.errors.guestsCount"));
+      return;
+    }
     if (picture === null) {
       setError(t("admin.achievements.errors.iconRequired"));
       return;
@@ -485,6 +609,7 @@ function Editor({
                 </option>
               );
             })}
+            <option value={GUESTS}>{t("admin.achievements.triggerGuestsOption")}</option>
           </select>
           {choice === "" && (
             <span className="row">
@@ -494,6 +619,30 @@ function Editor({
           )}
           <small className="hint">{t("admin.achievements.triggerHint")}</small>
         </label>
+        {choice === GUESTS && (
+          <label className="field">
+            <span>{t("admin.achievements.guestsLabel")}</span>
+            <input
+              className="input"
+              type="number"
+              inputMode="numeric"
+              min={GUESTS_MET.min}
+              max={GUESTS_MET.max}
+              step={1}
+              value={guests}
+              onChange={(event) => {
+                setGuests(event.target.value);
+              }}
+            />
+            <small className="hint">
+              {t("admin.achievements.guestsHint", {
+                min: GUESTS_MET.min,
+                max: GUESTS_MET.max,
+                default: GUESTS_MET.default,
+              })}
+            </small>
+          </label>
+        )}
       </div>
       {error && (
         <p role="alert" className="error">

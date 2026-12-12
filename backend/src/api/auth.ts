@@ -460,6 +460,8 @@ const authPlugin: FastifyPluginAsyncZod<AuthOptions> = async (app, options) => {
       try {
         const user = await accounts.useLink(request.body.token, request.body.newPassword);
         sessions.destroyForUser(user.id);
+        // A new password lifts the account's login lockout (SEC-12); the address's stays.
+        limiter.reset(`login:${accounts.loginKeyOfUser(user.id)}`);
       } catch (error) {
         if (error instanceof AccountError && error.code === "invalid_link") {
           limiter.hit(key, PASSWORD_SET_FAILURES_PER_ADDRESS);

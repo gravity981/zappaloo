@@ -280,6 +280,16 @@ const LOADING_LAYOUT: LayoutEntry[] = [
       "The still image shown instead of the animation when the guest has `prefers-reduced-motion` set.",
     sizeNote: `at most ${String(WORLD_LIMITS.loading.side)} × ${String(WORLD_LIMITS.loading.side)} pixels and ${String(WORLD_LIMITS.loading.bytes / 1024)} KB`,
   },
+  {
+    path: "loading/sound.mp3",
+    match: /^loading\/sound\.mp3$/,
+    kind: "mp3",
+    required: false,
+    many: false,
+    purpose:
+      "The sound the game plays once when the white screen of a portal appears (GAME-56), while the guest's sound is on; it has no volume setting (MAP-38).",
+    sizeNote: `at most ${String(WORLD_LIMITS.audio.fileBytes / 1024 / 1024)} MB, counted in the ${String(WORLD_LIMITS.audio.totalBytes / 1024 / 1024)} MB of sound`,
+  },
 ];
 
 const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
@@ -298,6 +308,14 @@ const LOADING_RULES: RuleDefinition<WorldFindingCode>[] = [
     requirements: ["MAP-29", "GAME-50"],
     text: "A still image without an animation, and a frame that `animation.json` does not name, are reported: the game shows the still image only in place of the animation.",
     codes: ["loading_unused"],
+  },
+  {
+    id: "loading.sound",
+    scope: "validator",
+    severity: "error",
+    requirements: ["MAP-38", "GAME-56"],
+    text: `\`loading/sound.mp3\`, which is optional, is an MP3 as in \`audio/\` of at most ${String(WORLD_LIMITS.audio.fileBytes / 1024 / 1024)} MB; its size counts towards the ${String(WORLD_LIMITS.audio.totalBytes / 1024 / 1024)} MB of sound of \`audio/\` (MAP-27). The game plays it once when the white screen of a portal appears, while sound is on, never on the first entry; it has no volume setting. It is the only file besides the animation, its frames and \`still.png\` that \`loading/\` may hold. A file that is no MP3 or is too large is an error (\`loading_sound\`).`,
+    codes: ["loading_sound"],
   },
 ];
 export const worldV4: PackageDefinition<WorldFindingCode> = {
