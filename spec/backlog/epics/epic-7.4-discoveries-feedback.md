@@ -35,6 +35,7 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 8. **The admin can leave a set out of the discoveries** in Erlebniswelt › Sammelobjekte, for a set whose items are part of a quest: a switch per set, "In den Entdeckungen zeigen", on by default, audited. A set that is left out is not in the log and does not count on the leaderboard "Erlebniswelt" (GAME-61); its achievement for a complete set (ACH-03) and the admin's view of the finds (MAP-26) stay. New requirement.
 9. **The pickup toast of a set that is left out:** when the item belongs to a quest, the toast shows the quest's title and "x von y erledigt" of its current stage (after the find); otherwise it shows the set's title and "Sammelobjekt gefunden" without the badge. GAME-60 changes.
 10. **The pickup toast is larger and looks like a speech bubble** (white background, not black). It stays on screen for 3 seconds and then closes on a tap; it no longer fades out by itself. GAME-60 changes.
+11. **A set card in Erlebniswelt › Sammelobjekte is saved with a button** (2026-12-13, at the project owner's choice after the mock of 7.4a): the title, the hint and the switch "In den Entdeckungen zeigen" are saved together with a button "Speichern" on each set card, like the other admin forms, as one audit entry; the icon upload keeps saving at once.
 
 **Open questions** (each with a recommendation). Answered 2026-12-13 by the project owner: **every recommendation is taken** (answers 1 – 5), and the stories are confirmed as sketched; the epic is ready and starts the same day. The answers are written into GAME-59, GAME-60, ACH-04, QST-10 and MAP-41.
 1. **What a quest without progress shows.** Recommended: its icon, its title and its start hint (none when empty). A quest with a start that is not started shows no bar, so that the size of its first stage stays secret until the start talk; a quest without a start shows "0 von y erledigt" of its first stage. Once there is progress, the hint of the current stage replaces the start hint. *Alternative:* both show "0 von y".
@@ -47,7 +48,7 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 
 Confirmed 2026-12-13. 7.4a comes first because the stories with a "Mock" line follow it. **Built in parallel waves** at the project owner's request (2026-12-13): the data layer of 7.4b – 7.4e (shared types, backend, one migration for the start hint of 7.4c and the set settings of 7.4d and 7.4e) is built next to the mocks of 7.4a, and the frontend of 7.4b – 7.4f after them; the stories keep their texts and are committed as they are done.
 
-### Story 7.4a – UX mocks: task progress, every discovery in the log, hints, set title and switch, the toast
+### Story 7.4a – UX mocks: task progress, every discovery in the log, hints, set title and switch, the toast — Done (2026-12-13)
 
 Mock screens: game (log, toast), Erlebniswelt › Quests, Erlebniswelt › Sammelobjekte.
 - The log with a quest's progress of its current stage, entries without progress with their hints, no "versteckte" line (decisions 3 – 6; questions 1, 2).
