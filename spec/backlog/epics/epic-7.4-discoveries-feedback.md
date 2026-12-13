@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| open | Opening | 7.3 | `feature/epic-7.4-discoveries-feedback` |
+| in progress | Opening | 7.3 | `feature/epic-7.4-discoveries-feedback` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -20,8 +20,8 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 - **The pickup toast** (GAME-60, `frontend/src/game/pickup-toast.ts`): dark, in the lower middle of the view from the moment of the pickup, fading out over 1 s when the item bursts (2.6 s with reduced motion); the card "Erfolg freigeschaltet" (ACH-04) follows 1 s after the burst.
 
 **Before the epic starts:**
-- The project owner answers the open questions below. Open.
-- The project owner confirms the stories. Open.
+- The project owner answers the open questions below. Done (2026-12-13: every recommendation taken).
+- The project owner confirms the stories. Done (2026-12-13).
 - Epic 7.3 is done. Done (v4.4.0, 2026-12-13).
 
 **Decisions** (2026-12-13, with the project owner):
@@ -36,7 +36,7 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 9. **The pickup toast of a set that is left out:** when the item belongs to a quest, the toast shows the quest's title and "x von y erledigt" of its current stage (after the find); otherwise it shows the set's title and "Sammelobjekt gefunden" without the badge. GAME-60 changes.
 10. **The pickup toast is larger and looks like a speech bubble** (white background, not black). It stays on screen for 3 seconds and then closes on a tap; it no longer fades out by itself. GAME-60 changes.
 
-**Open questions** (each with a recommendation):
+**Open questions** (each with a recommendation). Answered 2026-12-13 by the project owner: **every recommendation is taken** (answers 1 – 5), and the stories are confirmed as sketched; the epic is ready and starts the same day. The answers are written into GAME-59, GAME-60, ACH-04, QST-10 and MAP-41.
 1. **What a quest without progress shows.** Recommended: its icon, its title and its start hint (none when empty). A quest with a start that is not started shows no bar, so that the size of its first stage stays secret until the start talk; a quest without a start shows "0 von y erledigt" of its first stage. Once there is progress, the hint of the current stage replaces the start hint. *Alternative:* both show "0 von y".
 2. **When a set's hint shows.** Recommended: while the set is not complete, below its title, like a stage hint (with "x von y gefunden", also at 0); a complete set shows none. *Alternative:* only while nothing of the set is found, like the quest's start hint. At most 200 characters, plain text, like a stage hint (both hints).
 3. **Closing the toast.** Recommended: a tap on the toast closes it once its 3 seconds are over; a tap before that does nothing; a tap elsewhere goes to the game as usual (the toast does not pause the game and does not block walking). After the 3 seconds it stays until it is tapped or a new find replaces it. With reduced motion the same, without animation. *Alternative:* after the 3 seconds a tap anywhere closes it (and does not move the figure).
@@ -45,7 +45,7 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 
 ## Stories
 
-The stories are a first sketch, to be confirmed with the open questions. 7.4a comes first because the stories with a "Mock" line follow it. 7.4d, 7.4e and 7.4f add database columns; they keep to different commits (or share one migration) so that Drizzle numbers the migrations in order.
+Confirmed 2026-12-13. 7.4a comes first because the stories with a "Mock" line follow it. **Built in parallel waves** at the project owner's request (2026-12-13): the data layer of 7.4b – 7.4e (shared types, backend, one migration for the start hint of 7.4c and the set settings of 7.4d and 7.4e) is built next to the mocks of 7.4a, and the frontend of 7.4b – 7.4f after them; the stories keep their texts and are committed as they are done.
 
 ### Story 7.4a – UX mocks: task progress, every discovery in the log, hints, set title and switch, the toast
 
@@ -67,25 +67,25 @@ Requirements: GAME-59 changed.
 Mock screens: game (log), Erlebniswelt › Quests.
 - The answer lists every quest and set of the active world, also without progress, in the order of decision 6; `hidden` and the line "Es gibt noch X versteckte Entdeckungen" go; the diamond rule of GAME-58 follows (decisions 4, 6).
 - The start hint of a quest (a column, the field in the quest editor, saved and audited with the quest) and its place in the log (decision 5, question 1).
-Requirements: a new QST requirement (the next free ID); GAME-59, GAME-58 and QST-08 changed.
+Requirements: QST-10 (new); GAME-59, GAME-58 and QST-08 changed.
 
 ### Story 7.4d – Titles and hints of collectible sets
 
 Mock screens: Erlebniswelt › Sammelobjekte, game (log).
 - An optional title and an optional hint per set, kept by set id (migration), edited in the set card, audited; the log, the toast and the admin pages use the title, else the package's label (decision 7); the log shows the hint (decision 5, question 2).
-Requirements: new MAP requirements (the next free IDs); GAME-59 and GAME-60 changed.
+Requirements: MAP-40, MAP-41 (new); GAME-59 and GAME-60 changed.
 
 ### Story 7.4e – Sets left out of the discoveries
 
 Mock screens: Erlebniswelt › Sammelobjekte, game (toast).
 - A switch per set, kept by set id (migration, or the table of 7.4d), audited; a set that is left out is not in the log and does not count on the leaderboard; its pickup toast shows the quest's progress or no badge (decisions 8, 9).
-Requirements: a new MAP requirement (the next free ID); GAME-59, GAME-60 and GAME-61 changed.
+Requirements: MAP-42 (new); GAME-59, GAME-60 and GAME-61 changed.
 
 ### Story 7.4f – The pickup toast like a speech bubble, closed by a tap
 
 Mock screens: game (toast).
 - The toast larger, in the look of a speech bubble (white), on screen for 3 seconds and then closed by a tap instead of fading out; its order with the card "Erfolg freigeschaltet" (decision 10; questions 3 – 5).
-Requirements: GAME-60 changed (also GAME-47 and ACH-04 if the card waits for the toast).
+Requirements: GAME-60 and ACH-04 changed (the card waits for the toast, answer 4).
 
 ## Report
 
