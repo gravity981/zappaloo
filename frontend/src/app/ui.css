@@ -2313,6 +2313,10 @@ button {
   align-self: flex-start;
   gap: 8px;
 }
+/* The guest's own result ("Deine Bestleistung", "Dein Stand") in the countdown's number font, not the heading font. */
+.games-own > b.h2 {
+  font-family: var(--a-number-font);
+}
 .games-locked {
   margin: 0;
   display: flex;

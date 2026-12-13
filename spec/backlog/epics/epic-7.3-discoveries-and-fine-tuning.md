@@ -80,13 +80,15 @@ Requirements: GAME-59 (QST-05 and 3.10 "What the guest sees" changed).
 
 Decisions made in the story (7.3c): the answers of a find and a talk are not changed; the log is read again with `GET /api/world/discoveries` after each answer (`GameCanvas` `onProgress`), when the game opens and when the panel opens. A quest without a stage (a draft) is never in the log and does not count as hidden. In a quest without a start `changedAt` is the first task done (a second task of the first stage changes nothing the guest sees), in a quest with a start the start talk. The rows take an optional `isNew` (only `data-new` for now) and the panel an `onClose`, for the diamonds and the "last closed" time of 7.3d. `openDiscoveries()` of `GamePage` opens the panel (not while a page, a minigame or the confirmation is in front; it replaces an open dialogue); the test build exposes it as `window.__zappaloo.openDiscoveries`. A page opened over the log (RSVP in the bar) hides it, and it shows again when the page closes.
 
-### Story 7.3d – The button in the game bar and the golden diamonds
+### Story 7.3d – The button in the game bar and the golden diamonds — Done (2026-12-13)
 
 Mock screens: game (bar).
 - The button "Entdeckungen" with `scroll-text` left of the speaker button; it opens the log of 7.3c.
 - The Info button moves below Webseite, left of Entdeckungen; Webseite is stretched to the width of the row below when it is narrower (decision 13).
 - The golden diamond on the button while the log has an unread change, and on every new line of the open log; closing the log marks them read (decision 4): the time the log was last closed is stored per account (a column per account and event and an endpoint, like the RSVP's "Später") and compared with each entry's `changedAt` of 7.3c. No shake.
 Requirements: GAME-58 (GAME-14 and GAME-57 changed).
+
+Decisions made in the story (7.3d): the column is `memberships.discoveries_read_at` (migration `0059_discoveries_read`); `GET /api/world/discoveries` answers `readAt`, `PUT /api/world/discoveries/read` stores the time (204). An entry is new when `changedAt` is after `readAt` or `readAt` is null. On closing, the page marks the newest `changedAt` it has seen as read locally (no clock of the device is compared with the server's), so a failed call keeps the log read for the visit and is sent again at the next closing. While the log is open the rows keep the diamonds they had when it opened; the button has none. The diamond is the class `game-diamond`, the same on the button and in the rows. Written into sw-architecture.md 3.10; GAME-14 and GAME-57 now state the new layout.
 
 ### Story 7.3e – The pickup toast — Done (2026-12-13)
 

@@ -103,7 +103,7 @@ export function discoveries(
   states: readonly QuestState[],
   sets: readonly DiscoverySet[],
   facts: QuestFacts,
-): Discoveries {
+): Omit<Discoveries, "readAt"> {
   const questEntries = quests.flatMap((quest, index): Discovery[] => {
     const state = states[index];
     const entry = state === undefined ? undefined : questEntry(quest, state, facts);

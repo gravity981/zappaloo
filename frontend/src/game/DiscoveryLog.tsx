@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Discoveries, Discovery } from "@zappaloo/shared";
+import { isNewEntry } from "./discoveries.ts";
 
 const ICONS = {
   x: <path d="M6 6l12 12M18 6L6 18" />,
@@ -37,8 +38,7 @@ function Icon({ glyph }: { glyph: ReactNode }) {
 }
 
 /**
- * One entry. `isNew` is for story 7.3d, which marks what changed since the log was last closed with a diamond before the
- * title; it is only passed on as `data-new` here.
+ * One entry. `isNew` marks what changed since the log was last closed with a golden diamond before the title (GAME-58).
  */
 export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew?: boolean }) {
   const { t } = useTranslation();
@@ -60,7 +60,12 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
     >
       {entry.icon !== null && <img className="discovery-icon" src={entry.icon} alt="" />}
       <div className="discovery-text">
-        <b>{title}</b>
+        <b>
+          {isNew && (
+            <span className="game-diamond" role="img" aria-label={t("game.discoveries.new")} />
+          )}
+          {title}
+        </b>
         {line !== null && line !== "" && <span className="hint">{line}</span>}
         <div
           className="discovery-bar"
@@ -84,17 +89,20 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
 }
 
 /**
- * The panel. `onClose` is called on every way of closing it, which is where story 7.3d stores that the guest has seen
- * the log.
+ * The panel. `onClose` is called on every way of closing it, which is where the page stores that the guest has seen the
+ * log (GAME-58).
  */
 export default function DiscoveryLog({
   discoveries,
   failed = false,
+  readAt,
   onClose,
 }: {
   /** The latest answer of the server; undefined while it has not arrived. */
   discoveries: Discoveries | undefined;
   failed?: boolean;
+  /** The time the log was last closed before this opening; the entries changed after it show a diamond (GAME-58). Null: never closed, every entry is new; left out: no diamonds. */
+  readAt?: string | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -162,7 +170,11 @@ export default function DiscoveryLog({
         ) : (
           <ul className="discovery-list">
             {discoveries.entries.map((entry) => (
-              <DiscoveryRow key={`${entry.kind}:${entry.id}`} entry={entry} />
+              <DiscoveryRow
+                key={`${entry.kind}:${entry.id}`}
+                entry={entry}
+                isNew={readAt !== undefined && isNewEntry(entry, readAt)}
+              />
             ))}
           </ul>
         )}

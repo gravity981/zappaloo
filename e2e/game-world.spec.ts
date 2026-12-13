@@ -780,11 +780,12 @@ test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, 
 
   // The game: the bar at the top.
   await expect(page.getByTestId("game-canvas")).toBeVisible();
-  // The bar has only the title, the speaker button of GAME-48 and "Website" (GAME-14).
+  // The bar has only the title, the buttons Entdeckungen (GAME-58) and speaker (GAME-48) and "Website" (GAME-14).
   const bar = page.getByRole("banner");
   await expect(bar.getByRole("link", { name: de.nav.site })).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveCount(1);
+  await expect(bar.getByRole("button")).toHaveCount(2);
   await expect(bar.getByRole("button", { name: de.game.soundOn })).toBeVisible();
+  await expect(bar.getByRole("button", { name: de.game.discoveries.title })).toBeVisible();
   // The hint of earlier versions is gone (GAME-17: without a welcome dialogue nothing is shown).
   await expect(page.getByText(/die funkeln/)).toHaveCount(0);
 
@@ -2766,4 +2767,54 @@ test("[GAME-59] the discovery log opens over the paused game, lists the set afte
 
   await page.keyboard.press("Escape");
   await expect(log).toBeHidden();
+});
+
+test("[GAME-58][GAME-14][GAME-57] after a find the button Entdeckungen carries the golden diamond; opening the log moves it to the new row, closing reads it, and the next opening has none", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  // Start from a set without finds, so that the find below is a change after any earlier closing of the log.
+  const session = (await (await page.request.get("/api/session")).json()) as {
+    user: { id: number };
+  };
+  const reset = await page.request.delete(
+    `/api/admin/world/collectibles/${String(session.user.id)}/ringe`,
+    { headers },
+  );
+  expect(reset.ok()).toBe(true);
+  expect((await page.request.post("/api/world/collectibles/garten/ring-1", { headers })).ok()).toBe(
+    true,
+  );
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
+
+  const bar = page.getByRole("banner");
+  const button = bar.getByRole("button", { name: "Entdeckungen, neu" });
+  await expect(button).toBeVisible();
+  await expect(button.locator(".game-diamond")).toBeVisible();
+  // The row below Webseite: the speaker button is the last, Entdeckungen stands before it (Info only with a welcome dialogue).
+  const row = bar.locator(".game-bar-row");
+  await expect(row.locator("button").last()).toHaveClass(/game-bar-sound/);
+  await expect(row.locator("button").nth(-2)).toHaveClass(/game-bar-log/);
+
+  await button.click();
+  const log = page.getByRole("dialog", { name: "Entdeckungen" });
+  const set = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+  await expect(set).toBeVisible();
+  await expect(set.getByRole("img", { name: "Neu" })).toBeVisible();
+  await expect(bar.locator(".game-bar-log .game-diamond")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(log).toBeHidden();
+  await expect(bar.getByRole("button", { name: "Entdeckungen", exact: true })).toBeVisible();
+  await expect(bar.locator(".game-diamond")).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Entdeckungen", exact: true }).click();
+  await expect(log).toBeVisible();
+  await expect(set).toBeVisible();
+  await expect(log.getByRole("img", { name: "Neu" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });

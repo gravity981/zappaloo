@@ -253,6 +253,16 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     (request) => world.discoveries(signedIn(request).user.id),
   );
 
+  // The guest closed the log: what changed until now is read (GAME-58).
+  app.put(
+    "/api/world/discoveries/read",
+    { preHandler: worldGuestAccess(world), schema: { querystring: noQuery, body: noBody } },
+    async (request, reply) => {
+      world.markDiscoveriesRead(signedIn(request).user.id);
+      return reply.status(204).send();
+    },
+  );
+
   // The guests' finds per set, and the reset of a guest's finds of one set (MAP-26, audited).
   app.get(
     "/api/admin/world/collectibles",

@@ -195,9 +195,19 @@ function setup(
     later?: boolean;
     world?: boolean;
     eventDate?: string;
+    /** The answer of `GET /api/world/discoveries`; without it the log cannot be read. */
+    discoveries?: unknown;
+    /** The answer of `PUT /api/world/discoveries/read` (204 without it). */
+    readStatus?: number;
   } = {},
 ) {
   return fakeBackend({
+    ...(options.discoveries === undefined
+      ? {}
+      : {
+          "GET /api/world/discoveries": () => ({ status: 200, body: options.discoveries }),
+          "PUT /api/world/discoveries/read": () => ({ status: options.readStatus ?? 204 }),
+        }),
     ...(options.eventDate === undefined
       ? {}
       : {
@@ -394,7 +404,7 @@ describe("entering the game", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("[GAME-14] the bar has only the title, the speaker button (GAME-48) and the Webseite button; with the RSVP answered the title is plain", async () => {
+  it("[GAME-14] the bar has only the title, the buttons Entdeckungen (GAME-58) and speaker (GAME-48) and the Webseite button; with the RSVP answered the title is plain", async () => {
     setup({ chosen: true, answered: true });
     renderAt("/game");
     const bar = await screen.findByRole("banner");
@@ -405,7 +415,7 @@ describe("entering the game", () => {
       within(bar)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Ton einschalten"]);
+    ).toEqual(["Entdeckungen", "Ton einschalten"]);
     expect(within(bar).queryByRole("navigation")).toBeNull();
     expect(within(bar).queryByRole("status")).toBeNull();
   });
@@ -418,16 +428,16 @@ describe("entering the game", () => {
       const title = await within(bar).findByRole("button", { name: "Anmeldung offen" });
       expect(title).toHaveClass("game-bar-name");
       expect(title).toHaveTextContent("!");
-      // Webseite and the speaker button are in the end column, the speaker button below Webseite (story 7.2g), no Info without a welcome dialogue.
+      // Webseite is in the end column with the row below it: Entdeckungen, speaker; no Info without a welcome dialogue.
       expect(
         within(bar)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label")),
-      ).toEqual(["Anmeldung offen", "Ton einschalten"]);
+      ).toEqual(["Anmeldung offen", "Entdeckungen", "Ton einschalten"]);
       const sound = within(bar).getByRole("button", { name: "Ton einschalten" });
-      expect(
-        within(bar).getByRole("link", { name: "Webseite" }).parentElement?.nextElementSibling,
-      ).toBe(sound);
+      expect(sound.parentElement).toBe(
+        within(bar).getByRole("link", { name: "Webseite" }).nextElementSibling,
+      );
       user.click(title);
       const rsvp = await screen.findByRole("dialog", { name: "Anmeldung" });
       expect(rsvp).toBeVisible();
@@ -557,10 +567,14 @@ describe("entering the game", () => {
     await screen.findByTestId("game-canvas");
     expect(screen.queryByRole("dialog")).toBeNull();
     const info = within(bar).getByRole("button", { name: "Info" });
-    // Info is left of Webseite, the speaker button below it.
-    expect(info.compareDocumentPosition(within(bar).getByRole("link", { name: "Webseite" }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    // Below Webseite, one row: Info, Entdeckungen, speaker (GAME-57, GAME-58).
+    const row = within(bar).getByRole("link", { name: "Webseite" }).nextElementSibling;
+    expect(row?.className).toBe("game-bar-row");
+    expect([...(row?.children ?? [])].map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Info",
+      "Entdeckungen",
+      "Ton einschalten",
+    ]);
     for (let time = 0; time < 2; time++) {
       user.click(info);
       const dialogue = await screen.findByRole("dialog", { name: "Brautpaar" });
@@ -577,6 +591,12 @@ describe("entering the game", () => {
     expect(
       within(await screen.findByRole("banner")).queryByRole("button", { name: "Info" }),
     ).toBeNull();
+    // The row is Entdeckungen and the speaker button alone.
+    expect(
+      [...(screen.getByRole("link", { name: "Webseite" }).nextElementSibling?.children ?? [])].map(
+        (button) => button.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Entdeckungen", "Ton einschalten"]);
   });
 
   it("[GAME-57] Info takes the place of an open guest dialogue and holds the game; over the minigame confirmation it does nothing", async () => {
@@ -639,5 +659,114 @@ describe("entering the game", () => {
     renderAt("/game");
     expect(await screen.findByTestId("game-canvas")).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the button Entdeckungen and the golden diamonds (GAME-58)", () => {
+  const entry = (id: string, changedAt: string) => ({
+    kind: "set",
+    id,
+    label: id === "a" ? "Ringe" : "Muscheln",
+    found: 1,
+    total: 2,
+    complete: false,
+    icon: null,
+    changedAt,
+  });
+  const OLD = "2026-12-13T09:00:00.000Z";
+  const NEWER = "2026-12-13T11:00:00.000Z";
+  const READ = "2026-12-13T10:00:00.000Z";
+  const log = (readAt: string | null, entries = [entry("a", NEWER), entry("b", OLD)]) => ({
+    entries,
+    hidden: 0,
+    readAt,
+  });
+  const button = async (name: "Entdeckungen" | "Entdeckungen, neu") =>
+    within(await screen.findByRole("banner")).findByRole("button", { name });
+
+  it("[GAME-58] the button carries the diamond while an entry changed after the log was last closed, or the log was never closed", async () => {
+    for (const readAt of [READ, null]) {
+      setup({ discoveries: log(readAt) });
+      renderAt("/game");
+      const withDiamond = await button("Entdeckungen, neu");
+      expect(withDiamond.querySelector(".game-diamond")).not.toBeNull();
+      expect(withDiamond).toHaveAttribute("title", "Entdeckungen");
+      // The diamond is a still picture: no animation of its own.
+      expect(withDiamond.querySelector(".game-diamond")?.getAttribute("style")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("[GAME-58] no diamond when every entry is older than the time the log was closed, or there is no entry", async () => {
+    for (const answer of [log(READ, [entry("b", OLD)]), log(null, [])]) {
+      const calls = setup({ discoveries: answer });
+      renderAt("/game");
+      const plain = await button("Entdeckungen");
+      await waitFor(() => {
+        expect(calls.some((call) => call.path === "/api/world/discoveries")).toBe(true);
+      });
+      expect(plain.querySelector(".game-diamond")).toBeNull();
+      expect(
+        within(await screen.findByRole("banner")).queryByRole("button", {
+          name: "Entdeckungen, neu",
+        }),
+      ).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("[GAME-58] opening the log takes the diamond off the button and shows it on the new rows; closing stores the time, and the next opening has none", async () => {
+    const calls = setup({ discoveries: log(READ) });
+    renderAt("/game");
+    user.click(await button("Entdeckungen, neu"));
+    const panel = await screen.findByRole("dialog", { name: "Entdeckungen" });
+    const rows = await within(panel).findAllByTestId("discovery-row");
+    const [first, second] = rows;
+    if (first === undefined || second === undefined) throw new Error("two rows expected");
+    expect(rows.map((row) => row.getAttribute("data-new"))).toEqual(["true", "false"]);
+    expect(within(first).getByRole("img", { name: "Neu" })).toBeVisible();
+    expect(within(second).queryByRole("img", { name: "Neu" })).toBeNull();
+    // The button has no diamond while the log is open.
+    expect(document.querySelector(".game-bar-log .game-diamond")).toBeNull();
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const puts = calls.filter((call) => call.method === "PUT");
+    expect(puts.map((call) => [call.path, call.csrf])).toEqual([
+      ["/api/world/discoveries/read", "csrf-1"],
+    ]);
+    expect(await button("Entdeckungen")).toBeVisible();
+    expect(document.querySelector(".game-diamond")).toBeNull();
+
+    // The server still answers the old time (it is a fake): the local mark holds, so no row has a diamond.
+    user.click(await button("Entdeckungen"));
+    const again = await screen.findByRole("dialog", { name: "Entdeckungen" });
+    expect(
+      (await within(again).findAllByTestId("discovery-row")).map((row) =>
+        row.getAttribute("data-new"),
+      ),
+    ).toEqual(["false", "false"]);
+    expect(within(again).queryByRole("img", { name: "Neu" })).toBeNull();
+  });
+
+  it("[GAME-58] a failed read call keeps the entries read here, and the next closing sends it again", async () => {
+    const calls = setup({ discoveries: log(null), readStatus: 500 });
+    renderAt("/game");
+    user.click(await button("Entdeckungen, neu"));
+    await screen.findByRole("dialog", { name: "Entdeckungen" });
+    user.click(screen.getByRole("button", { name: "Schliessen" }));
+    await waitFor(() => {
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+    });
+    expect(await button("Entdeckungen")).toBeVisible();
+    user.click(await button("Entdeckungen"));
+    await screen.findByRole("dialog", { name: "Entdeckungen" });
+    user.click(screen.getByRole("button", { name: "Schliessen" }));
+    await waitFor(() => {
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2);
+    });
   });
 });

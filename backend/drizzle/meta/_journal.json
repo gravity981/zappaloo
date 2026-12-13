@@ -414,6 +414,13 @@
       "when": 1797155211642,
       "tag": "0058_quest_stage_hint",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1797158287551,
+      "tag": "0059_discoveries_read",
+      "breakpoints": true
     }
   ]
 }

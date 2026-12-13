@@ -22,7 +22,7 @@ import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-pre
 import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
 import DiscoveryLog from "../game/DiscoveryLog.tsx";
-import { useDiscoveries } from "../game/discoveries.ts";
+import { isNewEntry, useDiscoveries } from "../game/discoveries.ts";
 import { exposeDiscoveries } from "../game/discoveries-test-hook.ts";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
@@ -76,9 +76,11 @@ export default function GamePage() {
   const world = worldEntry?.active;
   const [firstEntry, finishEntry] = useFirstEntry();
   const [overlay, setOverlay] = useState<Overlay>();
-  /** The discovery log (GAME-59, story 7.3c): its latest answer, kept here for the button of story 7.3d. */
+  /** The discovery log (GAME-59, story 7.3c): its latest answer, for the button and the diamonds (GAME-58). */
   const discoveries = useDiscoveries();
   const [logOpen, setLogOpen] = useState(false);
+  /** The time the log was read up to when it was opened: the rows changed after it keep their diamond while it is open. */
+  const [readBefore, setReadBefore] = useState<string | null>(null);
   /**
    * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
    * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
@@ -153,6 +155,7 @@ export default function GamePage() {
     setDialogue(undefined);
     setWelcomePending(false);
     discoveries.refresh();
+    setReadBefore(discoveries.readAt);
     setLogOpen(true);
   };
   // The end-to-end tests open the log through the test hook.
@@ -251,6 +254,11 @@ export default function GamePage() {
                   setDialogue(welcome);
                 },
               })}
+          onDiscoveries={openDiscoveries}
+          discoveriesNew={
+            !logOpen &&
+            (discoveries.log?.entries ?? []).some((entry) => isNewEntry(entry, discoveries.readAt))
+          }
           reminder={reminderShown(rsvpState)}
           onReminder={() => {
             openPage(RSVP_PAGE, t("nav.rsvp"));
@@ -321,7 +329,10 @@ export default function GamePage() {
             <DiscoveryLog
               discoveries={discoveries.log}
               failed={discoveries.failed}
+              readAt={readBefore}
               onClose={() => {
+                // What the guest has seen is read: here at once, on the server in the background (GAME-58).
+                discoveries.markRead(session.csrfToken);
                 setLogOpen(false);
               }}
             />

@@ -45,5 +45,7 @@ export type Discovery = z.infer<typeof discoverySchema>;
 export const discoveriesSchema = z.object({
   entries: z.array(discoverySchema),
   hidden: z.number().int().min(0),
+  /** When the guest last closed the log (GAME-58), ISO time; null if never. Entries changed after it are new. */
+  readAt: z.iso.datetime().nullable(),
 });
 export type Discoveries = z.infer<typeof discoveriesSchema>;

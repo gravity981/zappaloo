@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "850db083-b44c-4cbb-9899-58d7d9b39834",
-  "prevId": "ec153cb3-505d-40d4-8ab9-00419493f117",
+  "id": "3eb155b5-da15-4e19-bd60-65ec04f19d16",
+  "prevId": "850db083-b44c-4cbb-9899-58d7d9b39834",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -1997,6 +1997,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "discoveries_read_at": {
+          "name": "discoveries_read_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "vip_invitation_id": {
           "name": "vip_invitation_id",

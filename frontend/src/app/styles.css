@@ -286,17 +286,22 @@ body {
   white-space: nowrap;
   pointer-events: auto;
 }
-/* The right side (GAME-14, GAME-48, GAME-57; story 7.2g): a column, right-aligned. The top row is the Info button left of
-   "Webseite"; the speaker button is below "Webseite". */
+/* The right side (GAME-14, GAME-48, GAME-57, GAME-58; story 7.3d): "Webseite" on top, below it one right-aligned row: Info,
+   Entdeckungen, speaker. A one-column grid: "Webseite" is stretched to the row's width when it is narrower, and keeps its
+   own width when it is wider. */
 .game-bar .game-bar-end {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: auto;
+  justify-items: stretch;
   flex: 0 0 auto;
   gap: 8px;
 }
+.game-bar .game-bar-end > .game-bar-web {
+  justify-content: center;
+}
 .game-bar .game-bar-row {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
 }
 /* The reminder on the title (RSVP-27, Q78, story 6.5l): the title of the website's header and of the game's bar with a red
@@ -382,7 +387,9 @@ body {
   }
 }
 .game-bar .game-bar-sound,
+.game-bar .game-bar-log,
 .game-bar .game-bar-info {
+  position: relative;
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;
@@ -396,6 +403,29 @@ body {
   cursor: pointer;
   backdrop-filter: blur(4px);
   pointer-events: auto;
+}
+/* The golden diamond for what is new in the log (GAME-58, UX mock `game`): on the button of the bar at its corner, and in the
+   log before the title of every new entry. It does not move. */
+.game-diamond {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: content-box;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: linear-gradient(135deg, #fff3b0 0%, #f2c230 45%, #c8901a 100%);
+  border: 1.5px solid #6b4a0a;
+  box-shadow: 0 0 6px rgba(242, 194, 48, 0.8);
+}
+.game-bar .game-bar-log .game-diamond {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+}
+.discovery-text b .game-diamond {
+  margin-right: 8px;
+  vertical-align: 2px;
 }
 .game-stage {
   position: relative;

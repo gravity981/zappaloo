@@ -138,6 +138,8 @@ export const memberships = sqliteTable(
     showFigure: integer("show_figure", { mode: "boolean" }).notNull().default(true),
     /** The guest chose "Später" in the RSVP: the reminder's badge shows until they answer (RSVP-27). Cleared by the answer. */
     rsvpLater: integer("rsvp_later", { mode: "boolean" }).notNull().default(false),
+    /** When the guest last closed the discovery log in the game; entries changed after it show a golden diamond (GAME-58). Null: never closed. */
+    discoveriesReadAt: integer("discoveries_read_at", { mode: "timestamp_ms" }),
     /** For `invitation_code`: the invitation that was redeemed. */
     vipInvitationId: integer("vip_invitation_id").references(
       (): AnySQLiteColumn => invitations.id,

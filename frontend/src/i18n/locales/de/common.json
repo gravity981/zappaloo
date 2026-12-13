@@ -1177,6 +1177,8 @@
   "game": {
     "discoveries": {
       "title": "Entdeckungen",
+      "buttonNew": "Entdeckungen, neu",
+      "new": "Neu",
       "close": "Schliessen",
       "empty": "Noch nichts entdeckt – sieh dich in der Welt um!",
       "loading": "Die Entdeckungen werden geladen …",

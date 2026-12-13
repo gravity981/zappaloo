@@ -1,5 +1,7 @@
 // "Minispiele" (sw-architecture.md 4.6; WEB-05, MG-09, MG-10, MG-13; UX mock `highscores`) and its entry in
 // "Mehr", with a fake backend; the score formats as unit tests.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MinigameRankingGame, MinigameRankingVariant } from "@zappaloo/shared";
@@ -265,6 +267,14 @@ describe("the page Minispiele", () => {
     });
     renderAt("/games");
     expect(await screen.findByRole("heading", { name: "Mehr" })).toBeVisible();
+  });
+});
+
+describe("the font of the own result", () => {
+  it("[MG-10][GAME-61] «Deine Bestleistung» and «Dein Stand» use the countdown's number font, not the heading font", () => {
+    const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
+    expect(css).toMatch(/\.games-own > b\.h2 \{[^}]*font-family: var\(--a-number-font\);/);
+    expect(css).toMatch(/\.countdown-days \{[^}]*font-family: var\(--a-number-font\);/);
   });
 });
 

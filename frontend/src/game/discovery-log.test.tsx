@@ -33,7 +33,7 @@ const set = (changes: Partial<Extract<Discovery, { kind: "set" }>> = {}): Discov
   changedAt: AT,
   ...changes,
 });
-const log = (entries: Discovery[], hidden = 0): Discoveries => ({ entries, hidden });
+const log = (entries: Discovery[], hidden = 0): Discoveries => ({ entries, hidden, readAt: null });
 const show = (discoveries: Discoveries | undefined, onClose = vi.fn()) => {
   render(<DiscoveryLog discoveries={discoveries} onClose={onClose} />);
   return onClose;
@@ -123,5 +123,30 @@ describe("the discovery log panel", () => {
     unmount();
     render(<DiscoveryLog discoveries={undefined} failed onClose={vi.fn()} />);
     expect(screen.getByRole("alert")).toHaveTextContent("konnten nicht geladen werden");
+  });
+});
+
+describe("the golden diamonds of the log (GAME-58)", () => {
+  it("[GAME-58] a row changed after the time the log was last closed has a diamond before its title that a screen reader hears as «Neu»; the others have none", () => {
+    render(
+      <DiscoveryLog
+        discoveries={log([
+          quest({ changedAt: "2026-12-13T11:00:00.000Z" }),
+          set({ changedAt: "2026-12-13T09:00:00.000Z" }),
+        ])}
+        readAt="2026-12-13T10:00:00.000Z"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(within(row(0)).getByRole("img", { name: "Neu" })).toBeVisible();
+    expect(within(row(0)).getByText("Die verlorenen Ringe").firstElementChild).toHaveClass(
+      "game-diamond",
+    );
+    expect(within(row(1)).queryByRole("img", { name: "Neu" })).toBeNull();
+  });
+
+  it("[GAME-58] every row is new when the log was never closed", () => {
+    render(<DiscoveryLog discoveries={log([quest(), set()])} readAt={null} onClose={vi.fn()} />);
+    expect(screen.getAllByRole("img", { name: "Neu" })).toHaveLength(2);
   });
 });

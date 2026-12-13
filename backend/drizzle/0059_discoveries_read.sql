@@ -1,0 +1,1 @@
+ALTER TABLE `memberships` ADD `discoveries_read_at` integer;

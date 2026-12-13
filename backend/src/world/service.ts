@@ -597,8 +597,14 @@ export class WorldService {
    */
   discoveries(userId: number): Discoveries {
     const active = this.active();
-    if (active === undefined) return { entries: [], hidden: 0 };
     const db = this.#database.db;
+    const readAt = db
+      .select({ at: memberships.discoveriesReadAt })
+      .from(memberships)
+      .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+      .get()?.at;
+    if (active === undefined)
+      return { entries: [], hidden: 0, readAt: readAt?.toISOString() ?? null };
     const definitions = this.#questDefinitions(db);
     const facts = this.#questFacts(active, userId, db);
     const stages = db
@@ -615,7 +621,7 @@ export class WorldService {
         .all()
         .map((row) => [row.id, row.title]),
     );
-    return discoveries(
+    const log = discoveries(
       definitions.map((definition) => ({
         definition,
         title: titles.get(definition.id) ?? definition.id,
@@ -625,6 +631,16 @@ export class WorldService {
       this.#setsOf(active),
       facts,
     );
+    return { ...log, readAt: readAt?.toISOString() ?? null };
+  }
+
+  /** Stores that the guest has just closed the discovery log (GAME-58): what changed before now is read. */
+  markDiscoveriesRead(userId: number): void {
+    this.#database.db
+      .update(memberships)
+      .set({ discoveriesReadAt: new Date() })
+      .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+      .run();
   }
 
   /** The maps of the active world with their NPCs and collectibles (for the quest editor, QST-01); undefined without one. */

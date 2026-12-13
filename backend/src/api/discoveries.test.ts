@@ -93,13 +93,13 @@ describe("the discovery log (GAME-59)", () => {
     ctx.event.setSetting("platformOpen", true, "cli");
     expect((await ctx.app.inject({ url: "/api/world/discoveries" })).statusCode).toBe(401);
     const guest = await signIn(ctx, "gast", ["vip"]);
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 0 });
+    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 0, readAt: null });
   });
 
   it("[GAME-59] a quest with a start is in the log once started, with its hint, and the hidden ones are counted", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, started());
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2 });
+    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
 
     await talk(ctx, guest, "kirche", "kuester");
     const after = await log(ctx, guest);
@@ -131,7 +131,7 @@ describe("the discovery log (GAME-59)", () => {
   it("[GAME-59] a quest without a start is in the log once a task of its first stage is done; its progress counts stages", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, search());
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2 });
+    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
 
     await find(ctx, guest, "ring-1");
     const first = (await log(ctx, guest)).entries[0];
@@ -200,7 +200,7 @@ describe("the discovery log (GAME-59)", () => {
     await talk(ctx, guest, "kirche", "kuester");
     await find(ctx, guest, "ring-2");
     expect(names(await log(ctx, guest))).toEqual(["Ringe", "Ring zwei"]);
-    expect(await log(ctx, other)).toEqual({ entries: [], hidden: 2 });
+    expect(await log(ctx, other)).toEqual({ entries: [], hidden: 2, readAt: null });
 
     const userId =
       bodyOf<QuestGuests>(
@@ -220,12 +220,46 @@ describe("the discovery log (GAME-59)", () => {
       headers: admin,
     });
     expect(questReset.statusCode).toBe(200);
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2 });
+    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
   });
 
   it("[GAME-59] a quest without a stage is never in the log and not counted as hidden", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, { title: "Entwurf", start: null, stages: [], dialogues: [] });
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 1 });
+    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 1, readAt: null });
+  });
+});
+
+describe("the time the log was last closed (GAME-58)", () => {
+  const read = (ctx: TestContext, headers: Partial<Headers>) =>
+    ctx.app.inject({ method: "PUT", url: "/api/world/discoveries/read", headers });
+
+  it("[GAME-58] is null at first, stored by the read call per account, and answered as an ISO time", async () => {
+    const { ctx, guest } = await setup();
+    const other = await signIn(ctx, "zweiter", ["vip"]);
+    expect((await log(ctx, guest)).readAt).toBeNull();
+
+    const before = Date.now();
+    const stored = await read(ctx, guest);
+    expect(stored.statusCode).toBe(204);
+    const readAt = (await log(ctx, guest)).readAt;
+    expect(readAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(new Date(readAt ?? "").getTime()).toBeGreaterThanOrEqual(before - 1000);
+    // Another account has not closed the log.
+    expect((await log(ctx, other)).readAt).toBeNull();
+  });
+
+  it("[GAME-58] needs a session and the CSRF token, and follows the guest access of the world", async () => {
+    const { ctx, admin, guest } = await setup();
+    expect((await read(ctx, {})).statusCode).toBe(401);
+    expect((await read(ctx, { cookie: guest.cookie })).statusCode).toBe(403);
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: false },
+    });
+    expect((await read(ctx, guest)).statusCode).toBe(403);
+    expect((await read(ctx, admin)).statusCode).toBe(204);
   });
 });
