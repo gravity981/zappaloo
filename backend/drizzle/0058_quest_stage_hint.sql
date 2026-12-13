@@ -1,0 +1,1 @@
+ALTER TABLE `quest_stages` ADD `hint` text;

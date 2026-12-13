@@ -1,0 +1,23 @@
+# THM – Theme package
+
+[All requirements](README.md) · Architecture and decisions: [sw-architecture.md](../sw-architecture.md), [19.7 Theme Package (decided 2026-11-13, stage 4)](../sw-architecture.md#197-theme-package-decided-2026-11-13-stage-4)
+
+| ID | Requirement | Prio |
+|---|---|---|
+| THM-01 | An admin imports a theme package (`tar.gz`) in the admin area. It holds the app icons, `theme.json` (colours, fonts) and the font files, and it sets the look of the website and the guest pages, the app icons and the manifest colours. | Must |
+| THM-02 | The layout of the package and the fields of `theme.json` are defined by a format version in `manifest.json`. A package with a format version the platform does not read is refused. | Must |
+| THM-03 | A validator checks the whole package (archive, layout, file names, types and sizes, the fields of both JSON files, colours and their contrast, fonts). An invalid package is refused with its findings, and the active theme stays unchanged. | Must |
+| THM-04 | A package is applied only as a whole. It replaces icons, colours and fonts together, and nothing can be imported on its own. | Must |
+| THM-05 | The admin can return to the platform's default theme. Imports and the return are audited. | Must |
+| THM-06 | `theme.json` can name a third font, `display`, used for the countdown on the start page. Without it the heading font is used (added 2026-11-13). | Should |
+| THM-07 | The JSON files of the theme package are described by JSON Schemas per format version, committed in the repository, attached to every release and kept equal to the platform's checks by a test. `zappaloo validate` checks a whole theme package outside the platform with the platform's validator (added 2026-11-14). | Should |
+| THM-08 | A development-only theme package editor runs in the development environment like the game preview (`APP_ENV=dev`, reachable from this machine only). It is absent from production bundles and images (added 2026-11-18, epic 5.2). | Must |
+| THM-09 | In the theme package editor every part of a theme package of the current format version is defined: the name, the seven colours, the optional waiting card colours and the optional body, heading and display fonts with their font files (WOFF2, or OTF and TTF, which the editor converts to WOFF2). The contrast rules of the validator are shown live while the colours are chosen (added 2026-11-18). | Must |
+| THM-10 | The editor makes the app icons from one uploaded square image of at least 512 px: it scales it to the four icon sizes and builds the maskable icon with its content inside the central 80 % on a chosen background colour. Each icon can be replaced by an upload of its own (added 2026-11-18). | Must |
+| THM-11 | Preview elements in the editor show the theme as the app will show it, with the app's own stylesheets and theme code: the start page with the countdown, a content page, a form with buttons, the waiting card and the app icons on a home screen. They follow every change at once, and the editor rearranges its layout on a narrow screen (added 2026-11-18). | Must |
+| THM-12 | The editor exports the theme package with a given name. The package is built and checked with the platform's own code; a package the validator would refuse is not exported, and its findings are shown (added 2026-11-18). | Must |
+| THM-13 | An existing theme package can be opened in the editor and changed (added 2026-11-18). | Should |
+| THM-14 | The work in the editor survives a reload of the page (added 2026-11-18). | Could |
+| THM-15 | From one master colour, the accent, the editor suggests complete palettes for the seven colours of `theme.json` (and, when switched on, the four colours of the waiting card). Each suggestion keeps the master colour as the accent and reaches the validator's contrast in every pair; picking one fills the colours, and later edits stay (added 2026-11-18). | Should |
+| THM-16 | A font of the theme can be scaled with `sizeAdjust` (50–200 %, default 100): the field is part of format version 2, the validator checks it, the app applies it as `size-adjust` of the font's `@font-face` rules, and the editor sets it with a live preview (added 2026-11-18). | Should |
+| THM-17 | The soft buttons (the «normal» buttons), chips and tags, and the bars of the website and the phone's tab bar take their colour from the theme (the game's boxes do not, GAME-14): a tint of the accent over the surface (about 12 %, lowered until the text on it reaches the contrast of the validator). The theme format gets no new colour for it; without a theme the platform's grey and white stay (added 2026-11-18). | Should |

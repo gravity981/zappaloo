@@ -1,4 +1,4 @@
-// Parsing of the requirement tables in spec/sw-architecture.md and of the
+// Parsing of the requirement tables in spec/requirements/ (one file per prefix) and of the
 // "not yet implemented" list in spec/test-strategy.md.
 
 export type Priority = "Must" | "Should" | "Could";
@@ -11,6 +11,8 @@ export interface Requirement {
   /** null for withdrawn requirements (priority "–"). */
   priority: Priority | null;
   withdrawn: boolean;
+  /** The file of spec/requirements/ that holds the row, e.g. `game.md`. */
+  file: string;
   line: number;
 }
 
@@ -33,8 +35,11 @@ export function prefixOf(id: string): string {
   return id.slice(0, id.indexOf("-"));
 }
 
-/** Reads every requirement row (`| ABC-01 | text | Prio |`) of the architecture spec. */
-export function parseRequirements(markdown: string): ParseResult<Requirement[]> {
+/** Reads every requirement row (`| ABC-01 | text | Prio |`) of one requirement file. */
+export function parseRequirements(
+  markdown: string,
+  file = "requirements",
+): ParseResult<Requirement[]> {
   const requirements: Requirement[] = [];
   const errors: string[] = [];
   const seen = new Map<string, number>();
@@ -47,16 +52,14 @@ export function parseRequirements(markdown: string): ParseResult<Requirement[]> 
 
     const previous = seen.get(id);
     if (previous !== undefined) {
-      errors.push(
-        `sw-architecture.md:${line}: duplicate requirement ID ${id} (first on line ${previous})`,
-      );
+      errors.push(`${file}:${line}: duplicate requirement ID ${id} (first on line ${previous})`);
       return;
     }
     seen.set(id, line);
 
     const withdrawn = WITHDRAWN_MARKERS.includes(prio);
     if (!withdrawn && !PRIORITIES.includes(prio)) {
-      errors.push(`sw-architecture.md:${line}: ${id} has unknown priority "${prio}"`);
+      errors.push(`${file}:${line}: ${id} has unknown priority "${prio}"`);
       return;
     }
     requirements.push({
@@ -65,10 +68,47 @@ export function parseRequirements(markdown: string): ParseResult<Requirement[]> 
       text: text.trim(),
       priority: withdrawn ? null : (prio as Priority),
       withdrawn,
+      file,
       line,
     });
   });
 
+  return { value: requirements, errors };
+}
+
+/**
+ * Reads the requirement files of spec/requirements/ (the README is the index and is left out): every row must be in
+ * the file of its prefix (`GAME-01` in `game.md`), and an ID must not appear in two files.
+ */
+export function parseRequirementFiles(
+  files: { name: string; markdown: string }[],
+): ParseResult<Requirement[]> {
+  const requirements: Requirement[] = [];
+  const errors: string[] = [];
+  const fileOf = new Map<string, string>();
+  for (const { name, markdown } of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (name === "README.md") continue;
+    const parsed = parseRequirements(markdown, `requirements/${name}`);
+    errors.push(...parsed.errors);
+    for (const requirement of parsed.value) {
+      const expected = `${requirement.prefix.toLowerCase()}.md`;
+      if (name !== expected) {
+        errors.push(
+          `requirements/${name}:${requirement.line}: ${requirement.id} belongs in requirements/${expected}`,
+        );
+        continue;
+      }
+      const previous = fileOf.get(requirement.id);
+      if (previous !== undefined) {
+        errors.push(
+          `requirements/${name}:${requirement.line}: duplicate requirement ID ${requirement.id} (also in ${previous})`,
+        );
+        continue;
+      }
+      fileOf.set(requirement.id, name);
+      requirements.push(requirement);
+    }
+  }
   return { value: requirements, errors };
 }
 

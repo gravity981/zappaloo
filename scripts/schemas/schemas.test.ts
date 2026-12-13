@@ -10,7 +10,7 @@ import { exampleFiles } from "../build-example-theme.ts";
 import { SCHEMA_FILES, generatedDocuments, generatedSchemas } from "./schemas.ts";
 
 const SCHEMA_DIR = fileURLToPath(new URL("../../schemas", import.meta.url));
-const SPEC = fileURLToPath(new URL("../../spec/sw-architecture.md", import.meta.url));
+const SPEC = fileURLToPath(new URL("../../spec/requirements/", import.meta.url));
 
 /** The committed schema of a file, as a Zod schema that checks the same rules as the JSON Schema. */
 function committed(name: string): z.ZodType {
@@ -105,7 +105,9 @@ describe("the JSON Schemas and the documents of the package formats (THM-07, MAP
   });
 
   it("[MAP-17][THM-07] every requirement a rule names exists in the specification", () => {
-    const spec = readFileSync(SPEC, "utf8");
+    const spec = readdirSync(SPEC)
+      .map((name) => readFileSync(join(SPEC, name), "utf8"))
+      .join("\n");
     for (const definition of ALL_DEFINITIONS) {
       for (const rule of definition.rules) {
         for (const requirement of rule.requirements) {

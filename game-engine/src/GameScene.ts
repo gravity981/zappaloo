@@ -1480,8 +1480,10 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.#flyToMiddle(copy, (burst) => {
-      if (burst) this.time.delayedCall(PICKUP_BURST_MS, ended);
-      else ended();
+      if (burst) {
+        this.#host?.onCollectBurst?.(collection);
+        this.time.delayedCall(PICKUP_BURST_MS, ended);
+      } else ended();
     });
   }
 

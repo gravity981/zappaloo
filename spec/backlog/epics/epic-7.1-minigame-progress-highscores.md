@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| done | Opening | 7 | `feature/epic-7.1-minigame-progress-highscores` |
+| done | Highscores and feedback | 7 | `feature/epic-7.1-minigame-progress-highscores` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 

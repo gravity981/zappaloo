@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
   achievementTexts,
   achievementUnlocks,
@@ -53,8 +53,10 @@ import type {
   WorldObjectAction,
   WorldActionOverride,
   WorldActive,
+  CollectSet,
   WorldCollectiblesAdmin,
   Achievement,
+  Discoveries,
   UnlockedAchievement,
   NpcDialogueChange,
   QuestChanges,
@@ -78,6 +80,9 @@ import {
   type MinigameManifests,
 } from "../minigame/achievements.ts";
 import { unlockGuestAchievements } from "./guests-met.ts";
+import { discoveries } from "./discoveries.ts";
+import { discoveryIcon, discoveryIconAddresses } from "./discovery-icons.ts";
+import type { DiscoveryIconKind } from "./discovery-icons.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -102,6 +107,16 @@ import {
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 /** The database or a transaction of it, for reads. */
 type Reader = Pick<Database["db"], "select">;
+/** What the quests make of a user: the hidden collectibles, the NPCs' dialogues and the state of each quest. */
+interface QuestView {
+  hidden: string[];
+  dialogues: NpcDialogues;
+  states: QuestState[];
+}
+/** A row of `quest_progress` that `#storeProgress` writes: a completion or a stage reached (QST-02). */
+type ProgressWrite =
+  | { kind: "completed"; questId: string; completedAt: Date }
+  | { kind: "stage"; questId: string; stage: number; stageAt: Date };
 
 /** The admin's texts of a set's achievement as ACH-05 kept them, read once by `migrateSetAchievements`. */
 interface LegacyTexts {
@@ -239,6 +254,8 @@ export class WorldService {
   #queue: Promise<unknown> = Promise.resolve();
   /** The objects of each imported world, read once: the files of an import never change. */
   readonly #objectCache = new Map<string, MapObjects[]>();
+  /** The sets declared in `collectibles.json` of each imported world, read once like the objects. */
+  readonly #declaredSetsCache = new Map<string, { id: string; label: string; icon: string }[]>();
   /** When the last build of an import's atlases failed, by import id: a request tries again a minute later at most. */
   readonly #atlasFailedAt = new Map<string, number>();
 
@@ -393,9 +410,9 @@ export class WorldService {
     const active = this.active();
     if (active === undefined) return null;
     // What the quests make the NPCs show this guest (QST-04) and which items stay hidden; none without a guest. Computed
-    // once for both.
-    const quests =
-      userId === undefined ? undefined : this.#questView(active, userId, this.#database.db);
+    // once for both. What the guest has reached is stored on the way, as a find or a talk stores it (QST-02), so that a
+    // quest completed by finds made before it existed counts on the leaderboard too (GAME-61).
+    const quests = userId === undefined ? undefined : this.#readProgress(active, userId);
     const questNpcs = quests?.dialogues ?? new Map<string, string>();
     return {
       version: active.importId,
@@ -496,6 +513,7 @@ export class WorldService {
         stages: stages
           .filter((stage) => stage.questId === quest.id)
           .map((stage) => ({
+            hint: stage.hint,
             tasks: tasks
               .filter((task) => task.questId === quest.id && task.stage === stage.position)
               .map((task) => ({ kind: task.kind, map: task.mapId, object: task.objectName })),
@@ -564,11 +582,7 @@ export class WorldService {
    * What the quests make of the world for the user: the collectibles they hide (QST-06) and the dialogue each NPC
    * shows (QST-04), both computed from the same states.
    */
-  #questView(
-    world: StoredWorld,
-    userId: number,
-    db: Reader,
-  ): { hidden: string[]; dialogues: NpcDialogues; states: QuestState[] } {
+  #questView(world: StoredWorld, userId: number, db: Reader): QuestView {
     const definitions = this.#questDefinitions(db);
     if (definitions.length === 0) return { hidden: [], dialogues: new Map(), states: [] };
     const states = questStates(definitions, this.#questFacts(world, userId, db));
@@ -588,6 +602,70 @@ export class WorldService {
     return active === undefined ? [] : this.#questStatesOf(active, userId, this.#database.db);
   }
 
+  /**
+   * The discovery log of the user in the active world (GAME-59): the quests and sets with progress, and how many are
+   * not in the log yet. Empty without a world.
+   */
+  discoveries(userId: number): Discoveries {
+    const active = this.active();
+    const db = this.#database.db;
+    const readAt = db
+      .select({ at: memberships.discoveriesReadAt })
+      .from(memberships)
+      .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
+      .get()?.at;
+    if (active === undefined)
+      return { entries: [], hidden: 0, readAt: readAt?.toISOString() ?? null };
+    const sets = this.#setsOf(active);
+    // What the guest has reached is stored first, as a find or a talk stores it (QST-02): a quest completed by finds
+    // made before it existed is completed for the leaderboard too (GAME-61). The log is read after it.
+    this.#readProgress(active, userId);
+    const definitions = this.#questDefinitions(db);
+    const facts = this.#questFacts(active, userId, db);
+    const titles = new Map(
+      db
+        .select({ id: quests.id, title: quests.title })
+        .from(quests)
+        .where(eq(quests.eventId, this.#event.eventId))
+        .all()
+        .map((row) => [row.id, row.title]),
+    );
+    const questIcons = discoveryIconAddresses(db, this.#event.eventId, "quest");
+    const setIcons = discoveryIconAddresses(db, this.#event.eventId, "set");
+    const log = discoveries(
+      definitions.map((definition) => ({
+        definition,
+        title: titles.get(definition.id) ?? definition.id,
+        icon: questIcons.get(definition.id) ?? null,
+      })),
+      questStates(definitions, facts),
+      sets.map((set) => ({ ...set, icon: setIcons.get(set.id) ?? null })),
+      facts,
+    );
+    return { ...log, readAt: readAt?.toISOString() ?? null };
+  }
+
+  /**
+   * Stores that the guest has closed the discovery log (GAME-58): what changed until `upTo`, the newest change the guest
+   * has seen, is read. A time later than the server's clock is taken as now, and the stored time never goes back (an
+   * older log closed on another device marks nothing unread again).
+   */
+  markDiscoveriesRead(userId: number, upTo: Date): void {
+    const now = this.#now();
+    const at = upTo.getTime() > now.getTime() ? now : upTo;
+    const where = and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId));
+    this.#database.db
+      .update(memberships)
+      .set({ discoveriesReadAt: at })
+      .where(
+        and(
+          where,
+          or(isNull(memberships.discoveriesReadAt), lt(memberships.discoveriesReadAt, at)),
+        ),
+      )
+      .run();
+  }
+
   /** The maps of the active world with their NPCs and collectibles (for the quest editor, QST-01); undefined without one. */
   activeObjects(): MapObjects[] | undefined {
     const active = this.active();
@@ -601,8 +679,52 @@ export class WorldService {
    * back. Answers the view of the quests after it.
    */
   #storeProgress(world: StoredWorld, userId: number, tx: Tx) {
+    const { view, writes } = this.#unstoredProgress(world, userId, tx);
+    const target = [questProgress.eventId, questProgress.userId, questProgress.questId];
+    const key = { eventId: this.#event.eventId, userId };
+    for (const write of writes) {
+      if (write.kind === "completed") {
+        const { completedAt } = write;
+        tx.insert(questProgress)
+          .values({ ...key, questId: write.questId, completedAt })
+          .onConflictDoUpdate({ target, set: { completedAt } })
+          .run();
+      } else {
+        const values = { stage: write.stage, stageAt: write.stageAt };
+        tx.insert(questProgress)
+          .values({ ...key, questId: write.questId, ...values })
+          .onConflictDoUpdate({ target, set: values })
+          .run();
+      }
+    }
+    return view;
+  }
+
+  /**
+   * The view of the quests for a read (`GET /api/world`, `GET /api/world/discoveries`), storing what the guest has
+   * reached as `#storeProgress` does. It computes first without a transaction and opens the write transaction only when
+   * there is something to store (a transaction takes the write lock when it begins, so a read would otherwise wait for
+   * every writer and make them wait). Inside it everything is computed again, so a find stored meanwhile is taken into
+   * account and nothing is stored twice.
+   */
+  #readProgress(world: StoredWorld, userId: number) {
+    const db = this.#database.db;
+    const { view, writes } = this.#unstoredProgress(world, userId, db);
+    if (writes.length === 0) return view;
+    return db.transaction((tx) => this.#storeProgress(world, userId, tx));
+  }
+
+  /**
+   * What `#storeProgress` would store, and the view of the quests it is computed from: the completion of every quest
+   * the user has completed that is not stored yet, and the stage of every quest that reached a stage it has not stored.
+   */
+  #unstoredProgress(
+    world: StoredWorld,
+    userId: number,
+    db: Reader,
+  ): { view: QuestView; writes: ProgressWrite[] } {
     const stored = new Map(
-      tx
+      db
         .select()
         .from(questProgress)
         .where(
@@ -611,30 +733,25 @@ export class WorldService {
         .all()
         .map((row) => [row.questId, row]),
     );
-    const view = this.#questView(world, userId, tx);
-    const target = [questProgress.eventId, questProgress.userId, questProgress.questId];
-    const key = { eventId: this.#event.eventId, userId };
+    const view = this.#questView(world, userId, db);
+    const writes: ProgressWrite[] = [];
     for (const state of view.states) {
       if (state.complete && !state.stored) {
-        const completedAt = state.completedAt ?? this.#now();
-        tx.insert(questProgress)
-          .values({ ...key, questId: state.id, completedAt })
-          .onConflictDoUpdate({ target, set: { completedAt } })
-          .run();
+        writes.push({
+          kind: "completed",
+          questId: state.id,
+          completedAt: state.completedAt ?? this.#now(),
+        });
       } else if (
         !state.complete &&
         state.stage >= 1 &&
         state.since !== undefined &&
         (stored.get(state.id)?.stage ?? 0) < state.stage
       ) {
-        const values = { stage: state.stage, stageAt: state.since };
-        tx.insert(questProgress)
-          .values({ ...key, questId: state.id, ...values })
-          .onConflictDoUpdate({ target, set: values })
-          .run();
+        writes.push({ kind: "stage", questId: state.id, stage: state.stage, stageAt: state.since });
       }
     }
-    return view;
+    return { view, writes };
   }
 
   /**
@@ -684,7 +801,7 @@ export class WorldService {
     userId: number,
     mapId: string,
     objectName: string,
-  ): QuestChanges & { unlocked: UnlockedAchievement[] } {
+  ): QuestChanges & { unlocked: UnlockedAchievement[]; set: CollectSet } {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
     const item = this.#objectsOf(active)
@@ -697,7 +814,8 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const { unlocked, changes, rows, questIds } = this.#database.db.transaction((tx) => {
+    const setInfo = sets.find((candidate) => candidate.id === item.set);
+    const { unlocked, changes, rows, questIds, found } = this.#database.db.transaction((tx) => {
       const key = `${mapId}/${objectName}`;
       const before = this.#questView(active, userId, tx);
       // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
@@ -729,9 +847,16 @@ export class WorldService {
         changes: this.#changes(active, before, after),
         rows: this.#achievementInfos(tx),
         questIds: this.#questIds(tx),
+        found: this.#foundIn(setInfo?.items ?? [key], userId, tx),
       };
     });
     return {
+      set: {
+        id: item.set,
+        label: setInfo?.label ?? item.set,
+        found,
+        total: setInfo?.items.length ?? 1,
+      },
       unlocked: listAchievements(
         rows.filter((row) => unlocked.includes(row.id)),
         sets,
@@ -741,6 +866,22 @@ export class WorldService {
       ).map(({ id, title, picture }) => ({ id, title, picture })),
       ...changes,
     };
+  }
+
+  /** How many of the items `keys` (`<map>/<object>`) the user has found; the hidden items of a quest are counted. */
+  #foundIn(keys: readonly string[], userId: number, db: Reader): number {
+    const wanted = new Set(keys);
+    return db
+      .select({ mapId: worldCollectibleFinds.mapId, objectName: worldCollectibleFinds.objectName })
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .filter((row) => wanted.has(`${row.mapId}/${row.objectName}`)).length;
   }
 
   #hasFound(userId: number, key: string, db: Reader): boolean {
@@ -983,6 +1124,16 @@ export class WorldService {
       : `/api/achievements/${encodeURIComponent(item.id)}/icon?v=${String(item.iconVersion)}`;
   }
 
+  /** The icon of a quest or a set in the discovery log (QST-09, MAP-39), or undefined without one. */
+  discoveryIcon(kind: DiscoveryIconKind, id: string): { bytes: Buffer; mime: string } | undefined {
+    return discoveryIcon(this.#database.db, this.#event.eventId, kind, id);
+  }
+
+  /** The ids of the collectible sets of the active world; empty without one. */
+  collectibleSetIds(): string[] {
+    return this.collectibleSets().map((set) => set.id);
+  }
+
   /** The picture of an achievement, or undefined without one. */
   achievementIcon(id: string): { bytes: Buffer; mime: string } | undefined {
     const row = this.#database.db
@@ -1169,16 +1320,7 @@ export class WorldService {
         items.set(item.set, [...(items.get(item.set) ?? []), `${map.id}/${item.name}`]);
       }
     }
-    let declared: { id: string; label: string; icon: string }[] = [];
-    try {
-      const raw = JSON.parse(
-        readFileSync(join(this.directory, world.importId, WORLD_COLLECTIBLES_FILE), "utf8"),
-      ) as unknown;
-      const parsed = worldCollectiblesSchema.safeParse(raw);
-      if (parsed.success) declared = parsed.data.sets;
-    } catch {
-      // A package without the file has no sets; an item that names a set is then listed by its id.
-    }
+    const declared = this.#declaredSetsOf(world);
     const sets: CollectibleSetInfo[] = declared
       .filter((set) => items.has(set.id))
       .map((set) => ({
@@ -1193,6 +1335,24 @@ export class WorldService {
     return sets;
   }
 
+  /** The sets `collectibles.json` of an import declares, read once per import (its files never change). */
+  #declaredSetsOf(world: StoredWorld): { id: string; label: string; icon: string }[] {
+    const cached = this.#declaredSetsCache.get(world.importId);
+    if (cached !== undefined) return cached;
+    let declared: { id: string; label: string; icon: string }[] = [];
+    try {
+      const raw = JSON.parse(
+        readFileSync(join(this.directory, world.importId, WORLD_COLLECTIBLES_FILE), "utf8"),
+      ) as unknown;
+      const parsed = worldCollectiblesSchema.safeParse(raw);
+      if (parsed.success) declared = parsed.data.sets;
+    } catch {
+      // A package without the file has no sets; an item that names a set is then listed by its id.
+    }
+    this.#declaredSetsCache.set(world.importId, declared);
+    return declared;
+  }
+
   /**
    * The guests with at least one find, and how many items of each set they found (MAP-26), the guest with the most
    * finds first. Finds of items that are no longer in the active world are not counted.
@@ -1201,6 +1361,7 @@ export class WorldService {
     const active = this.active();
     if (active === undefined) return { sets: [], guests: [] };
     const sets = this.#setsOf(active);
+    const logIcons = discoveryIconAddresses(this.#database.db, this.#event.eventId, "set");
     const setOf = new Map<string, string>();
     for (const map of this.#objectsOf(active)) {
       for (const item of map.collectibles) setOf.set(`${map.id}/${item.name}`, item.set);
@@ -1236,6 +1397,7 @@ export class WorldService {
         label: set.label,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
+        logIcon: logIcons.get(set.id) ?? null,
       })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),
@@ -1879,6 +2041,7 @@ export class WorldService {
     // folder behind; it does not undo or report the import, which has been committed.
     if (removed !== undefined) {
       this.#objectCache.delete(removed);
+      this.#declaredSetsCache.delete(removed);
       await rm(join(this.directory, removed), { recursive: true, force: true }).catch(
         () => undefined,
       );

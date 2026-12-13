@@ -900,7 +900,7 @@
         "title": "Quests ({{count}})",
         "add": "+ Quest",
         "none": "Noch keine Quest. Eine Quest ist eine Reihe von Aufgaben in der Erlebniswelt: Sammelobjekte finden und mit Figuren sprechen.",
-        "listHint": "Die Reihenfolge bestimmt, welcher Dialog zuerst gilt, wenn eine Figur in mehreren Quests vorkommt. Offene Quests haben Priorität vor abgeschlossenen. Gäste sehen kein Quest-Protokoll, nur die Figuren sagen etwas anderes. Den Erfolg einer Quest legst du unter «Erfolge» an. Höchstens 20 Quests.",
+        "listHint": "Die Reihenfolge bestimmt, welcher Dialog zuerst gilt, wenn eine Figur in mehreren Quests vorkommt. Offene Quests haben Priorität vor abgeschlossenen. Gäste sehen ihre begonnenen Quests in den Entdeckungen, mit dem Hinweis der aktuellen Stufe. Den Erfolg einer Quest legst du unter «Erfolge» an. Höchstens 20 Quests.",
         "edit": "Quest {{title}} bearbeiten",
         "up": "{{title}} nach oben",
         "down": "{{title}} nach unten",
@@ -932,6 +932,10 @@
         "noStages": "Noch keine Stufe. Eine Quest ohne Stufe ist ein Entwurf und für niemanden abgeschlossen. Lege die erste Stufe mit einer oder mehreren Aufgaben an.",
         "stageN": "Stufe {{n}}",
         "stageName": "Name der Stufe {{n}}",
+        "stageHint": "Hinweis für Gäste",
+        "stageHintLabel": "Hinweis der Stufe {{n}}",
+        "stageHintHelp": "Erscheint in den Entdeckungen der Gäste, solange diese Stufe dran ist. Nur Text, höchstens {{max}} Zeichen. Leer: kein Hinweis.",
+        "stageHintPlaceholder": "Optional, z. B. Such den Schlossgarten ab.",
         "stageNamePlaceholder": "Name (nur für dich), z. B. Ringe suchen",
         "stageUp": "Stufe {{n}} nach oben",
         "stageDown": "Stufe {{n}} nach unten",
@@ -976,6 +980,10 @@
         "state": "Stand",
         "actions": "Aktionen",
         "reset": "Quest zurücksetzen",
+        "iconTitle": "Icon im Entdeckungen-Log",
+        "iconHint": "Optional. PNG, höchstens 128 × 128 Pixel. Erscheint bei dieser Quest im Entdeckungen-Log der Gäste; ohne Bild zeigt der Eintrag keins. Nicht das Bild eines Erfolgs.",
+        "iconSaveFirst": "Speichere die Quest zuerst; danach kannst du hier ein Bild hochladen.",
+        "iconInput": "Icon der Quest (PNG)",
         "resetDone": "Zurückgesetzt.",
         "resetHint": "Zurücksetzen (Knopf gedrückt halten) löscht die Funde des Gastes an den Objekten dieser Quest und den Abschluss; frühere Gespräche zählen für diese Quest nicht mehr. Andere Quests bleiben. Mit Beginn durch ein Gespräch ist die Quest danach «nicht begonnen», sonst in der ersten Stufe; Sammelobjekte späterer Stufen sind wieder versteckt. Eine abgeschlossene Quest bleibt abgeschlossen, auch wenn ihr Satz unter «Sammelobjekte» zurückgesetzt wird. Wird protokolliert.",
         "errors": {
@@ -988,6 +996,17 @@
           "invalid": "Die Quest ist so nicht gültig, zum Beispiel steht eine Aufgabe zweimal in einer Stufe."
         }
       },
+      "discoveryIcon": {
+        "none": "kein Bild",
+        "add": "Bild hochladen",
+        "change": "Bild ersetzen",
+        "remove": "Entfernen",
+        "errors": {
+          "tooLarge": "Das Icon ist zu gross: höchstens 128 × 128 Pixel und 100 KB.",
+          "type": "Das Icon muss ein PNG-Bild sein.",
+          "invalid": "Das Icon konnte nicht gelesen werden."
+        }
+      },
       "collectibles": {
         "noSets": "Keine Sammelobjekte in der aktiven Welt (oder noch keine Welt importiert).",
         "title": "Gefundene Sammelobjekte ({{count}})",
@@ -998,6 +1017,9 @@
         "progress": "{{found}} / {{total}}",
         "complete": "komplett",
         "reset": "{{set}} zurücksetzen",
+        "iconsTitle": "Icons im Entdeckungen-Log",
+        "iconsHint": "Optional, je Set: PNG, höchstens 128 × 128 Pixel. Erscheint beim Set im Entdeckungen-Log der Gäste; ohne Bild zeigt der Eintrag keins. Das Bild des Sets im Weltpaket wird dort nicht verwendet.",
+        "iconInput": "Icon von {{set}} (PNG)",
         "hint": "Zurücksetzen (Knopf gedrückt halten) legt die Objekte des Sets für den Gast wieder in die Welt. Der Erfolg des Sets ist dann wieder gesperrt. Wird protokolliert.",
         "saved": "Zurückgesetzt."
       },
@@ -1172,6 +1194,24 @@
     "rsvp": "Zur Anmeldung"
   },
   "game": {
+    "discoveries": {
+      "title": "Entdeckungen",
+      "buttonNew": "Entdeckungen, neu",
+      "new": "Neu",
+      "close": "Schliessen",
+      "empty": "Noch nichts entdeckt – sieh dich in der Welt um!",
+      "loading": "Die Entdeckungen werden geladen …",
+      "loadFailed": "Die Entdeckungen konnten nicht geladen werden.",
+      "complete": "Abgeschlossen",
+      "stages": "{{done}} von {{total}} Stufen geschafft",
+      "found": "{{found}} von {{total}} gefunden",
+      "hidden_one": "Es gibt noch {{count}} versteckte Entdeckung",
+      "hidden_other": "Es gibt noch {{count}} versteckte Entdeckungen"
+    },
+    "pickupToast": {
+      "found": "Sammelobjekt gefunden",
+      "count": "{{found}} von {{total}} gefunden"
+    },
     "loading": "Die digitale Erlebniswelt wird geladen …",
     "loadFailed": "Die digitale Erlebniswelt konnte nicht geladen werden.",
     "noWorld": "Die digitale Erlebniswelt ist noch nicht eingerichtet.",
@@ -1706,7 +1746,7 @@
     }
   },
   "games": {
-    "title": "Spiele & Ranglisten",
+    "title": "Minispiele",
     "none": "Gerade gibt es keine Spiele. Schau später wieder vorbei.",
     "chooseGame": "Spiel",
     "locked": "Freigeschaltet, wenn du {{names}} geschafft hast.",
@@ -1736,6 +1776,15 @@
     "completedOf": "{{done}} von {{count}} geschafft",
     "completedSingle": "Geschafft",
     "notCompletedSingle": "Noch nicht geschafft",
-    "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals."
+    "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals.",
+    "world": {
+      "title": "Erlebniswelt",
+      "text": "Entdecke die Welt, sammle Fundstücke und löse Aufgaben. Wer am meisten abgeschlossen hat, steht oben.",
+      "column": "Entdeckungen",
+      "empty": "Noch niemand hat eine Entdeckung abgeschlossen.",
+      "own": "Dein Stand",
+      "ownScore": "Deine abgeschlossenen Entdeckungen: {{score}}",
+      "enter": "In die Erlebniswelt"
+    }
   }
 }

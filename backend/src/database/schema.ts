@@ -138,6 +138,8 @@ export const memberships = sqliteTable(
     showFigure: integer("show_figure", { mode: "boolean" }).notNull().default(true),
     /** The guest chose "Später" in the RSVP: the reminder's badge shows until they answer (RSVP-27). Cleared by the answer. */
     rsvpLater: integer("rsvp_later", { mode: "boolean" }).notNull().default(false),
+    /** When the guest last closed the discovery log in the game; entries changed after it show a golden diamond (GAME-58). Null: never closed. */
+    discoveriesReadAt: integer("discoveries_read_at", { mode: "timestamp_ms" }),
     /** For `invitation_code`: the invitation that was redeemed. */
     vipInvitationId: integer("vip_invitation_id").references(
       (): AnySQLiteColumn => invitations.id,
@@ -1027,7 +1029,8 @@ export const quests = sqliteTable(
 
 /**
  * The stages of a quest, in the admin's order (QST-01, QST-02): `position` is the stage's number, from 1. The name is
- * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4).
+ * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4). The hint is
+ * optional and shown to guests in the discovery log while the stage is current (QST-08, story 7.3b).
  */
 export const questStages = sqliteTable(
   "quest_stages",
@@ -1038,6 +1041,8 @@ export const questStages = sqliteTable(
     questId: text("quest_id").notNull(),
     position: integer("position").notNull(),
     name: text("name"),
+    /** The hint for guests while the stage is current (QST-08); null is none. */
+    hint: text("hint"),
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.questId, table.position] }),
@@ -1188,6 +1193,27 @@ export const achievements = sqliteTable(
     primaryKey({ columns: [table.eventId, table.id] }),
     uniqueIndex("achievements_trigger").on(table.eventId, table.triggerKind, table.triggerTarget),
   ],
+);
+
+/**
+ * The optional icons of the discovery log (QST-09, MAP-39, story 7.3g): one PNG per quest or per collectible set, by the
+ * quest's or the set's id, so a set's icon survives a new world package while the id stays. Kept as uploaded (like an
+ * achievement's icon, ACH-06, but a row of its own); a deleted quest takes its icon with it.
+ */
+export const discoveryIcons = sqliteTable(
+  "discovery_icons",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    /** `quest` or `set`. */
+    kind: text("kind", { enum: ["quest", "set"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    icon: blob("icon", { mode: "buffer" }).notNull(),
+    iconMime: text("icon_mime").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.kind, table.targetId] })],
 );
 
 /** Data steps that migrations cannot do in SQL (they need files): a row per event and step once it has run. */

@@ -28,7 +28,7 @@ body:
     id: expected
     attributes:
       label: Expected result
-      description: If you know it, name the requirement from spec/sw-architecture.md (e.g. OPS-19).
+      description: If you know it, name the requirement from spec/requirements/ (e.g. OPS-19).
     validations:
       required: true
   - type: textarea

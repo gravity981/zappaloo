@@ -6,6 +6,7 @@ import {
   parseEpicHeader,
   parseEpics,
   parseNotImplemented,
+  parseRequirementFiles,
   parseRequirements,
   parseRoadmap,
 } from "./spec.ts";
@@ -46,6 +47,33 @@ describe("parseRequirements", () => {
     expect(errors).toHaveLength(2);
     expect(errors[0]).toMatch(/duplicate requirement ID ABC-01/);
     expect(errors[1]).toMatch(/ABC-02 has unknown priority "High"/);
+  });
+});
+
+describe("parseRequirementFiles", () => {
+  const table = (...rows: string[]) =>
+    ["| ID | Requirement | Prio |", "|---|---|---|", ...rows].join("\n");
+
+  it("reads every file but the index and names the file of each requirement", () => {
+    const { value, errors } = parseRequirementFiles([
+      { name: "xy.md", markdown: table("| XY-01 | Two | Could |") },
+      { name: "abc.md", markdown: table("| ABC-01 | One | Must |") },
+      { name: "README.md", markdown: "| [ABC](abc.md) | Topic | 3 | 1 | 1 |" },
+    ]);
+    expect(errors).toEqual([]);
+    expect(value.map((r) => [r.id, r.file, r.line])).toEqual([
+      ["ABC-01", "requirements/abc.md", 3],
+      ["XY-01", "requirements/xy.md", 3],
+    ]);
+  });
+
+  it("refuses a row outside the file of its prefix and an ID in two files", () => {
+    const { value, errors } = parseRequirementFiles([
+      { name: "abc.md", markdown: table("| ABC-01 | One | Must |", "| XY-01 | Stray | Must |") },
+      { name: "xy.md", markdown: table("| XY-01 | Two | Could |") },
+    ]);
+    expect(value.map((r) => r.id)).toEqual(["ABC-01", "XY-01"]);
+    expect(errors).toEqual(["requirements/abc.md:4: XY-01 belongs in requirements/xy.md"]);
   });
 });
 

@@ -21,6 +21,8 @@ import GameBar from "../game/GameBar.tsx";
 import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-preference.ts";
 import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
+import DiscoveryLog from "../game/DiscoveryLog.tsx";
+import { isNewEntry, useDiscoveries } from "../game/discoveries.ts";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import MinigameConfirm from "../game/MinigameConfirm.tsx";
@@ -74,6 +76,17 @@ export default function GamePage() {
   const [firstEntry, finishEntry] = useFirstEntry();
   const [overlay, setOverlay] = useState<Overlay>();
   /**
+   * The discovery log (GAME-59, story 7.3c): its latest answer, for the button and the diamonds (GAME-58). It is read
+   * once the game is shown, not during the guided first entry.
+   */
+  const discoveries = useDiscoveries(world === true && firstEntry === false);
+  const [logOpen, setLogOpen] = useState(false);
+  /**
+   * The time the log was read up to when it was opened: the rows changed after it keep their diamond while it is open.
+   * Undefined while it is not known yet (the log was opened before the first answer came): then the answer's time counts.
+   */
+  const [readBefore, setReadBefore] = useState<{ at: string | null }>();
+  /**
    * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
    * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
    */
@@ -108,12 +121,20 @@ export default function GamePage() {
   const welcome = worldEntry?.welcomeDialogue ?? null;
   // The welcome opens once, after the guided steps (GAME-13, GAME-17).
   const welcomeOpen =
-    welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
+    welcomePending &&
+    entered &&
+    firstEntry === false &&
+    overlay === undefined &&
+    !logOpen &&
+    welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
+  /** The welcome itself is on the screen (not an NPC dialogue in front of it). */
+  const welcomeShown = welcomeOpen && dialogue === undefined;
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
   useHoldUpdate(
     overlay !== undefined ||
       shownDialogue !== undefined ||
+      logOpen ||
       confirm !== undefined ||
       minigame !== undefined ||
       firstEntry !== false,
@@ -131,6 +152,26 @@ export default function GamePage() {
     },
     [navigate],
   );
+  /**
+   * Opens the discovery log over the paused game, whenever no page, minigame or confirmation is in front; it takes the
+   * place of an open NPC or guest dialogue, and of the welcome when that is on the screen. A welcome still waiting (the
+   * game is loading) waits on and opens once the log is closed (GAME-17). The bar button (story 7.3d) calls it.
+   */
+  const openDiscoveries = () => {
+    if (overlay !== undefined || minigame !== undefined || confirm !== undefined) return;
+    setGuestDialogue(undefined);
+    setDialogue(undefined);
+    if (welcomeShown) setWelcomePending(false);
+    discoveries.refresh();
+    setReadBefore(discoveries.log === undefined ? undefined : { at: discoveries.readAt });
+    setLogOpen(true);
+  };
+  /** The log is closed (×, Escape, a tap beside it, or Info in its place): what the guest has seen is read (GAME-58). */
+  const closeDiscoveries = () => {
+    // Here at once, on the server in the background.
+    discoveries.markRead(session.csrfToken);
+    setLogOpen(false);
+  };
   const closeOverlay = useCallback(() => {
     setOverlay(undefined);
   }, []);
@@ -203,7 +244,8 @@ export default function GamePage() {
           sound={sound}
           onSound={toggleSound}
           // The Info button opens the welcome dialogue again, whenever no page, minigame or confirmation is in front
-          // (GAME-57). It takes the place of an open NPC or guest dialogue; the guest dialogue does not come back.
+          // (GAME-57). It takes the place of an open NPC or guest dialogue, which does not come back, and of an open
+          // discovery log, which counts as closed (GAME-59).
           {...(welcome === null
             ? {}
             : {
@@ -211,9 +253,15 @@ export default function GamePage() {
                   if (overlay !== undefined || minigame !== undefined || confirm !== undefined)
                     return;
                   setGuestDialogue(undefined);
+                  if (logOpen) closeDiscoveries();
                   setDialogue(welcome);
                 },
               })}
+          onDiscoveries={openDiscoveries}
+          discoveriesNew={
+            !logOpen &&
+            (discoveries.log?.entries ?? []).some((entry) => isNewEntry(entry, discoveries.readAt))
+          }
           reminder={reminderShown(rsvpState)}
           onReminder={() => {
             openPage(RSVP_PAGE, t("nav.rsvp"));
@@ -223,7 +271,8 @@ export default function GamePage() {
           {minigame === undefined && (
             <Suspense fallback={<GameLoading />}>
               <GameCanvas
-                paused={overlay !== undefined || shownDialogue !== undefined}
+                paused={overlay !== undefined || shownDialogue !== undefined || logOpen}
+                onProgress={discoveries.refresh}
                 // A page over the game silences it; a dialogue does not (decided 2026-12-01).
                 sound={{ on: sound, hushed: overlay !== undefined }}
                 onEntered={() => {
@@ -277,6 +326,14 @@ export default function GamePage() {
               onClose={() => {
                 setGuestDialogue(undefined);
               }}
+            />
+          )}
+          {logOpen && overlay === undefined && (
+            <DiscoveryLog
+              discoveries={discoveries.log}
+              failed={discoveries.failed}
+              readAt={readBefore === undefined ? discoveries.readAt : readBefore.at}
+              onClose={closeDiscoveries}
             />
           )}
           {shownDialogue !== undefined && (

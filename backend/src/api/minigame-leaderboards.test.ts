@@ -219,7 +219,7 @@ describe("the leaderboard of a variant (MG-09, MG-10)", () => {
   });
 });
 
-describe("the page Spiele & Ranglisten (WEB-05, MG-09, MG-13)", () => {
+describe("the page Minispiele (WEB-05, MG-09, MG-13)", () => {
   it("[WEB-05][MG-09][MG-13] the active games with their variants: each with the top entries, the guest's best, rank and attempts, the unlock and the completions, and the address to start the game", async () => {
     const { ctx, admin, anna, id, record } = await setup();
     record("anna", "leicht", 4000, 10);

@@ -13,3 +13,16 @@ describe("quest limits", () => {
     expect(questStageSchema.safeParse(stage(21)).success).toBe(false);
   });
 });
+
+describe("quest stage hint", () => {
+  it("[QST-08] takes a hint of 200 characters and refuses 201; empty or missing is none, and it is trimmed", () => {
+    const tasks = [{ kind: "talk", map: "kirche", object: "pfarrer" }];
+    const stage = (hint: string) => questStageSchema.safeParse({ name: "", hint, tasks });
+    expect(QUEST_LIMITS.hint).toBe(200);
+    expect(stage("x".repeat(200)).success).toBe(true);
+    expect(stage("x".repeat(201)).success).toBe(false);
+    expect(stage("  Frag den Gärtner.  ").data?.hint).toBe("Frag den Gärtner.");
+    expect(stage("   ").data?.hint).toBe("");
+    expect(questStageSchema.parse({ name: "", tasks }).hint).toBe("");
+  });
+});

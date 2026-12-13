@@ -780,11 +780,12 @@ test("[GAME-12][GAME-13][GAME-14][GAME-17] first entry: the avatar comes first, 
 
   // The game: the bar at the top.
   await expect(page.getByTestId("game-canvas")).toBeVisible();
-  // The bar has only the title, the speaker button of GAME-48 and "Website" (GAME-14).
+  // The bar has only the title, the buttons Entdeckungen (GAME-58) and speaker (GAME-48) and "Website" (GAME-14).
   const bar = page.getByRole("banner");
   await expect(bar.getByRole("link", { name: de.nav.site })).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveCount(1);
+  await expect(bar.getByRole("button")).toHaveCount(2);
   await expect(bar.getByRole("button", { name: de.game.soundOn })).toBeVisible();
+  await expect(bar.getByRole("button", { name: de.game.discoveries.title })).toBeVisible();
   // The hint of earlier versions is gone (GAME-17: without a welcome dialogue nothing is shown).
   await expect(page.getByText(/die funkeln/)).toHaveCount(0);
 
@@ -1936,7 +1937,7 @@ test("[ACH-04][GAME-47] the card of an unlocked achievement still comes when the
   await expect(card).toContainText("Erfolg freigeschaltet");
 });
 
-test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
+test("[ACH-04][ACH-01][GAME-47][GAME-60] the find of a set's last item shows the pickup toast, then the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
   page,
   context,
 }, testInfo) => {
@@ -1968,7 +1969,13 @@ test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card aft
     );
   }).toPass({ timeout: 40_000 });
   const pickedAt = Date.now();
+  // The toast of the pickup (GAME-60) stands below the item during the animation and is gone with the card.
+  const toast = page.getByRole("status").filter({ hasText: "Sammelobjekt gefunden" });
+  await expect(toast).toBeVisible({ timeout: 5_000 });
+  await expect(toast).toContainText("Ringe");
+  await expect(toast).toContainText("2 von 2 gefunden");
   await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(toast).toBeHidden();
   // The flight (0.6 s), the second at the middle and the burst (1 s) come first (decided 2026-12-01).
   expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(2_000);
   await expect(card).toContainText("Erfolg freigeschaltet");
@@ -2734,5 +2741,128 @@ test("[MG-01][MG-24][MG-03][GAME-16][GAME-40][ACH-07] an object with a minigame 
       });
     }
     await page.request.delete("/api/admin/minigames/test-game", { headers });
+  }
+});
+
+test("[GAME-59] the discovery log opens over the paused game, lists the set after a find and closes with Escape", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const found = await page.request.post("/api/world/collectibles/garten/ring-1", {
+    headers: await csrfHeaders(page),
+  });
+  expect(found.ok()).toBe(true);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  // The bar button opens the log; with something new its name is «Entdeckungen, neu» (GAME-58).
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Entdeckungen/ })
+    .click();
+  const log = page.getByRole("dialog", { name: "Entdeckungen" });
+  await expect(log).toBeVisible();
+  // The set the guest found an item of is listed with its finds out of all its items.
+  const row = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(/\d von 2 gefunden/);
+
+  await page.keyboard.press("Escape");
+  await expect(log).toBeHidden();
+});
+
+test("[GAME-58][GAME-14][GAME-57] after a find the button Entdeckungen carries the golden diamond; opening the log moves it to the new row, closing reads it, and the next opening has none", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  // Start from a set without finds, so that the find below is a change after any earlier closing of the log.
+  const session = (await (await page.request.get("/api/session")).json()) as {
+    user: { id: number };
+  };
+  const reset = await page.request.delete(
+    `/api/admin/world/collectibles/${String(session.user.id)}/ringe`,
+    { headers },
+  );
+  expect(reset.ok()).toBe(true);
+  expect((await page.request.post("/api/world/collectibles/garten/ring-1", { headers })).ok()).toBe(
+    true,
+  );
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+
+  const bar = page.getByRole("banner");
+  const button = bar.getByRole("button", { name: "Entdeckungen, neu" });
+  await expect(button).toBeVisible();
+  await expect(button.locator(".game-diamond")).toBeVisible();
+  // The row below Webseite: the speaker button is the last, Entdeckungen stands before it (Info only with a welcome dialogue).
+  const row = bar.locator(".game-bar-row");
+  await expect(row.locator("button").last()).toHaveClass(/game-bar-sound/);
+  await expect(row.locator("button").nth(-2)).toHaveClass(/game-bar-log/);
+
+  await button.click();
+  const log = page.getByRole("dialog", { name: "Entdeckungen" });
+  const set = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+  await expect(set).toBeVisible();
+  await expect(set.getByRole("img", { name: "Neu" })).toBeVisible();
+  await expect(bar.locator(".game-bar-log .game-diamond")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(log).toBeHidden();
+  await expect(bar.getByRole("button", { name: "Entdeckungen", exact: true })).toBeVisible();
+  await expect(bar.locator(".game-diamond")).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Entdeckungen", exact: true }).click();
+  await expect(log).toBeVisible();
+  await expect(set).toBeVisible();
+  await expect(log.getByRole("img", { name: "Neu" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
+test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe under Sammelobjekte and the guest's discovery log shows it", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  expect((await page.request.post("/api/world/collectibles/garten/ring-1", { headers })).ok()).toBe(
+    true,
+  );
+  try {
+    await page.goto("/admin/world");
+    await page.getByRole("button", { name: de.admin.world.tabCollectibles }).click();
+    const card = page.locator(".card", { hasText: "Icons im Entdeckungen-Log" }).first();
+    await expect(card.getByText("kein Bild")).toBeVisible();
+    await card.getByLabel("Icon von Ringe (PNG)").setInputFiles({
+      name: "ringe.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(PIXEL_PNG, "base64"),
+    });
+    await expect(card.locator("img")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Entfernen" })).toBeVisible();
+
+    await enterGame(page);
+    await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Entdeckungen/ })
+      .click();
+    const log = page.getByRole("dialog", { name: "Entdeckungen" });
+    const row = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+    await expect(row.locator("img.discovery-icon")).toHaveAttribute(
+      "src",
+      /\/api\/world\/discovery-icons\/set\/ringe\?v=\d+$/,
+    );
+    // The browser loads the picture.
+    await expect
+      .poll(() =>
+        row.locator("img.discovery-icon").evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(log).toBeHidden();
+  } finally {
+    await page.request.delete("/api/admin/world/collectible-sets/ringe/icon", { headers });
   }
 });

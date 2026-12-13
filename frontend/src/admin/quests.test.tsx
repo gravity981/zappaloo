@@ -49,18 +49,24 @@ const rings = {
   stages: [
     {
       name: "Ringe suchen",
+      hint: "Schau im Garten nach.",
       tasks: [
         { kind: "collect", map: "garten", object: "ring-a", missing: false },
         { kind: "collect", map: "garten", object: "ring-x", missing: true },
       ],
     },
-    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "braeutigam", missing: false }] },
+    {
+      name: null,
+      hint: null,
+      tasks: [{ kind: "talk", map: "kirche", object: "braeutigam", missing: false }],
+    },
   ],
   dialogues: [
     { stage: 0, map: "kirche", object: "braeutigam", dialogue: "verloren" },
     { stage: 3, map: "kirche", object: "braeutigam", dialogue: "danke" },
   ],
   missing: true,
+  icon: null,
   completed: 12,
 };
 const greet = {
@@ -68,10 +74,15 @@ const greet = {
   title: "Alle begrüssen",
   start: null,
   stages: [
-    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "pfarrer", missing: false }] },
+    {
+      name: null,
+      hint: null,
+      tasks: [{ kind: "talk", map: "kirche", object: "pfarrer", missing: false }],
+    },
   ],
   dialogues: [],
   missing: false,
+  icon: null,
   completed: 1,
 };
 const list = (quests: unknown[]) => () => ({ status: 200, body: { quests, choices } });
@@ -111,7 +122,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
   });
 
-  it("[QST-01] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
+  it("[QST-01][QST-08] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -148,6 +159,23 @@ describe("game world › Quests (QST-01)", () => {
       target: { value: "kirche/braeutigam" },
     });
     fireEvent.change(screen.getByLabelText("Name der Stufe 1"), { target: { value: "Suchen" } });
+    // [QST-08] the hint for guests, under the tasks, with the mock's help text and placeholder.
+    expect(
+      screen.getByText(
+        "Erscheint in den Entdeckungen der Gäste, solange diese Stufe dran ist. Nur Text, höchstens 200 Zeichen. Leer: kein Hinweis.",
+      ),
+    ).toBeVisible();
+    const hintField = screen.getByLabelText("Hinweis der Stufe 1");
+    expect(hintField).toHaveAttribute("maxlength", "200");
+    expect(hintField).toHaveAttribute("placeholder", "Optional, z. B. Such den Schlossgarten ab.");
+    expect(
+      screen
+        .getByRole("button", { name: "+ Aufgabe hinzufügen" })
+        .compareDocumentPosition(hintField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Hinweis der Stufe 1"), {
+      target: { value: "Such am Strand." },
+    });
 
     // The rows: nicht begonnen, the stage by its name, abgeschlossen.
     fireEvent.change(screen.getByRole("combobox", { name: "Figur hinzufügen …" }), {
@@ -172,6 +200,7 @@ describe("game world › Quests (QST-01)", () => {
       stages: [
         {
           name: "Suchen",
+          hint: "Such am Strand.",
           tasks: [
             { kind: "collect", map: "garten", object: "muschel" },
             { kind: "talk", map: "kirche", object: "braeutigam" },
@@ -187,7 +216,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(screen.getByRole("button", { name: "Quest löschen" })).toBeVisible();
   });
 
-  it("[QST-01] an object the package no longer has is marked and kept when the quest is saved", async () => {
+  it("[QST-01][QST-08] an object the package no longer has is marked and kept when the quest is saved, and the stage hints with it", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -210,7 +239,7 @@ describe("game world › Quests (QST-01)", () => {
     user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeVisible();
     const sent = backend.find((call) => call.method === "PUT")?.body as {
-      stages: { tasks: unknown[] }[];
+      stages: { hint: string; tasks: unknown[] }[];
       dialogues: unknown[];
     };
     expect(sent.stages[0]?.tasks).toContainEqual({
@@ -219,6 +248,10 @@ describe("game world › Quests (QST-01)", () => {
       object: "ring-x",
     });
     expect(sent.dialogues).toEqual(rings.dialogues);
+    // [QST-08] the stored hint shows in the card and goes back unchanged; a stage without one sends an empty hint.
+    expect(screen.getByLabelText("Hinweis der Stufe 1")).toHaveValue("Schau im Garten nach.");
+    expect(screen.getByLabelText("Hinweis der Stufe 2")).toHaveValue("");
+    expect(sent.stages.map((stage) => stage.hint)).toEqual(["Schau im Garten nach.", ""]);
   });
 
   it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {
@@ -261,7 +294,7 @@ describe("game world › Quests (QST-01)", () => {
     const task = { kind: "talk", map: "kirche", object: "pfarrer", missing: false };
     const full = {
       ...greet,
-      stages: [{ name: null, tasks: Array.from({ length: 20 }, () => task) }],
+      stages: [{ name: null, hint: null, tasks: Array.from({ length: 20 }, () => task) }],
     };
     fakeBackend({
       "GET /api/session": asAdmin,
@@ -425,3 +458,92 @@ describe("game world › Dialoge › used by quests (QST-01)", () => {
     ).toBeVisible();
   });
 });
+
+describe("game world › Quests: icon in the discovery log (QST-09)", () => {
+  const png = () =>
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "icon.png", { type: "image/png" });
+
+  it("[QST-09] a quest without an icon says «kein Bild» and offers the upload; the file goes as Base64 and the preview shows the answer", async () => {
+    const withIcon = { ...rings, icon: "/api/world/discovery-icons/quest/q1?v=5" };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "PUT /api/admin/world/quests/q1/icon": list([withIcon]),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    expect(within(card).getByText("kein Bild")).toBeVisible();
+    expect(within(card).getByText(/Nicht das Bild eines Erfolgs/)).toBeVisible();
+    expect(within(card).getByText("Bild hochladen")).toBeVisible();
+    expect(within(card).queryByRole("button", { name: "Entfernen" })).toBeNull();
+    fireEvent.change(within(card).getByLabelText("Icon der Quest (PNG)"), {
+      target: { files: [png()] },
+    });
+    await waitFor(() => {
+      expect(card.querySelector("img")).toHaveAttribute(
+        "src",
+        "/api/world/discovery-icons/quest/q1?v=5",
+      );
+    });
+    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({ icon: "iVBORw==" });
+    expect(within(card).getByText("Bild ersetzen")).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Entfernen" })).toBeVisible();
+  });
+
+  it("[QST-09] «Entfernen» deletes the icon, and a refused file shows the server's reason in words", async () => {
+    const withIcon = { ...rings, icon: "/api/world/discovery-icons/quest/q1?v=5" };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([withIcon]),
+      "DELETE /api/admin/world/quests/q1/icon": list([rings]),
+      "PUT /api/admin/world/quests/q1/icon": () => ({
+        status: 413,
+        body: { error: { code: "icon_too_large", message: "too large" } },
+      }),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    fireEvent.change(within(card).getByLabelText("Icon der Quest (PNG)"), {
+      target: { files: [png()] },
+    });
+    expect(
+      await within(card).findByText("Das Icon ist zu gross: höchstens 128 × 128 Pixel und 100 KB."),
+    ).toBeVisible();
+    user.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => {
+      expect(within(card).getByText("kein Bild")).toBeVisible();
+    });
+    expect(backend.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("[QST-09] a new quest cannot take an icon before it is saved", async () => {
+    fakeBackend({ "GET /api/session": asAdmin, "GET /api/admin/world/quests": list([rings]) });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "+ Quest" }));
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    expect(within(card).getByLabelText("Icon der Quest (PNG)")).toBeDisabled();
+    expect(within(card).getByText(/Speichere die Quest zuerst/)).toBeVisible();
+    // The upload looks disabled too (`.btn[aria-disabled="true"]`, like a disabled button).
+    expect(within(card).getByText("Bild hochladen").closest("label")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    // As in the mock: the card stands between «Beginn» and the stages.
+    const start = await cardOf("Beginn");
+    expect(start.nextElementSibling).toBe(card);
+    expect(card.nextElementSibling?.querySelector(".eyebrow")?.textContent).toMatch(/^Stufen \(/);
+  });
+});
+
+/** The card (a section or a block of the page) that has the given heading text. */
+async function cardOf(title: string): Promise<HTMLElement> {
+  const card = (await screen.findByText(title)).closest<HTMLElement>(".card");
+  if (card === null) throw new Error(`no card with ${title}`);
+  return card;
+}

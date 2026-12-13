@@ -7,7 +7,8 @@ Zappaloo is a reusable event platform (first use: a wedding) that combines a bro
 | Document | Content |
 |---|---|
 | `spec/README.md` | Purpose, document index, status of each spec topic |
-| `spec/sw-architecture.md` | Requirements, architecture, technology choices |
+| `spec/requirements/` | The requirements, one file per prefix (`game.md`, `qst.md`, …), with an index |
+| `spec/sw-architecture.md` | Architecture, decisions, technology choices |
 | `game-engine/README.md` | Tiled → WorldPackage → shared Phaser engine integration contract |
 | `spec/test-strategy.md` | Test levels, requirement traceability, "not yet implemented" list |
 | `spec/backlog/README.md` | How to work on epics and stories (policy), templates for epic files and epic reports |
@@ -21,7 +22,7 @@ Zappaloo is a reusable event platform (first use: a wedding) that combines a bro
 
 - **Ask, don't assume.** When the spec leaves something open or is ambiguous, ask before implementing. Never fill a gap with your own assumption. Offer concrete options with a recommendation so the question is quick to answer.
 - Once a gap is decided, write the decision into the spec (in the requirement it belongs to, or a "decisions" section), so the spec stays complete.
-- Requirements live in tables with IDs (`| ABC-01 | Requirement | Prio |`, prefix of 2–4 capital letters per topic). Never renumber or reuse an ID; add new ones at the end of the topic.
+- Requirements live in tables with IDs (`| ABC-01 | Requirement | Prio |`, prefix of 2–4 capital letters per topic), one file per prefix in `spec/requirements/` (`abc.md`); the architecture and the decisions behind them stay in `spec/sw-architecture.md`. Never renumber or reuse an ID; add new ones at the end of the prefix's file.
 - When implementation shows the spec is wrong or incomplete, point it out and propose a spec change. Don't silently deviate.
 
 ## Requirement traceability

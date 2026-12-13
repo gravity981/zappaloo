@@ -12,6 +12,7 @@ function req(id: string, priority: Requirement["priority"] = "Must"): Requiremen
     text: `Text of ${id}`,
     priority,
     withdrawn: priority === null,
+    file: `requirements/${(id.split("-")[0] ?? "").toLowerCase()}.md`,
     line: 1,
   };
 }

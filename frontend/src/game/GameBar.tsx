@@ -1,6 +1,6 @@
-// The bar over the top of the game (GAME-14, UX mock `game`): the event's name at the left and, at the right, the Info
-// button (GAME-57, only with a welcome dialogue) left of "Webseite", which leaves the game, and the speaker button
-// (GAME-48) below them, as translucent rounded boxes. While the RSVP is open and
+// The bar over the top of the game (GAME-14, UX mock `game`): the event's name at the left and, at the right, "Webseite",
+// which leaves the game, with a row below it (right-aligned): the Info button (GAME-57, only with a welcome dialogue),
+// the button "Entdeckungen" (GAME-58) and the speaker button (GAME-48), as translucent rounded boxes. While the RSVP is open and
 // unanswered the name carries a red «!» and opens the RSVP (RSVP-27). There are no further buttons on top of the game:
 // the programme, the RSVP and the upload are reached through the objects of the world (GAME-16).
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,8 @@ export default function GameBar({
   reminder = false,
   onReminder,
   onInfo,
+  onDiscoveries,
+  discoveriesNew = false,
 }: {
   /** Whether the game's sound is on (GAME-48). */
   sound: boolean;
@@ -30,6 +32,10 @@ export default function GameBar({
   onReminder?: () => void;
   /** The welcome dialogue (GAME-17) is picked: the Info button shows and opens it again (GAME-57). */
   onInfo?: () => void;
+  /** The button "Entdeckungen" was pressed: the discovery log opens (GAME-58). */
+  onDiscoveries: () => void;
+  /** The log has an entry the guest has not read: the golden diamond shows on the button (GAME-58). */
+  discoveriesNew?: boolean;
 }) {
   const { t } = useTranslation();
   const name = useSiteName();
@@ -64,6 +70,10 @@ export default function GameBar({
         <div className="game-bar-name">{title}</div>
       )}
       <div className="game-bar-end">
+        <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
+          <SiteIcon path={SITE_ICON_PATHS.home} />
+          {t("nav.site")}
+        </Link>
         <div className="game-bar-row">
           {onInfo && (
             <button
@@ -76,20 +86,26 @@ export default function GameBar({
               <SiteIcon path={SITE_ICON_PATHS.info} />
             </button>
           )}
-          <Link className="game-bar-web" to="/" onClick={markWebsiteVisit}>
-            <SiteIcon path={SITE_ICON_PATHS.home} />
-            {t("nav.site")}
-          </Link>
+          <button
+            type="button"
+            className="game-bar-log"
+            aria-label={t(discoveriesNew ? "game.discoveries.buttonNew" : "game.discoveries.title")}
+            title={t("game.discoveries.title")}
+            onClick={onDiscoveries}
+          >
+            <SiteIcon path={SITE_ICON_PATHS.scrollText} />
+            {discoveriesNew && <span className="game-diamond" aria-hidden />}
+          </button>
+          <button
+            type="button"
+            className="game-bar-sound"
+            aria-label={t(sound ? "game.soundOff" : "game.soundOn")}
+            title={t(sound ? "game.soundOff" : "game.soundOn")}
+            onClick={onSound}
+          >
+            <SiteIcon path={sound ? SITE_ICON_PATHS.soundOn : SITE_ICON_PATHS.soundOff} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="game-bar-sound"
-          aria-label={t(sound ? "game.soundOff" : "game.soundOn")}
-          title={t(sound ? "game.soundOff" : "game.soundOn")}
-          onClick={onSound}
-        >
-          <SiteIcon path={sound ? SITE_ICON_PATHS.soundOn : SITE_ICON_PATHS.soundOff} />
-        </button>
       </div>
     </header>
   );

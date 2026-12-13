@@ -11,7 +11,8 @@ This folder is the **source of truth**. The code implements the spec. When the c
 | Document | Content |
 |---|---|
 | [README.md](README.md) | Purpose, document index, conventions, topic status, decisions |
-| [sw-architecture.md](sw-architecture.md) | Concept, architecture, technology choices, and all requirement tables |
+| [requirements/](requirements/README.md) | The requirement tables, one file per prefix, with an index (split from sw-architecture.md on 2026-12-13, story 7.3h) |
+| [sw-architecture.md](sw-architecture.md) | Concept, architecture, decisions, technology choices |
 | [test-strategy.md](test-strategy.md) | Test levels, tooling, requirement traceability, "not yet implemented" list |
 | [backlog/README.md](backlog/README.md) | How we work on epics and stories (policy), templates |
 | [backlog/roadmap.md](backlog/roadmap.md) | Order of the epics, release points, status of each epic |
@@ -24,7 +25,7 @@ This folder is the **source of truth**. The code implements the spec. When the c
 
 ### Requirement IDs
 
-Requirements live in tables at the end of each topic section in `sw-architecture.md`:
+Requirements live in tables, one file per prefix in [requirements/](requirements/README.md) (until 2026-12-13 at the end of each topic section in `sw-architecture.md`, which now links to them):
 
 ```
 | ID | Requirement | Prio |
@@ -49,6 +50,8 @@ The initial priorities follow the wording of the original concept: "muss" → Mu
 ## Topics and status
 
 Status values: **specified** (requirements written, not implemented) · **in progress** · **implemented** (all requirements have passing tests).
+
+The current IDs and counts per prefix are in [requirements/README.md](requirements/README.md); the table below is the status per topic as it was kept by hand.
 
 | Prefix | Topic | Section in sw-architecture.md | Reqs (active) | Stage | Status |
 |---|---|---|---|---|---|

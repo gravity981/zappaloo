@@ -32,4 +32,5 @@ export * from "./dialogue.ts";
 export * from "./portrait.ts";
 export * from "./achievements.ts";
 export * from "./quests.ts";
+export * from "./discoveries.ts";
 export * from "./packages/index.ts";

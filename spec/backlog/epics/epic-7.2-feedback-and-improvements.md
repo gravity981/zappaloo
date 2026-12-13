@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| done | Opening | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
+| done | Highscores and feedback | 7.1 | `feature/epic-7.2-feedback-and-improvements` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 

@@ -258,7 +258,8 @@
 :is(.admin, .guest) .btn.hold.holding .hold-label {
   color: #fff;
 }
-:is(.admin, .guest) .btn[disabled] {
+:is(.admin, .guest) .btn[disabled],
+:is(.admin, .guest) .btn[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -1976,7 +1977,7 @@ button {
   background: rgba(18, 18, 18, 0.5);
   cursor: pointer;
 }
-/* Over a page of the website (a minigame closed on "Spiele & Ranglisten", ACH-07): over the bar and the navigation. */
+/* Over a page of the website (a minigame closed on "Minispiele", ACH-07): over the bar and the navigation. */
 .achievement-layer.on-page {
   position: fixed;
   z-index: 15;
@@ -2267,7 +2268,7 @@ button {
   overflow-wrap: anywhere;
 }
 
-/* "Spiele & Ranglisten" (UX mock highscores, story 7.1b): the game's card with its leaderboard and the guest's own
+/* "Minispiele" (UX mock highscores, story 7.1b): the game's card with its leaderboard and the guest's own
    card beside it on a wide screen; the guest's own row highlighted; a locked variant greyed, still selectable. */
 .games {
   display: flex;
@@ -2313,9 +2314,213 @@ button {
   align-self: flex-start;
   gap: 8px;
 }
+/* The guest's own result ("Deine Bestleistung", "Dein Stand") in the countdown's number font, not the heading font. */
+.games-own > b.h2 {
+  font-family: var(--a-number-font);
+}
 .games-locked {
   margin: 0;
   display: flex;
   align-items: center;
   gap: 6px;
+}
+/* The toast of a pickup (GAME-60): below the item that flies to the middle; fades out over 1 s when the item bursts; takes no taps.
+   Its live region is always there, empty without a toast, over the whole game and without taps. */
+.pickup-toast-live {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.pickup-toast {
+  position: absolute;
+  bottom: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #fff;
+  background: rgba(18, 18, 18, 0.72);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  opacity: 1;
+}
+/* An animation, not a transition: a toast that shows already fading (an answer after the burst) is seen and fades too. */
+.pickup-toast.fading {
+  animation: pickup-toast-fade 1s linear forwards;
+}
+@keyframes pickup-toast-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.pickup-toast b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.pickup-toast small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.pickup-toast-badge {
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pickup-toast.fading {
+    animation: none;
+  }
+}
+/* The discovery log (GAME-59, story 7.3c): a panel in the box of the NPC dialogues over the paused game, below the bar, with a close ×; the list scrolls. */
+/* As tall as its content, at the bottom like the NPC dialogues (mock state «Entdeckungen: noch nichts»); at most up to
+   the bar, where the list scrolls. */
+.dialogue-layer.discovery-layer {
+  padding-top: calc(108px + env(safe-area-inset-top, 0px));
+  cursor: default;
+}
+.dialogue-box.discovery-log {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-height: 100%;
+  padding: 14px 16px;
+  cursor: default;
+}
+.discovery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.discovery-head b {
+  font-size: 18px;
+  font-weight: 700;
+}
+.discovery-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1.5px solid #222;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+.discovery-close svg {
+  width: 18px;
+  height: 18px;
+}
+.discovery-list {
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.discovery-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.discovery-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 5px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f1efe8;
+  border: 1.5px solid #d5d5ce;
+  image-rendering: pixelated;
+}
+.discovery-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.discovery-text b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.discovery-text .hint,
+.discovery-text .discovery-caption {
+  font-size: 13px;
+  color: #6a6a64;
+}
+.discovery-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #e8e8e2;
+  overflow: hidden;
+}
+.discovery-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #222;
+}
+.discovery-row.done .discovery-bar i {
+  background: #2f8f4e;
+}
+.discovery-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #dcefe2;
+  color: #2f8f4e;
+}
+.discovery-ok svg {
+  width: 14px;
+  height: 14px;
+}
+.discovery-more {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid #e8e8e2;
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: #8a8a82;
+}
+.discovery-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 8px 8px;
+  text-align: center;
+  color: #6a6a64;
+}
+.discovery-empty svg {
+  width: 36px;
+  height: 36px;
+  color: #222;
 }

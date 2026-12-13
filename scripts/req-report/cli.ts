@@ -20,7 +20,7 @@ import { buildReport, renderConsole } from "./report.ts";
 import type { TestCase } from "./results.ts";
 import { manualTestCases, parseManualProtocol } from "./manual.ts";
 import { parsePlaywrightResults, parseVitestResults } from "./results.ts";
-import { parseEpics, parseNotImplemented, parseRequirements } from "./spec.ts";
+import { parseEpics, parseNotImplemented, parseRequirementFiles } from "./spec.ts";
 
 const { values: args } = parseArgs({
   options: {
@@ -39,7 +39,12 @@ const { values: args } = parseArgs({
 const inputErrors: string[] = [];
 const read = (path: string): string => readFileSync(path, "utf8");
 
-const requirements = parseRequirements(read(join(args["spec-dir"], "sw-architecture.md")));
+const requirementsDir = join(args["spec-dir"], "requirements");
+const requirements = parseRequirementFiles(
+  readdirSync(requirementsDir)
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => ({ name, markdown: read(join(requirementsDir, name)) })),
+);
 const notImplemented = parseNotImplemented(read(join(args["spec-dir"], "test-strategy.md")));
 const epicsDir = join(args["spec-dir"], "backlog", "epics");
 const epics = parseEpics(

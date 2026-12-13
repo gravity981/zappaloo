@@ -10,6 +10,7 @@ import { QUEST_LIMITS, questGuestsSchema, questsAdminSchema } from "@zappaloo/sh
 import type { QuestAdmin, QuestChoices, QuestRequest, QuestsAdmin } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import DiscoveryIconField from "./DiscoveryIconField.tsx";
 import { useQuestStateLabel } from "./quest-labels.ts";
 import { HoldButton } from "./ui.tsx";
 
@@ -35,6 +36,7 @@ interface TaskDraft {
 interface StageDraft {
   key: number;
   name: string;
+  hint: string;
   tasks: TaskDraft[];
 }
 /** A row of the stage dialogues: "nicht begonnen", a stage by its key, or "abgeschlossen". */
@@ -59,6 +61,7 @@ function draftOf(quest: QuestAdmin | undefined): Draft {
   const stages = quest.stages.map((stage) => ({
     key: newKey(),
     name: stage.name ?? "",
+    hint: stage.hint ?? "",
     tasks: stage.tasks.map((task) => ({
       key: newKey(),
       kind: task.kind,
@@ -105,6 +108,7 @@ function requestOf(draft: Draft): QuestRequest {
     start: draft.start === null || draft.start === "" ? null : split(draft.start),
     stages: draft.stages.map((stage) => ({
       name: stage.name,
+      hint: stage.hint,
       tasks: stage.tasks.map((task) => ({ kind: task.kind, ...split(task.object) })),
     })),
     dialogues: rowsOf(draft).flatMap((row) =>
@@ -646,6 +650,28 @@ function QuestEditor({
         )}
       </div>
 
+      <div className="card" role="group" aria-labelledby="quest-icon">
+        <span id="quest-icon" className="eyebrow">
+          {t("admin.world.quests.iconTitle")}
+        </span>
+        <DiscoveryIconField
+          icon={quest?.icon ?? null}
+          path={`${PATH}/${quest?.id ?? ""}/icon`}
+          parser={questsAdminSchema}
+          onChanged={(list) => {
+            if (quest !== undefined) onSaved(list, quest.id);
+          }}
+          inputLabel={t("admin.world.quests.iconInput")}
+          disabled={quest === undefined}
+        >
+          <span className="hint">
+            {quest === undefined
+              ? t("admin.world.quests.iconSaveFirst")
+              : t("admin.world.quests.iconHint")}
+          </span>
+        </DiscoveryIconField>
+      </div>
+
       <div className="card">
         <span className="eyebrow">
           {t("admin.world.quests.stagesTitle", {
@@ -740,6 +766,25 @@ function QuestEditor({
                     max: QUEST_LIMITS.tasks,
                   })}
                 </span>
+                {/* The hint for guests, under the tasks (QST-08, mock «Quests»). */}
+                <label className="field">
+                  <span>{t("admin.world.quests.stageHint")}</span>
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={stage.hint}
+                    maxLength={QUEST_LIMITS.hint}
+                    placeholder={t("admin.world.quests.stageHintPlaceholder")}
+                    aria-label={t("admin.world.quests.stageHintLabel", { n: index + 1 })}
+                    onChange={(event) => {
+                      const hint = event.target.value;
+                      updateStage(stage.key, (current) => ({ ...current, hint }));
+                    }}
+                  />
+                  <span className="hint">
+                    {t("admin.world.quests.stageHintHelp", { max: QUEST_LIMITS.hint })}
+                  </span>
+                </label>
               </div>
             ))}
           </div>
@@ -756,6 +801,7 @@ function QuestEditor({
                 {
                   key: newKey(),
                   name: "",
+                  hint: "",
                   tasks: [{ key: newKey(), kind: "collect", object: "" }],
                 },
               ],

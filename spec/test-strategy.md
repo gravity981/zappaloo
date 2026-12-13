@@ -1,6 +1,6 @@
 # Zappaloo – Test Strategy
 
-This document defines how the requirements in [sw-architecture.md](sw-architecture.md) are verified: the test levels, the tooling, the traceability rules, and which requirements are not implemented yet.
+This document defines how the requirements in [requirements/](requirements/README.md) are verified: the test levels, the tooling, the traceability rules, and which requirements are not implemented yet.
 
 ## 1. Principles
 
@@ -40,13 +40,13 @@ test("[PHO-01][PHO-02] QR link preselects the album and uploads a photo", async 
 ```
 
 - One test can verify several requirements: `[ABC-01][ABC-02]`.
-- The ID must exist in `sw-architecture.md`. The requirement report flags unknown IDs as errors.
+- The ID must exist in `spec/requirements/`. The requirement report flags unknown IDs as errors.
 
 ### Requirement report
 
 A requirement report script, `npm run req-report`, is built in the first stage. It:
 
-1. Reads all requirement IDs and priorities from the tables in `spec/sw-architecture.md`.
+1. Reads all requirement IDs and priorities from the tables in `spec/requirements/` (one file per prefix; a row outside its prefix's file is an error).
 2. Reads the "not yet implemented" list in section 5 of this document.
 3. Reads the JSON results of Vitest and Playwright.
 4. Prints requirement → tests → result. It also lists requirements without tests and tests that reference unknown IDs.
@@ -97,7 +97,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
 | **Total** | | **44** |
 
-The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
+The epic each requirement belongs to is in the `Requirements:` lines of the epic files (backlog/epics/); the requirement report groups them by epic.
 
 **Partially implemented** (decided 2026-11-10). These requirements count as implemented from stage 2 on, because their mechanism exists and is tested, but parts of them belong to features of later stages. Each part is a "Follow-up from stage 2" line of the story that builds the feature in its epic file (`backlog/epics/`), and that step adds tests tagged with the ID:
 

@@ -17,6 +17,7 @@ import {
   achievementUnlocks,
   achievements,
   dialogues,
+  discoveryIcons,
   memberships,
   questProgress,
   questStageDialogues,
@@ -29,6 +30,7 @@ import {
 } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
+import { discoveryIconAddresses } from "./discovery-icons.ts";
 import type { WorldService } from "./service.ts";
 
 type Reader = Pick<Database["db"], "select">;
@@ -57,6 +59,7 @@ interface StoredQuest {
   start: { map: string; object: string } | null;
   stages: {
     name: string | null;
+    hint: string | null;
     tasks: { kind: "collect" | "talk"; map: string; object: string }[];
   }[];
   dialogues: { stage: number; map: string; object: string; dialogue: string | null }[];
@@ -112,6 +115,7 @@ function storedQuests(db: Reader, eventId: string): StoredQuest[] {
         .filter((stage) => stage.questId === quest.id)
         .map((stage) => ({
           name: stage.name,
+          hint: stage.hint,
           tasks: tasks
             .filter((task) => task.questId === quest.id && task.stage === stage.position)
             .map((task) => ({ kind: task.kind, map: task.mapId, object: task.objectName })),
@@ -221,6 +225,7 @@ export class QuestService {
       .all()) {
       completed.set(row.quest, (completed.get(row.quest) ?? 0) + 1);
     }
+    const icons = discoveryIconAddresses(this.#database.db, this.#event.eventId, "quest");
     const quests = storedQuests(this.#database.db, this.#event.eventId).map((quest): QuestAdmin => {
       const start =
         quest.start === null
@@ -231,6 +236,7 @@ export class QuestService {
             };
       const stages = quest.stages.map((stage) => ({
         name: stage.name,
+        hint: stage.hint,
         tasks: stage.tasks.map((task) => ({
           ...task,
           missing: !existing[task.kind].has(key(task.map, task.object)),
@@ -245,6 +251,7 @@ export class QuestService {
         missing:
           start?.missing === true ||
           stages.some((stage) => stage.tasks.some((task) => task.missing)),
+        icon: icons.get(quest.id) ?? null,
         completed: completed.get(quest.id) ?? 0,
       };
     });
@@ -363,7 +370,13 @@ export class QuestService {
     for (const [index, stage] of input.stages.entries()) {
       const position = index + 1;
       tx.insert(questStages)
-        .values({ eventId, questId: id, position, name: stage.name === "" ? null : stage.name })
+        .values({
+          eventId,
+          questId: id,
+          position,
+          name: stage.name === "" ? null : stage.name,
+          hint: stage.hint === "" ? null : stage.hint,
+        })
         .run();
       for (const [order, task] of stage.tasks.entries()) {
         tx.insert(questTasks)
@@ -455,6 +468,16 @@ export class QuestService {
       this.#require(id, tx);
       tx.delete(quests)
         .where(and(eq(quests.eventId, eventId), eq(quests.id, id)))
+        .run();
+      // The quest's icon goes with it (QST-09).
+      tx.delete(discoveryIcons)
+        .where(
+          and(
+            eq(discoveryIcons.eventId, eventId),
+            eq(discoveryIcons.kind, "quest"),
+            eq(discoveryIcons.targetId, id),
+          ),
+        )
         .run();
       this.#event.audit(actor, "quest.delete", { quest: id }, tx);
     });

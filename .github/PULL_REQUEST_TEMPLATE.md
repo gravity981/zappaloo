@@ -4,7 +4,7 @@
 
 ## Requirements
 
-<!-- Requirement IDs added, changed or verified (spec/sw-architecture.md), e.g. OPS-19. -->
+<!-- Requirement IDs added, changed or verified (spec/requirements/), e.g. OPS-19. -->
 
 ## Checklist
 

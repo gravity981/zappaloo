@@ -13,6 +13,7 @@ import {
   minigameLeaderboardResponseSchema,
   minigamePlayListSchema,
   minigameRankingsSchema,
+  worldLeaderboardSchema,
   minigameProgressRequestSchema,
   minigameProgressSavedSchema,
   minigameResultRequestSchema,
@@ -28,6 +29,7 @@ import type { MinigameAttempts } from "../minigame/attempts.ts";
 import { MinigameNotFound, MinigameRefused } from "../minigame/service.ts";
 import type { MinigameService } from "../minigame/service.ts";
 import type { EventService } from "../event/service.ts";
+import type { WorldLeaderboardService } from "../world/leaderboard.ts";
 import type { WorldService } from "../world/service.ts";
 import { requireRole, requireUser, signedIn } from "./auth.ts";
 import { requireFeature } from "./event.ts";
@@ -43,11 +45,12 @@ interface MinigameOptions {
   attempts: MinigameAttempts;
   event: EventService;
   world: WorldService;
+  worldLeaderboard: WorldLeaderboardService;
 }
 
 const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
   app,
-  { minigames, attempts, event, world },
+  { minigames, attempts, event, world, worldLeaderboard },
 ) => {
   const admin = { preHandler: requireRole("admin") };
   const actor = (request: Parameters<typeof signedIn>[0]) =>
@@ -75,7 +78,7 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
     () => ({ games: minigames.playable() }),
   );
 
-  // The page "Spiele & Ranglisten" (4.6, MG-09, MG-13, WEB-05): the active games with their leaderboards and the
+  // The page "Minispiele" (4.6, MG-09, MG-13, WEB-05): the active games with their leaderboards and the
   // guest's own results, with the checks of the play (ACS-07).
   app.get(
     "/api/minigames/rankings",
@@ -91,6 +94,16 @@ const minigamePlugin: FastifyPluginAsyncZod<MinigameOptions> = (
           .map((game) => ({ ...game, ...attempts.ranking(user, game.id) })),
       };
     },
+  );
+
+  // The leaderboard of the game world, the first entry of the page (GAME-61): the same guard as the rankings.
+  app.get(
+    "/api/world/leaderboard",
+    {
+      preHandler: [requireUser, worldGuestAccess(world), requireFeature(event, "minigames")],
+      schema: { querystring: noQuery, response: { 200: worldLeaderboardSchema } },
+    },
+    (request) => worldLeaderboard.leaderboard(signedIn(request).user.id),
   );
 
   // The attempts API behind the SDK host (MG-03, MG-06 – MG-08). Every call checks the same: signed in, guest access

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { worldCollectiblesAdminSchema } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import DiscoveryIconField from "./DiscoveryIconField.tsx";
 import { HoldButton } from "./ui.tsx";
 
 const COLLECTIBLES_PATH = "/api/admin/world/collectibles";
@@ -55,6 +56,27 @@ export default function AdminWorldCollectibles() {
 
   return (
     <>
+      <section className="card" aria-labelledby="collectible-icons-title">
+        <span id="collectible-icons-title" className="eyebrow">
+          {t("admin.world.collectibles.iconsTitle")}
+        </span>
+        <span className="hint">{t("admin.world.collectibles.iconsHint")}</span>
+        <div className="stack">
+          {data.sets.map((set) => (
+            <div key={set.id}>
+              <DiscoveryIconField
+                icon={set.logIcon}
+                path={`/api/admin/world/collectible-sets/${encodeURIComponent(set.id)}/icon`}
+                parser={worldCollectiblesAdminSchema}
+                onChanged={replace}
+                inputLabel={t("admin.world.collectibles.iconInput", { set: set.label })}
+              >
+                <b>{set.label}</b>
+              </DiscoveryIconField>
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="card tight" aria-labelledby="collectibles-title">
         <div className="row tight-head">
           <b id="collectibles-title" className="grow">
