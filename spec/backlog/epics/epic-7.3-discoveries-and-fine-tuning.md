@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Opening | 7.2 | `feature/epic-7.3-discoveries-and-fine-tuning` |
+| done | Opening | 7.2 | `feature/epic-7.3-discoveries-and-fine-tuning` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -150,4 +150,55 @@ The epic was reviewed after its last story with the project's review skill: two 
 
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-13)
+
+**Summary:**
+- **Guests** open the discovery log "Entdeckungen" in the game: the quests they started and the collectible sets they found something of, with a hint per stage, a progress bar and an optional icon, the completed ones at the bottom, and a line for the discoveries still hidden. A golden diamond on the button and on the rows marks what changed since they last looked. Every find shows a toast below the item ("x von y gefunden").
+- **On the website** the page "Spiele & Ranglisten" is now "Minispiele" and has a leaderboard of the game world, "Erlebniswelt": each completed quest and complete set counts one.
+- **Admins** give each quest stage a hint and each quest and collectible set an icon.
+
+**Stories:**
+- 7.3a – UX mocks: done, changed. The red «!» of the first plan became the golden diamond the same day (decision 4).
+- 7.3b – A hint per quest stage: done.
+- 7.3c – The discovery log: done.
+- 7.3d – The button in the game bar and the golden diamonds: done, changed. The diamond marks every change since the guest last looked, not only the first entry (decisions 3, 4, changed by the project owner during the epic); the Info button moved to the left of the button.
+- 7.3e – The pickup toast: done, changed. It appears below the item at the pickup and fades slower (decision changed by the project owner during the epic).
+- 7.3f – The page "Minispiele" with the leaderboard of the game world: done.
+- 7.3g – Icons for quests and sets: done.
+- 7.3h – Requirements in files of their own: done, added during the epic at the project owner's request (`spec/requirements/<prefix>.md`).
+- Review fixes: done, added after the review (two read-only reviews and a cross-cutting pass; no critical or high finding; all 30 findings fixed or accepted, see "Review").
+- The fine tuning moved to epic 7.4 (stories to be defined).
+
+**Requirements:** 7 of 7 planned for this epic are implemented, all with passing tests (requirement report): QST-08, GAME-58, GAME-59, GAME-60, GAME-61, QST-09, MAP-39. Overall: 332 of 376 active requirements implemented, 44 not yet implemented.
+
+**Tests:**
+- **Full runs** (2026-12-13, on the final code with the review fixes, one test process at a time):
+  - `npm run lint`, `npm run format:check`, `npm run typecheck` and `npm run build`: passed.
+  - `npm run migration-check`: passed (an empty database with 61 migrations; a v4.3.0 database with the 3 new migrations `0058`–`0060` of this epic).
+  - Vitest: 2614 of 2614 passed, in 249 files (unit, component and integration).
+  - Playwright, the local set (`npm run test:e2e`): 113 passed, 0 failed, 33 skipped. The skips are the `@flaky` tests, which run apart, and `test.skip` per browser project.
+  - Playwright, the flaky set (`npm run test:e2e:flaky`): 37 of 37 passed.
+- **Layer 2:** `npm run precommit -- --worktree` passed on the review fixes (1905 related tests).
+- **Not run here:**
+  - `npm run test:deploy` (CI only). The local requirement report therefore shows 11 errors from the old `reports/vitest-deploy.json`, none of them from this epic.
+  - WebKit and the mobile projects of the game tests; CI runs them nightly.
+
+**Spec changes and deviations:**
+- **Requirements in files of their own** (7.3h): `spec/requirements/<prefix>.md` with an index; the requirement report and its consistency test read them there. `sw-architecture.md` keeps the architecture and the decisions.
+- **Changed requirements:** GAME-14 (the button "Entdeckungen", Info to its left), GAME-47 (the toast at the pickup), GAME-57 (Info replaces an open log), QST-05 (the log in "What the guest sees"), MG-10 and MG-13 (the page "Minispiele").
+- **Written into sw-architecture.md:** the discoveries and their read time (3.10), the leaderboard of the game world (4.6), the icons of quests and sets.
+- **Mocks:** the game bar with "Entdeckungen" and the diamond, the discovery log with the hidden line, the pickup toast, the stage hint and the icon card in the quest and collectible editors, the page "Minispiele"; the disabled upload of an unsaved quest is recorded in the mock README.
+- **Outside the stories:** the guest's own result on "Minispiele" uses the countdown's number font (the project owner's request).
+
+**Remaining requirements by epic:** 1 → 1, 8 → 2, 9 → 30, 10 → 7, 11 → 1, 12 → 3 (requirement report).
+
+**Waiting on the project owner:**
+- **Pull request:** merging it.
+- **No release falls due:** the next release point, the Opening, comes after epic 8.
+- **No epic becomes ready:** epic 7.4 depends on 7.3 but has no stories yet; it can become `ready` once the project owner defines and refines them.
+- **Release notes:** commit `258aced` also carries the number font on "Minispiele", and `0608a1c` (`docs:`) also moved the pickup toast below the item; both are unreleased, so nothing is missing from the notes. The review fixes are `chore:` (unreleased code).
+- **The world project:** icons of quests and sets are uploaded in the admin pages, not shipped in the world package; nothing to change there.
+
+**Risks and notes:**
+- **WSL stability:** the devcontainer crashed once while several agents ran tests in parallel; tests now run one process at a time.
+- **Bundle size:** `GameCanvas` is 1.5 MB (405 kB gzip), as before this epic; the load test of epic 8 will tell whether it needs splitting.
