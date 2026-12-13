@@ -1936,7 +1936,7 @@ test("[ACH-04][GAME-47] the card of an unlocked achievement still comes when the
   await expect(card).toContainText("Erfolg freigeschaltet");
 });
 
-test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
+test("[ACH-04][ACH-01][GAME-47][GAME-60] the find of a set's last item shows the pickup toast, then the card after the pickup animation while the player waits, and the card leads to the profile's achievements", async ({
   page,
   context,
 }, testInfo) => {
@@ -1968,7 +1968,13 @@ test("[ACH-04][ACH-01][GAME-47] the find of a set's last item shows the card aft
     );
   }).toPass({ timeout: 40_000 });
   const pickedAt = Date.now();
+  // The toast of the pickup (GAME-60) stands below the item during the animation and is gone with the card.
+  const toast = page.getByRole("status").filter({ hasText: "Sammelobjekt gefunden" });
+  await expect(toast).toBeVisible({ timeout: 5_000 });
+  await expect(toast).toContainText("Ringe");
+  await expect(toast).toContainText("2 von 2 gefunden");
   await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(toast).toBeHidden();
   // The flight (0.6 s), the second at the middle and the burst (1 s) come first (decided 2026-12-01).
   expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(2_000);
   await expect(card).toContainText("Erfolg freigeschaltet");
@@ -2735,4 +2741,29 @@ test("[MG-01][MG-24][MG-03][GAME-16][GAME-40][ACH-07] an object with a minigame 
     }
     await page.request.delete("/api/admin/minigames/test-game", { headers });
   }
+});
+
+test("[GAME-59] the discovery log opens over the paused game, lists the set after a find and closes with Escape", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const found = await page.request.post("/api/world/collectibles/garten/ring-1", {
+    headers: await csrfHeaders(page),
+  });
+  expect(found.ok()).toBe(true);
+  await enterGame(page);
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
+
+  await page.evaluate(() => window.__zappaloo?.openDiscoveries?.());
+  const log = page.getByRole("dialog", { name: "Entdeckungen" });
+  await expect(log).toBeVisible();
+  // The set the guest found an item of is listed with its finds out of all its items.
+  const row = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(/\d von 2 gefunden/);
+
+  await page.keyboard.press("Escape");
+  await expect(log).toBeHidden();
 });

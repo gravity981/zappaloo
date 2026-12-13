@@ -100,7 +100,7 @@ const later = (a: Date | undefined, b: Date | undefined): Date | undefined =>
  * the last one. A talk at the very moment of `since` does not count: it is the talk that made the stage current, and
  * one talk never does the tasks of two stages (decision 16).
  */
-function talkSince(talk: TalkTimes | undefined, since: Date | undefined): Date | undefined {
+export function talkSince(talk: TalkTimes | undefined, since: Date | undefined): Date | undefined {
   if (talk === undefined) return undefined;
   if (since === undefined || talk.first > since) return talk.first;
   return talk.last > since ? talk.last : undefined;

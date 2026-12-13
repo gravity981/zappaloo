@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   achievementsResponseSchema,
   collectResponseSchema,
+  discoveriesSchema,
   publicWorldSchema,
   talkResponseSchema,
   WORLD_ATLAS_INDEX,
@@ -240,6 +241,16 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
       schema: { querystring: noQuery, response: { 200: publicWorldSchema.nullable() } },
     },
     (request) => world.publicWorld(signedIn(request).user.id),
+  );
+
+  // The guest's discovery log: quests and sets with progress (GAME-59).
+  app.get(
+    "/api/world/discoveries",
+    {
+      preHandler: worldGuestAccess(world),
+      schema: { querystring: noQuery, response: { 200: discoveriesSchema } },
+    },
+    (request) => world.discoveries(signedIn(request).user.id),
   );
 
   // The guests' finds per set, and the reset of a guest's finds of one set (MAP-26, audited).

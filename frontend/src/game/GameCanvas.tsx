@@ -30,6 +30,9 @@ import { useSession } from "../app/session.ts";
 import AchievementCard from "./AchievementCard.tsx";
 import { guestPhotoUrl } from "./guest-photo.ts";
 import { AchievementCards } from "./achievement-cards.ts";
+import PickupToast from "./PickupToast.tsx";
+import { PickupToasts, type PickupToastState } from "./pickup-toast.ts";
+import { prefersReducedMotion } from "./reduced-motion.ts";
 import { CollectQueue, guestsKey, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
@@ -97,6 +100,7 @@ export default function GameCanvas({
   onGuestTalk,
   holdPlayer: held = false,
   unlockedBefore,
+  onProgress,
 }: {
   paused: boolean;
   /** The guest's choice of sound and whether a page over the game hushes it (GAME-48). */
@@ -121,6 +125,8 @@ export default function GameCanvas({
   onOpenAchievements?: () => void;
   /** The achievements the minigame before this entry unlocked: their cards show in the world (ACH-07). */
   unlockedBefore?: readonly UnlockedAchievement[];
+  /** A find or a talk was answered: the discovery log may have changed (GAME-59). */
+  onProgress?: () => void;
 }) {
   const { t } = useTranslation();
   const { csrfToken, user } = useSession();
@@ -131,12 +137,14 @@ export default function GameCanvas({
   const readState = useRef<(() => GameState) | null>(null);
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
   const [cards, setCards] = useState<UnlockedAchievement[]>([]);
+  const [toast, setToast] = useState<PickupToastState | null>(null);
   /** The cards of the minigame before this entry wait until the world is entered, after its flash (ACH-07). */
   const cardsBeforeEntry = useRef<readonly UnlockedAchievement[]>(unlockedBefore ?? []);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
   const activate = useRef(onActivate);
   const entered = useRef(onEntered);
   const guestTalk = useRef(onGuestTalk);
+  const progress = useRef(onProgress);
   const translate = useRef(t);
   const csrf = useRef(csrfToken);
   const userId = useRef(user?.id);
@@ -145,6 +153,7 @@ export default function GameCanvas({
     activate.current = onActivate;
     entered.current = onEntered;
     guestTalk.current = onGuestTalk;
+    progress.current = onProgress;
     translate.current = t;
     csrf.current = csrfToken;
   });
@@ -195,6 +204,8 @@ export default function GameCanvas({
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
     // A find that unlocks an achievement shows its card after the pickup animation (ACH-04).
+    // The toast of a pickup (GAME-60) follows the animation and shows what the server answers.
+    const toasts = new PickupToasts(setToast, prefersReducedMotion);
     const unlocks = new AchievementCards((achievements) => {
       setCards((waiting) => [...waiting, ...achievements]);
     });
@@ -211,8 +222,10 @@ export default function GameCanvas({
         const parsed = collectResponseSchema.safeParse(result.body);
         if (result.ok && parsed.success) {
           unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
+          toasts.answered(`${find.mapId}/${find.object}`, parsed.data.set);
           // A find can complete a stage: items appear and NPCs say something else without a reload (QST-04, QST-06).
           if (game.current) applyQuestChanges(game.current, parsed.data);
+          progress.current?.();
         }
         return result;
       },
@@ -240,6 +253,7 @@ export default function GameCanvas({
             setCards((waiting) => [...waiting, ...parsed.data.unlocked]);
           }
           if (game.current) applyQuestChanges(game.current, parsed.data);
+          progress.current?.();
         }
         return result;
       },
@@ -299,9 +313,14 @@ export default function GameCanvas({
           entered.current?.();
         },
         onCollect: (collection) => {
+          toasts.started(`${collection.mapId}/${collection.object}`);
           finds.add({ mapId: collection.mapId, object: collection.object });
         },
+        onCollectBurst: (collection) => {
+          toasts.burst(`${collection.mapId}/${collection.object}`);
+        },
         onCollectEnd: (collection) => {
+          toasts.ended(`${collection.mapId}/${collection.object}`);
           unlocks.animationEnded(`${collection.mapId}/${collection.object}`);
         },
         onGuestTalk: (guest) => {
@@ -369,6 +388,7 @@ export default function GameCanvas({
     exposeGame(instance);
     return () => {
       finds.stop();
+      toasts.stop();
       talks.stop();
       meetings.stop();
       exposeGame(null);
@@ -419,6 +439,7 @@ export default function GameCanvas({
   return (
     <>
       <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
+      {toast !== null && <PickupToast toast={toast} />}
       {/* A card waits while a page or a guest dialogue is open (ACH-04, ACH-08). */}
       {card !== undefined && !paused && talkingGuest === undefined && (
         <AchievementCard

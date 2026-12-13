@@ -1,4 +1,4 @@
-// "Spiele & Ranglisten" (sw-architecture.md 4.6; WEB-05, MG-09, MG-10, MG-13; UX mock `highscores`) and its entry in
+// "Minispiele" (sw-architecture.md 4.6; WEB-05, MG-09, MG-10, MG-13; UX mock `highscores`) and its entry in
 // "Mehr", with a fake backend; the score formats as unit tests.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -138,11 +138,11 @@ describe("the score on the page (4.1 Scoring)", () => {
   });
 });
 
-describe("the page Spiele & Ranglisten", () => {
+describe("the page Minispiele", () => {
   it("[WEB-05][MG-09][MG-10] the leaderboard of the first variant: the top 10, the guest's own row below a gap, and their best, rank and attempts in it", async () => {
     rankingsBackend([puzzle]);
     renderAt("/games");
-    expect(await screen.findByRole("heading", { name: "Spiele & Ranglisten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Minispiele" })).toBeVisible();
     expect(await screen.findByText("Hochzeitspuzzle")).toBeVisible();
     // One game: no chips to choose it.
     expect(screen.queryByRole("group", { name: "Spiel" })).toBeNull();
@@ -269,10 +269,10 @@ describe("the page Spiele & Ranglisten", () => {
 });
 
 describe("the entry in Mehr (WEB-05)", () => {
-  it("[WEB-05] Mehr lists Spiele & Ranglisten while the minigames are on and the world is open", async () => {
+  it("[WEB-05] Mehr lists Minispiele while the minigames are on and the world is open", async () => {
     rankingsBackend([puzzle]);
     renderAt("/mehr");
-    expect(await screen.findByRole("link", { name: "Spiele & Ranglisten" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Minispiele" })).toHaveAttribute(
       "href",
       "/games",
     );
@@ -283,7 +283,7 @@ describe("the entry in Mehr (WEB-05)", () => {
     renderAt("/mehr");
     expect(await screen.findByRole("link", { name: "Mein Profil" })).toBeVisible();
     await waitFor(() => {
-      expect(screen.queryByRole("link", { name: "Spiele & Ranglisten" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Minispiele" })).toBeNull();
     });
   });
 
@@ -298,7 +298,7 @@ describe("the entry in Mehr (WEB-05)", () => {
     });
     renderAt("/mehr");
     expect(await screen.findByRole("link", { name: "Mein Profil" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Spiele & Ranglisten" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Minispiele" })).toBeNull();
   });
 });
 
@@ -336,5 +336,75 @@ describe("reading the page again after a game (MG-13)", () => {
       "true",
     );
     expect(screen.getByTestId("games-leaderboard")).toBeVisible();
+  });
+});
+
+describe("the entry Erlebniswelt (GAME-61)", () => {
+  const board = (available: boolean, me: { rank: number; score: number } | null, entries = 2) => ({
+    status: 200,
+    body: {
+      available,
+      leaderboard: {
+        entries: Array.from({ length: entries }, (_, index) => ({
+          rank: index + 1,
+          name: index === 1 && me?.rank === 2 ? "Anna" : `Gast ${String(index + 1)}`,
+          score: 5 - index,
+          me: index === 1 && me?.rank === 2,
+        })),
+        me,
+      },
+    },
+  });
+
+  it("[GAME-61] comes first, above the games, with the text, the leaderboard with the guest's own row and the line with their score", async () => {
+    rankingsBackend([puzzle], {
+      "GET /api/world/leaderboard": () => board(true, { rank: 2, score: 4 }),
+    });
+    renderAt("/games");
+    expect(await screen.findByRole("heading", { name: "Minispiele" })).toBeVisible();
+    const entry = await screen.findByTestId("games-world");
+    expect(entry).toHaveTextContent("Erlebniswelt");
+    expect(entry).toHaveTextContent(
+      "Entdecke die Welt, sammle Fundstücke und löse Aufgaben. Wer am meisten abgeschlossen hat, steht oben.",
+    );
+    // Above the first game.
+    const game = await screen.findByText("Hochzeitspuzzle");
+    expect(entry.compareDocumentPosition(game) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const table = within(entry).getByTestId("games-world-leaderboard");
+    expect(within(table).getByRole("columnheader", { name: "Entdeckungen" })).toBeVisible();
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(rows[2]).toHaveClass("me");
+    expect(rows[2]).toHaveTextContent("Anna");
+    expect(screen.getByTestId("games-world-own")).toHaveTextContent(
+      "Deine abgeschlossenen Entdeckungen: 4",
+    );
+    expect(screen.getByRole("link", { name: "In die Erlebniswelt" })).toHaveAttribute(
+      "href",
+      "/game",
+    );
+  });
+
+  it("[GAME-61] a guest without a score sees 0 and is not in the table; an empty board says so", async () => {
+    rankingsBackend([puzzle], {
+      "GET /api/world/leaderboard": () => board(true, null, 0),
+    });
+    renderAt("/games");
+    const own = await screen.findByTestId("games-world-own");
+    expect(own).toHaveTextContent("Deine abgeschlossenen Entdeckungen: 0");
+    expect(screen.queryByTestId("games-world-leaderboard")).toBeNull();
+    expect(screen.getByTestId("games-world")).toHaveTextContent(
+      "Noch niemand hat eine Entdeckung abgeschlossen.",
+    );
+  });
+
+  it("[GAME-61] is not shown when the world has no quests and no sets, or when it cannot be read; the games stay", async () => {
+    rankingsBackend([puzzle], {
+      "GET /api/world/leaderboard": () => board(false, null, 0),
+    });
+    renderAt("/games");
+    expect(await screen.findByText("Hochzeitspuzzle")).toBeVisible();
+    expect(screen.queryByTestId("games-world")).toBeNull();
+    expect(screen.queryByText("Dein Stand")).toBeNull();
   });
 });

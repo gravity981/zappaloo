@@ -61,6 +61,7 @@
         "frontend/src/admin/AdminWorldQuests",
         "frontend/src/admin/AdminAchievementsPage",
         "backend/src/api/quests",
+        "backend/src/world/leaderboard",
         "backend/src/api/minigame",
         "backend/src/minigame/",
         "frontend/src/admin/AdminMinigamesPage",

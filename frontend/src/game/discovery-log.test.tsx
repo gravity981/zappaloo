@@ -1,0 +1,127 @@
+// The discovery log of the game (GAME-59, story 7.3c): the panel over the paused game.
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { Discoveries, Discovery } from "@zappaloo/shared";
+import { initI18n } from "../i18n/i18n.ts";
+import DiscoveryLog from "./DiscoveryLog.tsx";
+
+beforeAll(async () => {
+  await initI18n();
+});
+
+const AT = "2026-12-13T10:00:00.000Z";
+const quest = (changes: Partial<Extract<Discovery, { kind: "quest" }>> = {}): Discovery => ({
+  kind: "quest",
+  id: "q1",
+  title: "Die verlorenen Ringe",
+  hint: "Sprich mit dem Küster",
+  stagesDone: 1,
+  stages: 3,
+  complete: false,
+  icon: null,
+  changedAt: AT,
+  ...changes,
+});
+const set = (changes: Partial<Extract<Discovery, { kind: "set" }>> = {}): Discovery => ({
+  kind: "set",
+  id: "ringe",
+  label: "Ringe",
+  found: 1,
+  total: 2,
+  complete: false,
+  icon: null,
+  changedAt: AT,
+  ...changes,
+});
+const log = (entries: Discovery[], hidden = 0): Discoveries => ({ entries, hidden });
+const show = (discoveries: Discoveries | undefined, onClose = vi.fn()) => {
+  render(<DiscoveryLog discoveries={discoveries} onClose={onClose} />);
+  return onClose;
+};
+
+const row = (index: number): HTMLElement => {
+  const found = screen.getAllByTestId("discovery-row")[index];
+  if (found === undefined) throw new Error("no such row");
+  return found;
+};
+
+describe("the discovery log panel", () => {
+  it("[GAME-59] says that nothing has been discovered yet, and how many are hidden", () => {
+    show(log([], 7));
+    const panel = screen.getByRole("dialog", { name: "Entdeckungen" });
+    expect(panel).toHaveTextContent("Noch nichts entdeckt – sieh dich in der Welt um!");
+    expect(panel).toHaveTextContent("Es gibt noch 7 versteckte Entdeckungen");
+    expect(screen.queryByTestId("discovery-row")).toBeNull();
+  });
+
+  it("[GAME-59] lists a quest with its hint and stages, and a set with its finds, in the given order", () => {
+    show(log([quest(), set()], 2));
+    const [first, second] = screen.getAllByTestId("discovery-row");
+    expect(first).toHaveAttribute("data-kind", "quest");
+    expect(first).toHaveTextContent("Die verlorenen Ringe");
+    expect(first).toHaveTextContent("Sprich mit dem Küster");
+    expect(first).toHaveTextContent("1 von 3 Stufen geschafft");
+    expect(within(row(0)).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    expect(second).toHaveTextContent("Ringe");
+    expect(second).toHaveTextContent("1 von 2 gefunden");
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("[GAME-59] shows no hint line without a hint, and an icon only when there is one", () => {
+    show(log([quest({ hint: null }), set({ icon: "/api/x/icon" })]));
+    const [first, second] = screen.getAllByTestId("discovery-row");
+    expect(first?.querySelector(".hint")).toBeNull();
+    expect(first?.querySelector("img")).toBeNull();
+    expect(second?.querySelector("img")).toHaveAttribute("src", "/api/x/icon");
+  });
+
+  it("[GAME-59] a completed quest shows a check mark and «Abgeschlossen» instead of the hint; a complete set a check mark", () => {
+    show(
+      log([
+        quest({ complete: true, stagesDone: 3, hint: null }),
+        set({ complete: true, found: 2 }),
+      ]),
+    );
+    const [first, second] = screen.getAllByTestId("discovery-row");
+    expect(first).toHaveClass("done");
+    expect(first).toHaveTextContent("Abgeschlossen");
+    expect(within(row(0)).getByRole("img", { name: "Abgeschlossen" })).toBeVisible();
+    expect(second).toHaveClass("done");
+    expect(second).toHaveTextContent("2 von 2 gefunden");
+    expect(within(row(1)).getByRole("img")).toBeVisible();
+  });
+
+  it("[GAME-59] the hidden line is singular for one, plural for more, and gone at zero", () => {
+    const { unmount } = render(<DiscoveryLog discoveries={log([set()], 1)} onClose={vi.fn()} />);
+    expect(screen.getByText("Es gibt noch 1 versteckte Entdeckung")).toBeVisible();
+    unmount();
+    const second = render(<DiscoveryLog discoveries={log([set()], 3)} onClose={vi.fn()} />);
+    expect(screen.getByText("Es gibt noch 3 versteckte Entdeckungen")).toBeVisible();
+    second.unmount();
+    render(<DiscoveryLog discoveries={log([set()], 0)} onClose={vi.fn()} />);
+    expect(screen.queryByText(/versteckte/)).toBeNull();
+  });
+
+  it("[GAME-59] closes with ×, Escape and a tap beside the panel, not with a tap on it or with Enter and Space", () => {
+    const onClose = show(log([set()]));
+    fireEvent.click(screen.getByTestId("discovery-log"));
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: " " });
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Schliessen" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId("discovery-layer"));
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("[GAME-59] says it is loading before the first answer, and that it failed when it did", () => {
+    const { unmount } = render(<DiscoveryLog discoveries={undefined} onClose={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Die Entdeckungen werden geladen");
+    unmount();
+    render(<DiscoveryLog discoveries={undefined} failed onClose={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("konnten nicht geladen werden");
+  });
+});

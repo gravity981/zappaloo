@@ -1443,6 +1443,26 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
     expect(await collected(ctx, other)).toEqual([]);
   });
 
+  it("[GAME-60] the answer of a find names the set with the guest's finds after it and all items of the set", async () => {
+    context = await createTestApp();
+    const ctx = context;
+    ctx.event.setSetting("platformOpen", true, "cli");
+    const admin = await signIn(ctx, "boss", ["admin"]);
+    await upload(ctx, admin, buildTestWorld());
+    await open(ctx, admin);
+    const guest = await signIn(ctx, "gast", ["vip"]);
+    const other = await signIn(ctx, "andere", ["vip"]);
+    const set = async (headers: Headers, object: string) =>
+      bodyOf<{ set: unknown }>(await find(ctx, headers, "garten", object)).set;
+    expect(await set(guest, "ring-1")).toEqual({ id: "ringe", label: "Ringe", found: 1, total: 2 });
+    // Repeating the find counts nothing twice; the other guest counts for themselves.
+    expect(await set(guest, "ring-1")).toMatchObject({ found: 1, total: 2 });
+    expect(await set(other, "ring-2")).toMatchObject({ found: 1, total: 2 });
+    expect(await set(guest, "ring-2")).toMatchObject({ found: 2, total: 2 });
+    // A refused find answers as before.
+    expect((await find(ctx, guest, "garten", "gibt-es-nicht")).statusCode).toBe(404);
+  });
+
   it("[GAME-47] only a collectible of the active world can be found", async () => {
     context = await createTestApp();
     const ctx = context;
@@ -1670,6 +1690,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
       unlocked: [],
       shown: [],
       npcs: [],
+      set: { id: "ringe", label: "Ringe", found: 1, total: 2 },
     });
     const last = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
     expect(last.unlocked).toHaveLength(1);
@@ -1689,6 +1710,7 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
       unlocked: [],
       shown: [],
       npcs: [],
+      set: { id: "ringe", label: "Ringe", found: 2, total: 2 },
     });
     const [achievement] = await achievements(ctx, guest);
     expect(achievement).toMatchObject({ id: "collectibles:ringe", text: null, hint: null });

@@ -1,0 +1,175 @@
+// The discovery log "Entdeckungen" of the game (GAME-59; UX mock `game`, states log-empty, log, log-all): a panel in the
+// box of the NPC dialogues over the paused game, below the bar, with a close ×. It lists the quests and collectible sets
+// the guest has made progress in and says how many are still hidden. It closes with ×, Escape or a tap beside the
+// panel, not with Enter or Space: the list scrolls.
+import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { Discoveries, Discovery } from "@zappaloo/shared";
+
+const ICONS = {
+  x: <path d="M6 6l12 12M18 6L6 18" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  scrollText: (
+    <>
+      <path d="M15 12h-5" />
+      <path d="M15 8h-5" />
+      <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+      <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
+    </>
+  ),
+};
+
+function Icon({ glyph }: { glyph: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {glyph}
+    </svg>
+  );
+}
+
+/**
+ * One entry. `isNew` is for story 7.3d, which marks what changed since the log was last closed with a diamond before the
+ * title; it is only passed on as `data-new` here.
+ */
+export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew?: boolean }) {
+  const { t } = useTranslation();
+  const done = entry.kind === "quest" ? entry.stagesDone : entry.found;
+  const all = entry.kind === "quest" ? entry.stages : entry.total;
+  const caption =
+    entry.kind === "quest"
+      ? t("game.discoveries.stages", { done, total: all })
+      : t("game.discoveries.found", { found: done, total: all });
+  const line =
+    entry.kind === "quest" ? (entry.complete ? t("game.discoveries.complete") : entry.hint) : null;
+  const title = entry.kind === "quest" ? entry.title : entry.label;
+  return (
+    <li
+      className={entry.complete ? "discovery-row done" : "discovery-row"}
+      data-testid="discovery-row"
+      data-kind={entry.kind}
+      data-new={isNew}
+    >
+      {entry.icon !== null && <img className="discovery-icon" src={entry.icon} alt="" />}
+      <div className="discovery-text">
+        <b>{title}</b>
+        {line !== null && line !== "" && <span className="hint">{line}</span>}
+        <div
+          className="discovery-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={all}
+          aria-valuenow={done}
+          aria-label={caption}
+        >
+          <i style={{ width: `${String(all === 0 ? 0 : Math.round((done / all) * 100))}%` }} />
+        </div>
+        <span className="discovery-caption">{caption}</span>
+      </div>
+      {entry.complete && (
+        <span className="discovery-ok" role="img" aria-label={t("game.discoveries.complete")}>
+          <Icon glyph={ICONS.check} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The panel. `onClose` is called on every way of closing it, which is where story 7.3d stores that the guest has seen
+ * the log.
+ */
+export default function DiscoveryLog({
+  discoveries,
+  failed = false,
+  onClose,
+}: {
+  /** The latest answer of the server; undefined while it has not arrived. */
+  discoveries: Discoveries | undefined;
+  failed?: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+
+  // The panel takes the focus and gives it back; Escape closes, Enter and Space do nothing here.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    box.current?.focus();
+    return () => {
+      previous?.focus();
+    };
+  }, []);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+    };
+  });
+
+  const hidden = discoveries?.hidden ?? 0;
+  return (
+    <div
+      className="dialogue-layer discovery-layer game-tap-layer"
+      data-testid="discovery-layer"
+      onClick={(event) => {
+        // A tap beside the panel closes it; a tap on the panel does not.
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="dialogue-box discovery-log"
+        role="dialog"
+        aria-label={t("game.discoveries.title")}
+        ref={box}
+        tabIndex={-1}
+        data-testid="discovery-log"
+      >
+        <div className="discovery-head">
+          <b>{t("game.discoveries.title")}</b>
+          <button
+            type="button"
+            className="discovery-close"
+            aria-label={t("game.discoveries.close")}
+            onClick={onClose}
+          >
+            <Icon glyph={ICONS.x} />
+          </button>
+        </div>
+        {discoveries === undefined ? (
+          <p className="hint" role={failed ? "alert" : "status"}>
+            {failed ? t("game.discoveries.loadFailed") : t("game.discoveries.loading")}
+          </p>
+        ) : discoveries.entries.length === 0 ? (
+          <div className="discovery-empty">
+            <Icon glyph={ICONS.scrollText} />
+            <span>{t("game.discoveries.empty")}</span>
+          </div>
+        ) : (
+          <ul className="discovery-list">
+            {discoveries.entries.map((entry) => (
+              <DiscoveryRow key={`${entry.kind}:${entry.id}`} entry={entry} />
+            ))}
+          </ul>
+        )}
+        {hidden > 0 && (
+          <p className="discovery-more">{t("game.discoveries.hidden", { count: hidden })}</p>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -47,7 +47,7 @@ export interface GameTestHook {
 
 declare global {
   interface Window {
-    __zappaloo?: { game?: GameTestHook };
+    __zappaloo?: { game?: GameTestHook; openDiscoveries?: () => void };
   }
 }
 
@@ -75,6 +75,8 @@ function publish(): void {
   if (import.meta.env.VITE_TEST_HOOKS !== "true") return;
   const instance = game;
   window.__zappaloo = {
+    // Set by discoveries-test-hook.ts (GAME-59); kept when the game is published again.
+    openDiscoveries: window.__zappaloo?.openDiscoveries,
     game: instance
       ? {
           activeScenes: () => instance.scene.getScenes(true).map((scene) => scene.scene.key),

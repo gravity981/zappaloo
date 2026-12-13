@@ -90,7 +90,7 @@ export const routes: RouteObject[] = [
                       { path: "avatar", element: <AvatarPage /> },
                       { path: "programme", element: <ProgrammePage /> },
                       { path: "seating", element: <SeatingPage /> },
-                      // "Spiele & Ranglisten" (WEB-05, MG-09, MG-13; story 7.1b).
+                      // "Minispiele" (WEB-05, MG-09, MG-13; story 7.1b).
                       { path: "games", element: <GamesPage /> },
                     ],
                   },

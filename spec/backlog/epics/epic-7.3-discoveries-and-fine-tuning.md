@@ -1,4 +1,4 @@
-# Epic 7.3 – Discoveries and Fine Tuning
+# Epic 7.3 – Discoveries
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
@@ -8,7 +8,7 @@
 
 ## Refinement
 
-Planned 2026-12-13 at the project owner's request. Guests get a discovery log in the game, "Entdeckungen", that shows the progress of the quests they have started and of the collectible sets they have begun, a toast for every collectible they pick up, and a button in the game bar that draws attention once, when the first entry appears. The website's page "Spiele & Ranglisten" is renamed "Minispiele" and gets a leaderboard of the guests' progress in the game world. Fine-tuning stories follow later; the list grows while the epic is open.
+Planned 2026-12-13 at the project owner's request. Guests get a discovery log in the game, "Entdeckungen", that shows the progress of the quests they have started and of the collectible sets they have begun, a toast for every collectible they pick up, and a button in the game bar that marks what is new with a golden diamond. The website's page "Spiele & Ranglisten" is renamed "Minispiele" and gets a leaderboard of the guests' progress in the game world. The fine tuning first planned here is epic 7.4 (decision 16); the file and the branch keep the name "discoveries-and-fine-tuning" they were created with.
 
 **Starting point** (2026-12-13, read in the code and the spec):
 - **Quests** (3.10, QST-01 – QST-07): a quest has a title, an optional start (a talk to an NPC) and up to 10 stages of up to 20 tasks each (`shared/src/quests.ts`, `QUEST_LIMITS`). The stage's name is optional and only the admin sees it (`quest_stages.name`); a task names a collectible or an NPC by map id and object name, which are internal names of the world package. The stage reached is stored per account (`quest_progress.stage`), and so is the completion. Guests see no quest log and no progress (QST-05, 3.10 "What the guest sees").
@@ -29,7 +29,7 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 1. **Release: the Opening**, before epic 8 in the roadmap. The epic depends on 7.2 (the game bar of GAME-57). Release v4.3.0 (epics 7.1 and 7.2) is added to the roadmap as "Highscores and feedback".
 2. **The discovery log is called "Entdeckungen"** (its title and the accessible name of its button). It can only be opened in the game; the website shows the overall score only (decision 10).
 3. **Its button** is always in the game bar, left of the speaker button (below Webseite), a square box in the look of GAME-14 with the Lucide icon `scroll-text`. Without an entry the log says that nothing has been discovered yet. GAME-14 changes; new requirement GAME-58.
-4. **The «!»: the very first entry only, per account.** When the first entry appears in the guest's log, the button gets the red round «!» of the RSVP reminder and shakes every 15 seconds (not with reduced motion), until the guest opens the log for the first time. That the log was opened is stored per account on the server, so a second device does not show the «!» again. A later entry shows no «!» (GAME-58).
+4. **A golden diamond for what is new, per account.** Changed twice the same day by the project owner (first: a red «!» that shook, for the very first entry only; then: the «!» on every change until the log was opened). Now: the button carries a small golden diamond at its corner and does not shake while the log has a change the guest has not read (a new entry, a find in a set, a quest's stage moving on, a quest or set completed; not a reset or an edit by the admin). In the open log, the same diamond stands before the title of every entry that changed since the log was last closed; closing the log marks them read, and the diamonds stay away until the next change. The time the log was last closed is stored per account on the server, so a change read on one device shows no diamond on another (GAME-58, GAME-59).
 5. **When an entry appears:** a quest with a start once the guest has started it (the start talk is stored); a quest without a start once a task of its first stage is done (a find made before the quest existed counts, QST-02); a set once the guest has found an item of it. New requirement GAME-59.
 6. **A quest entry** shows the quest's title, the hint of its current stage and a progress bar that counts the **stages** done out of all stages (not the tasks). The tasks are not listed. The admin enters **one hint per stage** (not per task) in the quest editor; it is optional, and a stage without one shows none. A completed quest shows "Abgeschlossen". New requirement QST-08; QST-05 changes.
 7. **A set entry** shows the set's icon, its label and a progress bar with "x von y gefunden" (y: all items of the set in the active world package, the hidden ones of a quest included). **Order:** open quests in the admin's order, open sets in the order of `collectibles.json`, then the completed quests and sets with a check mark; completed entries stay in the log (GAME-59).
@@ -41,6 +41,7 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 13. **The game bar's right column** (2026-12-13, the project owner): Webseite on top; below it, in this order, Info (only with a welcome dialogue), Entdeckungen and the speaker button, aligned right. When Webseite is narrower than that row, it is stretched to the row's width (two or three buttons). GAME-14, GAME-57 and GAME-58 change (story 7.3d).
 14. **The pickup toast appears with the pickup, below the item** (2026-12-13, the project owner, after the mock): in the lower part of the view, in the middle, from the moment the item's picture starts to fly to the middle of the screen, so that it stands below the item; when the item bursts, the toast fades out over 1 second, slower than the item, and is gone when the card "Erfolg freigeschaltet" appears (1 s after the burst). With reduced motion it appears at the find and disappears after 2.6 s. Replaces the place and timing decided in the mock (top, after the animation, 3 s). GAME-60 changed.
 15. **The requirements get files of their own** (2026-12-13, the project owner): the requirement tables move out of sw-architecture.md into `spec/requirements/`, one file per prefix with an index; the prose stays in sw-architecture.md, which links to them. Story 7.3h, its own commit before wave 2.
+16. **Fine tuning is an epic of its own** (2026-12-13, the project owner): epic 7.3 brings only the discoveries; the fine-tuning stories go into epic 7.4 ("Fine Tuning"), after 7.3, depending on it, in the Opening. The title of 7.3 becomes "Discoveries"; its file and branch keep their names.
 
 **Decided in the mock (story 7.3a)**, as recommended (2026-12-13):
 - *The log's place and look:* a panel over the paused game in the box of the NPC dialogues, with a close ×, scrolling when long. Recommended: like the dialogue box, so phone and desktop work alike.
@@ -51,7 +52,7 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 
 ## Stories
 
-The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3i onwards when the project owner defines them.
+The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are in epic 7.4 (decision 16).
 
 ### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint — Done (2026-12-13)
 
@@ -70,33 +71,42 @@ Mock screens: Erlebniswelt › Quests.
 - A column for the hint in `quest_stages` (migration), the field in the stage card of the quest editor, the hint in the quest's request and answer (`shared/src/quests.ts`), saved and audited with the quest (`quest.update`).
 Requirements: QST-08.
 
-### Story 7.3c – The discovery log
+### Story 7.3c – The discovery log — Done (2026-12-13)
 
 Mock screens: game (log).
-- The server answers the guest's log entries (quests started or with a task of the first stage done, with title, hint of the current stage, stages done and all stages, completed; sets with a find, with icon, label, finds and all items) and whether the guest has opened the log. The answers of a find and a talk carry what changed, so the log follows without a reload.
+- The server answers the guest's log entries (quests started or with a task of the first stage done, with title, hint of the current stage, stages done and all stages, completed; sets with a find, with label, finds and all items; an `icon` that is null until 7.3g), the number of quests and sets not yet in the log (decision 12) and, per entry, the time of its last change (`changedAt`: the start, the find, the stage moving on, the completion), which 7.3d compares with the time the log was last closed. The answers of a find and a talk carry what changed, so the log follows without a reload.
 - The panel "Entdeckungen" over the paused game, with the empty state, the order and the progress bars.
 Requirements: GAME-59 (QST-05 and 3.10 "What the guest sees" changed).
 
-### Story 7.3d – The button in the game bar and its «!»
+Decisions made in the story (7.3c): the answers of a find and a talk are not changed; the log is read again with `GET /api/world/discoveries` after each answer (`GameCanvas` `onProgress`), when the game opens and when the panel opens. A quest without a stage (a draft) is never in the log and does not count as hidden. In a quest without a start `changedAt` is the first task done (a second task of the first stage changes nothing the guest sees), in a quest with a start the start talk. The rows take an optional `isNew` (only `data-new` for now) and the panel an `onClose`, for the diamonds and the "last closed" time of 7.3d. `openDiscoveries()` of `GamePage` opens the panel (not while a page, a minigame or the confirmation is in front; it replaces an open dialogue); the test build exposes it as `window.__zappaloo.openDiscoveries`. A page opened over the log (RSVP in the bar) hides it, and it shows again when the page closes.
+
+### Story 7.3d – The button in the game bar and the golden diamonds
 
 Mock screens: game (bar).
 - The button "Entdeckungen" with `scroll-text` left of the speaker button; it opens the log of 7.3c.
 - The Info button moves below Webseite, left of Entdeckungen; Webseite is stretched to the width of the row below when it is narrower (decision 13).
-- The «!» and the shake when the first entry appears, until the log is opened the first time; opening it is stored per account (a column per account and event and an endpoint, like the RSVP's "Später").
+- The golden diamond on the button while the log has an unread change, and on every new line of the open log; closing the log marks them read (decision 4): the time the log was last closed is stored per account (a column per account and event and an endpoint, like the RSVP's "Später") and compared with each entry's `changedAt` of 7.3c. No shake.
 Requirements: GAME-58 (GAME-14 and GAME-57 changed).
 
-### Story 7.3e – The pickup toast
+### Story 7.3e – The pickup toast — Done (2026-12-13)
 
 Mock screens: game (toast).
 - The toast after a pickup with the set's label, "Sammelobjekt gefunden" and "x von y gefunden", below the item from the moment of the pickup, fading out over 1 s when the item bursts (decision 14).
 Requirements: GAME-60 (GAME-47 changed).
+- Built: the find's answer has `set { id, label, found, total }`; the engine's host has the new moment `onCollectBurst`. Decisions: the toast shows when the answer of the find arrives, since the client knows no set labels or counts (a find sent again offline shows no toast, so no wrong number); a late answer shows a toast that already fades; with reduced motion it shows with the answer and goes 2.6 s later. Written into sw-architecture.md (collectibles and achievements implementation notes).
 
-### Story 7.3f – The page "Minispiele" with the leaderboard of the game world
+### Story 7.3f – The page "Minispiele" with the leaderboard of the game world — Done (2026-12-13)
 
 Mock screens: highscores (renamed "Minispiele").
 - "Spiele & Ranglisten" becomes "Minispiele" everywhere guests see it (page title, "Mehr", the link of the card "Erfolg freigeschaltet"), in the app and the mock.
 - The entry "Erlebniswelt" with its leaderboard: the server counts per guest the completed quests and complete sets and the moment the score was reached; the page shows the ranking and the guest's own row, without totals or names of quests and sets.
 Requirements: GAME-61 (MG-10, MG-13 and 4.6 changed).
+
+Decisions in the story (2026-12-13):
+- `GET /api/world/leaderboard` answers `{ available, leaderboard: { entries, me } }` (the shape of a minigame's leaderboard); it sits in the minigame routes with the guard of `/api/minigames/rankings`. The logic is `WorldLeaderboardService` (`backend/src/world/leaderboard.ts`).
+- A set counts when every item of it in the active package is found; a quest counts while it exists and has a stored completion. The time of the score is the latest of the completions; ties: earlier time, then account id.
+- `available` is true when an active world has a quest or a set with an item (also with nobody scoring yet; the page then says that nobody has completed a discovery). The page hides the entry when `available` is false or the call fails.
+- The i18n keys keep their names; only the value of `games.title` changed; the entry's texts are `games.world.*`. The button leads to `/game` with a full page load, like the other links into the game.
 
 ### Story 7.3g – Icons for quests and sets
 

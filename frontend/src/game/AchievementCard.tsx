@@ -2,7 +2,7 @@
 // animation of the find that unlocked an achievement, in the middle of a dimmed game that goes on (no pause, the sound
 // plays on; only the player's figure waits). It shows the achievement's picture and title, not its text. A tap
 // anywhere, Escape, Enter or Space closes it; its link opens the profile at "Erfolge" over the game. A minigame
-// started on "Spiele & Ranglisten" shows the same card over that page when it closes (`onPage`, ACH-07).
+// started on "Minispiele" shows the same card over that page when it closes (`onPage`, ACH-07).
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { UnlockedAchievement } from "@zappaloo/shared";

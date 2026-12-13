@@ -101,7 +101,7 @@ export const minigameLeaderboardResponseSchema = z.object({
   leaderboard: minigameLeaderboardSchema.nullable(),
 });
 
-/** One variant of a game on the page "Spiele & Ranglisten" (a game without variants has one, with the id ""). */
+/** One variant of a game on the page "Minispiele" (a game without variants has one, with the id ""). */
 export const minigameRankingVariantSchema = z.object({
   id: z.string(),
   /** The variant's name; "" for a game without variants. */
@@ -121,7 +121,7 @@ export const minigameRankingVariantSchema = z.object({
 });
 export type MinigameRankingVariant = z.infer<typeof minigameRankingVariantSchema>;
 
-/** `GET /api/minigames/rankings`: the active games with their leaderboards, for the page "Spiele & Ranglisten". */
+/** `GET /api/minigames/rankings`: the active games with their leaderboards, for the page "Minispiele". */
 export const minigameRankingsSchema = z.object({
   games: z.array(
     minigamePlayItemSchema.extend({
@@ -133,3 +133,14 @@ export const minigameRankingsSchema = z.object({
 });
 export type MinigameRankings = z.infer<typeof minigameRankingsSchema>;
 export type MinigameRankingGame = MinigameRankings["games"][number];
+
+/**
+ * `GET /api/world/leaderboard`: the leaderboard of the game world for the page "Minispiele" (GAME-61, story 7.3f).
+ * The score is the number of completed quests and of complete collectible sets. No total and no names of quests or
+ * sets, so that it reveals nothing that is still to be found. `available` is false while the world has neither.
+ */
+export const worldLeaderboardSchema = z.object({
+  available: z.boolean(),
+  leaderboard: minigameLeaderboardSchema,
+});
+export type WorldLeaderboard = z.infer<typeof worldLeaderboardSchema>;

@@ -53,8 +53,10 @@ import type {
   WorldObjectAction,
   WorldActionOverride,
   WorldActive,
+  CollectSet,
   WorldCollectiblesAdmin,
   Achievement,
+  Discoveries,
   UnlockedAchievement,
   NpcDialogueChange,
   QuestChanges,
@@ -78,6 +80,7 @@ import {
   type MinigameManifests,
 } from "../minigame/achievements.ts";
 import { unlockGuestAchievements } from "./guests-met.ts";
+import { discoveries } from "./discoveries.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -588,6 +591,42 @@ export class WorldService {
     return active === undefined ? [] : this.#questStatesOf(active, userId, this.#database.db);
   }
 
+  /**
+   * The discovery log of the user in the active world (GAME-59): the quests and sets with progress, and how many are
+   * not in the log yet. Empty without a world.
+   */
+  discoveries(userId: number): Discoveries {
+    const active = this.active();
+    if (active === undefined) return { entries: [], hidden: 0 };
+    const db = this.#database.db;
+    const definitions = this.#questDefinitions(db);
+    const facts = this.#questFacts(active, userId, db);
+    const stages = db
+      .select({ questId: questStages.questId, hint: questStages.hint })
+      .from(questStages)
+      .where(eq(questStages.eventId, this.#event.eventId))
+      .orderBy(questStages.position)
+      .all();
+    const titles = new Map(
+      db
+        .select({ id: quests.id, title: quests.title })
+        .from(quests)
+        .where(eq(quests.eventId, this.#event.eventId))
+        .all()
+        .map((row) => [row.id, row.title]),
+    );
+    return discoveries(
+      definitions.map((definition) => ({
+        definition,
+        title: titles.get(definition.id) ?? definition.id,
+        hints: stages.filter((stage) => stage.questId === definition.id).map((stage) => stage.hint),
+      })),
+      questStates(definitions, facts),
+      this.#setsOf(active),
+      facts,
+    );
+  }
+
   /** The maps of the active world with their NPCs and collectibles (for the quest editor, QST-01); undefined without one. */
   activeObjects(): MapObjects[] | undefined {
     const active = this.active();
@@ -684,7 +723,7 @@ export class WorldService {
     userId: number,
     mapId: string,
     objectName: string,
-  ): QuestChanges & { unlocked: UnlockedAchievement[] } {
+  ): QuestChanges & { unlocked: UnlockedAchievement[]; set: CollectSet } {
     const active = this.active();
     if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
     const item = this.#objectsOf(active)
@@ -697,7 +736,8 @@ export class WorldService {
       );
     }
     const sets = this.#setsOf(active);
-    const { unlocked, changes, rows, questIds } = this.#database.db.transaction((tx) => {
+    const setInfo = sets.find((candidate) => candidate.id === item.set);
+    const { unlocked, changes, rows, questIds, found } = this.#database.db.transaction((tx) => {
       const key = `${mapId}/${objectName}`;
       const before = this.#questView(active, userId, tx);
       // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
@@ -729,9 +769,16 @@ export class WorldService {
         changes: this.#changes(active, before, after),
         rows: this.#achievementInfos(tx),
         questIds: this.#questIds(tx),
+        found: this.#foundIn(setInfo?.items ?? [key], userId, tx),
       };
     });
     return {
+      set: {
+        id: item.set,
+        label: setInfo?.label ?? item.set,
+        found,
+        total: setInfo?.items.length ?? 1,
+      },
       unlocked: listAchievements(
         rows.filter((row) => unlocked.includes(row.id)),
         sets,
@@ -741,6 +788,22 @@ export class WorldService {
       ).map(({ id, title, picture }) => ({ id, title, picture })),
       ...changes,
     };
+  }
+
+  /** How many of the items `keys` (`<map>/<object>`) the user has found; the hidden items of a quest are counted. */
+  #foundIn(keys: readonly string[], userId: number, db: Reader): number {
+    const wanted = new Set(keys);
+    return db
+      .select({ mapId: worldCollectibleFinds.mapId, objectName: worldCollectibleFinds.objectName })
+      .from(worldCollectibleFinds)
+      .where(
+        and(
+          eq(worldCollectibleFinds.eventId, this.#event.eventId),
+          eq(worldCollectibleFinds.userId, userId),
+        ),
+      )
+      .all()
+      .filter((row) => wanted.has(`${row.mapId}/${row.objectName}`)).length;
   }
 
   #hasFound(userId: number, key: string, db: Reader): boolean {

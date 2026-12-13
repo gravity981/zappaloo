@@ -1,0 +1,49 @@
+// The discovery log (GAME-59, story 7.3c): what a guest has discovered of the quests and collectible sets of the
+// world, `GET /api/world/discoveries`.
+import { z } from "zod";
+
+/** A quest in the log: its stages done out of all its stages, and the hint of the current stage (QST-08). */
+export const questDiscoverySchema = z.object({
+  kind: z.literal("quest"),
+  id: z.string(),
+  title: z.string(),
+  /** The hint of the current stage; null without one and for a complete quest. */
+  hint: z.string().nullable(),
+  stagesDone: z.number().int(),
+  stages: z.number().int(),
+  complete: z.boolean(),
+  /** The address of the uploaded icon (QST-09, story 7.3g); null until then and without one. */
+  icon: z.string().nullable(),
+  /** When the entry last changed (the start, the first task, a stage moving on, the completion), ISO time. */
+  changedAt: z.iso.datetime(),
+});
+
+/** A collectible set in the log: the finds out of all items of the set in the active world package. */
+export const setDiscoverySchema = z.object({
+  kind: z.literal("set"),
+  id: z.string(),
+  label: z.string(),
+  found: z.number().int(),
+  total: z.number().int(),
+  complete: z.boolean(),
+  /** The address of the uploaded icon (MAP-39, story 7.3g); null until then and without one. */
+  icon: z.string().nullable(),
+  /** When the entry last changed: the latest find of the set, ISO time. */
+  changedAt: z.iso.datetime(),
+});
+
+export const discoverySchema = z.discriminatedUnion("kind", [
+  questDiscoverySchema,
+  setDiscoverySchema,
+]);
+export type Discovery = z.infer<typeof discoverySchema>;
+
+/**
+ * `GET /api/world/discoveries`: the entries in the order of the log (open quests, open sets, completed quests,
+ * completed sets) and the number of quests and sets that are not in the log yet (GAME-59).
+ */
+export const discoveriesSchema = z.object({
+  entries: z.array(discoverySchema),
+  hidden: z.number().int().min(0),
+});
+export type Discoveries = z.infer<typeof discoveriesSchema>;

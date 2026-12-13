@@ -1,4 +1,4 @@
-// What the page "Spiele & Ranglisten" shows of a score and of a locked variant (sw-architecture.md 4.1 "Scoring", 4.6;
+// What the page "Minispiele" shows of a score and of a locked variant (sw-architecture.md 4.1 "Scoring", 4.6;
 // UX mock `highscores`). Pure functions, so they are tested without the page.
 import type { MinigameRankingGame } from "@zappaloo/shared";
 

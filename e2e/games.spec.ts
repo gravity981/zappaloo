@@ -1,4 +1,4 @@
-// "Spiele & Ranglisten" (sw-architecture.md 4.6; WEB-05, MG-09, MG-10, MG-13; story 7.1b): the page is reached from
+// "Minispiele" (sw-architecture.md 4.6; WEB-05, MG-09, MG-10, MG-13; story 7.1b): the page is reached from
 // "Mehr", "Jetzt spielen" opens the minigame full screen without the game world, the result lands on the leaderboard
 // and closing the game returns to the page, which reads the rankings again. Each run imports a game of its own (the
 // projects run side by side on one installation) and removes it at the end. The test world of e2e/global-setup.ts
@@ -15,7 +15,7 @@ async function csrfHeaders(page: Page): Promise<Record<string, string>> {
 }
 
 test(
-  "[WEB-05][MG-13][MG-09][MG-10][ACH-07] Spiele & Ranglisten: from Mehr, Jetzt spielen opens the game without the world, the result is ranked, closing returns to the page and shows the achievement it unlocked",
+  "[WEB-05][MG-13][MG-09][MG-10][ACH-07] Minispiele: from Mehr, Jetzt spielen opens the game without the world, the result is ranked, closing returns to the page and shows the achievement it unlocked",
   { tag: "@smoke" },
   async ({ page, context }) => {
     const username = await signInAsAdmin(page, context);
@@ -106,3 +106,24 @@ test(
     }
   },
 );
+
+test("[GAME-61][WEB-05] Minispiele: the entry Erlebniswelt comes first, with the guest's own score and the way into the game", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await page.goto("/games");
+  await expect(page.getByRole("heading", { name: de.games.title })).toBeVisible();
+  // The test world has a collectible set, so the entry is there, above everything else on the page.
+  const entry = page.getByTestId("games-world");
+  await expect(entry).toBeVisible();
+  await expect(entry).toContainText(de.games.world.title);
+  await expect(entry).toContainText(de.games.world.text);
+  await expect(page.getByTestId("games-world-own")).toContainText(
+    /Deine abgeschlossenen Entdeckungen: \d+/,
+  );
+  await expect(entry.getByRole("link", { name: de.games.world.enter })).toHaveAttribute(
+    "href",
+    "/game",
+  );
+});

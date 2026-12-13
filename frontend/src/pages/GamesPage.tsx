@@ -1,4 +1,5 @@
-// "Spiele & Ranglisten" (sw-architecture.md 4.6; MG-09, MG-10, MG-13, WEB-05; UX mock `highscores`): the active
+// "Minispiele" (sw-architecture.md 4.6; MG-09, MG-10, MG-13, WEB-05, GAME-61; UX mock `highscores`): first the entry
+// "Erlebniswelt" (the leaderboard of the game world, hidden without quests and sets), then the active
 // minigames, each with the leaderboard of the selected variant (the top 10, the guest's own row highlighted and, when
 // they are not among them, below a gap), the guest's best, rank and attempts in that variant, and "Jetzt spielen",
 // which opens the game full screen without the game world; closing it returns here and reads the rankings again.
@@ -6,14 +7,16 @@
 // Reached from "Mehr" while the feature "Minispiele" is on and the guest may enter the game world (MAP-19).
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate } from "react-router";
-import { minigameRankingsSchema } from "@zappaloo/shared";
+import { Link, Navigate, useNavigate } from "react-router";
+import { minigameRankingsSchema, worldLeaderboardSchema } from "@zappaloo/shared";
 import type {
   MinigameBackend,
+  MinigameLeaderboard,
   MinigameRankingGame,
   MinigameRankingVariant,
   MinigameRankings,
   UnlockedAchievement,
+  WorldLeaderboard,
 } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useEvent } from "../app/event.ts";
@@ -53,6 +56,8 @@ export default function GamesPage() {
   const world = useWorldActive(open);
   const { csrfToken } = useSession();
   const [loaded, setLoaded] = useState<Loaded>();
+  /** The leaderboard of the game world (GAME-61); undefined while unread or when it could not be read. */
+  const [worldBoard, setWorldBoard] = useState<WorldLeaderboard>();
   /** Read again after a game closed. */
   const [reads, setReads] = useState(0);
   const [gameId, setGameId] = useState<string>();
@@ -78,6 +83,12 @@ export default function GamesPage() {
       } else if (result.errorCode !== undefined && CLOSED.has(result.errorCode)) {
         setLoaded({ kind: "closed" });
       } else setLoaded({ kind: "failed" });
+    });
+    // The entry "Erlebniswelt" is optional: when it cannot be read the page shows the games without it.
+    void apiRequest("GET", "/api/world/leaderboard").then((result) => {
+      if (cancelled) return;
+      const parsed = worldLeaderboardSchema.safeParse(result.body);
+      setWorldBoard(result.ok && parsed.success ? parsed.data : undefined);
     });
     return () => {
       cancelled = true;
@@ -105,6 +116,7 @@ export default function GamesPage() {
   return (
     <section className="games">
       <h1 className="h1">{t("games.title")}</h1>
+      {worldBoard?.available === true && <WorldEntry board={worldBoard.leaderboard} />}
       {loaded?.kind === "failed" && (
         <p role="alert" className="error">
           {t("games.failed")}
@@ -163,6 +175,72 @@ export default function GamesPage() {
         />
       )}
     </section>
+  );
+}
+
+/**
+ * The entry "Erlebniswelt" (GAME-61): the leaderboard of the game world in the look of a game's, the guest's own
+ * score and the way into the game. The score only: no total and no quests or sets are named.
+ */
+function WorldEntry({ board }: { board: MinigameLeaderboard }) {
+  const { t } = useTranslation();
+  const { displayName } = useSession().user ?? { displayName: "" };
+  const below = board.me !== null && !board.entries.some((entry) => entry.me) ? board.me : null;
+  return (
+    <div className="games-grid" data-testid="games-world">
+      <section className="card" aria-labelledby="games-world-title">
+        <b className="h2" id="games-world-title">
+          {t("games.world.title")}
+        </b>
+        <span className="hint">{t("games.world.text")}</span>
+        {board.entries.length === 0 ? (
+          <p className="hint">{t("games.world.empty")}</p>
+        ) : (
+          <div className="scroll">
+            <table className="table" data-testid="games-world-leaderboard">
+              <thead>
+                <tr>
+                  <th>{t("games.rank")}</th>
+                  <th>{t("games.name")}</th>
+                  <th className="num">{t("games.world.column")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {board.entries.map((entry) => (
+                  <tr key={entry.rank} className={entry.me ? "me" : undefined}>
+                    <td className="num">{entry.rank}</td>
+                    <td>{entry.name}</td>
+                    <td className="num">{entry.score}</td>
+                  </tr>
+                ))}
+                {below !== null && (
+                  <>
+                    <tr aria-hidden="true">
+                      <td className="num">…</td>
+                      <td />
+                      <td />
+                    </tr>
+                    <tr className="me">
+                      <td className="num">{below.rank}</td>
+                      <td>{displayName}</td>
+                      <td className="num">{below.score}</td>
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <div className="card flat games-own" data-testid="games-world-own">
+        <span className="eyebrow">{t("games.world.own")}</span>
+        <b className="h2">{t("games.world.ownScore", { score: board.me?.score ?? 0 })}</b>
+        <Link className="btn games-play" to="/game" reloadDocument>
+          <SiteIcon path={SITE_ICON_PATHS.play} />
+          {t("games.world.enter")}
+        </Link>
+      </div>
+    </div>
   );
 }
 

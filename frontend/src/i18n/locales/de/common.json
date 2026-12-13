@@ -1175,6 +1175,22 @@
     "rsvp": "Zur Anmeldung"
   },
   "game": {
+    "discoveries": {
+      "title": "Entdeckungen",
+      "close": "Schliessen",
+      "empty": "Noch nichts entdeckt – sieh dich in der Welt um!",
+      "loading": "Die Entdeckungen werden geladen …",
+      "loadFailed": "Die Entdeckungen konnten nicht geladen werden.",
+      "complete": "Abgeschlossen",
+      "stages": "{{done}} von {{total}} Stufen geschafft",
+      "found": "{{found}} von {{total}} gefunden",
+      "hidden_one": "Es gibt noch {{count}} versteckte Entdeckung",
+      "hidden_other": "Es gibt noch {{count}} versteckte Entdeckungen"
+    },
+    "pickupToast": {
+      "found": "Sammelobjekt gefunden",
+      "count": "{{found}} von {{total}} gefunden"
+    },
     "loading": "Die digitale Erlebniswelt wird geladen …",
     "loadFailed": "Die digitale Erlebniswelt konnte nicht geladen werden.",
     "noWorld": "Die digitale Erlebniswelt ist noch nicht eingerichtet.",
@@ -1709,7 +1725,7 @@
     }
   },
   "games": {
-    "title": "Spiele & Ranglisten",
+    "title": "Minispiele",
     "none": "Gerade gibt es keine Spiele. Schau später wieder vorbei.",
     "chooseGame": "Spiel",
     "locked": "Freigeschaltet, wenn du {{names}} geschafft hast.",
@@ -1739,6 +1755,15 @@
     "completedOf": "{{done}} von {{count}} geschafft",
     "completedSingle": "Geschafft",
     "notCompletedSingle": "Noch nicht geschafft",
-    "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals."
+    "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals.",
+    "world": {
+      "title": "Erlebniswelt",
+      "text": "Entdecke die Welt, sammle Fundstücke und löse Aufgaben. Wer am meisten abgeschlossen hat, steht oben.",
+      "column": "Entdeckungen",
+      "empty": "Noch niemand hat eine Entdeckung abgeschlossen.",
+      "own": "Dein Stand",
+      "ownScore": "Deine abgeschlossenen Entdeckungen: {{score}}",
+      "enter": "In die Erlebniswelt"
+    }
   }
 }

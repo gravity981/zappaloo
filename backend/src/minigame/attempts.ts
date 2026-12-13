@@ -605,7 +605,7 @@ export class MinigameAttempts {
   }
 
   /**
-   * A game on the page "Spiele & Ranglisten" (4.6, MG-09, WEB-05): per variant the guest's own statistics, the
+   * A game on the page "Minispiele" (4.6, MG-09, WEB-05): per variant the guest's own statistics, the
    * unlock, the members who completed it and the top 10 with the guest's own row.
    */
   ranking(

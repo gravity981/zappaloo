@@ -2,7 +2,7 @@
 // guest first chooses the avatar of everybody who has none (the same editor as in the profile), then says hello
 // (a guest only), then plays freely; the RSVP is not part of it (GAME-13). The welcome dialogue the admin picked opens once, when
 // those steps are done. In the game: the bar at the top. Pages open as an overlay above the paused game.
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
 import type {
@@ -21,6 +21,9 @@ import GameBar from "../game/GameBar.tsx";
 import { deviceStorage, rememberSound, soundRemembered } from "../game/sound-preference.ts";
 import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
+import DiscoveryLog from "../game/DiscoveryLog.tsx";
+import { useDiscoveries } from "../game/discoveries.ts";
+import { exposeDiscoveries } from "../game/discoveries-test-hook.ts";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import MinigameConfirm from "../game/MinigameConfirm.tsx";
@@ -73,6 +76,9 @@ export default function GamePage() {
   const world = worldEntry?.active;
   const [firstEntry, finishEntry] = useFirstEntry();
   const [overlay, setOverlay] = useState<Overlay>();
+  /** The discovery log (GAME-59, story 7.3c): its latest answer, kept here for the button of story 7.3d. */
+  const discoveries = useDiscoveries();
+  const [logOpen, setLogOpen] = useState(false);
   /**
    * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
    * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
@@ -108,12 +114,18 @@ export default function GamePage() {
   const welcome = worldEntry?.welcomeDialogue ?? null;
   // The welcome opens once, after the guided steps (GAME-13, GAME-17).
   const welcomeOpen =
-    welcomePending && entered && firstEntry === false && overlay === undefined && welcome !== null;
+    welcomePending &&
+    entered &&
+    firstEntry === false &&
+    overlay === undefined &&
+    !logOpen &&
+    welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
   useHoldUpdate(
     overlay !== undefined ||
       shownDialogue !== undefined ||
+      logOpen ||
       confirm !== undefined ||
       minigame !== undefined ||
       firstEntry !== false,
@@ -131,6 +143,31 @@ export default function GamePage() {
     },
     [navigate],
   );
+  /**
+   * Opens the discovery log over the paused game, whenever no page, minigame or confirmation is in front; it takes the
+   * place of an open NPC or guest dialogue. The button of story 7.3d calls it.
+   */
+  const openDiscoveries = () => {
+    if (overlay !== undefined || minigame !== undefined || confirm !== undefined) return;
+    setGuestDialogue(undefined);
+    setDialogue(undefined);
+    setWelcomePending(false);
+    discoveries.refresh();
+    setLogOpen(true);
+  };
+  // The end-to-end tests open the log through the test hook.
+  const opener = useRef(openDiscoveries);
+  useEffect(() => {
+    opener.current = openDiscoveries;
+  });
+  useEffect(() => {
+    exposeDiscoveries(() => {
+      opener.current();
+    });
+    return () => {
+      exposeDiscoveries(null);
+    };
+  }, []);
   const closeOverlay = useCallback(() => {
     setOverlay(undefined);
   }, []);
@@ -223,7 +260,8 @@ export default function GamePage() {
           {minigame === undefined && (
             <Suspense fallback={<GameLoading />}>
               <GameCanvas
-                paused={overlay !== undefined || shownDialogue !== undefined}
+                paused={overlay !== undefined || shownDialogue !== undefined || logOpen}
+                onProgress={discoveries.refresh}
                 // A page over the game silences it; a dialogue does not (decided 2026-12-01).
                 sound={{ on: sound, hushed: overlay !== undefined }}
                 onEntered={() => {
@@ -276,6 +314,15 @@ export default function GamePage() {
               guest={guestDialogue}
               onClose={() => {
                 setGuestDialogue(undefined);
+              }}
+            />
+          )}
+          {logOpen && overlay === undefined && (
+            <DiscoveryLog
+              discoveries={discoveries.log}
+              failed={discoveries.failed}
+              onClose={() => {
+                setLogOpen(false);
               }}
             />
           )}

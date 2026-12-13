@@ -850,12 +850,23 @@ export const questChangesSchema = z.object({
 });
 export type QuestChanges = z.infer<typeof questChangesSchema>;
 
+/** The set of a picked item: its label and the guest's finds of it out of all its items in the active world (GAME-60). */
+export const collectSetSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  found: z.number().int().nonnegative(),
+  total: z.number().int().positive(),
+});
+export type CollectSet = z.infer<typeof collectSetSchema>;
+
 /**
  * `POST /api/world/collectibles/<map>/<object>`: the achievements this find unlocked, usually none, and what it
  * changed in the guest's quests (QST-04, QST-06): a find can complete a stage.
  */
 export const collectResponseSchema = questChangesSchema.extend({
   unlocked: z.array(unlockedAchievementSchema),
+  /** The set of the picked item for the pickup toast (GAME-60): the guest's finds of it after this find, of all its items. */
+  set: collectSetSchema,
 });
 export type CollectResponse = z.infer<typeof collectResponseSchema>;
 

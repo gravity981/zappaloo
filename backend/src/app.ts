@@ -13,6 +13,7 @@ import { adminRoutes } from "./api/admin.ts";
 import { authRoutes } from "./api/auth.ts";
 import { contentRoutes } from "./api/content.ts";
 import { minigameRoutes } from "./api/minigames.ts";
+import { WorldLeaderboardService } from "./world/leaderboard.ts";
 import { themeRoutes } from "./api/theme.ts";
 import { MinigameAttempts } from "./minigame/attempts.ts";
 import { MinigameService } from "./minigame/service.ts";
@@ -144,6 +145,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     attempts,
     event: options.event,
     world: options.auth.world,
+    worldLeaderboard: new WorldLeaderboardService(
+      options.database,
+      options.event,
+      options.auth.world,
+    ),
   });
   const avatar = new AvatarService(options.database, options.event, options.auth.world);
   // The guests a player has met (ACH-08): counted against the figures the avatar service gives the player.
