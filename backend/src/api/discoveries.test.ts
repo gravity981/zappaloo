@@ -441,6 +441,27 @@ describe("the settings of a collectible set (MAP-40, MAP-41, MAP-42)", () => {
     });
   });
 
+  it("[GAME-60] a find that finishes a stage of a left-out set's quest reports that stage as done", async () => {
+    const { ctx, admin, guest } = await setup();
+    await createQuest(ctx, admin, {
+      title: "Zwei Stufen",
+      startHint: "",
+      start: null,
+      stages: [
+        { name: "", hint: "", tasks: [collectTask("ring-2")] },
+        {
+          name: "",
+          hint: "",
+          tasks: [talkTask("garten", "gaertner"), talkTask("kirche", "kuester")],
+        },
+      ],
+      dialogues: [],
+    });
+    await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: false });
+    const answer = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
+    expect(answer.set.quest).toMatchObject({ tasksDone: 1, tasks: 1, complete: false });
+  });
+
   it("[MAP-42][GAME-60] a set left out whose item belongs to no quest gives its title and no quest", async () => {
     const { ctx, admin, guest } = await setup();
     await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: false });

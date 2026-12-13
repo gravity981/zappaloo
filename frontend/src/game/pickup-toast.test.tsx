@@ -1,19 +1,19 @@
-// The toast of a pickup (GAME-60): when it shows, fades and goes, with and without reduced motion.
+// The toast of a pickup (GAME-60): its three variants, the three seconds, the tap, and the replacement by a new find.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectSet } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
 import PickupToast from "./PickupToast.tsx";
-import { PickupToasts, TOAST_REDUCED_MS, type PickupToastState } from "./pickup-toast.ts";
+import { PickupToasts, TOAST_MIN_MS, type PickupToastState } from "./pickup-toast.ts";
 
 const muscheln: CollectSet = {
   id: "muscheln",
   label: "Muscheln",
   found: 3,
   total: 5,
-  icon: null,
+  icon: "/api/icons/muscheln.png",
   shown: true,
   quest: null,
 };
@@ -26,14 +26,30 @@ const ringe: CollectSet = {
   shown: true,
   quest: null,
 };
+const quest = {
+  id: "ringe-quest",
+  title: "Die verlorenen Ringe",
+  icon: "/api/icons/quest.png",
+  tasksDone: 1,
+  tasks: 2,
+  complete: false,
+};
+const hidden: CollectSet = { ...ringe, shown: false, quest };
+const hiddenPlain: CollectSet = {
+  ...ringe,
+  label: "Kerzen",
+  icon: "/api/icons/kerzen.png",
+  shown: false,
+};
 
-function setup(reduced = false) {
+function setup() {
   const states: (PickupToastState | null)[] = [];
+  const closed: string[] = [];
   const toasts = new PickupToasts(
     (state) => states.push(state),
-    () => reduced,
+    (key) => closed.push(key),
   );
-  return { toasts, last: () => states[states.length - 1] };
+  return { toasts, closed, last: () => states[states.length - 1] };
 }
 
 beforeAll(async () => {
@@ -46,93 +62,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the pickup toast (GAME-60)", () => {
-  it("[GAME-60] shows the set's label, the muted text and the badge with the answer's numbers", () => {
-    render(<PickupToast toast={{ set: muscheln, fading: false }} />);
+describe("the look of the pickup toast (GAME-60)", () => {
+  it("[GAME-60] a shown set: its icon, its title, the muted text and the badge with the finds", () => {
+    render(<PickupToast toast={{ set: muscheln }} />);
     const live = screen.getByRole("status");
     expect(live.textContent).toBe("MuschelnSammelobjekt gefunden3 von 5 gefunden");
     const toast = live.querySelector(".pickup-toast");
     expect(toast?.querySelector("b")?.textContent).toBe("Muscheln");
-    expect(toast?.className).not.toContain("fading");
+    expect(toast?.querySelector("img")?.getAttribute("src")).toBe("/api/icons/muscheln.png");
   });
 
-  it("[GAME-60] shows with the answer, fades at the burst and is gone at the end of the animation", () => {
-    const { toasts, last } = setup();
-    toasts.started("garten/a");
-    expect(last()).toBeNull();
-    toasts.answered("garten/a", muscheln);
-    expect(last()).toEqual({ set: muscheln, fading: false });
-    vi.advanceTimersByTime(1600);
-    expect(last()).toEqual({ set: muscheln, fading: false });
-    toasts.burst("garten/a");
-    expect(last()).toEqual({ set: muscheln, fading: true });
-    toasts.ended("garten/a");
-    expect(last()).toBeNull();
+  it("[GAME-60] a shown set without an icon has no icon box", () => {
+    render(<PickupToast toast={{ set: ringe }} />);
+    expect(document.querySelector(".pickup-toast-icon")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "RingeSammelobjekt gefunden1 von 2 gefunden",
+    );
   });
 
-  it("[GAME-60] an answer after the burst shows a toast that already fades; one after the end shows none", () => {
-    const { toasts, last } = setup();
-    toasts.started("garten/a");
-    toasts.burst("garten/a");
-    expect(last()).toBeNull();
-    toasts.answered("garten/a", muscheln);
-    expect(last()).toEqual({ set: muscheln, fading: true });
-    toasts.ended("garten/a");
-    toasts.answered("garten/a", muscheln);
-    expect(last()).toBeNull();
-  });
-
-  it("[GAME-60] a find the server has not answered (offline) shows no toast", () => {
-    const { toasts, last } = setup();
-    toasts.started("garten/a");
-    toasts.burst("garten/a");
-    toasts.ended("garten/a");
-    expect(last()).toBeNull();
-  });
-
-  it("[GAME-60] with reduced motion it shows with the answer and goes after 2.6 s without a fade", () => {
-    const { toasts, last } = setup(true);
-    toasts.started("garten/a");
-    toasts.answered("garten/a", muscheln);
-    expect(last()).toEqual({ set: muscheln, fading: false });
-    // The end of the short fade of the item does not remove it.
-    toasts.ended("garten/a");
-    vi.advanceTimersByTime(TOAST_REDUCED_MS - 1);
-    expect(last()).toEqual({ set: muscheln, fading: false });
-    vi.advanceTimersByTime(1);
-    expect(last()).toBeNull();
-  });
-
-  it("[GAME-60] a new find replaces an open toast and the old find's moments do not touch it", () => {
-    const { toasts, last } = setup();
-    toasts.started("garten/a");
-    toasts.answered("garten/a", muscheln);
-    toasts.started("garten/b");
-    expect(last()).toBeNull();
-    toasts.answered("garten/b", ringe);
-    toasts.burst("garten/a");
-    toasts.ended("garten/a");
-    expect(last()).toEqual({ set: ringe, fading: false });
-    toasts.ended("garten/b");
-    expect(last()).toBeNull();
-  });
-
-  it("[GAME-60] a replaced toast's reduced-motion timer does not close the new one", () => {
-    const { toasts, last } = setup(true);
-    toasts.started("garten/a");
-    toasts.answered("garten/a", muscheln);
-    vi.advanceTimersByTime(2000);
-    toasts.started("garten/b");
-    toasts.answered("garten/b", ringe);
-    vi.advanceTimersByTime(1000);
-    expect(last()).toEqual({ set: ringe, fading: false });
-  });
-
-  it("[GAME-60] is a status without a control, so it takes no tap and the game goes on", () => {
-    render(<PickupToast toast={{ set: ringe, fading: true }} />);
+  it("[GAME-60] a set left out with a quest: the quest's icon and title and the tasks done, no 'Sammelobjekt gefunden'", () => {
+    render(<PickupToast toast={{ set: hidden }} />);
     const live = screen.getByRole("status");
-    expect(live.querySelector(".pickup-toast")?.className).toBe("pickup-toast fading");
-    expect(live.querySelector("button, a, input")).toBeNull();
+    expect(live.textContent).toBe("Die verlorenen Ringe1 von 2 erledigt");
+    expect(live.querySelector("img")?.getAttribute("src")).toBe("/api/icons/quest.png");
+  });
+
+  it("[GAME-60] a quest the find completed shows 'Abgeschlossen'; a finished stage shows y von y", () => {
+    const { rerender } = render(
+      <PickupToast
+        toast={{ set: { ...hidden, quest: { ...quest, tasksDone: 2, complete: true } } }}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Die verlorenen RingeAbgeschlossen");
+    rerender(<PickupToast toast={{ set: { ...hidden, quest: { ...quest, tasksDone: 2 } } }} />);
+    expect(screen.getByRole("status").textContent).toBe("Die verlorenen Ringe2 von 2 erledigt");
+  });
+
+  it("[GAME-60] a set left out without a quest: its title and icon, the muted text, no badge", () => {
+    render(<PickupToast toast={{ set: hiddenPlain }} />);
+    const live = screen.getByRole("status");
+    expect(live.textContent).toBe("KerzenSammelobjekt gefunden");
+    expect(live.querySelector(".pickup-toast-badge")).toBeNull();
+    expect(live.querySelector("img")?.getAttribute("src")).toBe("/api/icons/kerzen.png");
   });
 
   it("[GAME-60] without a toast the live region stays, empty", () => {
@@ -140,20 +111,107 @@ describe("the pickup toast (GAME-60)", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
-  it("[GAME-60] the fade is an animation of 1 s, so a toast that shows already fading is seen and fades; none with reduced motion", () => {
+  it("[GAME-60] a click on the box goes to onTap only; the live region takes no taps, so a tap beside the box goes to the game", () => {
+    const onTap = vi.fn();
+    const outer = vi.fn();
+    render(
+      <div onClick={outer}>
+        <PickupToast toast={{ set: ringe }} onTap={onTap} />
+      </div>,
+    );
+    fireEvent.click(within(screen.getByRole("status")).getByText("Ringe"));
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
     const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
-    expect(css).toMatch(
-      /\.pickup-toast\.fading \{\s*animation: pickup-toast-fade 1s linear forwards;\s*\}/,
-    );
-    expect(css).toMatch(
-      /@keyframes pickup-toast-fade \{\s*from \{\s*opacity: 1;\s*\}\s*to \{\s*opacity: 0;\s*\}\s*\}/,
-    );
-    // No transition: it would not run for a toast that is mounted already fading.
-    expect(css).not.toMatch(/\.pickup-toast\.fading \{[^}]*transition/);
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\.pickup-toast\.fading \{\s*animation: none;/,
-    );
-    // The live region takes no taps.
     expect(css).toMatch(/\.pickup-toast-live \{[^}]*pointer-events: none;/);
+    expect(css).toMatch(/\.pickup-toast \{[^}]*pointer-events: auto;/);
+  });
+
+  it("[GAME-60] the look of a speech bubble: white, black text, dark border, 380 px, bottom 16 %, no animation", () => {
+    const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
+    const rule = /\.pickup-toast \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("background: #fff;");
+    expect(rule).toContain("color: #000;");
+    expect(rule).toContain("border: 2px solid #222;");
+    expect(rule).toContain("width: min(calc(100% - 24px), 380px);");
+    expect(rule).toContain("bottom: 16%;");
+    expect(css).not.toContain("pickup-toast-fade");
+  });
+});
+
+describe("when the pickup toast shows and closes (GAME-60)", () => {
+  it("[GAME-60] shows with the answer, and stays: no auto-close, not at the end of the animation either", () => {
+    const { toasts, last, closed } = setup();
+    toasts.started("garten/a");
+    expect(last()).toBeUndefined();
+    expect(toasts.answered("garten/a", muscheln)).toBe(true);
+    expect(last()).toEqual({ set: muscheln });
+    toasts.ended("garten/a");
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    expect(last()).toEqual({ set: muscheln });
+    expect(closed).toEqual([]);
+  });
+
+  it("[GAME-60] a tap in the first 3 seconds does nothing; after them it closes the toast", () => {
+    const { toasts, last, closed } = setup();
+    toasts.started("garten/a");
+    toasts.answered("garten/a", muscheln);
+    vi.advanceTimersByTime(TOAST_MIN_MS - 1);
+    toasts.tap();
+    expect(last()).toEqual({ set: muscheln });
+    vi.advanceTimersByTime(1);
+    toasts.tap();
+    expect(last()).toBeNull();
+    expect(closed).toEqual(["garten/a"]);
+  });
+
+  it("[GAME-60] the 3 seconds count from when the toast shows, not from the pickup", () => {
+    const { toasts, last } = setup();
+    toasts.started("garten/a");
+    vi.advanceTimersByTime(2000);
+    toasts.answered("garten/a", muscheln);
+    vi.advanceTimersByTime(2000);
+    toasts.tap();
+    expect(last()).toEqual({ set: muscheln });
+    vi.advanceTimersByTime(1000);
+    toasts.tap();
+    expect(last()).toBeNull();
+  });
+
+  it("[GAME-60] a new find replaces an open toast at once, and the old find's answer or end do not touch the new one", () => {
+    const { toasts, last, closed } = setup();
+    toasts.started("garten/a");
+    toasts.answered("garten/a", muscheln);
+    vi.advanceTimersByTime(500);
+    toasts.started("garten/b");
+    expect(last()).toBeNull();
+    expect(closed).toEqual(["garten/a"]);
+    expect(toasts.answered("garten/a", muscheln)).toBe(false);
+    expect(toasts.answered("garten/b", ringe)).toBe(true);
+    toasts.ended("garten/a");
+    expect(last()).toEqual({ set: ringe });
+    // The old toast's three seconds do not make the new one closable.
+    vi.advanceTimersByTime(2600);
+    toasts.tap();
+    expect(last()).toEqual({ set: ringe });
+  });
+
+  it("[GAME-60] an answer after the end of the animation, or none (offline), shows no toast", () => {
+    const { toasts, last, closed } = setup();
+    toasts.started("garten/a");
+    toasts.ended("garten/a");
+    expect(toasts.answered("garten/a", muscheln)).toBe(false);
+    expect(last()).toBeUndefined();
+    toasts.tap();
+    expect(closed).toEqual([]);
+  });
+
+  it("[GAME-60] stopping the game removes the toast without telling that it closed", () => {
+    const { toasts, last, closed } = setup();
+    toasts.started("garten/a");
+    toasts.answered("garten/a", muscheln);
+    toasts.stop();
+    expect(last()).toBeNull();
+    expect(closed).toEqual([]);
   });
 });

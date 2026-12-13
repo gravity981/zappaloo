@@ -51,8 +51,14 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
       : entry.kind === "quest"
         ? t("game.discoveries.tasks", { done, total: all })
         : t("game.discoveries.found", { found: done, total: all });
+  // A completed quest says "Abgeschlossen" in place of its hint and of its bar's text; a completed set has no hint (GAME-59).
   const line =
-    entry.kind === "quest" ? (entry.complete ? t("game.discoveries.complete") : entry.hint) : null;
+    entry.kind === "quest" && entry.complete
+      ? t("game.discoveries.complete")
+      : entry.complete
+        ? null
+        : entry.hint;
+  const showCaption = !(entry.kind === "quest" && entry.complete);
   const title = entry.kind === "quest" ? entry.title : entry.label;
   return (
     <li
@@ -82,7 +88,7 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
             >
               <i style={{ width: `${String(all === 0 ? 0 : Math.round((done / all) * 100))}%` }} />
             </div>
-            <span className="discovery-caption">{caption}</span>
+            {showCaption && <span className="discovery-caption">{caption}</span>}
           </>
         )}
       </div>

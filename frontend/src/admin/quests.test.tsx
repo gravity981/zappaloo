@@ -257,6 +257,37 @@ describe("game world › Quests (QST-01)", () => {
     expect(sent.stages.map((stage) => stage.hint)).toEqual(["Schau im Garten nach.", ""]);
   });
 
+  it("[QST-10] the quest editor has the field «Start-Hinweis» (200 characters), shows the stored hint and sends the changed one", async () => {
+    const withHint = { ...rings, startHint: "Sprich mit ihm." };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([withHint]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests: [] } }),
+      "PUT /api/admin/world/quests/q1": list([withHint]),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(
+      await screen.findByText("Gäste sehen den Titel in den Entdeckungen und beim Fund."),
+    ).toBeVisible();
+    const field = screen.getByLabelText("Start-Hinweis");
+    expect(field.tagName).toBe("TEXTAREA");
+    expect(field).toHaveAttribute("maxlength", "200");
+    expect(field).toHaveAttribute("rows", "2");
+    expect(field).toHaveAttribute(
+      "placeholder",
+      "Optional, z. B. Der Bräutigam wirkt bedrückt. Sprich mit ihm.",
+    );
+    expect(field).toHaveValue("Sprich mit ihm.");
+    fireEvent.change(field, { target: { value: "Der Bräutigam sucht etwas." } });
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    const sent = backend.find((call) => call.method === "PUT")?.body as { startHint: string };
+    expect(sent.startHint).toBe("Der Bräutigam sucht etwas.");
+  });
+
   it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {
     const names = Array.from({ length: 21 }, (_, index) => `npc-${String(index + 1)}`);
     const crowd = {

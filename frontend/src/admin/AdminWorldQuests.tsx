@@ -44,7 +44,7 @@ type RowKey = "start" | number | "done";
 const START_ROW: RowKey = "start";
 interface Draft {
   title: string;
-  /** The start hint (QST-10); its field comes with the UI story, kept as saved until then. */
+  /** The start hint (QST-10). */
   startHint: string;
   /** The start NPC as `<map>/<object>`; null for "Sofort aktiv", "" while none is picked. */
   start: string | null;
@@ -594,6 +594,22 @@ function QuestEditor({
             }}
           />
           <small className="hint">{t("admin.world.quests.titleHint")}</small>
+        </label>
+        <label className="field">
+          <span>{t("admin.world.quests.startHintLabel")}</span>
+          <textarea
+            className="input"
+            rows={2}
+            value={draft.startHint}
+            aria-label={t("admin.world.quests.startHintLabel")}
+            maxLength={QUEST_LIMITS.startHint}
+            placeholder={t("admin.world.quests.startHintPlaceholder")}
+            onChange={(event) => {
+              const startHint = event.target.value;
+              change((current) => ({ ...current, startHint }));
+            }}
+          />
+          <small className="hint">{t("admin.world.quests.startHintHelp")}</small>
         </label>
       </div>
 

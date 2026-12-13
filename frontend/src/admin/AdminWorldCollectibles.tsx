@@ -3,12 +3,153 @@
 // guest's finds of that set (audited). The achievements of the sets are edited on the page "Erfolge" (ACH-06).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { worldCollectiblesAdminSchema } from "@zappaloo/shared";
+import { SET_LIMITS, worldCollectiblesAdminSchema } from "@zappaloo/shared";
+import type { WorldCollectiblesAdmin } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
 import DiscoveryIconField from "./DiscoveryIconField.tsx";
-import { HoldButton } from "./ui.tsx";
+import { HoldButton, Switch } from "./ui.tsx";
 
 const COLLECTIBLES_PATH = "/api/admin/world/collectibles";
+
+type CollectibleSet = WorldCollectiblesAdmin["sets"][number];
+
+/**
+ * The card of one set (MAP-39 – MAP-42, decision 11 of epic 7.4): the icon (saved at once), and title, hint and the
+ * switch «In den Entdeckungen zeigen», saved together with the button «Speichern».
+ */
+function SetCard({
+  set,
+  onChanged,
+}: {
+  set: CollectibleSet;
+  onChanged: (list: WorldCollectiblesAdmin) => void;
+}) {
+  const { t } = useTranslation();
+  const errorText = useErrorText();
+  const call = useAdminCall();
+  const [title, setTitle] = useState(set.title ?? "");
+  const [hint, setHint] = useState(set.hint ?? "");
+  const [shown, setShown] = useState(set.shown);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+  const changed = title !== (set.title ?? "") || hint !== (set.hint ?? "") || shown !== set.shown;
+
+  async function save() {
+    setError(undefined);
+    setSaved(false);
+    setBusy(true);
+    try {
+      const path = `/api/admin/world/collectible-sets/${encodeURIComponent(set.id)}`;
+      const result = await call("PUT", path, { title, hint, shown });
+      const parsed = worldCollectiblesAdminSchema.safeParse(result.body);
+      if (result.ok && parsed.success) {
+        const own = parsed.data.sets.find((entry) => entry.id === set.id);
+        setTitle(own?.title ?? "");
+        setHint(own?.hint ?? "");
+        setShown(own?.shown ?? shown);
+        setSaved(true);
+        onChanged(parsed.data);
+      } else {
+        setError(errorText(result.errorCode));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-label={set.label}>
+      <DiscoveryIconField
+        icon={set.logIcon}
+        path={`/api/admin/world/collectible-sets/${encodeURIComponent(set.id)}/icon`}
+        parser={worldCollectiblesAdminSchema}
+        onChanged={onChanged}
+        inputLabel={t("admin.world.collectibles.iconInput", { set: set.label })}
+      >
+        <b>{set.label}</b>
+        <span className="hint">
+          {t("admin.world.collectibles.packageLabel", { label: set.packageLabel })}
+        </span>
+      </DiscoveryIconField>
+      <label className="field">
+        <span>{t("admin.world.collectibles.setTitle")}</span>
+        <input
+          className="input"
+          value={title}
+          aria-label={t("admin.world.collectibles.setTitle")}
+          maxLength={SET_LIMITS.title}
+          placeholder={set.packageLabel}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            setSaved(false);
+          }}
+        />
+        <small className="hint">
+          {t("admin.world.collectibles.setTitleHelp", {
+            label: set.packageLabel,
+            max: SET_LIMITS.title,
+          })}
+        </small>
+      </label>
+      <label className="field">
+        <span>{t("admin.world.collectibles.setHint")}</span>
+        <textarea
+          className="input"
+          rows={2}
+          value={hint}
+          aria-label={t("admin.world.collectibles.setHint")}
+          maxLength={SET_LIMITS.hint}
+          placeholder={t("admin.world.collectibles.setHintPlaceholder")}
+          onChange={(event) => {
+            setHint(event.target.value);
+            setSaved(false);
+          }}
+        />
+        <small className="hint">
+          {t("admin.world.collectibles.setHintHelp", { max: SET_LIMITS.hint })}
+        </small>
+      </label>
+      <div className="setrow">
+        <div className="grow">
+          <b className="sm">{t("admin.world.collectibles.shown")}</b>
+          <span className="hint">
+            {t(shown ? "admin.world.collectibles.shownOn" : "admin.world.collectibles.shownOff")}
+          </span>
+        </div>
+        <Switch
+          checked={shown}
+          label={t("admin.world.collectibles.shownLabel", { set: set.label })}
+          disabled={busy}
+          onChange={(value) => {
+            setShown(value);
+            setSaved(false);
+          }}
+        />
+      </div>
+      <div className="row">
+        <button
+          type="button"
+          className="btn"
+          disabled={!changed || busy}
+          onClick={() => void save()}
+        >
+          {t("admin.world.collectibles.save")}
+        </button>
+        {saved && (
+          <span role="status" className="hint">
+            {t("admin.world.collectibles.setSaved")}
+          </span>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export default function AdminWorldCollectibles() {
   const { t } = useTranslation();
@@ -56,27 +197,12 @@ export default function AdminWorldCollectibles() {
 
   return (
     <>
-      <section className="card" aria-labelledby="collectible-icons-title">
-        <span id="collectible-icons-title" className="eyebrow">
-          {t("admin.world.collectibles.iconsTitle")}
-        </span>
+      <div className="stack">
         <span className="hint">{t("admin.world.collectibles.iconsHint")}</span>
-        <div className="stack">
-          {data.sets.map((set) => (
-            <div key={set.id}>
-              <DiscoveryIconField
-                icon={set.logIcon}
-                path={`/api/admin/world/collectible-sets/${encodeURIComponent(set.id)}/icon`}
-                parser={worldCollectiblesAdminSchema}
-                onChanged={replace}
-                inputLabel={t("admin.world.collectibles.iconInput", { set: set.label })}
-              >
-                <b>{set.label}</b>
-              </DiscoveryIconField>
-            </div>
-          ))}
-        </div>
-      </section>
+        {data.sets.map((set) => (
+          <SetCard key={set.id} set={set} onChanged={replace} />
+        ))}
+      </div>
       <section className="card tight" aria-labelledby="collectibles-title">
         <div className="row tight-head">
           <b id="collectibles-title" className="grow">

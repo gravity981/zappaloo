@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Discoveries, Discovery } from "@zappaloo/shared";
 import { initI18n } from "../i18n/i18n.ts";
 import DiscoveryLog from "./DiscoveryLog.tsx";
+import { isNewEntry, latest } from "./discoveries.ts";
 
 beforeAll(async () => {
   await initI18n();
@@ -198,5 +199,71 @@ describe("the icons and the diamond of the log (GAME-59)", () => {
       /\.game-bar \.game-bar-log \.game-diamond \{[^}]*top: -3px;[^}]*right: -3px;/,
     );
     expect(css).not.toMatch(/\.game-bar \{[^}]*overflow:/);
+  });
+});
+
+describe("entries without progress, hints and titles (GAME-59, GAME-58, QST-10, MAP-40, MAP-41)", () => {
+  it("[GAME-59][QST-10] a quest with a start that is not started shows its start hint and no bar", () => {
+    show(log([quest({ progress: false, tasks: null, tasksDone: 0, changedAt: null })]));
+    expect(row(0)).toHaveTextContent("Sprich mit dem Küster");
+    expect(within(row(0)).queryByRole("progressbar")).toBeNull();
+    expect(row(0)).not.toHaveTextContent("erledigt");
+  });
+
+  it("[GAME-59] a quest without a start and without progress shows its hint and a bar at 0", () => {
+    show(log([quest({ progress: false, tasksDone: 0, tasks: 3, changedAt: null })]));
+    expect(row(0)).toHaveTextContent("0 von 3 erledigt");
+    expect(within(row(0)).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("[MAP-40][MAP-41] a set shows its title and its hint while it is not complete, and a bar at 0", () => {
+    show(
+      log([
+        set({
+          progress: false,
+          found: 0,
+          hint: "Am Seeufer liegt mehr als Sand.",
+          changedAt: null,
+        }),
+      ]),
+    );
+    expect(row(0)).toHaveTextContent("Ringe");
+    expect(row(0)).toHaveTextContent("Am Seeufer liegt mehr als Sand.");
+    expect(row(0)).toHaveTextContent("0 von 2 gefunden");
+  });
+
+  it("[MAP-41] a completed set shows no hint", () => {
+    show(log([set({ complete: true, found: 2, hint: "Am Seeufer liegt mehr als Sand." })]));
+    expect(row(0)).not.toHaveTextContent("Am Seeufer");
+    expect(row(0).querySelector(".hint")).toBeNull();
+  });
+
+  it("[GAME-59] a completed quest has a full bar and no caption, only «Abgeschlossen»", () => {
+    show(log([quest({ complete: true, tasksDone: 3, hint: null })]));
+    expect(within(row(0)).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
+    expect(row(0).querySelector(".discovery-caption")).toBeNull();
+    expect(row(0).querySelector(".hint")).toHaveTextContent("Abgeschlossen");
+  });
+
+  it("[GAME-58] an entry without progress carries no diamond, even when the log was never closed", () => {
+    render(
+      <DiscoveryLog
+        discoveries={log([
+          quest({ progress: false, tasks: null, tasksDone: 0, changedAt: null }),
+          set({ progress: false, found: 0, changedAt: null }),
+        ])}
+        readAt={null}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("img", { name: "Neu" })).toBeNull();
+  });
+
+  it("[GAME-58] isNewEntry ignores a null changedAt and the newest change skips it", () => {
+    expect(isNewEntry(quest({ changedAt: null }), null)).toBe(false);
+    expect(isNewEntry(quest({ changedAt: AT }), null)).toBe(true);
+    expect(latest(null, null)).toBeNull();
+    expect(latest(null, AT)).toBe(AT);
+    expect(latest(AT, null)).toBe(AT);
   });
 });

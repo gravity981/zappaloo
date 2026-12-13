@@ -916,7 +916,28 @@ export class WorldService {
       .from(quests)
       .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, definition.id)))
       .get();
-    const tasks = questTasksOf(definition, state, facts);
+    // The stage the find counted for: the last stage with the item that is not after the guest's stage. A stage the
+    // find finished shows all its tasks done, although the guest's stage is the next one now (GAME-60).
+    const stage = definition.stages.reduce(
+      (found, candidate, at) =>
+        at + 1 <= state.stage &&
+        candidate.tasks.some(
+          (task) => task.kind === "collect" && `${task.map}/${task.object}` === key,
+        )
+          ? at + 1
+          : found,
+      0,
+    );
+    const counted = definition.stages[stage - 1];
+    let tasks: { done: number; total: number } | null;
+    if (counted !== undefined && stage < state.stage) {
+      const total = counted.tasks.filter((task) =>
+        facts.exists(task.kind, `${task.map}/${task.object}`),
+      ).length;
+      tasks = { done: total, total };
+    } else {
+      tasks = questTasksOf(definition, state, facts);
+    }
     return {
       id: definition.id,
       title: row?.title ?? definition.id,

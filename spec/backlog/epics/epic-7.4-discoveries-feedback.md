@@ -63,26 +63,26 @@ Mock screens: game (log).
 - The log answer gives a quest's tasks done and tasks of the current stage instead of `stagesDone` and `stages`; the bar and its text follow (decision 3).
 Requirements: GAME-59 changed.
 
-### Story 7.4c – Every quest and set in the log from the start, with hints
+### Story 7.4c – Every quest and set in the log from the start, with hints — Done (2026-12-13)
 
 Mock screens: game (log), Erlebniswelt › Quests.
 - The answer lists every quest and set of the active world, also without progress, in the order of decision 6; `hidden` and the line "Es gibt noch X versteckte Entdeckungen" go; the diamond rule of GAME-58 follows (decisions 4, 6).
 - The start hint of a quest (a column, the field in the quest editor, saved and audited with the quest) and its place in the log (decision 5, question 1).
 Requirements: QST-10 (new); GAME-59, GAME-58 and QST-08 changed.
 
-### Story 7.4d – Titles and hints of collectible sets
+### Story 7.4d – Titles and hints of collectible sets — Done (2026-12-13)
 
 Mock screens: Erlebniswelt › Sammelobjekte, game (log).
 - An optional title and an optional hint per set, kept by set id (migration), edited in the set card, audited; the log, the toast and the admin pages use the title, else the package's label (decision 7); the log shows the hint (decision 5, question 2).
 Requirements: MAP-40, MAP-41 (new); GAME-59 and GAME-60 changed.
 
-### Story 7.4e – Sets left out of the discoveries
+### Story 7.4e – Sets left out of the discoveries — Done (2026-12-13)
 
 Mock screens: Erlebniswelt › Sammelobjekte, game (toast).
 - A switch per set, kept by set id (migration, or the table of 7.4d), audited; a set that is left out is not in the log and does not count on the leaderboard; its pickup toast shows the quest's progress or no badge (decisions 8, 9).
 Requirements: MAP-42 (new); GAME-59, GAME-60 and GAME-61 changed.
 
-### Story 7.4f – The pickup toast like a speech bubble, closed by a tap
+### Story 7.4f – The pickup toast like a speech bubble, closed by a tap — Done (2026-12-13)
 
 Mock screens: game (toast).
 - The toast larger, in the look of a speech bubble (white), on screen for 3 seconds and then closed by a tap instead of fading out; its order with the card "Erfolg freigeschaltet" (decision 10; questions 3 – 5).
