@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n/i18n.ts";
-import { hasVisitedWebsite, markWebsiteVisit } from "../app/gameEntry.ts";
+import { hasVisitedWebsite } from "../app/gameEntry.ts";
 import { fakeBackend, renderAt, signedIn, user } from "../test/backend.tsx";
 
 /** The stand-in tells the page that the game is entered, unless a test holds it back (GAME-17). */
@@ -309,9 +309,14 @@ describe("entering the game", () => {
       },
       "GET /api/world": () => ({ status: 200, body: world }),
     });
-    markWebsiteVisit();
     renderAt("/profile");
-    user.click(await screen.findByRole("button", { name: "Ausloggen" }));
+    const logout = await screen.findByRole("button", { name: "Ausloggen" });
+    // The website page marks the choice in an effect that can run after the page is shown: wait for it, or it would
+    // mark the choice again after the logout forgot it.
+    await waitFor(() => {
+      expect(hasVisitedWebsite()).toBe(true);
+    });
+    user.click(logout);
     await waitFor(() => {
       expect(calls.some((call) => call.method === "DELETE")).toBe(true);
     });
