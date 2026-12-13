@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| in progress | Opening | 7.3 | `feature/epic-7.4-discoveries-feedback` |
+| done | Opening | 7.3 | `feature/epic-7.4-discoveries-feedback` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -90,4 +90,42 @@ Requirements: GAME-60 and ACH-04 changed (the card waits for the toast, answer 4
 
 ## Report
 
-<Added when the epic is complete, from the template in README.md.>
+### Epic report (2026-12-13)
+
+**Summary:** The discovery log "Entdeckungen" shows every quest and collectible set from the start, with a start hint for a quest and a hint for a set before the first progress, and a quest's bar counts the tasks of its current stage ("x von y erledigt"). The admin gives each collectible set a title and a hint and can leave a set out of the discoveries; the pickup toast looks like a speech bubble, stays until it is tapped, and the card "Erfolg freigeschaltet" waits for it.
+
+**Stories:**
+- 7.4a – UX mocks – done (the save button per set card added with decision 11).
+- 7.4b – a quest's progress by the tasks of its current stage – done.
+- 7.4c – every quest and set in the log from the start, with hints – done.
+- 7.4d – titles and hints of collectible sets – done.
+- 7.4e – sets left out of the discoveries – done.
+- 7.4f – the pickup toast like a speech bubble, closed by a tap – done.
+Built in three parallel waves (decision of the project owner): the mocks and the data layer, then the log, the admin pages and the toast, then the end-to-end tests.
+
+**Requirements:** 4 of 4 new requirements of the epic (QST-10, MAP-40, MAP-41, MAP-42) implemented, all with passing tests; GAME-58, GAME-59, GAME-60, GAME-61, QST-08 and ACH-04 changed and tested again. Overall: 336 of 380 active requirements implemented (requirement report, 2026-12-13); the 10 failing ones belong to the deployment test, which runs on CI only and whose local results are old.
+
+**Tests:** final run on the last code (2026-12-13): `npm run lint` and `npm run typecheck` clean; Vitest 2649 of 2649 passed; Playwright 115 passed, 33 skipped, 1 failed in the full run and passed when re-run alone after its locator was fixed (the MAP-39 icon test still looked for the single icons card that 7.4d split into one card per set), merged into the saved results. `npm run test:deploy` not run (CI only). Not checked by hand in a browser: the new toast and the set cards were checked by component and end-to-end tests only.
+
+**Spec changes and deviations:**
+- GAME-58, GAME-59, GAME-60, GAME-61, QST-08 and ACH-04 changed; QST-10 and MAP-40 – MAP-42 new (decisions 3 – 10, answers 1 – 5).
+- Decision 11 (2026-12-13): a set card is saved with one button "Speichern".
+- GAME-60, decided by the project owner the same day: the toast of a left-out set counts the stage the find counted for, so a find that finishes a stage shows "y von y erledigt".
+- GAME-59: a quest without a start counts its first stage with a task that can be done.
+- Precommit (test-strategy 8.2, at the project owner's request): it stops at the first failed step, and `--all` runs every step.
+- Choices made while building, not in the spec:
+  - a new find that replaces a toast whose card was waiting lets that card appear at once;
+  - the toast's 3 seconds run on while a page or dialogue hides it;
+  - the switch's accessible name carries the set's title.
+
+**Remaining requirements by epic:** 1 → 1, 8 → 2, 9 → 30, 10 → 7, 11 → 1, 12 → 3 (44 not yet implemented).
+
+**Waiting on the project owner:**
+- Reviewing and merging the pull request.
+- Optionally, trying the new toast and the set cards in a browser.
+- The stories of epic 7.9.
+- The release "Opening" comes after epic 8.
+
+**Risks and notes:**
+- Migration 0061 (the table `collectible_set_settings` and `quests.start_hint`) must be renumbered if another epic adds a migration first.
+- The end-to-end tests do not cover the admin's set card and the start hint field in the browser (they use the admin API), nor the toast of a left-out set; component tests cover them.

@@ -2850,7 +2850,7 @@ test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe unde
   try {
     await page.goto("/admin/world");
     await page.getByRole("button", { name: de.admin.world.tabCollectibles }).click();
-    const card = page.locator(".card", { hasText: "Icons im Entdeckungen-Log" }).first();
+    const card = page.getByRole("region", { name: "Ringe", exact: true });
     await expect(card.getByText("kein Bild")).toBeVisible();
     await card.getByLabel("Icon von Ringe (PNG)").setInputFiles({
       name: "ringe.png",
