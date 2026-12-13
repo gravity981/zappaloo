@@ -2,9 +2,8 @@
 // up to 128 × 128 pixels kept as uploaded, like an achievement's icon (ACH-06) but a row of its own. A set's icon is
 // kept by the set's id, so it survives a new world package while the id stays. The audit entries name ids only.
 import { and, eq } from "drizzle-orm";
-import sharp from "sharp";
 import { ACHIEVEMENT_ICON } from "@zappaloo/shared";
-import { detectImage } from "../content/images.ts";
+import { checkPngIcon } from "../packages/png-icon.ts";
 import { discoveryIcons, quests } from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { Actor, EventService } from "../event/service.ts";
@@ -72,27 +71,9 @@ export function discoveryIcon(
 
 /** A PNG of at most 100 KB and 128 × 128 pixels, as Base64; it is kept as uploaded so that pixel art stays crisp. */
 async function checkIcon(base64: string): Promise<Buffer> {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
-    throw new DiscoveryIconError("icon_invalid", "the icon is not Base64");
-  }
-  const bytes = Buffer.from(base64, "base64");
-  if (bytes.byteLength > ACHIEVEMENT_ICON.bytes) {
-    throw new DiscoveryIconError("icon_too_large", "the icon is larger than 100 KB");
-  }
-  if (detectImage(bytes)?.mime !== "image/png") {
-    throw new DiscoveryIconError("icon_type", "the icon is not a PNG image");
-  }
-  let size: { width: number; height: number };
-  try {
-    const meta = await sharp(bytes).metadata();
-    size = { width: meta.width, height: meta.height };
-  } catch {
-    throw new DiscoveryIconError("icon_invalid", "the icon cannot be read");
-  }
-  if (size.width > ACHIEVEMENT_ICON.side || size.height > ACHIEVEMENT_ICON.side) {
-    throw new DiscoveryIconError("icon_too_large", "the icon is larger than 128 pixels");
-  }
-  return bytes;
+  const icon = await checkPngIcon(base64, ACHIEVEMENT_ICON);
+  if (!icon.ok) throw new DiscoveryIconError(icon.code, icon.message);
+  return icon.bytes;
 }
 
 export class DiscoveryIconService {

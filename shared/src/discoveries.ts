@@ -46,10 +46,17 @@ export type Discovery = z.infer<typeof discoverySchema>;
 export const discoveriesSchema = z.object({
   entries: z.array(discoverySchema),
   hidden: z.number().int().min(0),
-  /** When the guest last closed the log (GAME-58), ISO time; null if never. Entries changed after it are new. */
+  /** The newest change the guest has read, sent when they closed the log (GAME-58), ISO time; null if never. Entries changed after it are new. */
   readAt: z.iso.datetime().nullable(),
 });
 export type Discoveries = z.infer<typeof discoveriesSchema>;
+
+/**
+ * `PUT /api/world/discoveries/read` (GAME-58): the guest closed the log; `upTo` is the newest `changedAt` the guest has
+ * seen in it. The server stores it (no later than its own clock) and never moves the stored time back.
+ */
+export const discoveriesReadRequestSchema = z.strictObject({ upTo: z.iso.datetime() });
+export type DiscoveriesReadRequest = z.infer<typeof discoveriesReadRequestSchema>;
 
 /**
  * `PUT /api/admin/world/quests/:id/icon` and `PUT /api/admin/world/collectible-sets/:set/icon` (QST-09, MAP-39): the

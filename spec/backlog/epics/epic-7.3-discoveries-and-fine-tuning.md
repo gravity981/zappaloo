@@ -34,7 +34,7 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 6. **A quest entry** shows the quest's title, the hint of its current stage and a progress bar that counts the **stages** done out of all stages (not the tasks). The tasks are not listed. The admin enters **one hint per stage** (not per task) in the quest editor; it is optional, and a stage without one shows none. A completed quest shows "Abgeschlossen". New requirement QST-08; QST-05 changes.
 7. **A set entry** shows the set's icon, its label and a progress bar with "x von y gefunden" (y: all items of the set in the active world package, the hidden ones of a quest included). **Order:** open quests in the admin's order, open sets in the order of `collectibles.json`, then the completed quests and sets with a check mark; completed entries stay in the log (GAME-59).
 8. **The pickup toast:** title the set's label, muted text "Sammelobjekt gefunden", badge "x von y gefunden" with the guest's count after the find. It does not pause the game and closes by itself. No new content and no change of the world format. GAME-47 changes; new requirement GAME-60.
-9. **The page "Spiele & Ranglisten" is renamed "Minispiele"** (the German name the admin page already uses), in its title, in "Mehr" and in the link of the card "Erfolg freigeschaltet". MG-10, MG-13 and 4.6 change.
+9. **The page "Spiele & Ranglisten" is renamed "Minispiele"** (the German name the admin page already uses), in its title and in "Mehr" (the card "Erfolg freigeschaltet" names no page; corrected in the review). MG-10, MG-13 and 4.6 change.
 10. **"Minispiele" gets an entry "Erlebniswelt" with a leaderboard of the game world**, like a game's (own row highlighted): one point per completed quest and per complete collectible set; ties go to who reached the score first. **The score only:** no total ("von y") and no list of quests or sets, so that a guest cannot see what is still to be found; the details stay in the game's log. New requirement GAME-61.
 11. **Icons in the log are optional and uploaded by the admin** (2026-12-13, the project owner, after the mock of 7.3a): an optional icon per quest (quest editor) and per collectible set (Erlebniswelt › Sammelobjekte), a PNG up to 128 × 128 px like an achievement's icon but separate from it; the set's `icon` of `collectibles.json` is not used in the log. An entry without an icon shows none. GAME-59 changes; new requirements QST-09 and MAP-39 (story 7.3g, wave 4, with its own migration).
 12. **"Es gibt noch X versteckte Entdeckungen"** at the bottom of the log (2026-12-13, the project owner): X counts the quests and sets that have not appeared in the guest's log yet; the line shows while X > 0, also in the empty log, and disappears once every quest and set has appeared, even if some are still open. The website still shows no total (decision 10). GAME-59 changes.
@@ -57,7 +57,7 @@ The order is proposed; 7.3a comes first because the stories with a "Mock" line f
 ### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint — Done (2026-12-13)
 
 Mock screens: game (bar, log, toast), Erlebniswelt › Quests (stage card), highscores ("Minispiele").
-- The game bar with the button "Entdeckungen" left of the speaker button, with and without the «!» (decisions 3, 4).
+- The game bar with the button "Entdeckungen" left of the speaker button, with and without the «!» (decisions 3, 4; the «!» became the golden diamond the same day, decision 4).
 - The discovery log: empty, with open quests and sets, with completed entries (decisions 5 – 7).
 - The toast after a pickup, and its order with the card "Erfolg freigeschaltet" (decision 8).
 - The hint field on the stage card of the quest editor (decision 6).
@@ -74,7 +74,7 @@ Requirements: QST-08.
 ### Story 7.3c – The discovery log — Done (2026-12-13)
 
 Mock screens: game (log).
-- The server answers the guest's log entries (quests started or with a task of the first stage done, with title, hint of the current stage, stages done and all stages, completed; sets with a find, with label, finds and all items; an `icon` that is null until 7.3g), the number of quests and sets not yet in the log (decision 12) and, per entry, the time of its last change (`changedAt`: the start, the find, the stage moving on, the completion), which 7.3d compares with the time the log was last closed. The answers of a find and a talk carry what changed, so the log follows without a reload.
+- The server answers the guest's log entries (quests started or with a task of the first stage done, with title, hint of the current stage, stages done and all stages, completed; sets with a find, with label, finds and all items; an `icon` that is null until 7.3g), the number of quests and sets not yet in the log (decision 12) and, per entry, the time of its last change (`changedAt`: the start, the find, the stage moving on, the completion), which 7.3d compares with the time the log was last closed. The log follows finds and talks without a reload: the game reads it again after every find and talk answer (the answers themselves are unchanged; corrected in the review).
 - The panel "Entdeckungen" over the paused game, with the empty state, the order and the progress bars.
 Requirements: GAME-59 (QST-05 and 3.10 "What the guest sees" changed).
 
@@ -100,7 +100,7 @@ Requirements: GAME-60 (GAME-47 changed).
 ### Story 7.3f – The page "Minispiele" with the leaderboard of the game world — Done (2026-12-13)
 
 Mock screens: highscores (renamed "Minispiele").
-- "Spiele & Ranglisten" becomes "Minispiele" everywhere guests see it (page title, "Mehr", the link of the card "Erfolg freigeschaltet"), in the app and the mock.
+- "Spiele & Ranglisten" becomes "Minispiele" everywhere guests see it (page title, "Mehr"), in the app and the mock.
 - The entry "Erlebniswelt" with its leaderboard: the server counts per guest the completed quests and complete sets and the moment the score was reached; the page shows the ranking and the guest's own row, without totals or names of quests and sets.
 Requirements: GAME-61 (MG-10, MG-13 and 4.6 changed).
 
@@ -131,6 +131,22 @@ Decisions in the story (2026-12-13):
 - The requirement report reads the folder (`parseRequirementFiles`): a row outside the file of its prefix and an ID in two files are errors; the consistency test checks that sw-architecture.md has no requirement row left and that the index lists every prefix. The schema test reads the requirement IDs of the package rules from the folder.
 - CLAUDE.md, spec/README.md, test-strategy.md, the backlog policy, the pull request template and the issue templates point to the folder.
 Requirements: none new.
+
+## Review (2026-12-13)
+
+The epic was reviewed after its last story with the project's review skill: two read-only reviewers (server side and data; client side, mocks and e2e) and a cross-cutting pass. No critical or high findings; 30 findings of medium, low and info severity, all fixed in one commit ("Review fixes") except where noted. The choices made while fixing (the project owner asked for the epic to be finished autonomously):
+- **Marking read** sends the newest change the guest has seen (`PUT /api/world/discoveries/read` with `upTo`); the server stores `min(upTo, now)` and never lowers it, so a change made on another device after the guest last fetched the log keeps its diamond (GAME-58).
+- **Info replaces an open log**, which counts as closed and marks it read (GAME-57).
+- **The leaderboard and the log agree:** a quest completion that follows from the guest's finds (e.g. made before the quest existed) is stored when the guest's world or log is read; the read takes the write lock only when something new is to be stored. A draft quest scores nothing and makes the "Erlebniswelt" entry not available (GAME-61).
+- **Quests whose objects are gone** (after a new package) appear in the log and count as hidden only with at least one task that can be done; an entry has no time of its own without an action of the guest (no 1970 fallback).
+- **The time of a change is the guest's own action:** an entry that appears or moves on through an edit or a new package of the admin carries that time; leaving the game with the log open does not mark it read (GAME-58).
+- **The pickup toast** is hidden while the game is paused, fades with an animation (so a late answer still shows it), and lives in a live region that is always there (GAME-60).
+- **Opening the log while the game loads** keeps the welcome dialogue waiting until the log is closed (GAME-17).
+- **The test hook that opened the log is removed;** the e2e tests use the button.
+- **The stage hint field and the quest icon card** follow the mock (place, help text, placeholder); the disabled upload of an unsaved quest (a UX addition of 7.3g) is styled as disabled and recorded in the mock README.
+- **Duplicates removed:** the world leaderboard reuses the ranking of the minigame leaderboards; achievement and discovery icons share one PNG check.
+- **Accepted, not changed:** icons of sets that are no longer in the world package stay stored and come back with the set's id (recorded in 3.10).
+- **Outside the stories:** the guest's own result on "Minispiele" uses the countdown's number font (the project owner's request during wave 3, commit 258aced).
 
 ## Report
 

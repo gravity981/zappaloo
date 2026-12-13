@@ -1,4 +1,6 @@
 // The toast of a pickup (GAME-60): when it shows, fades and goes, with and without reduced motion.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectSet } from "@zappaloo/shared";
@@ -31,10 +33,11 @@ afterEach(() => {
 describe("the pickup toast (GAME-60)", () => {
   it("[GAME-60] shows the set's label, the muted text and the badge with the answer's numbers", () => {
     render(<PickupToast toast={{ set: muscheln, fading: false }} />);
-    const toast = screen.getByRole("status");
-    expect(toast.textContent).toBe("MuschelnSammelobjekt gefunden3 von 5 gefunden");
-    expect(toast.querySelector("b")?.textContent).toBe("Muscheln");
-    expect(toast.className).not.toContain("fading");
+    const live = screen.getByRole("status");
+    expect(live.textContent).toBe("MuschelnSammelobjekt gefunden3 von 5 gefunden");
+    const toast = live.querySelector(".pickup-toast");
+    expect(toast?.querySelector("b")?.textContent).toBe("Muscheln");
+    expect(toast?.className).not.toContain("fading");
   });
 
   it("[GAME-60] shows with the answer, fades at the burst and is gone at the end of the animation", () => {
@@ -111,8 +114,30 @@ describe("the pickup toast (GAME-60)", () => {
 
   it("[GAME-60] is a status without a control, so it takes no tap and the game goes on", () => {
     render(<PickupToast toast={{ set: ringe, fading: true }} />);
-    const toast = screen.getByRole("status");
-    expect(toast.className).toBe("pickup-toast fading");
-    expect(toast.querySelector("button, a, input")).toBeNull();
+    const live = screen.getByRole("status");
+    expect(live.querySelector(".pickup-toast")?.className).toBe("pickup-toast fading");
+    expect(live.querySelector("button, a, input")).toBeNull();
+  });
+
+  it("[GAME-60] without a toast the live region stays, empty", () => {
+    render(<PickupToast toast={null} />);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("[GAME-60] the fade is an animation of 1 s, so a toast that shows already fading is seen and fades; none with reduced motion", () => {
+    const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
+    expect(css).toMatch(
+      /\.pickup-toast\.fading \{\s*animation: pickup-toast-fade 1s linear forwards;\s*\}/,
+    );
+    expect(css).toMatch(
+      /@keyframes pickup-toast-fade \{\s*from \{\s*opacity: 1;\s*\}\s*to \{\s*opacity: 0;\s*\}\s*\}/,
+    );
+    // No transition: it would not run for a toast that is mounted already fading.
+    expect(css).not.toMatch(/\.pickup-toast\.fading \{[^}]*transition/);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.pickup-toast\.fading \{\s*animation: none;/,
+    );
+    // The live region takes no taps.
+    expect(css).toMatch(/\.pickup-toast-live \{[^}]*pointer-events: none;/);
   });
 });

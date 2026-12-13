@@ -2,7 +2,7 @@
 // guest first chooses the avatar of everybody who has none (the same editor as in the profile), then says hello
 // (a guest only), then plays freely; the RSVP is not part of it (GAME-13). The welcome dialogue the admin picked opens once, when
 // those steps are done. In the game: the bar at the top. Pages open as an overlay above the paused game.
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router";
 import type {
@@ -23,7 +23,6 @@ import DialogueBox from "../game/DialogueBox.tsx";
 import GuestDialogue from "../game/GuestDialogue.tsx";
 import DiscoveryLog from "../game/DiscoveryLog.tsx";
 import { isNewEntry, useDiscoveries } from "../game/discoveries.ts";
-import { exposeDiscoveries } from "../game/discoveries-test-hook.ts";
 import GameLoading from "../game/GameLoading.tsx";
 import GameOverlay from "../game/GameOverlay.tsx";
 import MinigameConfirm from "../game/MinigameConfirm.tsx";
@@ -76,11 +75,17 @@ export default function GamePage() {
   const world = worldEntry?.active;
   const [firstEntry, finishEntry] = useFirstEntry();
   const [overlay, setOverlay] = useState<Overlay>();
-  /** The discovery log (GAME-59, story 7.3c): its latest answer, for the button and the diamonds (GAME-58). */
-  const discoveries = useDiscoveries();
+  /**
+   * The discovery log (GAME-59, story 7.3c): its latest answer, for the button and the diamonds (GAME-58). It is read
+   * once the game is shown, not during the guided first entry.
+   */
+  const discoveries = useDiscoveries(world === true && firstEntry === false);
   const [logOpen, setLogOpen] = useState(false);
-  /** The time the log was read up to when it was opened: the rows changed after it keep their diamond while it is open. */
-  const [readBefore, setReadBefore] = useState<string | null>(null);
+  /**
+   * The time the log was read up to when it was opened: the rows changed after it keep their diamond while it is open.
+   * Undefined while it is not known yet (the log was opened before the first answer came): then the answer's time counts.
+   */
+  const [readBefore, setReadBefore] = useState<{ at: string | null }>();
   /**
    * The minigame that runs over the screen. While it does, the game world does not exist: it is torn down on the
    * start and loaded again on the close (MG-01, sw-architecture.md 4.2).
@@ -123,6 +128,8 @@ export default function GamePage() {
     !logOpen &&
     welcome !== null;
   const shownDialogue = dialogue ?? (welcomeOpen ? welcome : undefined);
+  /** The welcome itself is on the screen (not an NPC dialogue in front of it). */
+  const welcomeShown = welcomeOpen && dialogue === undefined;
   // A new release waits while an overlay, a dialogue or the guided first entry is open (PWA-06).
   useHoldUpdate(
     overlay !== undefined ||
@@ -147,30 +154,24 @@ export default function GamePage() {
   );
   /**
    * Opens the discovery log over the paused game, whenever no page, minigame or confirmation is in front; it takes the
-   * place of an open NPC or guest dialogue. The button of story 7.3d calls it.
+   * place of an open NPC or guest dialogue, and of the welcome when that is on the screen. A welcome still waiting (the
+   * game is loading) waits on and opens once the log is closed (GAME-17). The bar button (story 7.3d) calls it.
    */
   const openDiscoveries = () => {
     if (overlay !== undefined || minigame !== undefined || confirm !== undefined) return;
     setGuestDialogue(undefined);
     setDialogue(undefined);
-    setWelcomePending(false);
+    if (welcomeShown) setWelcomePending(false);
     discoveries.refresh();
-    setReadBefore(discoveries.readAt);
+    setReadBefore(discoveries.log === undefined ? undefined : { at: discoveries.readAt });
     setLogOpen(true);
   };
-  // The end-to-end tests open the log through the test hook.
-  const opener = useRef(openDiscoveries);
-  useEffect(() => {
-    opener.current = openDiscoveries;
-  });
-  useEffect(() => {
-    exposeDiscoveries(() => {
-      opener.current();
-    });
-    return () => {
-      exposeDiscoveries(null);
-    };
-  }, []);
+  /** The log is closed (×, Escape, a tap beside it, or Info in its place): what the guest has seen is read (GAME-58). */
+  const closeDiscoveries = () => {
+    // Here at once, on the server in the background.
+    discoveries.markRead(session.csrfToken);
+    setLogOpen(false);
+  };
   const closeOverlay = useCallback(() => {
     setOverlay(undefined);
   }, []);
@@ -243,7 +244,8 @@ export default function GamePage() {
           sound={sound}
           onSound={toggleSound}
           // The Info button opens the welcome dialogue again, whenever no page, minigame or confirmation is in front
-          // (GAME-57). It takes the place of an open NPC or guest dialogue; the guest dialogue does not come back.
+          // (GAME-57). It takes the place of an open NPC or guest dialogue, which does not come back, and of an open
+          // discovery log, which counts as closed (GAME-59).
           {...(welcome === null
             ? {}
             : {
@@ -251,6 +253,7 @@ export default function GamePage() {
                   if (overlay !== undefined || minigame !== undefined || confirm !== undefined)
                     return;
                   setGuestDialogue(undefined);
+                  if (logOpen) closeDiscoveries();
                   setDialogue(welcome);
                 },
               })}
@@ -329,12 +332,8 @@ export default function GamePage() {
             <DiscoveryLog
               discoveries={discoveries.log}
               failed={discoveries.failed}
-              readAt={readBefore}
-              onClose={() => {
-                // What the guest has seen is read: here at once, on the server in the background (GAME-58).
-                discoveries.markRead(session.csrfToken);
-                setLogOpen(false);
-              }}
+              readAt={readBefore === undefined ? discoveries.readAt : readBefore.at}
+              onClose={closeDiscoveries}
             />
           )}
           {shownDialogue !== undefined && (

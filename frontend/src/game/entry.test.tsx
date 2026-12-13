@@ -13,11 +13,13 @@ vi.mock("./GameCanvas.tsx", () => ({
     onActivate,
     onEntered,
     onGuestTalk,
+    onProgress,
     paused,
   }: {
     onActivate: (a: { mapId: string; object: string; action: unknown }, minigame?: unknown) => void;
     onEntered?: () => void;
     onGuestTalk?: (guest: unknown) => void;
+    onProgress?: () => void;
     paused?: boolean;
   }) => (
     <div
@@ -85,6 +87,27 @@ vi.mock("./GameCanvas.tsx", () => ({
         }}
       >
         use object
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onActivate({
+            mapId: "kirche",
+            object: "pfarrer",
+            action: { kind: "dialog", dialogId: "pfarrer" },
+          });
+        }}
+      >
+        talk to npc
+      </button>
+      {/* The server answered a find or a talk (GAME-59). */}
+      <button
+        type="button"
+        onClick={() => {
+          onProgress?.();
+        }}
+      >
+        find answered
       </button>
     </div>
   ),
@@ -768,5 +791,249 @@ describe("the button Entdeckungen and the golden diamonds (GAME-58)", () => {
     await waitFor(() => {
       expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2);
     });
+  });
+});
+
+describe("the discovery log in the game page (GAME-59)", () => {
+  const ringe = (changedAt: string) => ({
+    kind: "set",
+    id: "ringe",
+    label: "Ringe",
+    found: 1,
+    total: 2,
+    complete: false,
+    icon: null,
+    changedAt,
+  });
+  const OLD = "2026-12-13T09:00:00.000Z";
+  const NEWER = "2026-12-13T11:00:00.000Z";
+  const READ = "2026-12-13T10:00:00.000Z";
+  const muscheln = { ...ringe(OLD), id: "muscheln", label: "Muscheln" };
+  const answer = { entries: [ringe(NEWER), muscheln], hidden: 0, readAt: READ };
+
+  /** A guest with a figure, the log above and, if wanted, a welcome dialogue and an open RSVP. */
+  function logBackend(options: { welcome?: boolean; answered?: boolean; chosen?: boolean } = {}) {
+    const dialogue = (id: string, npcName: string) => () => ({
+      status: 200,
+      body: { id, npcName, lines: ["Hallo!"], portrait: null },
+    });
+    return fakeBackend({
+      "GET /api/session": () => signedIn,
+      "GET /api/world": () => ({
+        status: 200,
+        body: { ...world, welcomeDialogue: options.welcome === true ? "willkommen" : null },
+      }),
+      "GET /api/avatar": () => ({
+        status: 200,
+        body: { persons: [person(options.chosen ?? true)] },
+      }),
+      "GET /api/profile/people": () => ({ status: 200, body: profiles }),
+      "GET /api/rsvp": () => ({ status: 200, body: rsvpState(options.answered ?? true) }),
+      "GET /api/programme": () => ({ status: 200, body: programme }),
+      "GET /api/minigames": () => ({ status: 200, body: { games: [] } }),
+      "GET /api/dialogues/willkommen": dialogue("willkommen", "Brautpaar"),
+      "GET /api/dialogues/pfarrer": dialogue("pfarrer", "Pfarrer"),
+      "GET /api/world/discoveries": () => ({ status: 200, body: answer }),
+      "PUT /api/world/discoveries/read": () => ({ status: 204 }),
+    });
+  }
+  const logButton = async () =>
+    within(await screen.findByRole("banner")).findByRole("button", { name: /^Entdeckungen/ });
+  const theLog = () => screen.queryByRole("dialog", { name: "Entdeckungen" });
+  const reads = (calls: { method: string; path: string }[]) =>
+    calls.filter((call) => call.method === "GET" && call.path === "/api/world/discoveries");
+
+  it("[GAME-59] the game is paused while the log is open, and goes on once it is closed", async () => {
+    logBackend();
+    renderAt("/game");
+    await screen.findByTestId("game-canvas");
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("false");
+    user.click(await logButton());
+    expect(await screen.findByRole("dialog", { name: "Entdeckungen" })).toBeVisible();
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(theLog()).toBeNull();
+    });
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("false");
+  });
+
+  it("[GAME-59] a page opened over the log hides it, and the log is back when the page closes", async () => {
+    logBackend({ answered: false });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    user.click(await logButton());
+    await screen.findByRole("dialog", { name: "Entdeckungen" });
+    // The RSVP reminder on the title opens a page over the game.
+    user.click(await within(bar).findByRole("button", { name: "Anmeldung offen" }));
+    expect(await screen.findByRole("dialog", { name: "Anmeldung" })).toBeVisible();
+    expect(theLog()).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await screen.findByRole("dialog", { name: "Entdeckungen" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Anmeldung" })).toBeNull();
+  });
+
+  it("[GAME-59] the log takes the place of an open guest or NPC dialogue, which does not come back", async () => {
+    logBackend();
+    renderAt("/game");
+    const stage = await screen.findByTestId("game-canvas");
+    const button = await logButton();
+    for (const [talk, name] of [
+      ["talk to guest", "Ben"],
+      ["talk to npc", "Pfarrer"],
+    ] as const) {
+      user.click(within(stage).getByRole("button", { name: talk }));
+      expect(await screen.findByRole("dialog", { name })).toBeVisible();
+      user.click(button);
+      expect(await screen.findByRole("dialog", { name: "Entdeckungen" })).toBeVisible();
+      expect(screen.queryByRole("dialog", { name })).toBeNull();
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+    }
+  });
+
+  it("[GAME-59] the log does not open over a page or the confirmation before a minigame", async () => {
+    logBackend({ answered: false });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    const stage = await screen.findByTestId("game-canvas");
+    const button = await logButton();
+    user.click(within(stage).getByRole("button", { name: "start minigame" }));
+    expect(await screen.findByRole("dialog", { name: "Memo" })).toBeVisible();
+    user.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(theLog()).toBeNull();
+    user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Memo" })).toBeNull();
+    });
+    user.click(await within(bar).findByRole("button", { name: "Anmeldung offen" }));
+    await screen.findByRole("dialog", { name: "Anmeldung" });
+    user.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(theLog()).toBeNull();
+    // Closing the page shows no log either: it was never opened.
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Anmeldung" })).toBeNull();
+    });
+    expect(theLog()).toBeNull();
+  });
+
+  it("[GAME-59] the log is read once the game is shown, again after an answer to a find or a talk, and when it opens", async () => {
+    const calls = logBackend({ chosen: false });
+    renderAt("/game");
+    // Not during the guided first entry.
+    await screen.findByRole("heading", { name: "Figur auswählen" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
+    });
+    expect(reads(calls)).toHaveLength(0);
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    user.click(await screen.findByRole("button", { name: "Los geht's" }));
+    const stage = await screen.findByTestId("game-canvas");
+    await waitFor(() => {
+      expect(reads(calls)).toHaveLength(1);
+    });
+    user.click(within(stage).getByRole("button", { name: "find answered" }));
+    await waitFor(() => {
+      expect(reads(calls)).toHaveLength(2);
+    });
+    user.click(await logButton());
+    await waitFor(() => {
+      expect(reads(calls)).toHaveLength(3);
+    });
+  });
+
+  it("[GAME-58] a log opened before the first answer shows the diamonds of that answer, not one on every row", async () => {
+    const calls = logBackend();
+    // The answers of the log wait until the test lets them through.
+    const inner = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+      path === "/api/world/discoveries" ? gate.then(() => inner(path, init)) : inner(path, init),
+    );
+    renderAt("/game");
+    await screen.findByTestId("game-canvas");
+    user.click(await logButton());
+    const panel = await screen.findByRole("dialog", { name: "Entdeckungen" });
+    release();
+    const rows = await within(panel).findAllByTestId("discovery-row");
+    expect(rows.map((row) => row.getAttribute("data-new"))).toEqual(["true", "false"]);
+    expect(within(panel).getAllByRole("img", { name: "Neu" })).toHaveLength(1);
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+  });
+
+  it("[GAME-57][GAME-59] Info takes the place of an open log, which counts as closed: it is read and does not come back", async () => {
+    const calls = logBackend({ welcome: true });
+    renderAt("/game");
+    const bar = await screen.findByRole("banner");
+    await screen.findByTestId("game-canvas");
+    user.click(await within(bar).findByRole("button", { name: "Entdeckungen, neu" }));
+    const panel = await screen.findByRole("dialog", { name: "Entdeckungen" });
+    await within(panel).findAllByTestId("discovery-row");
+    user.click(within(bar).getByRole("button", { name: "Info" }));
+    expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    expect(theLog()).toBeNull();
+    // Closed like with ×: the newest change of the log is read.
+    await waitFor(() => {
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+    });
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ upTo: NEWER });
+    expect(within(bar).getByRole("button", { name: "Entdeckungen" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByTestId("game-canvas").dataset.paused).toBe("false");
+  });
+
+  it("[GAME-17][GAME-59] a log opened while the game is still loading keeps the welcome waiting: it opens once the log is closed", async () => {
+    canvas.holdEntered = true;
+    logBackend({ welcome: true, chosen: false });
+    renderAt("/game");
+    await screen.findByRole("heading", { name: "Figur auswählen" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
+    });
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    user.click(await screen.findByRole("button", { name: "Los geht's" }));
+    const stage = await screen.findByTestId("game-canvas");
+    // The game is still loading: the guest opens the log.
+    user.click(await logButton());
+    await screen.findByRole("dialog", { name: "Entdeckungen" });
+    user.click(within(stage).getByRole("button", { name: "flash over" }));
+    // The welcome waits while the log is open.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog", { name: "Brautpaar" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    expect(theLog()).toBeNull();
+  });
+
+  it("[GAME-17][GAME-59] the log opened over the welcome replaces it, and the welcome does not come back", async () => {
+    logBackend({ welcome: true, chosen: false });
+    renderAt("/game");
+    await screen.findByRole("heading", { name: "Figur auswählen" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Weiter" })).toBeEnabled();
+    });
+    user.click(screen.getByRole("button", { name: "Weiter" }));
+    user.click(await screen.findByRole("button", { name: "Los geht's" }));
+    expect(await screen.findByRole("dialog", { name: "Brautpaar" })).toBeVisible();
+    user.click(await logButton());
+    await screen.findByRole("dialog", { name: "Entdeckungen" });
+    expect(screen.queryByRole("dialog", { name: "Brautpaar" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(theLog()).toBeNull();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

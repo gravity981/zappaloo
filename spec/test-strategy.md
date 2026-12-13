@@ -97,7 +97,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
 | **Total** | | **44** |
 
-The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
+The epic each requirement belongs to is in the `Requirements:` lines of the epic files (backlog/epics/); the requirement report groups them by epic.
 
 **Partially implemented** (decided 2026-11-10). These requirements count as implemented from stage 2 on, because their mechanism exists and is tested, but parts of them belong to features of later stages. Each part is a "Follow-up from stage 2" line of the story that builds the feature in its epic file (`backlog/epics/`), and that step adds tests tagged with the ID:
 

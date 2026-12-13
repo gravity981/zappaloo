@@ -9,9 +9,11 @@ export interface QuestTask {
   object: string;
 }
 
-/** A stage of a quest: its tasks count in any order (QST-02). */
+/** A stage of a quest: its tasks count in any order (QST-02); the hint is the one guests read in the log (QST-08). */
 export interface QuestStage {
   tasks: QuestTask[];
+  /** The hint of the stage for the discovery log; null or empty: none. */
+  hint?: string | null;
 }
 
 /**

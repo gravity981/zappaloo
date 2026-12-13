@@ -4,11 +4,10 @@ import type { Discoveries, Discovery } from "@zappaloo/shared";
 import { talkSince } from "./quests.ts";
 import type { QuestDefinition, QuestFacts, QuestState } from "./quests.ts";
 
-/** A quest as the log needs it: the rules' definition, its title and the hint of each stage (empty: none). */
+/** A quest as the log needs it: the rules' definition (with the hint of each stage) and its title. */
 export interface DiscoveryQuest {
   definition: QuestDefinition;
   title: string;
-  hints: (string | null)[];
   /** The address of the quest's uploaded icon (QST-09), null without one. */
   icon: string | null;
 }
@@ -30,9 +29,46 @@ const earliest = (times: Date[]): Date | undefined =>
   times.length === 0 ? undefined : new Date(Math.min(...times.map((time) => time.getTime())));
 
 /**
+ * Whether a quest is something to discover in the active world: it has a stage with a task whose object exists, and,
+ * with a start, its start NPC exists. Any other quest (a draft, a quest whose objects are all gone, a quest whose start
+ * NPC is gone) is not in the log and not counted as hidden.
+ */
+function discoverable(definition: QuestDefinition, facts: QuestFacts): boolean {
+  if (definition.start !== null) {
+    if (!facts.exists("talk", keyOf(definition.start.map, definition.start.object))) return false;
+  }
+  return definition.stages.some((stage) =>
+    stage.tasks.some((task) => facts.exists(task.kind, keyOf(task.map, task.object))),
+  );
+}
+
+/**
+ * The times of the counting tasks the guest has done in the stages up to the current one (all of them when complete):
+ * a task whose object is in the world, found, or talked to after the admin's last reset (QST-07). A stage that is
+ * passed because all its objects are gone adds nothing.
+ */
+function doneTaskTimes(definition: QuestDefinition, state: QuestState, facts: QuestFacts): Date[] {
+  const resetAt = facts.records.get(definition.id)?.resetAt ?? undefined;
+  const upTo = state.complete ? definition.stages.length : state.stage;
+  return definition.stages.slice(0, upTo).flatMap((stage) =>
+    stage.tasks.flatMap((task) => {
+      const key = keyOf(task.map, task.object);
+      if (!facts.exists(task.kind, key)) return [];
+      const at =
+        task.kind === "collect" ? facts.finds.get(key) : talkSince(facts.talks.get(key), resetAt);
+      return at === undefined ? [] : [at];
+    }),
+  );
+}
+
+/**
  * The entry of a quest, or undefined while it is not in the log (decision 5): a quest with a start once it is started,
- * a quest without one once a task of its first stage is done (QST-02: a find made before the quest existed counts). A
- * quest without a stage (a draft) is never in the log.
+ * a quest without one once the guest has done a counting task of it (QST-02: a find made before the quest existed
+ * counts; a stage passed because its objects are gone is no progress of the guest). `changedAt` is the time of the
+ * guest's own last change: the completion; else the moment the current stage became current (the start talk for the
+ * first stage of a quest with a start); else, in the first stage of a quest without a start, its first task done. A
+ * moment that is no action of the guest (the admin's reset) is replaced by the guest's latest task; an entry without
+ * any time of the guest is not shown, so that it is never newer than what the guest has read (GAME-58).
  */
 function questEntry(
   quest: DiscoveryQuest,
@@ -40,21 +76,26 @@ function questEntry(
   facts: QuestFacts,
 ): Discovery | undefined {
   const { definition } = quest;
-  if (definition.stages.length === 0) return undefined;
-  const firstTaskDone = state.complete || state.stage >= 2 || (state.stage === 1 && state.done > 0);
-  if (definition.start === null ? !firstTaskDone : !state.started) return undefined;
+  const record = facts.records.get(definition.id);
+  const done = doneTaskTimes(definition, state, facts);
+  const progressed =
+    state.stored || (record?.stage != null && record.stageAt != null) || done.length > 0;
+  if (definition.start === null ? !progressed : !state.started) return undefined;
 
+  const resetAt = record?.resetAt ?? undefined;
+  const byGuest = (at: Date | undefined): Date | undefined =>
+    at === undefined || at.getTime() === resetAt?.getTime() ? undefined : at;
   let changedAt: Date | undefined;
   if (state.complete) {
     changedAt = state.completedAt;
   } else if (state.stage >= 2 || definition.start !== null) {
-    // The moment the current stage became current: the start talk for the first stage of a quest with a start.
-    changedAt = state.since;
+    changedAt = byGuest(state.since);
   } else {
     // The first task of a quest without a start.
     changedAt = earliest(
       (definition.stages[0]?.tasks ?? []).flatMap((task) => {
         const key = keyOf(task.map, task.object);
+        if (!facts.exists(task.kind, key)) return [];
         const at =
           task.kind === "collect"
             ? facts.finds.get(key)
@@ -63,8 +104,11 @@ function questEntry(
       }),
     );
   }
+  changedAt ??= latest(done);
+  if (changedAt === undefined || changedAt.getTime() <= 0) return undefined;
+
   const stagesDone = state.complete ? state.stages : Math.max(state.stage - 1, 0);
-  const hint = state.complete ? null : (quest.hints[state.stage - 1] ?? null);
+  const hint = state.complete ? null : (definition.stages[state.stage - 1]?.hint ?? null);
   return {
     kind: "quest",
     id: definition.id,
@@ -74,17 +118,18 @@ function questEntry(
     stages: state.stages,
     complete: state.complete,
     icon: quest.icon,
-    changedAt: (changedAt ?? new Date(0)).toISOString(),
+    changedAt: changedAt.toISOString(),
   };
 }
 
-/** The entry of a set with at least one find; undefined before the first. */
+/** The entry of a set with at least one find; undefined before the first. `changedAt` is its latest find. */
 function setEntry(set: DiscoverySet, facts: QuestFacts): Discovery | undefined {
   const times = set.items.flatMap((item) => {
     const at = facts.finds.get(item);
     return at === undefined ? [] : [at];
   });
-  if (times.length === 0) return undefined;
+  const changedAt = latest(times);
+  if (changedAt === undefined) return undefined;
   return {
     kind: "set",
     id: set.id,
@@ -93,7 +138,7 @@ function setEntry(set: DiscoverySet, facts: QuestFacts): Discovery | undefined {
     total: set.items.length,
     complete: times.length >= set.items.length,
     icon: set.icon,
-    changedAt: (latest(times) ?? new Date(0)).toISOString(),
+    changedAt: changedAt.toISOString(),
   };
 }
 
@@ -108,7 +153,10 @@ export function discoveries(
   sets: readonly DiscoverySet[],
   facts: QuestFacts,
 ): Omit<Discoveries, "readAt"> {
+  let counted = 0;
   const questEntries = quests.flatMap((quest, index): Discovery[] => {
+    if (!discoverable(quest.definition, facts)) return [];
+    counted += 1;
     const state = states[index];
     const entry = state === undefined ? undefined : questEntry(quest, state, facts);
     return entry === undefined ? [] : [entry];
@@ -118,8 +166,6 @@ export function discoveries(
     return entry === undefined ? [] : [entry];
   });
   const open = (entry: Discovery): boolean => !entry.complete;
-  const discoverable =
-    quests.filter((quest) => quest.definition.stages.length > 0).length + sets.length;
   return {
     entries: [
       ...questEntries.filter(open),
@@ -127,6 +173,6 @@ export function discoveries(
       ...questEntries.filter((entry) => !open(entry)),
       ...setEntries.filter((entry) => !open(entry)),
     ],
-    hidden: discoverable - questEntries.length - setEntries.length,
+    hidden: counted + sets.length - questEntries.length - setEntries.length,
   };
 }

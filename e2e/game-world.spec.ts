@@ -2755,9 +2755,11 @@ test("[GAME-59] the discovery log opens over the paused game, lists the set afte
   expect(found.ok()).toBe(true);
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-  await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
-
-  await page.evaluate(() => window.__zappaloo?.openDiscoveries?.());
+  // The bar button opens the log; with something new its name is «Entdeckungen, neu» (GAME-58).
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Entdeckungen/ })
+    .click();
   const log = page.getByRole("dialog", { name: "Entdeckungen" });
   await expect(log).toBeVisible();
   // The set the guest found an item of is listed with its finds out of all its items.
@@ -2789,7 +2791,6 @@ test("[GAME-58][GAME-14][GAME-57] after a find the button Entdeckungen carries t
   );
   await enterGame(page);
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-  await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
 
   const bar = page.getByRole("banner");
   const button = bar.getByRole("button", { name: "Entdeckungen, neu" });
@@ -2843,8 +2844,10 @@ test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe unde
 
     await enterGame(page);
     await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
-    await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
-    await page.evaluate(() => window.__zappaloo?.openDiscoveries?.());
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Entdeckungen/ })
+      .click();
     const log = page.getByRole("dialog", { name: "Entdeckungen" });
     const row = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
     await expect(row.locator("img.discovery-icon")).toHaveAttribute(

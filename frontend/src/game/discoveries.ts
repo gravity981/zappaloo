@@ -1,4 +1,5 @@
-// The guest's discovery log in the game (GAME-59): read when the game opens and again after each find and each talk
+// The guest's discovery log in the game (GAME-59): read when the game is shown (`enabled`: after the guided first
+// entry, with a world) and again after each find and each talk
 // answer, so it follows the game without a reload. The latest answer stays in the page's state; the button and the
 // rows compare the `changedAt` of the entries with the time the log was last closed (GAME-58, story 7.3d).
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +34,8 @@ export interface DiscoveryLogState {
   markRead: (csrfToken: string | null) => void;
 }
 
-export function useDiscoveries(): DiscoveryLogState {
+/** `enabled`: the game is shown; until then nothing is read (review of epic 7.3). */
+export function useDiscoveries(enabled: boolean): DiscoveryLogState {
   const [log, setLog] = useState<Discoveries>();
   const [failed, setFailed] = useState(false);
   const [closedOver, setClosedOver] = useState<string | null>(null);
@@ -61,8 +63,8 @@ export function useDiscoveries(): DiscoveryLogState {
     });
   }, []);
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (enabled) refresh();
+  }, [enabled, refresh]);
   const logRef = useRef(log);
   useEffect(() => {
     logRef.current = log;
@@ -75,7 +77,9 @@ export function useDiscoveries(): DiscoveryLogState {
     );
     setClosedOver((before) => latest(before, newest));
     // A failed call is ignored: the local mark stays and the next closing sends it again.
-    void apiRequest("PUT", "/api/world/discoveries/read", { csrfToken });
+    if (newest !== null) {
+      void apiRequest("PUT", "/api/world/discoveries/read", { body: { upTo: newest }, csrfToken });
+    }
   }, []);
   return { log, failed, refresh, readAt: latest(log?.readAt ?? null, closedOver), markRead };
 }

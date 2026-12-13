@@ -258,7 +258,8 @@
 :is(.admin, .guest) .btn.hold.holding .hold-label {
   color: #fff;
 }
-:is(.admin, .guest) .btn[disabled] {
+:is(.admin, .guest) .btn[disabled],
+:is(.admin, .guest) .btn[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -2323,12 +2324,18 @@ button {
   align-items: center;
   gap: 6px;
 }
-/* The toast of a pickup (GAME-60): below the item that flies to the middle; fades out over 1 s when the item bursts; takes no taps. */
+/* The toast of a pickup (GAME-60): below the item that flies to the middle; fades out over 1 s when the item bursts; takes no taps.
+   Its live region is always there, empty without a toast, over the whole game and without taps. */
+.pickup-toast-live {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
 .pickup-toast {
   position: absolute;
   bottom: 22%;
   left: 50%;
-  z-index: 7;
   transform: translateX(-50%);
   box-sizing: border-box;
   max-width: calc(100% - 24px);
@@ -2346,9 +2353,17 @@ button {
   pointer-events: none;
   opacity: 1;
 }
+/* An animation, not a transition: a toast that shows already fading (an answer after the burst) is seen and fades too. */
 .pickup-toast.fading {
-  opacity: 0;
-  transition: opacity 1s linear;
+  animation: pickup-toast-fade 1s linear forwards;
+}
+@keyframes pickup-toast-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 .pickup-toast b {
   font-size: 15px;
@@ -2369,12 +2384,13 @@ button {
 }
 @media (prefers-reduced-motion: reduce) {
   .pickup-toast.fading {
-    transition: none;
+    animation: none;
   }
 }
 /* The discovery log (GAME-59, story 7.3c): a panel in the box of the NPC dialogues over the paused game, below the bar, with a close ×; the list scrolls. */
+/* As tall as its content, at the bottom like the NPC dialogues (mock state «Entdeckungen: noch nichts»); at most up to
+   the bar, where the list scrolls. */
 .dialogue-layer.discovery-layer {
-  align-items: stretch;
   padding-top: calc(108px + env(safe-area-inset-top, 0px));
   cursor: default;
 }

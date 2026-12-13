@@ -149,7 +149,7 @@ const discoveryIconPlugin: FastifyPluginAsyncZod<DiscoveryIconOptions> = (
       preHandler: worldGuestAccess(world),
       schema: {
         querystring: z.strictObject({ v: z.string().max(20).optional() }),
-        params: z.strictObject({ kind: z.enum(["quest", "set"]), id: z.string().max(60) }),
+        params: z.strictObject({ kind: z.enum(["quest", "set"]), id: z.string().min(1).max(60) }),
       },
     },
     async (request, reply) => {

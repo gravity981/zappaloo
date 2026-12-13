@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Discoveries, QuestGuests, QuestRequest } from "@zappaloo/shared";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
@@ -167,6 +167,33 @@ describe("the discovery log (GAME-59)", () => {
     expect(entries[0]).toMatchObject({ stagesDone: 0, complete: false });
   });
 
+  it("[GAME-59][QST-02] reading the log or the world takes the write lock only when there is something new to store", async () => {
+    const { ctx, admin, guest } = await setup();
+    await find(ctx, guest, "ring-1");
+    const world = () => ctx.app.inject({ url: "/api/world", headers: guest });
+    // Nothing to store: no transaction, so a read does not wait for the writers or make them wait.
+    const transaction = vi.spyOn(ctx.database.db, "transaction");
+    expect(names(await log(ctx, guest))).toEqual(["Ringe"]);
+    expect((await world()).statusCode).toBe(200);
+    expect(transaction).not.toHaveBeenCalled();
+
+    // A quest completed by the earlier find: the first read stores the completion, in one transaction.
+    await createQuest(ctx, admin, {
+      title: "Früher Fund",
+      start: null,
+      stages: [{ name: "", hint: "", tasks: [collectTask("ring-1")] }],
+      dialogues: [],
+    });
+    transaction.mockClear();
+    expect((await log(ctx, guest)).entries[1]).toMatchObject({ kind: "quest", complete: true });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    // Stored: the next reads store nothing.
+    transaction.mockClear();
+    await log(ctx, guest);
+    expect((await world()).statusCode).toBe(200);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("[GAME-59] a set is in the log after its first find with finds out of all its items; order: open quests, open sets, completed quests, completed sets", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, {
@@ -231,35 +258,74 @@ describe("the discovery log (GAME-59)", () => {
 });
 
 describe("the time the log was last closed (GAME-58)", () => {
-  const read = (ctx: TestContext, headers: Partial<Headers>) =>
-    ctx.app.inject({ method: "PUT", url: "/api/world/discoveries/read", headers });
+  const read = (ctx: TestContext, headers: Partial<Headers>, payload?: unknown) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: "/api/world/discoveries/read",
+      headers,
+      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+    });
+  const upTo = (iso: string) => ({ upTo: iso });
 
-  it("[GAME-58] is null at first, stored by the read call per account, and answered as an ISO time", async () => {
+  it("[GAME-58] is null at first, stores the newest change the guest has read per account, and answers it as an ISO time", async () => {
     const { ctx, guest } = await setup();
     const other = await signIn(ctx, "zweiter", ["vip"]);
     expect((await log(ctx, guest)).readAt).toBeNull();
 
-    const before = Date.now();
-    const stored = await read(ctx, guest);
-    expect(stored.statusCode).toBe(204);
-    const readAt = (await log(ctx, guest)).readAt;
-    expect(readAt).toMatch(/^\d{4}-\d\d-\d\dT/);
-    expect(new Date(readAt ?? "").getTime()).toBeGreaterThanOrEqual(before - 1000);
+    const seen = "2026-12-01T10:00:00.000Z";
+    expect((await read(ctx, guest, upTo(seen))).statusCode).toBe(204);
+    expect((await log(ctx, guest)).readAt).toBe(seen);
     // Another account has not closed the log.
     expect((await log(ctx, other)).readAt).toBeNull();
   });
 
+  it("[GAME-58] never moves the stored time back: an older log closed later marks nothing unread again", async () => {
+    const { ctx, guest } = await setup();
+    const newer = "2026-12-01T10:00:00.000Z";
+    expect((await read(ctx, guest, upTo(newer))).statusCode).toBe(204);
+    expect((await read(ctx, guest, upTo("2026-11-30T09:00:00.000Z"))).statusCode).toBe(204);
+    expect((await log(ctx, guest)).readAt).toBe(newer);
+    const later = "2026-12-02T08:30:00.000Z";
+    expect((await read(ctx, guest, upTo(later))).statusCode).toBe(204);
+    expect((await log(ctx, guest)).readAt).toBe(later);
+  });
+
+  it("[GAME-58] takes a time later than the server's clock as now", async () => {
+    const { ctx, guest } = await setup();
+    const before = Date.now();
+    expect((await read(ctx, guest, upTo("2999-01-01T00:00:00.000Z"))).statusCode).toBe(204);
+    const after = Date.now();
+    const stored = new Date((await log(ctx, guest)).readAt ?? "").getTime();
+    expect(stored).toBeGreaterThanOrEqual(before);
+    expect(stored).toBeLessThanOrEqual(after);
+  });
+
+  it("[GAME-58] refuses a missing or invalid body with 400", async () => {
+    const { ctx, guest } = await setup();
+    for (const payload of [
+      undefined,
+      {},
+      { upTo: "gestern" },
+      { upTo: 1765000000000 },
+      { upTo: "2026-12-01T10:00:00.000Z", extra: true },
+    ]) {
+      expect((await read(ctx, guest, payload)).statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    expect((await log(ctx, guest)).readAt).toBeNull();
+  });
+
   it("[GAME-58] needs a session and the CSRF token, and follows the guest access of the world", async () => {
     const { ctx, admin, guest } = await setup();
-    expect((await read(ctx, {})).statusCode).toBe(401);
-    expect((await read(ctx, { cookie: guest.cookie })).statusCode).toBe(403);
+    const body = upTo("2026-12-01T10:00:00.000Z");
+    expect((await read(ctx, {}, body)).statusCode).toBe(401);
+    expect((await read(ctx, { cookie: guest.cookie }, body)).statusCode).toBe(403);
     await ctx.app.inject({
       method: "PUT",
       url: "/api/admin/world/guest-access",
       headers: admin,
       payload: { enabled: false },
     });
-    expect((await read(ctx, guest)).statusCode).toBe(403);
-    expect((await read(ctx, admin)).statusCode).toBe(204);
+    expect((await read(ctx, guest, body)).statusCode).toBe(403);
+    expect((await read(ctx, admin, body)).statusCode).toBe(204);
   });
 });

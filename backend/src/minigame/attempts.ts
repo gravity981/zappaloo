@@ -60,10 +60,10 @@ function bestOf(rows: readonly AttemptRow[], manifest: MinigameManifest): number
 }
 
 /** The SDK's default number of entries of a leaderboard, and the page's (4.6). */
-const LEADERBOARD_DEFAULT = 10;
+export const LEADERBOARD_DEFAULT = 10;
 
 /** A member's best result in a variant: the score and when it was reached. */
-interface RankedEntry {
+export interface RankedEntry {
   userId: number;
   name: string;
   score: number;
@@ -75,7 +75,7 @@ interface RankedEntry {
  * The ranking of a variant (4.6, MG-09): each member's best score by the game's ranking, of equal scores the earlier
  * result; then the members by their best, of equal bests the earlier result.
  */
-function rankingOf(
+export function rankingOf(
   results: readonly { userId: number; name: string; score: number; at: number }[],
   ascending: boolean,
 ): RankedEntry[] {
@@ -98,7 +98,7 @@ function rankingOf(
 }
 
 /** The top entries of a ranking and the player's own rank and best; `userId` null marks nobody (the test play). */
-function leaderboardOf(
+export function leaderboardOf(
   ranking: readonly RankedEntry[],
   userId: number | null,
   limit: number,

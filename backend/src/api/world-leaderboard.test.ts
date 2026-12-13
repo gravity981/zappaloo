@@ -7,6 +7,8 @@ import { questProgress, users, worldCollectibleFinds } from "../database/schema.
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 import { buildTestWorld } from "../world/build.ts";
+import { WorldLeaderboardService } from "../world/leaderboard.ts";
+import type { WorldService } from "../world/service.ts";
 
 let context: TestContext | undefined;
 afterEach(async () => {
@@ -200,5 +202,83 @@ describe("the leaderboard of the game world (GAME-61)", () => {
     ctx.event.setFeature("minigames", false, "cli");
     const off = await ctx.app.inject({ url: URL, headers: admin });
     expect(bodyOf<{ error: { code: string } }>(off).error.code).toBe("feature_disabled");
+  });
+
+  it("[GAME-61][QST-02] a quest completed by finds made before it existed scores once the guest's log or world is read", async () => {
+    const { ctx, admin, anna, ben, find, read } = await setup();
+    // Both found ring-1 before the quest existed; one ring of the set "ringe" is no complete set.
+    find("anna", "ring-1", 100);
+    find("ben", "ring-1", 120);
+    const payload: QuestRequest = {
+      title: "Früher Fund",
+      start: null,
+      stages: [
+        { name: "", hint: "", tasks: [{ kind: "collect", map: "garten", object: "ring-1" }] },
+      ],
+      dialogues: [],
+    };
+    const created = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world/quests",
+      headers: admin,
+      payload,
+    });
+    expect(created.statusCode).toBe(200);
+    expect((await read(anna)).leaderboard.entries).toEqual([]);
+
+    // Reading the log stores anna's completion, with the time of her find; reading the world stores ben's.
+    expect(
+      (await ctx.app.inject({ url: "/api/world/discoveries", headers: anna })).statusCode,
+    ).toBe(200);
+    expect((await read(anna)).leaderboard).toEqual({
+      entries: [{ rank: 1, name: "anna", score: 1, me: true }],
+      me: { rank: 1, score: 1 },
+    });
+    expect((await ctx.app.inject({ url: "/api/world", headers: ben })).statusCode).toBe(200);
+    expect((await read(anna)).leaderboard.entries).toEqual([
+      { rank: 1, name: "anna", score: 1, me: true },
+      { rank: 2, name: "ben", score: 1, me: false },
+    ]);
+  });
+
+  it("[GAME-61][QST-02] a stored completion of a quest that is now a draft does not score, and a draft makes nothing available", async () => {
+    const { ctx, admin, anna, complete, read } = await setup();
+    const created = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world/quests",
+      headers: admin,
+      payload: { title: "Entwurf", start: null, stages: [], dialogues: [] } satisfies QuestRequest,
+    });
+    expect(created.statusCode).toBe(200);
+    const draft = bodyOf<{ id: string }>(created).id;
+    complete("anna", draft, 100);
+    expect((await read(anna)).leaderboard).toEqual({ entries: [], me: null });
+
+    // A world without any set and with the draft only has nothing to discover (B8): seen through a world of maps
+    // without collectibles.
+    const noSets = {
+      activeObjects: () => [
+        { id: "garten", clickables: [], npcs: [], portals: [], collectibles: [] },
+      ],
+    } as unknown as WorldService;
+    const board = new WorldLeaderboardService(ctx.database, ctx.event, noSets);
+    expect(board.leaderboard(0)).toEqual({
+      available: false,
+      leaderboard: { entries: [], me: null },
+    });
+    await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world/quests",
+      headers: admin,
+      payload: {
+        title: "Mit Stufe",
+        start: null,
+        stages: [
+          { name: "", hint: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] },
+        ],
+        dialogues: [],
+      } satisfies QuestRequest,
+    });
+    expect(board.leaderboard(0).available).toBe(true);
   });
 });

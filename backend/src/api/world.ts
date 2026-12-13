@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   achievementsResponseSchema,
   collectResponseSchema,
+  discoveriesReadRequestSchema,
   discoveriesSchema,
   publicWorldSchema,
   talkResponseSchema,
@@ -253,12 +254,15 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     (request) => world.discoveries(signedIn(request).user.id),
   );
 
-  // The guest closed the log: what changed until now is read (GAME-58).
+  // The guest closed the log: what changed until `upTo`, the newest change they saw, is read (GAME-58).
   app.put(
     "/api/world/discoveries/read",
-    { preHandler: worldGuestAccess(world), schema: { querystring: noQuery, body: noBody } },
+    {
+      preHandler: worldGuestAccess(world),
+      schema: { querystring: noQuery, body: discoveriesReadRequestSchema },
+    },
     async (request, reply) => {
-      world.markDiscoveriesRead(signedIn(request).user.id);
+      world.markDiscoveriesRead(signedIn(request).user.id, new Date(request.body.upTo));
       return reply.status(204).send();
     },
   );

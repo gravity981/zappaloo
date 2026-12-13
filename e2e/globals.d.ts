@@ -2,8 +2,6 @@
 declare global {
   interface Window {
     __zappaloo?: {
-      /** Opens the discovery log (GAME-59); set by the game page. */
-      openDiscoveries?: () => void;
       game?: {
         activeScenes: () => string[];
         state: () =>

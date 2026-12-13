@@ -1,25 +1,22 @@
 // The leaderboard of the game world (sw-architecture.md 4.6, GAME-61): a guest's score is the number of quests they
 // completed (QST-02, QST-07) and of collectible sets they found completely (MAP-25), one point each; the moment the
 // score was reached is the latest of those completions (a quest's completion time, a set's last find). Ranked by score,
-// of equal scores the earlier moment. Guests with no point are not listed. The answer names no quest and no set and
-// carries no total, so that it reveals nothing that is still to be found (decision 10, epic 7.3).
+// of equal scores the earlier moment, like a minigame's leaderboard (the same ranking, `rankingOf`). Guests with no
+// point are not listed. The answer names no quest and no set and carries no total, so that it reveals nothing that is
+// still to be found (decision 10, epic 7.3).
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { MinigameLeaderboard, WorldLeaderboard } from "@zappaloo/shared";
-import { questProgress, quests, users, worldCollectibleFinds } from "../database/schema.ts";
+import {
+  questProgress,
+  questStages,
+  quests,
+  users,
+  worldCollectibleFinds,
+} from "../database/schema.ts";
 import type { Database } from "../database/database.ts";
 import type { EventService } from "../event/service.ts";
+import { LEADERBOARD_DEFAULT, leaderboardOf, rankingOf } from "../minigame/attempts.ts";
 import type { WorldService } from "./service.ts";
-
-/** The entries of the page, as the top of a minigame's leaderboard (4.6). */
-const TOP = 10;
-
-interface Scored {
-  userId: number;
-  name: string;
-  score: number;
-  /** The moment the score was reached. */
-  at: number;
-}
 
 export class WorldLeaderboardService {
   readonly #database: Database;
@@ -32,7 +29,10 @@ export class WorldLeaderboardService {
     this.#world = world;
   }
 
-  /** The leaderboard and the guest's own place; `available` is false while the world has no quest and no set. */
+  /**
+   * The leaderboard and the guest's own place; `available` is false while the world has no quest with a stage and no
+   * set with an item (a draft quest is nothing to discover).
+   */
   leaderboard(userId: number): WorldLeaderboard {
     const { db } = this.#database;
     const eventId = this.#event.eventId;
@@ -49,11 +49,22 @@ export class WorldLeaderboardService {
     const setOf = new Map<string, string>();
     for (const [set, keys] of items) for (const key of keys) setOf.set(key, set);
 
-    const questCount =
+    // The quests with at least one stage; a draft is not counted and its stored completion does not score.
+    const withStages = new Set(
       maps === undefined
-        ? 0
-        : db.select().from(quests).where(eq(quests.eventId, eventId)).all().length;
-    const available = maps !== undefined && (questCount > 0 || items.size > 0);
+        ? []
+        : db
+            .selectDistinct({ id: questStages.questId })
+            .from(questStages)
+            .innerJoin(
+              quests,
+              and(eq(quests.eventId, questStages.eventId), eq(quests.id, questStages.questId)),
+            )
+            .where(eq(questStages.eventId, eventId))
+            .all()
+            .map((row) => row.id),
+    );
+    const available = maps !== undefined && (withStages.size > 0 || items.size > 0);
     const empty: MinigameLeaderboard = { entries: [], me: null };
     if (!available) return { available, leaderboard: empty };
 
@@ -64,10 +75,11 @@ export class WorldLeaderboardService {
       score.set(id, { points: current.points + 1, at: Math.max(current.at, at) });
     };
 
-    // Quests that still exist and are completed (the join drops a deleted quest).
+    // Quests that still exist, have a stage and are completed (the join drops a deleted quest).
     for (const row of db
       .select({
         userId: questProgress.userId,
+        questId: questProgress.questId,
         completedAt: questProgress.completedAt,
         name: users.displayName,
       })
@@ -79,6 +91,7 @@ export class WorldLeaderboardService {
       .innerJoin(users, eq(users.id, questProgress.userId))
       .where(and(eq(questProgress.eventId, eventId), isNotNull(questProgress.completedAt)))
       .all()) {
+      if (!withStages.has(row.questId)) continue;
       names.set(row.userId, row.name);
       add(row.userId, row.completedAt?.getTime() ?? 0);
     }
@@ -113,22 +126,16 @@ export class WorldLeaderboardService {
       }
     }
 
-    const ranking: Scored[] = [...score]
-      .map(([id, { points, at }]) => ({ userId: id, name: names.get(id) ?? "", score: points, at }))
-      .sort((a, b) => b.score - a.score || a.at - b.at || a.userId - b.userId);
-    const own = ranking.findIndex((entry) => entry.userId === userId);
-    const mine = ranking[own];
-    return {
-      available,
-      leaderboard: {
-        entries: ranking.slice(0, TOP).map((entry, index) => ({
-          rank: index + 1,
-          name: entry.name,
-          score: entry.score,
-          me: entry.userId === userId,
-        })),
-        me: mine === undefined ? null : { rank: own + 1, score: mine.score },
-      },
-    };
+    // One result per guest: higher scores first, of equal scores the earlier moment, then the account id (MG-09).
+    const ranking = rankingOf(
+      [...score].map(([id, { points, at }]) => ({
+        userId: id,
+        name: names.get(id) ?? "",
+        score: points,
+        at,
+      })),
+      false,
+    );
+    return { available, leaderboard: leaderboardOf(ranking, userId, LEADERBOARD_DEFAULT) };
   }
 }

@@ -159,9 +159,20 @@ describe("game world › Quests (QST-01)", () => {
       target: { value: "kirche/braeutigam" },
     });
     fireEvent.change(screen.getByLabelText("Name der Stufe 1"), { target: { value: "Suchen" } });
-    // [QST-08] the hint for guests, with its help text and a counter.
-    expect(screen.getByText(/Erscheint im Entdeckungen-Log der Gäste/)).toBeVisible();
-    expect(screen.getByLabelText("Hinweis der Stufe 1")).toHaveAttribute("maxlength", "200");
+    // [QST-08] the hint for guests, under the tasks, with the mock's help text and placeholder.
+    expect(
+      screen.getByText(
+        "Erscheint in den Entdeckungen der Gäste, solange diese Stufe dran ist. Nur Text, höchstens 200 Zeichen. Leer: kein Hinweis.",
+      ),
+    ).toBeVisible();
+    const hintField = screen.getByLabelText("Hinweis der Stufe 1");
+    expect(hintField).toHaveAttribute("maxlength", "200");
+    expect(hintField).toHaveAttribute("placeholder", "Optional, z. B. Such den Schlossgarten ab.");
+    expect(
+      screen
+        .getByRole("button", { name: "+ Aufgabe hinzufügen" })
+        .compareDocumentPosition(hintField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Hinweis der Stufe 1"), {
       target: { value: "Such am Strand." },
     });
@@ -518,6 +529,15 @@ describe("game world › Quests: icon in the discovery log (QST-09)", () => {
     const card = await cardOf("Icon im Entdeckungen-Log");
     expect(within(card).getByLabelText("Icon der Quest (PNG)")).toBeDisabled();
     expect(within(card).getByText(/Speichere die Quest zuerst/)).toBeVisible();
+    // The upload looks disabled too (`.btn[aria-disabled="true"]`, like a disabled button).
+    expect(within(card).getByText("Bild hochladen").closest("label")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    // As in the mock: the card stands between «Beginn» and the stages.
+    const start = await cardOf("Beginn");
+    expect(start.nextElementSibling).toBe(card);
+    expect(card.nextElementSibling?.querySelector(".eyebrow")?.textContent).toMatch(/^Stufen \(/);
   });
 });
 

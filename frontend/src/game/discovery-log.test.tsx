@@ -167,6 +167,17 @@ describe("the icons and the diamond of the log (GAME-59)", () => {
     expect(css).toMatch(/\.discovery-icon \{[^}]*image-rendering: pixelated;/);
   });
 
+  it("[GAME-59] the panel is as tall as its content, at the bottom like an NPC dialogue, and at most up to the bar, where the list scrolls", () => {
+    const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
+    const layer = /\.dialogue-layer\.discovery-layer \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(layer).toMatch(/padding-top: calc\(108px/);
+    // No stretch: an empty log is a short box (mock state «Entdeckungen: noch nichts»).
+    expect(layer).not.toMatch(/align-items/);
+    expect(css).toMatch(/\.dialogue-layer \{[^}]*align-items: flex-end;/);
+    expect(css).toMatch(/\.dialogue-box\.discovery-log \{[^}]*max-height: 100%;/);
+    expect(css).toMatch(/\.discovery-list \{[^}]*overflow: auto;[^}]*min-height: 0;/);
+  });
+
   it("[GAME-59] the golden diamond before a title keeps room on the left for its turned corner, so the list does not cut it off", () => {
     const css = readFileSync(join(import.meta.dirname, "../app/styles.css"), "utf8");
     const rule = /\.discovery-text b \.game-diamond \{([^}]*)\}/.exec(css)?.[1] ?? "";

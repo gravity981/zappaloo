@@ -439,7 +439,8 @@ export default function GameCanvas({
   return (
     <>
       <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
-      {toast !== null && <PickupToast toast={toast} />}
+      {/* The toast is hidden while the game is paused: a dialogue, the log or a page stands in front (GAME-60). */}
+      <PickupToast toast={paused ? null : toast} />
       {/* A card waits while a page or a guest dialogue is open (ACH-04, ACH-08). */}
       {card !== undefined && !paused && talkingGuest === undefined && (
         <AchievementCard

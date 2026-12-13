@@ -208,3 +208,30 @@ describe("the icon of a collectible set (MAP-39)", () => {
     expect(loaded.rawPayload.equals(bytes)).toBe(true);
   });
 });
+
+describe("the guests' loading of an icon (QST-09, MAP-39)", () => {
+  it("[QST-09][MAP-39] is refused with 403 to a guest while the world's guest access is off, and an empty id is no address", async () => {
+    const { ctx, admin, guest, quest } = await setup();
+    await put(ctx, admin, questPath(quest), await base64(16));
+    await put(ctx, admin, SET, await base64(16));
+    const questIcon = `/api/world/discovery-icons/quest/${quest}`;
+    const setIcon = "/api/world/discovery-icons/set/ringe";
+    expect((await ctx.app.inject({ url: questIcon, headers: guest })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ url: setIcon, headers: guest })).statusCode).toBe(200);
+
+    await ctx.app.inject({
+      method: "PUT",
+      url: "/api/admin/world/guest-access",
+      headers: admin,
+      payload: { enabled: false },
+    });
+    expect((await ctx.app.inject({ url: questIcon, headers: guest })).statusCode).toBe(403);
+    expect((await ctx.app.inject({ url: setIcon, headers: guest })).statusCode).toBe(403);
+    // The admin still sees the world (MAP-19).
+    expect((await ctx.app.inject({ url: setIcon, headers: admin })).statusCode).toBe(200);
+
+    expect(
+      (await ctx.app.inject({ url: "/api/world/discovery-icons/set/", headers: admin })).statusCode,
+    ).toBe(400);
+  });
+});

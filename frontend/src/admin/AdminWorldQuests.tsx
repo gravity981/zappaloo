@@ -592,28 +592,6 @@ function QuestEditor({
         </label>
       </div>
 
-      <div className="card" role="group" aria-labelledby="quest-icon">
-        <span id="quest-icon" className="eyebrow">
-          {t("admin.world.quests.iconTitle")}
-        </span>
-        <DiscoveryIconField
-          icon={quest?.icon ?? null}
-          path={`${PATH}/${quest?.id ?? ""}/icon`}
-          parser={questsAdminSchema}
-          onChanged={(list) => {
-            if (quest !== undefined) onSaved(list, quest.id);
-          }}
-          inputLabel={t("admin.world.quests.iconInput")}
-          disabled={quest === undefined}
-        >
-          <span className="hint">
-            {quest === undefined
-              ? t("admin.world.quests.iconSaveFirst")
-              : t("admin.world.quests.iconHint")}
-          </span>
-        </DiscoveryIconField>
-      </div>
-
       <div className="card" role="group" aria-labelledby="quest-start">
         <span id="quest-start" className="eyebrow">
           {t("admin.world.quests.start")}
@@ -672,6 +650,28 @@ function QuestEditor({
         )}
       </div>
 
+      <div className="card" role="group" aria-labelledby="quest-icon">
+        <span id="quest-icon" className="eyebrow">
+          {t("admin.world.quests.iconTitle")}
+        </span>
+        <DiscoveryIconField
+          icon={quest?.icon ?? null}
+          path={`${PATH}/${quest?.id ?? ""}/icon`}
+          parser={questsAdminSchema}
+          onChanged={(list) => {
+            if (quest !== undefined) onSaved(list, quest.id);
+          }}
+          inputLabel={t("admin.world.quests.iconInput")}
+          disabled={quest === undefined}
+        >
+          <span className="hint">
+            {quest === undefined
+              ? t("admin.world.quests.iconSaveFirst")
+              : t("admin.world.quests.iconHint")}
+          </span>
+        </DiscoveryIconField>
+      </div>
+
       <div className="card">
         <span className="eyebrow">
           {t("admin.world.quests.stagesTitle", {
@@ -703,26 +703,6 @@ function QuestEditor({
                     updateStage(stage.key, (current) => ({ ...current, name }));
                   }}
                 />
-                <label className="field">
-                  <span>{t("admin.world.quests.stageHint")}</span>
-                  <textarea
-                    className="input"
-                    rows={2}
-                    value={stage.hint}
-                    maxLength={QUEST_LIMITS.hint}
-                    aria-label={t("admin.world.quests.stageHintLabel", { n: index + 1 })}
-                    onChange={(event) => {
-                      const hint = event.target.value;
-                      updateStage(stage.key, (current) => ({ ...current, hint }));
-                    }}
-                  />
-                  <span className="hint">
-                    {t("admin.world.quests.stageHintHelp", {
-                      count: stage.hint.length,
-                      max: QUEST_LIMITS.hint,
-                    })}
-                  </span>
-                </label>
                 <div className="row">
                   <button
                     type="button"
@@ -786,6 +766,25 @@ function QuestEditor({
                     max: QUEST_LIMITS.tasks,
                   })}
                 </span>
+                {/* The hint for guests, under the tasks (QST-08, mock «Quests»). */}
+                <label className="field">
+                  <span>{t("admin.world.quests.stageHint")}</span>
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={stage.hint}
+                    maxLength={QUEST_LIMITS.hint}
+                    placeholder={t("admin.world.quests.stageHintPlaceholder")}
+                    aria-label={t("admin.world.quests.stageHintLabel", { n: index + 1 })}
+                    onChange={(event) => {
+                      const hint = event.target.value;
+                      updateStage(stage.key, (current) => ({ ...current, hint }));
+                    }}
+                  />
+                  <span className="hint">
+                    {t("admin.world.quests.stageHintHelp", { max: QUEST_LIMITS.hint })}
+                  </span>
+                </label>
               </div>
             ))}
           </div>
