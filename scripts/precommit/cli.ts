@@ -1,9 +1,10 @@
-// node scripts/precommit/cli.ts [--worktree] [--force]
+// node scripts/precommit/cli.ts [--worktree] [--force] [--all]
 //
 // The checks before a commit (spec/test-strategy.md 8.2), on the changed files only: Prettier, ESLint, `tsc` in the
 // workspaces that contain changed files, and the unit tests related to them. The files are the staged ones; without
 // any (or with --worktree) every changed or new file of the working tree, as an agent or a developer checks before
-// staging. The git hook (.githooks/pre-commit) runs it; all steps run, and the exit code says whether all passed.
+// staging. The git hook (.githooks/pre-commit) runs it. The steps run cheapest first and the run stops at the first
+// failure (run.ts); --all runs every step, to see every failure at once. The exit code says whether all passed.
 // A run that passed is remembered by the commit and the content of the changed files (cache.ts): the same files, committed
 // unchanged, are not checked again by the hook. --force checks anyway.
 import { spawnSync } from "node:child_process";
@@ -12,19 +13,15 @@ import { parseArgs } from "node:util";
 import { readPassed, recordPass } from "./cache.ts";
 import { changedFiles, git, keyOf } from "./changes.ts";
 import { planChecks } from "./plan.ts";
+import { runSteps, type Step } from "./run.ts";
 
 const { values } = parseArgs({
   options: {
     worktree: { type: "boolean", default: false },
     force: { type: "boolean", default: false },
+    all: { type: "boolean", default: false },
   },
 });
-
-interface Step {
-  name: string;
-  command: string;
-  args: string[];
-}
 
 const changes = changedFiles(values.worktree);
 const { files: found, deleted, source } = changes;
@@ -84,16 +81,21 @@ if (plan.related.length > 0) {
   });
 }
 
-const failed: string[] = [];
-for (const step of steps) {
-  console.log(`\n── ${step.name}`);
-  const result = spawnSync(step.command, step.args, { stdio: "inherit" });
-  if (result.status !== 0) failed.push(step.name);
-}
+const { failed, skipped } = runSteps(
+  steps,
+  (step) => {
+    console.log(`\n── ${step.name}`);
+    return spawnSync(step.command, step.args, { stdio: "inherit" }).status === 0;
+  },
+  values.all,
+);
 if (failed.length === 0) recordPass(passedFile, key);
 console.log(
   failed.length === 0
     ? `\nprecommit: all ${String(steps.length)} checks passed.`
-    : `\nprecommit: failed: ${failed.join(", ")}.`,
+    : `\nprecommit: failed: ${failed.join(", ")}.` +
+        (skipped.length > 0
+          ? ` Not run, because it stops at the first failure: ${skipped.join(", ")} (--all runs every step).`
+          : ""),
 );
 process.exit(failed.length === 0 ? 0 : 1);
