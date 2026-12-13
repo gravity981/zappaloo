@@ -12,6 +12,8 @@ export const QUEST_LIMITS = {
   npcs: 20,
   title: 60,
   stageName: 40,
+  /** The hint of a stage for guests (QST-08). */
+  hint: 200,
 } as const;
 
 const objectName = z.string().min(1).max(60);
@@ -30,6 +32,8 @@ export type QuestTask = z.infer<typeof questTaskSchema>;
 export const questStageSchema = z.strictObject({
   /** Only the admin sees it; empty is "Stufe n". */
   name: z.string().trim().max(QUEST_LIMITS.stageName),
+  /** For guests, in the discovery log while the stage is current (QST-08); plain text, empty or missing is none. */
+  hint: z.string().trim().max(QUEST_LIMITS.hint).default(""),
   tasks: z.array(questTaskSchema).min(1).max(QUEST_LIMITS.tasks),
 });
 export type QuestStageInput = z.infer<typeof questStageSchema>;
@@ -76,7 +80,13 @@ export const questAdminSchema = z.object({
   id: z.string(),
   title: z.string(),
   start: z.object({ map: z.string(), object: z.string(), missing: z.boolean() }).nullable(),
-  stages: z.array(z.object({ name: z.string().nullable(), tasks: z.array(questTaskAdminSchema) })),
+  stages: z.array(
+    z.object({
+      name: z.string().nullable(),
+      hint: z.string().nullable(),
+      tasks: z.array(questTaskAdminSchema),
+    }),
+  ),
   dialogues: z.array(
     z.object({
       stage: z.number().int(),

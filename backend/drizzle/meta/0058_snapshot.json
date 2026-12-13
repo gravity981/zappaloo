@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ec153cb3-505d-40d4-8ab9-00419493f117",
-  "prevId": "762e19c9-8490-414b-9e2a-095dd258270d",
+  "id": "850db083-b44c-4cbb-9899-58d7d9b39834",
+  "prevId": "ec153cb3-505d-40d4-8ab9-00419493f117",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -3027,6 +3027,13 @@
         },
         "name": {
           "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hint": {
+          "name": "hint",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

@@ -57,6 +57,7 @@ interface StoredQuest {
   start: { map: string; object: string } | null;
   stages: {
     name: string | null;
+    hint: string | null;
     tasks: { kind: "collect" | "talk"; map: string; object: string }[];
   }[];
   dialogues: { stage: number; map: string; object: string; dialogue: string | null }[];
@@ -112,6 +113,7 @@ function storedQuests(db: Reader, eventId: string): StoredQuest[] {
         .filter((stage) => stage.questId === quest.id)
         .map((stage) => ({
           name: stage.name,
+          hint: stage.hint,
           tasks: tasks
             .filter((task) => task.questId === quest.id && task.stage === stage.position)
             .map((task) => ({ kind: task.kind, map: task.mapId, object: task.objectName })),
@@ -231,6 +233,7 @@ export class QuestService {
             };
       const stages = quest.stages.map((stage) => ({
         name: stage.name,
+        hint: stage.hint,
         tasks: stage.tasks.map((task) => ({
           ...task,
           missing: !existing[task.kind].has(key(task.map, task.object)),
@@ -363,7 +366,13 @@ export class QuestService {
     for (const [index, stage] of input.stages.entries()) {
       const position = index + 1;
       tx.insert(questStages)
-        .values({ eventId, questId: id, position, name: stage.name === "" ? null : stage.name })
+        .values({
+          eventId,
+          questId: id,
+          position,
+          name: stage.name === "" ? null : stage.name,
+          hint: stage.hint === "" ? null : stage.hint,
+        })
         .run();
       for (const [order, task] of stage.tasks.entries()) {
         tx.insert(questTasks)

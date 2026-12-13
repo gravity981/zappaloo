@@ -96,8 +96,9 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
 | GAME | GAME-58 – GAME-61 | 4 |
-| QST | QST-08 | 1 |
-| **Total** | | **49** |
+| QST | QST-09 | 1 |
+| MAP | MAP-39 | 1 |
+| **Total** | | **50** |
 
 The stage each requirement belongs to is listed in `sw-architecture.md`, section 28.
 

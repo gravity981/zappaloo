@@ -49,12 +49,17 @@ const rings = {
   stages: [
     {
       name: "Ringe suchen",
+      hint: "Schau im Garten nach.",
       tasks: [
         { kind: "collect", map: "garten", object: "ring-a", missing: false },
         { kind: "collect", map: "garten", object: "ring-x", missing: true },
       ],
     },
-    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "braeutigam", missing: false }] },
+    {
+      name: null,
+      hint: null,
+      tasks: [{ kind: "talk", map: "kirche", object: "braeutigam", missing: false }],
+    },
   ],
   dialogues: [
     { stage: 0, map: "kirche", object: "braeutigam", dialogue: "verloren" },
@@ -68,7 +73,11 @@ const greet = {
   title: "Alle begrüssen",
   start: null,
   stages: [
-    { name: null, tasks: [{ kind: "talk", map: "kirche", object: "pfarrer", missing: false }] },
+    {
+      name: null,
+      hint: null,
+      tasks: [{ kind: "talk", map: "kirche", object: "pfarrer", missing: false }],
+    },
   ],
   dialogues: [],
   missing: false,
@@ -111,7 +120,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
   });
 
-  it("[QST-01] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
+  it("[QST-01][QST-08] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -148,6 +157,12 @@ describe("game world › Quests (QST-01)", () => {
       target: { value: "kirche/braeutigam" },
     });
     fireEvent.change(screen.getByLabelText("Name der Stufe 1"), { target: { value: "Suchen" } });
+    // [QST-08] the hint for guests, with its help text and a counter.
+    expect(screen.getByText(/Erscheint im Entdeckungen-Log der Gäste/)).toBeVisible();
+    expect(screen.getByLabelText("Hinweis der Stufe 1")).toHaveAttribute("maxlength", "200");
+    fireEvent.change(screen.getByLabelText("Hinweis der Stufe 1"), {
+      target: { value: "Such am Strand." },
+    });
 
     // The rows: nicht begonnen, the stage by its name, abgeschlossen.
     fireEvent.change(screen.getByRole("combobox", { name: "Figur hinzufügen …" }), {
@@ -172,6 +187,7 @@ describe("game world › Quests (QST-01)", () => {
       stages: [
         {
           name: "Suchen",
+          hint: "Such am Strand.",
           tasks: [
             { kind: "collect", map: "garten", object: "muschel" },
             { kind: "talk", map: "kirche", object: "braeutigam" },
@@ -187,7 +203,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(screen.getByRole("button", { name: "Quest löschen" })).toBeVisible();
   });
 
-  it("[QST-01] an object the package no longer has is marked and kept when the quest is saved", async () => {
+  it("[QST-01][QST-08] an object the package no longer has is marked and kept when the quest is saved, and the stage hints with it", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -210,7 +226,7 @@ describe("game world › Quests (QST-01)", () => {
     user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeVisible();
     const sent = backend.find((call) => call.method === "PUT")?.body as {
-      stages: { tasks: unknown[] }[];
+      stages: { hint: string; tasks: unknown[] }[];
       dialogues: unknown[];
     };
     expect(sent.stages[0]?.tasks).toContainEqual({
@@ -219,6 +235,10 @@ describe("game world › Quests (QST-01)", () => {
       object: "ring-x",
     });
     expect(sent.dialogues).toEqual(rings.dialogues);
+    // [QST-08] the stored hint shows in the card and goes back unchanged; a stage without one sends an empty hint.
+    expect(screen.getByLabelText("Hinweis der Stufe 1")).toHaveValue("Schau im Garten nach.");
+    expect(screen.getByLabelText("Hinweis der Stufe 2")).toHaveValue("");
+    expect(sent.stages.map((stage) => stage.hint)).toEqual(["Schau im Garten nach.", ""]);
   });
 
   it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {
@@ -261,7 +281,7 @@ describe("game world › Quests (QST-01)", () => {
     const task = { kind: "talk", map: "kirche", object: "pfarrer", missing: false };
     const full = {
       ...greet,
-      stages: [{ name: null, tasks: Array.from({ length: 20 }, () => task) }],
+      stages: [{ name: null, hint: null, tasks: Array.from({ length: 20 }, () => task) }],
     };
     fakeBackend({
       "GET /api/session": asAdmin,

@@ -35,6 +35,7 @@ interface TaskDraft {
 interface StageDraft {
   key: number;
   name: string;
+  hint: string;
   tasks: TaskDraft[];
 }
 /** A row of the stage dialogues: "nicht begonnen", a stage by its key, or "abgeschlossen". */
@@ -59,6 +60,7 @@ function draftOf(quest: QuestAdmin | undefined): Draft {
   const stages = quest.stages.map((stage) => ({
     key: newKey(),
     name: stage.name ?? "",
+    hint: stage.hint ?? "",
     tasks: stage.tasks.map((task) => ({
       key: newKey(),
       kind: task.kind,
@@ -105,6 +107,7 @@ function requestOf(draft: Draft): QuestRequest {
     start: draft.start === null || draft.start === "" ? null : split(draft.start),
     stages: draft.stages.map((stage) => ({
       name: stage.name,
+      hint: stage.hint,
       tasks: stage.tasks.map((task) => ({ kind: task.kind, ...split(task.object) })),
     })),
     dialogues: rowsOf(draft).flatMap((row) =>
@@ -677,6 +680,26 @@ function QuestEditor({
                     updateStage(stage.key, (current) => ({ ...current, name }));
                   }}
                 />
+                <label className="field">
+                  <span>{t("admin.world.quests.stageHint")}</span>
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={stage.hint}
+                    maxLength={QUEST_LIMITS.hint}
+                    aria-label={t("admin.world.quests.stageHintLabel", { n: index + 1 })}
+                    onChange={(event) => {
+                      const hint = event.target.value;
+                      updateStage(stage.key, (current) => ({ ...current, hint }));
+                    }}
+                  />
+                  <span className="hint">
+                    {t("admin.world.quests.stageHintHelp", {
+                      count: stage.hint.length,
+                      max: QUEST_LIMITS.hint,
+                    })}
+                  </span>
+                </label>
                 <div className="row">
                   <button
                     type="button"
@@ -756,6 +779,7 @@ function QuestEditor({
                 {
                   key: newKey(),
                   name: "",
+                  hint: "",
                   tasks: [{ key: newKey(), kind: "collect", object: "" }],
                 },
               ],

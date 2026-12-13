@@ -1027,7 +1027,8 @@ export const quests = sqliteTable(
 
 /**
  * The stages of a quest, in the admin's order (QST-01, QST-02): `position` is the stage's number, from 1. The name is
- * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4).
+ * optional and only the admin sees it; empty, the editor shows "Stufe n" (decided 2026-12-02, epic 6.4). The hint is
+ * optional and shown to guests in the discovery log while the stage is current (QST-08, story 7.3b).
  */
 export const questStages = sqliteTable(
   "quest_stages",
@@ -1038,6 +1039,8 @@ export const questStages = sqliteTable(
     questId: text("quest_id").notNull(),
     position: integer("position").notNull(),
     name: text("name"),
+    /** The hint for guests while the stage is current (QST-08); null is none. */
+    hint: text("hint"),
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.questId, table.position] }),

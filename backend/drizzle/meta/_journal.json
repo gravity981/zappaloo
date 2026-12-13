@@ -407,6 +407,13 @@
       "when": 1797018233593,
       "tag": "0057_guests_met",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1797155211642,
+      "tag": "0058_quest_stage_hint",
+      "breakpoints": true
     }
   ]
 }

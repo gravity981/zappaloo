@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { QuestGuests, QuestRequest, QuestsAdmin } from "@zappaloo/shared";
 import { QUEST_LIMITS } from "@zappaloo/shared";
-import { auditLog, questProgress, questTasks, worldCollectibleFinds } from "../database/schema.ts";
+import {
+  auditLog,
+  questProgress,
+  questStages,
+  questTasks,
+  worldCollectibleFinds,
+} from "../database/schema.ts";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 import { buildTestWorld } from "../world/build.ts";
@@ -48,8 +54,8 @@ const rings = (changes: Partial<QuestRequest> = {}): QuestRequest => ({
   title: "Die verlorenen Ringe",
   start: { map: "kirche", object: "kuester" },
   stages: [
-    { name: "Ringe suchen", tasks: [collect("ring-1"), collect("ring-2")] },
-    { name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+    { name: "Ringe suchen", hint: "", tasks: [collect("ring-1"), collect("ring-2")] },
+    { name: "", hint: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
   ],
   dialogues: [],
   ...changes,
@@ -154,7 +160,9 @@ describe("the quest editor (QST-01)", () => {
       rings({
         title,
         start: null,
-        stages: [{ name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] }],
+        stages: [
+          { name: "", hint: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+        ],
       });
     const ids: string[] = [];
     for (const title of ["A", "B", "C", "D"]) ids.push(await idOf(ctx, admin, talk(title)));
@@ -245,18 +253,22 @@ describe("the quest editor (QST-01)", () => {
     await refused(rings({ start: { map: "kirche", object: "nobody" } }), "quest_object_not_found");
     await refused(rings({ start: { map: "garten", object: "ring-1" } }), "quest_object_not_found");
     await refused(
-      rings({ stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "ring-1" }] }] }),
+      rings({
+        stages: [
+          { name: "", hint: "", tasks: [{ kind: "talk", map: "garten", object: "ring-1" }] },
+        ],
+      }),
       "quest_object_not_found",
     );
     await refused(
-      rings({ stages: [{ name: "", tasks: [collect("ring-1"), collect("ring-1")] }] }),
+      rings({ stages: [{ name: "", hint: "", tasks: [collect("ring-1"), collect("ring-1")] }] }),
       "quest_invalid",
     );
     await refused(
       rings({
         stages: [
-          { name: "", tasks: [collect("ring-1")] },
-          { name: "", tasks: [collect("ring-1")] },
+          { name: "", hint: "", tasks: [collect("ring-1")] },
+          { name: "", hint: "", tasks: [collect("ring-1")] },
         ],
       }),
       "quest_collectible_taken",
@@ -265,13 +277,13 @@ describe("the quest editor (QST-01)", () => {
     const taken = await create(
       ctx,
       admin,
-      rings({ start: null, stages: [{ name: "", tasks: [collect("ring-2")] }] }),
+      rings({ start: null, stages: [{ name: "", hint: "", tasks: [collect("ring-2")] }] }),
     );
     expect(taken.statusCode).toBe(409);
     expect(errorOf(taken)).toBe("quest_collectible_taken");
     // A stage without a task, and an empty title, are refused by the schema.
     expect(
-      (await create(ctx, admin, rings({ stages: [{ name: "", tasks: [] }] }))).statusCode,
+      (await create(ctx, admin, rings({ stages: [{ name: "", hint: "", tasks: [] }] }))).statusCode,
     ).toBe(400);
     expect((await create(ctx, admin, rings({ title: " " }))).statusCode).toBe(400);
   });
@@ -309,7 +321,7 @@ describe("the quest editor (QST-01)", () => {
   it("[QST-01] a task whose object a new package dropped is marked, and the quest can still be saved unchanged", async () => {
     const { ctx, admin } = await setup();
     const one = (...objects: string[]) =>
-      rings({ start: null, stages: [{ name: "", tasks: objects.map(collect) }] });
+      rings({ start: null, stages: [{ name: "", hint: "", tasks: objects.map(collect) }] });
     const id = await idOf(ctx, admin, one("ring-1"));
     // As if a new package had dropped ring-9: the stored task names an object the active world does not have.
     ctx.database.db
@@ -460,5 +472,58 @@ describe("dialogues that a quest stage shows (QST-01, CNT-02)", () => {
     });
     expect(refused.statusCode).toBe(409);
     expect(bodyOf<{ used: unknown[] }>(refused).used).toEqual([expect.objectContaining(use)]);
+  });
+});
+
+describe("the hint of a quest stage (QST-08)", () => {
+  it("[QST-08] the hint is saved and answered per stage, an empty one is none, and it is audited with ids only", async () => {
+    const { ctx, admin } = await setup();
+    const hint = "Frag den Küster nach den Ringen.";
+    const id = await idOf(
+      ctx,
+      admin,
+      rings({
+        stages: [
+          { name: "Ringe suchen", hint: `  ${hint}  `, tasks: [collect("ring-1")] },
+          { name: "", hint: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+        ],
+      }),
+    );
+    expect((await list(ctx, admin)).quests[0]?.stages.map((stage) => stage.hint)).toEqual([
+      hint,
+      null,
+    ]);
+    const stored = ctx.database.db.select().from(questStages).all();
+    expect(stored.map((row) => row.hint)).toEqual([hint, null]);
+
+    // An update replaces it; a stage without the field has none.
+    const changed = await update(ctx, admin, id, {
+      ...rings(),
+      stages: [
+        { name: "", hint: "Neu", tasks: [collect("ring-1")] },
+        { name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] },
+      ],
+    });
+    expect(changed.statusCode).toBe(200);
+    expect(bodyOf<QuestsAdmin>(changed).quests[0]?.stages.map((stage) => stage.hint)).toEqual([
+      "Neu",
+      null,
+    ]);
+
+    // 200 characters pass, 201 are refused.
+    const withHint = (text: string) => ({
+      ...rings(),
+      stages: [{ name: "", hint: text, tasks: [collect("ring-1")] }],
+    });
+    expect((await update(ctx, admin, id, withHint("x".repeat(200)))).statusCode).toBe(200);
+    expect((await update(ctx, admin, id, withHint("x".repeat(201)))).statusCode).toBe(400);
+
+    const audited = ctx.database.db
+      .select()
+      .from(auditLog)
+      .all()
+      .filter((row) => row.action.startsWith("quest."));
+    expect(audited.every((row) => !row.details.includes("Küster"))).toBe(true);
+    expect(JSON.parse(audited[0]?.details ?? "{}")).toEqual({ quest: id });
   });
 });

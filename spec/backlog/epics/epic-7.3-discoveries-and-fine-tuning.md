@@ -2,7 +2,7 @@
 
 | Status | Release | Depends on | Branch |
 |---|---|---|---|
-| open | Opening | 7.2 | `feature/epic-7.3-discoveries-and-fine-tuning` |
+| in progress | Opening | 7.2 | `feature/epic-7.3-discoveries-and-fine-tuning` |
 
 [Roadmap](../roadmap.md) · [How we work on epics](../README.md)
 
@@ -19,9 +19,11 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 - **The card "Erfolg freigeschaltet"** (ACH-04) appears after the pickup animation when a find unlocks an achievement.
 
 **Before the epic starts:**
-- The project owner answers the open questions. Done 2026-12-13 (decisions 1 – 10).
-- The project owner confirms the stories. Open.
+- The project owner answers the open questions. Done 2026-12-13 (decisions 1 – 10; 11 – 13 added after the mock).
+- The project owner confirms the stories. Done 2026-12-13.
 - Epic 7.2 is done. Done (v4.3.0).
+
+**How the epic is built** (2026-12-13, the project owner): the stories run in parallel waves, one commit per wave: 1: 7.3a, 7.3b; 2: 7.3c, 7.3e, 7.3f; 3: 7.3d; 4: 7.3g (added the same day, decision 11). Database migrations are kept to different waves (7.3b, 7.3d, 7.3g), so that Drizzle numbers them in order. The open points of the mock are decided as recommended below (the project owner confirmed the epic as written).
 
 **Decisions** (2026-12-13, with the project owner):
 1. **Release: the Opening**, before epic 8 in the roadmap. The epic depends on 7.2 (the game bar of GAME-57). Release v4.3.0 (epics 7.1 and 7.2) is added to the roadmap as "Highscores and feedback".
@@ -34,8 +36,11 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 8. **The pickup toast:** title the set's label, muted text "Sammelobjekt gefunden", badge "x von y gefunden" with the guest's count after the find. It does not pause the game and closes by itself. No new content and no change of the world format. GAME-47 changes; new requirement GAME-60.
 9. **The page "Spiele & Ranglisten" is renamed "Minispiele"** (the German name the admin page already uses), in its title, in "Mehr" and in the link of the card "Erfolg freigeschaltet". MG-10, MG-13 and 4.6 change.
 10. **"Minispiele" gets an entry "Erlebniswelt" with a leaderboard of the game world**, like a game's (own row highlighted): one point per completed quest and per complete collectible set; ties go to who reached the score first. **The score only:** no total ("von y") and no list of quests or sets, so that a guest cannot see what is still to be found; the details stay in the game's log. New requirement GAME-61.
+11. **Icons in the log are optional and uploaded by the admin** (2026-12-13, the project owner, after the mock of 7.3a): an optional icon per quest (quest editor) and per collectible set (Erlebniswelt › Sammelobjekte), a PNG up to 128 × 128 px like an achievement's icon but separate from it; the set's `icon` of `collectibles.json` is not used in the log. An entry without an icon shows none. GAME-59 changes; new requirements QST-09 and MAP-39 (story 7.3g, wave 4, with its own migration).
+12. **"Es gibt noch X versteckte Entdeckungen"** at the bottom of the log (2026-12-13, the project owner): X counts the quests and sets that have not appeared in the guest's log yet; the line shows while X > 0, also in the empty log, and disappears once every quest and set has appeared, even if some are still open. The website still shows no total (decision 10). GAME-59 changes.
+13. **The game bar's right column** (2026-12-13, the project owner): Webseite on top; below it, in this order, Info (only with a welcome dialogue), Entdeckungen and the speaker button, aligned right. When Webseite is narrower than that row, it is stretched to the row's width (two or three buttons). GAME-14, GAME-57 and GAME-58 change (story 7.3d).
 
-**Open, to be decided in the mock (story 7.3a)**, each with a recommendation:
+**Decided in the mock (story 7.3a)**, as recommended (2026-12-13):
 - *The log's place and look:* a panel over the paused game in the box of the NPC dialogues, with a close ×, scrolling when long. Recommended: like the dialogue box, so phone and desktop work alike.
 - *The toast's place and timing:* at the top in the middle, below the game bar, for 3 seconds, after the pickup animation and before the card "Erfolg freigeschaltet" (with reduced motion right after the find). A new find replaces an open toast. Recommended as written.
 - *The length of a stage's hint:* at most 200 characters, plain text. Recommended.
@@ -44,9 +49,9 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 
 ## Stories
 
-The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3g onwards when the project owner defines them.
+The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3h onwards when the project owner defines them.
 
-### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint
+### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint — Done (2026-12-13)
 
 Mock screens: game (bar, log, toast), Erlebniswelt › Quests (stage card), highscores ("Minispiele").
 - The game bar with the button "Entdeckungen" left of the speaker button, with and without the «!» (decisions 3, 4).
@@ -57,7 +62,7 @@ Mock screens: game (bar, log, toast), Erlebniswelt › Quests (stage card), high
 - The open points above are decided and written into the requirements and `spec/mocks/README.md`.
 Requirements: none new.
 
-### Story 7.3b – A hint per quest stage
+### Story 7.3b – A hint per quest stage — Done (2026-12-13)
 
 Mock screens: Erlebniswelt › Quests.
 - A column for the hint in `quest_stages` (migration), the field in the stage card of the quest editor, the hint in the quest's request and answer (`shared/src/quests.ts`), saved and audited with the quest (`quest.update`).
@@ -74,8 +79,9 @@ Requirements: GAME-59 (QST-05 and 3.10 "What the guest sees" changed).
 
 Mock screens: game (bar).
 - The button "Entdeckungen" with `scroll-text` left of the speaker button; it opens the log of 7.3c.
+- The Info button moves below Webseite, left of Entdeckungen; Webseite is stretched to the width of the row below when it is narrower (decision 13).
 - The «!» and the shake when the first entry appears, until the log is opened the first time; opening it is stored per account (a column per account and event and an endpoint, like the RSVP's "Später").
-Requirements: GAME-58 (GAME-14 changed).
+Requirements: GAME-58 (GAME-14 and GAME-57 changed).
 
 ### Story 7.3e – The pickup toast
 
@@ -89,6 +95,13 @@ Mock screens: highscores (renamed "Minispiele").
 - "Spiele & Ranglisten" becomes "Minispiele" everywhere guests see it (page title, "Mehr", the link of the card "Erfolg freigeschaltet"), in the app and the mock.
 - The entry "Erlebniswelt" with its leaderboard: the server counts per guest the completed quests and complete sets and the moment the score was reached; the page shows the ranking and the guest's own row, without totals or names of quests and sets.
 Requirements: GAME-61 (MG-10, MG-13 and 4.6 changed).
+
+### Story 7.3g – Icons for quests and sets
+
+Mock screens: Erlebniswelt › Quests, Erlebniswelt › Sammelobjekte, game (log).
+- An optional icon upload per quest in the quest editor and per set in Sammelobjekte (PNG up to 128 × 128 px, kept as uploaded, like an achievement's icon but stored on its own; migration), audited.
+- The log entries of 7.3c show the icon when there is one (the field `icon` that 7.3c answers as null until this story).
+Requirements: QST-09, MAP-39 (decision 11).
 
 ## Report
 
