@@ -95,9 +95,7 @@ All active requirements are listed here until their stage is delivered. Shrink t
 | OPS | OPS-13 | 1 |
 | SEC | SEC-06 – SEC-08 | 3 |
 | PERF | PERF-01, PERF-03 – PERF-05 | 4 |
-| QST | QST-10 | 1 |
-| MAP | MAP-40 – MAP-42 | 3 |
-| **Total** | | **48** |
+| **Total** | | **44** |
 
 The epic each requirement belongs to is in the `Requirements:` lines of the epic files (backlog/epics/); the requirement report groups them by epic.
 
