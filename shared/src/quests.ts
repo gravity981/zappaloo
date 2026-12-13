@@ -14,6 +14,8 @@ export const QUEST_LIMITS = {
   stageName: 40,
   /** The hint of a stage for guests (QST-08). */
   hint: 200,
+  /** The start hint of a quest for guests (QST-10). */
+  startHint: 200,
 } as const;
 
 const objectName = z.string().min(1).max(60);
@@ -57,6 +59,8 @@ export type QuestDialogue = z.infer<typeof questDialogueSchema>;
 /** `POST /api/admin/world/quests` and `PUT /api/admin/world/quests/:id`: the whole quest. */
 export const questRequestSchema = z.strictObject({
   title: z.string().trim().min(1).max(QUEST_LIMITS.title),
+  /** For guests, in the discovery log while the quest has no progress (QST-10); plain text, empty or missing is none. */
+  startHint: z.string().trim().max(QUEST_LIMITS.startHint).default(""),
   start: questObjectSchema.nullable(),
   stages: z.array(questStageSchema).max(QUEST_LIMITS.stages),
   dialogues: z.array(questDialogueSchema).max(QUEST_LIMITS.npcs * (QUEST_LIMITS.stages + 2)),
@@ -79,6 +83,8 @@ export const questTaskAdminSchema = z.object({
 export const questAdminSchema = z.object({
   id: z.string(),
   title: z.string(),
+  /** The start hint for guests (QST-10); null is none. */
+  startHint: z.string().nullable(),
   start: z.object({ map: z.string(), object: z.string(), missing: z.boolean() }).nullable(),
   stages: z.array(
     z.object({
@@ -118,7 +124,14 @@ export const questChoicesSchema = z.object({
           dialogue: z.boolean(),
         }),
       ),
-      collectibles: z.array(z.object({ name: z.string(), set: z.string() })),
+      collectibles: z.array(
+        z.object({
+          name: z.string(),
+          set: z.string(),
+          /** The set's title (MAP-40): the admin's, else the package's label. */
+          setLabel: z.string(),
+        }),
+      ),
     }),
   ),
   /** The dialogues an NPC can show at a stage, by id with the figure's name. */

@@ -5,6 +5,7 @@ import fp from "fastify-plugin";
 import { z } from "zod";
 import {
   achievementsResponseSchema,
+  collectibleSetSettingsRequestSchema,
   collectResponseSchema,
   discoveriesReadRequestSchema,
   discoveriesSchema,
@@ -297,6 +298,34 @@ const worldPlugin: FastifyPluginAsyncZod<WorldOptions> = (app, { world }) => {
     async (request, reply) => {
       try {
         world.resetCollectibles(request.params.user, request.params.set, actor(request));
+      } catch (error) {
+        if (error instanceof WorldObjectError) {
+          return reply.status(404).send({ error: { code: error.code, message: error.message } });
+        }
+        throw error;
+      }
+      return await reply.send(world.adminCollectibles());
+    },
+  );
+
+  // The title, the hint and the switch of a collectible set (MAP-40, MAP-41, MAP-42, audited).
+  app.put(
+    "/api/admin/world/collectible-sets/:set",
+    {
+      ...admin,
+      schema: {
+        querystring: noQuery,
+        params: z.strictObject({ set: z.string().min(1).max(60) }),
+        body: collectibleSetSettingsRequestSchema,
+        response: {
+          200: worldCollectiblesAdminSchema,
+          404: worldRefusalSchema.pick({ error: true }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        world.setCollectibleSettings(request.params.set, request.body, actor(request));
       } catch (error) {
         if (error instanceof WorldObjectError) {
           return reply.status(404).send({ error: { code: error.code, message: error.message } });

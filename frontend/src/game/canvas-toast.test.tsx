@@ -44,7 +44,18 @@ vi.mock("../app/api.ts", () => ({
         ? {
             ok: true,
             status: 200,
-            body: { unlocked: [], set: { id: "ringe", label: "Ringe", found: 1, total: 2 } },
+            body: {
+              unlocked: [],
+              set: {
+                id: "ringe",
+                label: "Ringe",
+                found: 1,
+                total: 2,
+                icon: null,
+                shown: true,
+                quest: null,
+              },
+            },
           }
         : { ok: false, status: 500, body: null },
     ),

@@ -11,9 +11,12 @@ import { apiRequest } from "../app/api.ts";
 export const latest = (a: string | null, b: string | null): string | null =>
   a === null ? b : b === null ? a : a >= b ? a : b;
 
-/** An entry is new when it changed after the log was last closed, or the log was never closed (GAME-58). */
+/**
+ * An entry is new when it changed after the log was last closed, or the log was never closed (GAME-58); an entry
+ * without progress has no `changedAt` and is never new.
+ */
 export const isNewEntry = (entry: Discovery, readAt: string | null): boolean =>
-  readAt === null || entry.changedAt > readAt;
+  entry.changedAt !== null && (readAt === null || entry.changedAt > readAt);
 
 export interface DiscoveryLogState {
   /** The latest answer; undefined until the first one arrived. */

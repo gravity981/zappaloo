@@ -57,7 +57,7 @@ Mock screens: game (log, toast), Erlebniswelt › Quests, Erlebniswelt › Samme
 - The open points are decided and written into the requirements and `spec/mocks/README.md`.
 Requirements: none new.
 
-### Story 7.4b – A quest's progress by the tasks of its current stage
+### Story 7.4b – A quest's progress by the tasks of its current stage — Done (2026-12-13)
 
 Mock screens: game (log).
 - The log answer gives a quest's tasks done and tasks of the current stage instead of `stagesDone` and `stages`; the bar and its text follow (decision 3).

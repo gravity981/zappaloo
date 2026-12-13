@@ -690,8 +690,10 @@ describe("the button Entdeckungen and the golden diamonds (GAME-58)", () => {
     kind: "set",
     id,
     label: id === "a" ? "Ringe" : "Muscheln",
+    hint: null,
     found: 1,
     total: 2,
+    progress: true,
     complete: false,
     icon: null,
     changedAt,
@@ -701,7 +703,6 @@ describe("the button Entdeckungen and the golden diamonds (GAME-58)", () => {
   const READ = "2026-12-13T10:00:00.000Z";
   const log = (readAt: string | null, entries = [entry("a", NEWER), entry("b", OLD)]) => ({
     entries,
-    hidden: 0,
     readAt,
   });
   const button = async (name: "Entdeckungen" | "Entdeckungen, neu") =>
@@ -799,8 +800,10 @@ describe("the discovery log in the game page (GAME-59)", () => {
     kind: "set",
     id: "ringe",
     label: "Ringe",
+    hint: null,
     found: 1,
     total: 2,
+    progress: true,
     complete: false,
     icon: null,
     changedAt,
@@ -809,7 +812,7 @@ describe("the discovery log in the game page (GAME-59)", () => {
   const NEWER = "2026-12-13T11:00:00.000Z";
   const READ = "2026-12-13T10:00:00.000Z";
   const muscheln = { ...ringe(OLD), id: "muscheln", label: "Muscheln" };
-  const answer = { entries: [ringe(NEWER), muscheln], hidden: 0, readAt: READ };
+  const answer = { entries: [ringe(NEWER), muscheln], readAt: READ };
 
   /** A guest with a figure, the log above and, if wanted, a welcome dialogue and an open RSVP. */
   function logBackend(options: { welcome?: boolean; answered?: boolean; chosen?: boolean } = {}) {

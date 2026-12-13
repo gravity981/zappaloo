@@ -2501,15 +2501,6 @@ button {
   width: 14px;
   height: 14px;
 }
-.discovery-more {
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid #e8e8e2;
-  text-align: center;
-  font-size: 12px;
-  font-style: italic;
-  color: #8a8a82;
-}
 .discovery-empty {
   display: flex;
   flex-direction: column;

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8a20bcd2-a8fe-4323-bba5-f78dcc9fb73e",
-  "prevId": "3eb155b5-da15-4e19-bd60-65ec04f19d16",
+  "id": "83743080-9c1c-4834-9b93-fc3cab710975",
+  "prevId": "8a20bcd2-a8fe-4323-bba5-f78dcc9fb73e",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -459,6 +459,74 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "collectible_set_settings": {
+      "name": "collectible_set_settings",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "set_id": {
+          "name": "set_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "shown": {
+          "name": "shown",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "collectible_set_settings_event_id_events_id_fk": {
+          "name": "collectible_set_settings_event_id_events_id_fk",
+          "tableFrom": "collectible_set_settings",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "collectible_set_settings_event_id_set_id_pk": {
+          "columns": ["event_id", "set_id"],
+          "name": "collectible_set_settings_event_id_set_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -3267,6 +3335,13 @@
         },
         "start_npc_name": {
           "name": "start_npc_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "start_hint": {
+          "name": "start_hint",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

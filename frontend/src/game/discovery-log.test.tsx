@@ -17,8 +17,9 @@ const quest = (changes: Partial<Extract<Discovery, { kind: "quest" }>> = {}): Di
   id: "q1",
   title: "Die verlorenen Ringe",
   hint: "Sprich mit dem Küster",
-  stagesDone: 1,
-  stages: 3,
+  tasksDone: 1,
+  tasks: 3,
+  progress: true,
   complete: false,
   icon: null,
   changedAt: AT,
@@ -28,14 +29,16 @@ const set = (changes: Partial<Extract<Discovery, { kind: "set" }>> = {}): Discov
   kind: "set",
   id: "ringe",
   label: "Ringe",
+  hint: null,
   found: 1,
   total: 2,
+  progress: true,
   complete: false,
   icon: null,
   changedAt: AT,
   ...changes,
 });
-const log = (entries: Discovery[], hidden = 0): Discoveries => ({ entries, hidden, readAt: null });
+const log = (entries: Discovery[]): Discoveries => ({ entries, readAt: null });
 const show = (discoveries: Discoveries | undefined, onClose = vi.fn()) => {
   render(<DiscoveryLog discoveries={discoveries} onClose={onClose} />);
   return onClose;
@@ -48,21 +51,20 @@ const row = (index: number): HTMLElement => {
 };
 
 describe("the discovery log panel", () => {
-  it("[GAME-59] says that nothing has been discovered yet, and how many are hidden", () => {
-    show(log([], 7));
+  it("[GAME-59] says that nothing has been discovered yet", () => {
+    show(log([]));
     const panel = screen.getByRole("dialog", { name: "Entdeckungen" });
     expect(panel).toHaveTextContent("Noch nichts entdeckt – sieh dich in der Welt um!");
-    expect(panel).toHaveTextContent("Es gibt noch 7 versteckte Entdeckungen");
     expect(screen.queryByTestId("discovery-row")).toBeNull();
   });
 
-  it("[GAME-59] lists a quest with its hint and stages, and a set with its finds, in the given order", () => {
-    show(log([quest(), set()], 2));
+  it("[GAME-59] lists a quest with its hint and the tasks of its current stage, and a set with its finds, in the given order", () => {
+    show(log([quest(), set()]));
     const [first, second] = screen.getAllByTestId("discovery-row");
     expect(first).toHaveAttribute("data-kind", "quest");
     expect(first).toHaveTextContent("Die verlorenen Ringe");
     expect(first).toHaveTextContent("Sprich mit dem Küster");
-    expect(first).toHaveTextContent("1 von 3 Stufen geschafft");
+    expect(first).toHaveTextContent("1 von 3 erledigt");
     expect(within(row(0)).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     expect(second).toHaveTextContent("Ringe");
     expect(second).toHaveTextContent("1 von 2 gefunden");
@@ -79,10 +81,7 @@ describe("the discovery log panel", () => {
 
   it("[GAME-59] a completed quest shows a check mark and «Abgeschlossen» instead of the hint; a complete set a check mark", () => {
     show(
-      log([
-        quest({ complete: true, stagesDone: 3, hint: null }),
-        set({ complete: true, found: 2 }),
-      ]),
+      log([quest({ complete: true, tasksDone: 3, hint: null }), set({ complete: true, found: 2 })]),
     );
     const [first, second] = screen.getAllByTestId("discovery-row");
     expect(first).toHaveClass("done");
@@ -93,14 +92,24 @@ describe("the discovery log panel", () => {
     expect(within(row(1)).getByRole("img")).toBeVisible();
   });
 
-  it("[GAME-59] the hidden line is singular for one, plural for more, and gone at zero", () => {
-    const { unmount } = render(<DiscoveryLog discoveries={log([set()], 1)} onClose={vi.fn()} />);
-    expect(screen.getByText("Es gibt noch 1 versteckte Entdeckung")).toBeVisible();
-    unmount();
-    const second = render(<DiscoveryLog discoveries={log([set()], 3)} onClose={vi.fn()} />);
-    expect(screen.getByText("Es gibt noch 3 versteckte Entdeckungen")).toBeVisible();
-    second.unmount();
-    render(<DiscoveryLog discoveries={log([set()], 0)} onClose={vi.fn()} />);
+  it("[GAME-59] a quest with a start that is not started shows its start hint and no bar; there is no line about hidden entries", () => {
+    show(
+      log([
+        quest({
+          progress: false,
+          tasks: null,
+          tasksDone: 0,
+          hint: "Sprich mit dem Küster",
+          changedAt: null,
+        }),
+        set({ progress: false, found: 0, changedAt: null }),
+      ]),
+    );
+    const [first, second] = screen.getAllByTestId("discovery-row");
+    expect(first).toHaveTextContent("Sprich mit dem Küster");
+    expect(within(row(0)).queryByRole("progressbar")).toBeNull();
+    expect(first).toHaveAttribute("data-new", "false");
+    expect(second).toHaveTextContent("0 von 2 gefunden");
     expect(screen.queryByText(/versteckte/)).toBeNull();
   });
 

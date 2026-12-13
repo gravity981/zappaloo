@@ -56,6 +56,7 @@ export class QuestError extends Error {
 interface StoredQuest {
   id: string;
   title: string;
+  startHint: string | null;
   start: { map: string; object: string } | null;
   stages: {
     name: string | null;
@@ -107,6 +108,7 @@ function storedQuests(db: Reader, eventId: string): StoredQuest[] {
     .map((quest) => ({
       id: quest.id,
       title: quest.title,
+      startHint: quest.startHint,
       start:
         quest.startMapId !== null && quest.startNpcName !== null
           ? { map: quest.startMapId, object: quest.startNpcName }
@@ -182,6 +184,7 @@ export class QuestService {
   }
 
   #choices(): QuestChoices {
+    const setLabels = new Map(this.#world.collectibleSets().map((set) => [set.id, set.label]));
     // An NPC's normal action is the admin's assignment or the preset (MAP-15); a dialogue there shows at any stage.
     const dialogueNpcs = new Set(
       this.#world
@@ -201,7 +204,11 @@ export class QuestService {
           label: npc.label ?? null,
           dialogue: dialogueNpcs.has(key(map.id, npc.name)),
         })),
-        collectibles: map.collectibles.map((item) => ({ name: item.name, set: item.set })),
+        collectibles: map.collectibles.map((item) => ({
+          name: item.name,
+          set: item.set,
+          setLabel: setLabels.get(item.set) ?? item.set,
+        })),
       })),
       dialogues: this.#database.db
         .select({ id: dialogues.id, npcName: dialogues.npcName })
@@ -245,6 +252,7 @@ export class QuestService {
       return {
         id: quest.id,
         title: quest.title,
+        startHint: quest.startHint,
         start,
         stages,
         dialogues: quest.dialogues,
@@ -430,6 +438,7 @@ export class QuestService {
           // After the last one: deleting a quest leaves gaps, so the count would not be a free place (Q3).
           position: count.reduce((next, row) => Math.max(next, row.position + 1), 0),
           title: input.title,
+          startHint: input.startHint === "" ? null : input.startHint,
           startMapId: input.start?.map ?? null,
           startNpcName: input.start?.object ?? null,
           updatedAt: this.#now(),
@@ -450,6 +459,7 @@ export class QuestService {
       tx.update(quests)
         .set({
           title: input.title,
+          startHint: input.startHint === "" ? null : input.startHint,
           startMapId: input.start?.map ?? null,
           startNpcName: input.start?.object ?? null,
           updatedAt: this.#now(),

@@ -56,6 +56,7 @@ async function setup(options: { world?: boolean } = {}) {
   const quest = async (title: string): Promise<string> => {
     const payload: QuestRequest = {
       title,
+      startHint: "",
       start: null,
       stages: [
         { name: "", hint: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] },
@@ -164,6 +165,30 @@ describe("the leaderboard of the game world (GAME-61)", () => {
     expect((await read(anna)).leaderboard.me).toEqual({ rank: 1, score: 2 });
   });
 
+  it("[GAME-61][MAP-42] a set left out of the discoveries does not count, and makes the leaderboard available no more than a draft does", async () => {
+    const { ctx, admin, anna, quest, complete, find, read } = await setup();
+    const leaveOut = (shown: boolean) =>
+      ctx.app.inject({
+        method: "PUT",
+        url: "/api/admin/world/collectible-sets/ringe",
+        headers: admin,
+        payload: { title: "", hint: "", shown },
+      });
+    find("anna", "ring-1", 200);
+    find("anna", "ring-2", 210);
+    expect((await read(anna)).leaderboard.me).toEqual({ rank: 1, score: 1 });
+
+    expect((await leaveOut(false)).statusCode).toBe(200);
+    // Complete as before, but not counted; no quest and no shown set: nothing to show.
+    expect(await read(anna)).toEqual({ available: false, leaderboard: { entries: [], me: null } });
+
+    // A completed quest still counts.
+    complete("anna", await quest("Eins"), 300);
+    expect((await read(anna)).leaderboard.me).toEqual({ rank: 1, score: 1 });
+    expect((await leaveOut(true)).statusCode).toBe(200);
+    expect((await read(anna)).leaderboard.me).toEqual({ rank: 1, score: 2 });
+  });
+
   it("[GAME-61] the answer has the score only: no total, no names of quests or sets", async () => {
     const { anna, quest, complete, find, ctx } = await setup();
     const q = await quest("Geheime Aufgabe");
@@ -211,6 +236,7 @@ describe("the leaderboard of the game world (GAME-61)", () => {
     find("ben", "ring-1", 120);
     const payload: QuestRequest = {
       title: "Früher Fund",
+      startHint: "",
       start: null,
       stages: [
         { name: "", hint: "", tasks: [{ kind: "collect", map: "garten", object: "ring-1" }] },
@@ -247,7 +273,13 @@ describe("the leaderboard of the game world (GAME-61)", () => {
       method: "POST",
       url: "/api/admin/world/quests",
       headers: admin,
-      payload: { title: "Entwurf", start: null, stages: [], dialogues: [] } satisfies QuestRequest,
+      payload: {
+        title: "Entwurf",
+        startHint: "",
+        start: null,
+        stages: [],
+        dialogues: [],
+      } satisfies QuestRequest,
     });
     expect(created.statusCode).toBe(200);
     const draft = bodyOf<{ id: string }>(created).id;
@@ -257,6 +289,7 @@ describe("the leaderboard of the game world (GAME-61)", () => {
     // A world without any set and with the draft only has nothing to discover (B8): seen through a world of maps
     // without collectibles.
     const noSets = {
+      collectibleSets: () => [],
       activeObjects: () => [
         { id: "garten", clickables: [], npcs: [], portals: [], collectibles: [] },
       ],
@@ -272,6 +305,7 @@ describe("the leaderboard of the game world (GAME-61)", () => {
       headers: admin,
       payload: {
         title: "Mit Stufe",
+        startHint: "",
         start: null,
         stages: [
           { name: "", hint: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] },

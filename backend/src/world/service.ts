@@ -10,6 +10,7 @@ import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
   achievementTexts,
   achievementUnlocks,
+  collectibleSetSettings,
   achievements as achievementRows,
   dataSteps,
   contentPages,
@@ -54,6 +55,8 @@ import type {
   WorldActionOverride,
   WorldActive,
   CollectSet,
+  CollectQuest,
+  CollectibleSetSettingsRequest,
   WorldCollectiblesAdmin,
   Achievement,
   Discoveries,
@@ -80,7 +83,8 @@ import {
   type MinigameManifests,
 } from "../minigame/achievements.ts";
 import { unlockGuestAchievements } from "./guests-met.ts";
-import { discoveries } from "./discoveries.ts";
+import { discoveries, questTasks as questTasksOf } from "./discoveries.ts";
+import { collectibleSetSettingsOf, DEFAULT_SET_SETTINGS } from "./collectible-set-settings.ts";
 import { discoveryIcon, discoveryIconAddresses } from "./discovery-icons.ts";
 import type { DiscoveryIconKind } from "./discovery-icons.ts";
 import {
@@ -103,6 +107,16 @@ import {
   type QuestState,
   type TalkTimes,
 } from "./quests.ts";
+
+/** A set of the active world with the admin's settings (MAP-40 – MAP-42); `label` is the resolved title. */
+export interface SetInfo extends CollectibleSetInfo {
+  /** The label of the world package, the placeholder of the title field. */
+  packageLabel: string;
+  /** The admin's title, null for the package's label. */
+  title: string | null;
+  hint: string | null;
+  shown: boolean;
+}
 
 type Tx = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
 /** The database or a transaction of it, for reads. */
@@ -603,8 +617,8 @@ export class WorldService {
   }
 
   /**
-   * The discovery log of the user in the active world (GAME-59): the quests and sets with progress, and how many are
-   * not in the log yet. Empty without a world.
+   * The discovery log of the user in the active world (GAME-59): every quest that can be done and every set that is
+   * shown, with and without progress. Empty without a world.
    */
   discoveries(userId: number): Discoveries {
     const active = this.active();
@@ -614,8 +628,7 @@ export class WorldService {
       .from(memberships)
       .where(and(eq(memberships.eventId, this.#event.eventId), eq(memberships.userId, userId)))
       .get()?.at;
-    if (active === undefined)
-      return { entries: [], hidden: 0, readAt: readAt?.toISOString() ?? null };
+    if (active === undefined) return { entries: [], readAt: readAt?.toISOString() ?? null };
     const sets = this.#setsOf(active);
     // What the guest has reached is stored first, as a find or a talk stores it (QST-02): a quest completed by finds
     // made before it existed is completed for the leaderboard too (GAME-61). The log is read after it.
@@ -624,18 +637,19 @@ export class WorldService {
     const facts = this.#questFacts(active, userId, db);
     const titles = new Map(
       db
-        .select({ id: quests.id, title: quests.title })
+        .select({ id: quests.id, title: quests.title, startHint: quests.startHint })
         .from(quests)
         .where(eq(quests.eventId, this.#event.eventId))
         .all()
-        .map((row) => [row.id, row.title]),
+        .map((row) => [row.id, row]),
     );
     const questIcons = discoveryIconAddresses(db, this.#event.eventId, "quest");
     const setIcons = discoveryIconAddresses(db, this.#event.eventId, "set");
     const log = discoveries(
       definitions.map((definition) => ({
         definition,
-        title: titles.get(definition.id) ?? definition.id,
+        title: titles.get(definition.id)?.title ?? definition.id,
+        startHint: titles.get(definition.id)?.startHint ?? null,
         icon: questIcons.get(definition.id) ?? null,
       })),
       questStates(definitions, facts),
@@ -815,47 +829,54 @@ export class WorldService {
     }
     const sets = this.#setsOf(active);
     const setInfo = sets.find((candidate) => candidate.id === item.set);
-    const { unlocked, changes, rows, questIds, found } = this.#database.db.transaction((tx) => {
-      const key = `${mapId}/${objectName}`;
-      const before = this.#questView(active, userId, tx);
-      // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
-      // quest existed is not refused again, so that repeating a request stays harmless.
-      if (before.hidden.includes(key) && !this.#hasFound(userId, key, tx)) {
-        throw new WorldObjectError(
-          "object_not_found",
-          `the map ${mapId} has no collectible ${objectName}`,
-        );
-      }
-      tx.insert(worldCollectibleFinds)
-        .values({
-          eventId: this.#event.eventId,
-          userId,
-          mapId,
-          objectName,
-          // Kept with the find, so that a reset of the set also reaches it once a package drops the item (MAP-26).
-          setId: item.set,
-          foundAt: this.#now(),
-        })
-        .onConflictDoNothing()
-        .run();
-      const after = this.#storeProgress(active, userId, tx);
-      return {
-        unlocked: [
-          ...this.#unlockCompleteSets(sets, userId, tx),
-          ...this.#unlockCompletedQuests(userId, tx),
-        ],
-        changes: this.#changes(active, before, after),
-        rows: this.#achievementInfos(tx),
-        questIds: this.#questIds(tx),
-        found: this.#foundIn(setInfo?.items ?? [key], userId, tx),
-      };
-    });
+    const { unlocked, changes, rows, questIds, found, quest } = this.#database.db.transaction(
+      (tx) => {
+        const key = `${mapId}/${objectName}`;
+        const before = this.#questView(active, userId, tx);
+        // A collectible of a quest that is not started is not there for the guest (QST-06); a find stored before the
+        // quest existed is not refused again, so that repeating a request stays harmless.
+        if (before.hidden.includes(key) && !this.#hasFound(userId, key, tx)) {
+          throw new WorldObjectError(
+            "object_not_found",
+            `the map ${mapId} has no collectible ${objectName}`,
+          );
+        }
+        tx.insert(worldCollectibleFinds)
+          .values({
+            eventId: this.#event.eventId,
+            userId,
+            mapId,
+            objectName,
+            // Kept with the find, so that a reset of the set also reaches it once a package drops the item (MAP-26).
+            setId: item.set,
+            foundAt: this.#now(),
+          })
+          .onConflictDoNothing()
+          .run();
+        const after = this.#storeProgress(active, userId, tx);
+        return {
+          unlocked: [
+            ...this.#unlockCompleteSets(sets, userId, tx),
+            ...this.#unlockCompletedQuests(userId, tx),
+          ],
+          changes: this.#changes(active, before, after),
+          rows: this.#achievementInfos(tx),
+          questIds: this.#questIds(tx),
+          found: this.#foundIn(setInfo?.items ?? [key], userId, tx),
+          quest: this.#questOfItem(active, userId, key, tx),
+        };
+      },
+    );
+    const shown = setInfo?.shown ?? true;
     return {
       set: {
         id: item.set,
         label: setInfo?.label ?? item.set,
         found,
         total: setInfo?.items.length ?? 1,
+        icon: this.#setIcons().get(item.set) ?? null,
+        shown,
+        quest: shown ? null : quest,
       },
       unlocked: listAchievements(
         rows.filter((row) => unlocked.includes(row.id)),
@@ -865,6 +886,44 @@ export class WorldService {
         questIds,
       ).map(({ id, title, picture }) => ({ id, title, picture })),
       ...changes,
+    };
+  }
+
+  /** The addresses of the uploaded icons of the sets (MAP-39), by set id. */
+  #setIcons(): Map<string, string> {
+    return discoveryIconAddresses(this.#database.db, this.#event.eventId, "set");
+  }
+
+  /**
+   * The quest the collectible `key` is a task of (QST-06) with the guest's progress in it, for the toast of a set
+   * left out of the discoveries (GAME-60); null when no quest names it. The tasks are those of the current stage after
+   * the find, and all done for a complete quest.
+   */
+  #questOfItem(world: StoredWorld, userId: number, key: string, db: Reader): CollectQuest | null {
+    const definitions = this.#questDefinitions(db);
+    const index = definitions.findIndex((definition) =>
+      definition.stages.some((stage) =>
+        stage.tasks.some((task) => task.kind === "collect" && `${task.map}/${task.object}` === key),
+      ),
+    );
+    const definition = definitions[index];
+    if (definition === undefined) return null;
+    const facts = this.#questFacts(world, userId, db);
+    const state = questStates(definitions, facts)[index];
+    if (state === undefined) return null;
+    const row = db
+      .select({ title: quests.title })
+      .from(quests)
+      .where(and(eq(quests.eventId, this.#event.eventId), eq(quests.id, definition.id)))
+      .get();
+    const tasks = questTasksOf(definition, state, facts);
+    return {
+      id: definition.id,
+      title: row?.title ?? definition.id,
+      icon: discoveryIconAddresses(db, this.#event.eventId, "quest").get(definition.id) ?? null,
+      tasksDone: tasks?.done ?? 0,
+      tasks: tasks?.total ?? 0,
+      complete: state.complete,
     };
   }
 
@@ -1308,12 +1367,12 @@ export class WorldService {
    * without an item is left out.
    */
   /** The collectible sets of the active world; none without a world (the achievements editor's triggers, ACH-06). */
-  collectibleSets(): CollectibleSetInfo[] {
+  collectibleSets(): SetInfo[] {
     const active = this.active();
     return active === undefined ? [] : this.#setsOf(active);
   }
 
-  #setsOf(world: StoredWorld): CollectibleSetInfo[] {
+  #setsOf(world: StoredWorld): SetInfo[] {
     const items = new Map<string, string[]>();
     for (const map of this.#objectsOf(world)) {
       for (const item of map.collectibles) {
@@ -1321,7 +1380,7 @@ export class WorldService {
       }
     }
     const declared = this.#declaredSetsOf(world);
-    const sets: CollectibleSetInfo[] = declared
+    const base: { id: string; label: string; icon: string | null; items: string[] }[] = declared
       .filter((set) => items.has(set.id))
       .map((set) => ({
         id: set.id,
@@ -1330,9 +1389,50 @@ export class WorldService {
         items: items.get(set.id) ?? [],
       }));
     for (const [id, keys] of items) {
-      if (!sets.some((set) => set.id === id)) sets.push({ id, label: id, icon: null, items: keys });
+      if (!base.some((set) => set.id === id)) base.push({ id, label: id, icon: null, items: keys });
     }
-    return sets;
+    // The admin's title replaces the package's label everywhere the set is named (MAP-40).
+    const settings = collectibleSetSettingsOf(this.#database.db, this.#event.eventId);
+    return base.map((set) => {
+      const own = settings.get(set.id) ?? DEFAULT_SET_SETTINGS;
+      return {
+        ...set,
+        packageLabel: set.label,
+        label: own.title ?? set.label,
+        title: own.title,
+        hint: own.hint,
+        shown: own.shown,
+      };
+    });
+  }
+
+  /**
+   * Stores the title, the hint and the switch of a collectible set of the active world (MAP-40 – MAP-42), kept by its
+   * id. An empty title is the package's label, an empty hint none. The audit entry names the set id and the switch,
+   * not the texts.
+   */
+  setCollectibleSettings(setId: string, input: CollectibleSetSettingsRequest, actor: Actor): void {
+    const active = this.active();
+    if (active === undefined) throw new WorldObjectError("no_world", "no world is imported");
+    if (!this.#setsOf(active).some((set) => set.id === setId)) {
+      throw new WorldObjectError("object_not_found", `the world has no collectible set ${setId}`);
+    }
+    const values = {
+      title: input.title === "" ? null : input.title,
+      hint: input.hint === "" ? null : input.hint,
+      shown: input.shown,
+      updatedAt: this.#now(),
+    };
+    this.#database.db.transaction((tx) => {
+      tx.insert(collectibleSetSettings)
+        .values({ eventId: this.#event.eventId, setId, ...values })
+        .onConflictDoUpdate({
+          target: [collectibleSetSettings.eventId, collectibleSetSettings.setId],
+          set: values,
+        })
+        .run();
+      this.#event.audit(actor, "collectible-set.settings", { set: setId, shown: input.shown }, tx);
+    });
   }
 
   /** The sets `collectibles.json` of an import declares, read once per import (its files never change). */
@@ -1395,6 +1495,10 @@ export class WorldService {
       sets: sets.map((set) => ({
         id: set.id,
         label: set.label,
+        packageLabel: set.packageLabel,
+        title: set.title,
+        hint: set.hint,
+        shown: set.shown,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
         logIcon: logIcons.get(set.id) ?? null,

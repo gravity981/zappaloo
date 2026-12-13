@@ -202,6 +202,7 @@ describe("data model", () => {
       "achievements",
       "activities",
       "audit_log",
+      "collectible_set_settings",
       "companion_attendance",
       "companions",
       "content_images",

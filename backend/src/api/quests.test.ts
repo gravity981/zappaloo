@@ -52,6 +52,7 @@ const collect = (object: string) => ({ kind: "collect" as const, map: "garten", 
 /** The groom's quest of decision 6: the sexton starts it, stage 1 the rings, stage 2 back to the sexton. */
 const rings = (changes: Partial<QuestRequest> = {}): QuestRequest => ({
   title: "Die verlorenen Ringe",
+  startHint: "",
   start: { map: "kirche", object: "kuester" },
   stages: [
     { name: "Ringe suchen", hint: "", tasks: [collect("ring-1"), collect("ring-2")] },
@@ -84,6 +85,7 @@ describe("the quest editor (QST-01)", () => {
     const first = await idOf(ctx, admin);
     const second = await idOf(ctx, admin, {
       title: "Alle begrüssen",
+      startHint: "",
       start: null,
       stages: [{ name: "", tasks: [{ kind: "talk", map: "garten", object: "gaertner" }] }],
       dialogues: [],
@@ -104,7 +106,12 @@ describe("the quest editor (QST-01)", () => {
       completed: 0,
     });
 
-    const changed = await update(ctx, admin, first, rings({ title: "Ringe", start: null }));
+    const changed = await update(
+      ctx,
+      admin,
+      first,
+      rings({ title: "Ringe", startHint: "", start: null }),
+    );
     expect(changed.statusCode).toBe(200);
     expect(bodyOf<QuestsAdmin>(changed).quests[0]).toMatchObject({ title: "Ringe", start: null });
 
@@ -288,13 +295,43 @@ describe("the quest editor (QST-01)", () => {
     expect((await create(ctx, admin, rings({ title: " " }))).statusCode).toBe(400);
   });
 
+  it("[QST-10] the start hint is saved with the quest, trimmed, empty is none, at most 200 characters, and audited with the quest's id only", async () => {
+    const { ctx, admin } = await setup();
+    const id = await idOf(ctx, admin, rings({ startHint: "  Sprich mit dem Küster  " }));
+    expect((await list(ctx, admin)).quests[0]).toMatchObject({
+      id,
+      startHint: "Sprich mit dem Küster",
+    });
+
+    expect((await update(ctx, admin, id, rings({ startHint: "x".repeat(200) }))).statusCode).toBe(
+      200,
+    );
+    expect((await update(ctx, admin, id, rings({ startHint: "x".repeat(201) }))).statusCode).toBe(
+      400,
+    );
+    expect((await list(ctx, admin)).quests[0]?.startHint).toBe("x".repeat(200));
+
+    expect((await update(ctx, admin, id, rings({ startHint: " " }))).statusCode).toBe(200);
+    expect((await list(ctx, admin)).quests[0]?.startHint).toBeNull();
+    // A request without the field is no hint.
+    const without = { ...rings(), startHint: undefined };
+    expect((await update(ctx, admin, id, without)).statusCode).toBe(200);
+    expect((await list(ctx, admin)).quests[0]?.startHint).toBeNull();
+
+    const audit = ctx.event.auditEntries().filter((entry) => entry.action === "quest.update");
+    expect(audit.length).toBeGreaterThan(0);
+    expect(
+      audit.every((entry) => JSON.stringify(entry.details) === JSON.stringify({ quest: id })),
+    ).toBe(true);
+  });
+
   it("[QST-01] the editor allows 20 quests, 10 stages and 20 tasks per stage", async () => {
     const { ctx, admin } = await setup();
     const talkStage = {
       name: "",
       tasks: [{ kind: "talk" as const, map: "garten", object: "gaertner" }],
     };
-    const plain = { title: "Q", start: null, stages: [talkStage], dialogues: [] };
+    const plain = { title: "Q", startHint: "", start: null, stages: [talkStage], dialogues: [] };
     for (let index = 0; index < QUEST_LIMITS.quests; index += 1) await idOf(ctx, admin, plain);
     const over = await create(ctx, admin, plain);
     expect(over.statusCode).toBe(422);
@@ -393,6 +430,7 @@ describe("the guests of a quest and its reset (QST-07)", () => {
     const id = await idOf(ctx, admin);
     const greet = await idOf(ctx, admin, {
       title: "Begrüssen",
+      startHint: "",
       start: null,
       stages: [{ name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] }],
       dialogues: [],

@@ -850,12 +850,37 @@ export const questChangesSchema = z.object({
 });
 export type QuestChanges = z.infer<typeof questChangesSchema>;
 
-/** The set of a picked item: its label and the guest's finds of it out of all its items in the active world (GAME-60). */
+/**
+ * The quest of a picked item for the toast of a set left out of the discoveries (GAME-60, MAP-42): its title and icon
+ * and the tasks of its current stage after the find.
+ */
+export const collectQuestSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  /** The address of the quest's uploaded icon (QST-09); null without one. */
+  icon: z.string().nullable(),
+  tasksDone: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  /** Whether the find completed the quest, or the quest was complete before. */
+  complete: z.boolean(),
+});
+export type CollectQuest = z.infer<typeof collectQuestSchema>;
+
+/**
+ * The set of a picked item for the pickup toast (GAME-60): its title (the admin's, else the package's label, MAP-40)
+ * and the guest's finds of it after this find out of all its items. `shown` is false for a set left out of the
+ * discoveries (MAP-42): then `quest` is the quest the item belongs to (QST-06) with its progress, and the toast shows
+ * that; without a quest (null) the toast shows the set's title and no counts (`found` and `total` stay correct).
+ */
 export const collectSetSchema = z.object({
   id: z.string(),
   label: z.string(),
   found: z.number().int().nonnegative(),
   total: z.number().int().positive(),
+  /** The address of the set's uploaded icon (MAP-39); null without one. */
+  icon: z.string().nullable(),
+  shown: z.boolean(),
+  quest: collectQuestSchema.nullable(),
 });
 export type CollectSet = z.infer<typeof collectSetSchema>;
 
@@ -887,7 +912,16 @@ export const worldCollectiblesAdminSchema = z.object({
   sets: z.array(
     z.object({
       id: z.string(),
+      /** The title shown everywhere: the admin's title (MAP-40), else the package's label. */
       label: z.string(),
+      /** The label of the world package, the placeholder of the title field. */
+      packageLabel: z.string(),
+      /** The admin's title, null for the package's label (MAP-40). */
+      title: z.string().nullable(),
+      /** The admin's hint for the discovery log, null without one (MAP-41). */
+      hint: z.string().nullable(),
+      /** Whether the set is in the discoveries (MAP-42); default true. */
+      shown: z.boolean(),
       total: z.number().int(),
       /** The address of the set's icon, null when the package has none (story 6.2j). */
       icon: z.string().nullable(),

@@ -8,8 +8,24 @@ import { initI18n } from "../i18n/i18n.ts";
 import PickupToast from "./PickupToast.tsx";
 import { PickupToasts, TOAST_REDUCED_MS, type PickupToastState } from "./pickup-toast.ts";
 
-const muscheln: CollectSet = { id: "muscheln", label: "Muscheln", found: 3, total: 5 };
-const ringe: CollectSet = { id: "ringe", label: "Ringe", found: 1, total: 2 };
+const muscheln: CollectSet = {
+  id: "muscheln",
+  label: "Muscheln",
+  found: 3,
+  total: 5,
+  icon: null,
+  shown: true,
+  quest: null,
+};
+const ringe: CollectSet = {
+  id: "ringe",
+  label: "Ringe",
+  found: 1,
+  total: 2,
+  icon: null,
+  shown: true,
+  quest: null,
+};
 
 function setup(reduced = false) {
   const states: (PickupToastState | null)[] = [];

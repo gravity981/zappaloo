@@ -1,6 +1,6 @@
 // The discovery log "Entdeckungen" of the game (GAME-59; UX mock `game`, states log-empty, log, log-all): a panel in the
-// box of the NPC dialogues over the paused game, below the bar, with a close ×. It lists the quests and collectible sets
-// the guest has made progress in and says how many are still hidden. It closes with ×, Escape or a tap beside the
+// box of the NPC dialogues over the paused game, below the bar, with a close ×. It lists every quest and collectible set
+// of the world, also those without progress. It closes with ×, Escape or a tap beside the
 // panel, not with Enter or Space: the list scrolls.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
@@ -42,12 +42,15 @@ function Icon({ glyph }: { glyph: ReactNode }) {
  */
 export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew?: boolean }) {
   const { t } = useTranslation();
-  const done = entry.kind === "quest" ? entry.stagesDone : entry.found;
-  const all = entry.kind === "quest" ? entry.stages : entry.total;
+  const done = entry.kind === "quest" ? entry.tasksDone : entry.found;
+  // A quest with a start that is not started shows no bar (tasks is null).
+  const all = entry.kind === "quest" ? entry.tasks : entry.total;
   const caption =
-    entry.kind === "quest"
-      ? t("game.discoveries.stages", { done, total: all })
-      : t("game.discoveries.found", { found: done, total: all });
+    all === null
+      ? null
+      : entry.kind === "quest"
+        ? t("game.discoveries.tasks", { done, total: all })
+        : t("game.discoveries.found", { found: done, total: all });
   const line =
     entry.kind === "quest" ? (entry.complete ? t("game.discoveries.complete") : entry.hint) : null;
   const title = entry.kind === "quest" ? entry.title : entry.label;
@@ -67,17 +70,21 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
           {title}
         </b>
         {line !== null && line !== "" && <span className="hint">{line}</span>}
-        <div
-          className="discovery-bar"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={all}
-          aria-valuenow={done}
-          aria-label={caption}
-        >
-          <i style={{ width: `${String(all === 0 ? 0 : Math.round((done / all) * 100))}%` }} />
-        </div>
-        <span className="discovery-caption">{caption}</span>
+        {all !== null && caption !== null && (
+          <>
+            <div
+              className="discovery-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={all}
+              aria-valuenow={done}
+              aria-label={caption}
+            >
+              <i style={{ width: `${String(all === 0 ? 0 : Math.round((done / all) * 100))}%` }} />
+            </div>
+            <span className="discovery-caption">{caption}</span>
+          </>
+        )}
       </div>
       {entry.complete && (
         <span className="discovery-ok" role="img" aria-label={t("game.discoveries.complete")}>
@@ -129,7 +136,6 @@ export default function DiscoveryLog({
     };
   });
 
-  const hidden = discoveries?.hidden ?? 0;
   return (
     <div
       className="dialogue-layer discovery-layer game-tap-layer"
@@ -177,9 +183,6 @@ export default function DiscoveryLog({
               />
             ))}
           </ul>
-        )}
-        {hidden > 0 && (
-          <p className="discovery-more">{t("game.discoveries.hidden", { count: hidden })}</p>
         )}
       </div>
     </div>

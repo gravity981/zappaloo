@@ -44,6 +44,8 @@ type RowKey = "start" | number | "done";
 const START_ROW: RowKey = "start";
 interface Draft {
   title: string;
+  /** The start hint (QST-10); its field comes with the UI story, kept as saved until then. */
+  startHint: string;
   /** The start NPC as `<map>/<object>`; null for "Sofort aktiv", "" while none is picked. */
   start: string | null;
   stages: StageDraft[];
@@ -57,7 +59,8 @@ let nextKey = 1;
 const newKey = () => nextKey++;
 
 function draftOf(quest: QuestAdmin | undefined): Draft {
-  if (quest === undefined) return { title: "", start: null, stages: [], columns: [], cells: {} };
+  if (quest === undefined)
+    return { title: "", startHint: "", start: null, stages: [], columns: [], cells: {} };
   const stages = quest.stages.map((stage) => ({
     key: newKey(),
     name: stage.name ?? "",
@@ -79,6 +82,7 @@ function draftOf(quest: QuestAdmin | undefined): Draft {
   }
   return {
     title: quest.title,
+    startHint: quest.startHint ?? "",
     start: quest.start === null ? null : keyOf(quest.start.map, quest.start.object),
     stages,
     columns,
@@ -105,6 +109,7 @@ function requestOf(draft: Draft): QuestRequest {
         : draft.stages.findIndex((stage) => stage.key === row) + 1;
   return {
     title: draft.title,
+    startHint: draft.startHint,
     start: draft.start === null || draft.start === "" ? null : split(draft.start),
     stages: draft.stages.map((stage) => ({
       name: stage.name,

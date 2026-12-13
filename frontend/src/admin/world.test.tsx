@@ -612,6 +612,10 @@ describe("game world › Sammelobjekte", () => {
   const ringe = () => ({
     id: "ringe",
     label: "Ringe",
+    packageLabel: "Ringe",
+    title: null as string | null,
+    hint: null as string | null,
+    shown: true,
     total: 2,
     icon: "/api/world/w1/collectibles/ringe/icon.png",
     logIcon: null as string | null,

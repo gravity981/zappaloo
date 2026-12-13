@@ -30,9 +30,9 @@ const choices = {
       name: "Garten",
       npcs: [],
       collectibles: [
-        { name: "ring-a", set: "ringe" },
-        { name: "ring-b", set: "ringe" },
-        { name: "muschel", set: "muscheln" },
+        { name: "ring-a", set: "ringe", setLabel: "Ringe" },
+        { name: "ring-b", set: "ringe", setLabel: "Ringe" },
+        { name: "muschel", set: "muscheln", setLabel: "Muscheln" },
       ],
     },
   ],
@@ -45,6 +45,7 @@ const choices = {
 const rings = {
   id: "q1",
   title: "Die verlorenen Ringe",
+  startHint: null,
   start: { map: "kirche", object: "braeutigam", missing: false },
   stages: [
     {
@@ -72,6 +73,7 @@ const rings = {
 const greet = {
   id: "q2",
   title: "Alle begrüssen",
+  startHint: null,
   start: null,
   stages: [
     {
@@ -196,6 +198,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText("Gespeichert.")).toBeVisible();
     expect(backend.find((call) => call.method === "POST")?.body).toEqual({
       title: "Muschelsuche",
+      startHint: "",
       start: { map: "kirche", object: "pfarrer" },
       stages: [
         {
