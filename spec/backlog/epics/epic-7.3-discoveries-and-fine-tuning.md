@@ -1,0 +1,95 @@
+# Epic 7.3 – Discoveries and Fine Tuning
+
+| Status | Release | Depends on | Branch |
+|---|---|---|---|
+| open | Opening | 7.2 | `feature/epic-7.3-discoveries-and-fine-tuning` |
+
+[Roadmap](../roadmap.md) · [How we work on epics](../README.md)
+
+## Refinement
+
+Planned 2026-12-13 at the project owner's request. Guests get a discovery log in the game, "Entdeckungen", that shows the progress of the quests they have started and of the collectible sets they have begun, a toast for every collectible they pick up, and a button in the game bar that draws attention once, when the first entry appears. The website's page "Spiele & Ranglisten" is renamed "Minispiele" and gets a leaderboard of the guests' progress in the game world. Fine-tuning stories follow later; the list grows while the epic is open.
+
+**Starting point** (2026-12-13, read in the code and the spec):
+- **Quests** (3.10, QST-01 – QST-07): a quest has a title, an optional start (a talk to an NPC) and up to 10 stages of up to 20 tasks each (`shared/src/quests.ts`, `QUEST_LIMITS`). The stage's name is optional and only the admin sees it (`quest_stages.name`); a task names a collectible or an NPC by map id and object name, which are internal names of the world package. The stage reached is stored per account (`quest_progress.stage`), and so is the completion. Guests see no quest log and no progress (QST-05, 3.10 "What the guest sees").
+- **Collectibles** (GAME-47, MAP-25, MAP-26): a set in `collectibles/collectibles.json` has an `id`, a `label` and an `icon` (a PNG up to 64 × 64 px). The finds are stored per account. The game shows the pickup animation, no counter. The collectibles of a quest that is not started, or of a stage that is not current, are hidden for the guest (QST-06): the world answer lists them as hidden.
+- **Game bar** (GAME-14, GAME-48, GAME-57, `frontend/src/game/GameBar.tsx`): the event's name top left; top right the Info button (only with a welcome dialogue) and Webseite in a row, the speaker button below Webseite.
+- **The red «!» that shakes** exists for the RSVP reminder (RSVP-27): a small red round badge at the corner of the event's name, a shake every 15 seconds (`rsvp-shake` in `frontend/src/app/styles.css`), none with reduced motion.
+- **The page "Spiele & Ranglisten"** (MG-10, MG-13, 4.6, mock `highscores`, `frontend/src/pages/GamesPage.tsx`, the title in `frontend/src/i18n/locales/de/common.json`): the active games, each with its leaderboard, the guest's best and "Jetzt spielen"; it is linked from "Mehr" and from the card "Erfolg freigeschaltet" of a minigame.
+- **The card "Erfolg freigeschaltet"** (ACH-04) appears after the pickup animation when a find unlocks an achievement.
+
+**Before the epic starts:**
+- The project owner answers the open questions. Done 2026-12-13 (decisions 1 – 10).
+- The project owner confirms the stories. Open.
+- Epic 7.2 is done. Done (v4.3.0).
+
+**Decisions** (2026-12-13, with the project owner):
+1. **Release: the Opening**, before epic 8 in the roadmap. The epic depends on 7.2 (the game bar of GAME-57). Release v4.3.0 (epics 7.1 and 7.2) is added to the roadmap as "Highscores and feedback".
+2. **The discovery log is called "Entdeckungen"** (its title and the accessible name of its button). It can only be opened in the game; the website shows the overall score only (decision 10).
+3. **Its button** is always in the game bar, left of the speaker button (below Webseite), a square box in the look of GAME-14 with the Lucide icon `scroll-text`. Without an entry the log says that nothing has been discovered yet. GAME-14 changes; new requirement GAME-58.
+4. **The «!»: the very first entry only, per account.** When the first entry appears in the guest's log, the button gets the red round «!» of the RSVP reminder and shakes every 15 seconds (not with reduced motion), until the guest opens the log for the first time. That the log was opened is stored per account on the server, so a second device does not show the «!» again. A later entry shows no «!» (GAME-58).
+5. **When an entry appears:** a quest with a start once the guest has started it (the start talk is stored); a quest without a start once a task of its first stage is done (a find made before the quest existed counts, QST-02); a set once the guest has found an item of it. New requirement GAME-59.
+6. **A quest entry** shows the quest's title, the hint of its current stage and a progress bar that counts the **stages** done out of all stages (not the tasks). The tasks are not listed. The admin enters **one hint per stage** (not per task) in the quest editor; it is optional, and a stage without one shows none. A completed quest shows "Abgeschlossen". New requirement QST-08; QST-05 changes.
+7. **A set entry** shows the set's icon, its label and a progress bar with "x von y gefunden" (y: all items of the set in the active world package, the hidden ones of a quest included). **Order:** open quests in the admin's order, open sets in the order of `collectibles.json`, then the completed quests and sets with a check mark; completed entries stay in the log (GAME-59).
+8. **The pickup toast:** title the set's label, muted text "Sammelobjekt gefunden", badge "x von y gefunden" with the guest's count after the find. It does not pause the game and closes by itself. No new content and no change of the world format. GAME-47 changes; new requirement GAME-60.
+9. **The page "Spiele & Ranglisten" is renamed "Minispiele"** (the German name the admin page already uses), in its title, in "Mehr" and in the link of the card "Erfolg freigeschaltet". MG-10, MG-13 and 4.6 change.
+10. **"Minispiele" gets an entry "Erlebniswelt" with a leaderboard of the game world**, like a game's (own row highlighted): one point per completed quest and per complete collectible set; ties go to who reached the score first. **The score only:** no total ("von y") and no list of quests or sets, so that a guest cannot see what is still to be found; the details stay in the game's log. New requirement GAME-61.
+
+**Open, to be decided in the mock (story 7.3a)**, each with a recommendation:
+- *The log's place and look:* a panel over the paused game in the box of the NPC dialogues, with a close ×, scrolling when long. Recommended: like the dialogue box, so phone and desktop work alike.
+- *The toast's place and timing:* at the top in the middle, below the game bar, for 3 seconds, after the pickup animation and before the card "Erfolg freigeschaltet" (with reduced motion right after the find). A new find replaces an open toast. Recommended as written.
+- *The length of a stage's hint:* at most 200 characters, plain text. Recommended.
+- *The icon of a quest entry:* the Lucide icon `scroll-text` (a set has its own icon). Recommended.
+- *The entry "Erlebniswelt" on "Minispiele":* first on the page, above the games, with a short text and a link into the game; a guest with score 0 is not in the leaderboard (like a game without a result), and the guest's own score is shown as "Deine abgeschlossenen Entdeckungen: n". Without quests and sets in the world the entry is not shown. Recommended.
+
+## Stories
+
+The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3g onwards when the project owner defines them.
+
+### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint
+
+Mock screens: game (bar, log, toast), Erlebniswelt › Quests (stage card), highscores ("Minispiele").
+- The game bar with the button "Entdeckungen" left of the speaker button, with and without the «!» (decisions 3, 4).
+- The discovery log: empty, with open quests and sets, with completed entries (decisions 5 – 7).
+- The toast after a pickup, and its order with the card "Erfolg freigeschaltet" (decision 8).
+- The hint field on the stage card of the quest editor (decision 6).
+- The page "Minispiele" with the entry "Erlebniswelt" and its leaderboard (decisions 9, 10).
+- The open points above are decided and written into the requirements and `spec/mocks/README.md`.
+Requirements: none new.
+
+### Story 7.3b – A hint per quest stage
+
+Mock screens: Erlebniswelt › Quests.
+- A column for the hint in `quest_stages` (migration), the field in the stage card of the quest editor, the hint in the quest's request and answer (`shared/src/quests.ts`), saved and audited with the quest (`quest.update`).
+Requirements: QST-08.
+
+### Story 7.3c – The discovery log
+
+Mock screens: game (log).
+- The server answers the guest's log entries (quests started or with a task of the first stage done, with title, hint of the current stage, stages done and all stages, completed; sets with a find, with icon, label, finds and all items) and whether the guest has opened the log. The answers of a find and a talk carry what changed, so the log follows without a reload.
+- The panel "Entdeckungen" over the paused game, with the empty state, the order and the progress bars.
+Requirements: GAME-59 (QST-05 and 3.10 "What the guest sees" changed).
+
+### Story 7.3d – The button in the game bar and its «!»
+
+Mock screens: game (bar).
+- The button "Entdeckungen" with `scroll-text` left of the speaker button; it opens the log of 7.3c.
+- The «!» and the shake when the first entry appears, until the log is opened the first time; opening it is stored per account (a column per account and event and an endpoint, like the RSVP's "Später").
+Requirements: GAME-58 (GAME-14 changed).
+
+### Story 7.3e – The pickup toast
+
+Mock screens: game (toast).
+- The toast after a pickup with the set's label, "Sammelobjekt gefunden" and "x von y gefunden", in the order with the pickup animation and the card "Erfolg freigeschaltet" decided in 7.3a.
+Requirements: GAME-60 (GAME-47 changed).
+
+### Story 7.3f – The page "Minispiele" with the leaderboard of the game world
+
+Mock screens: highscores (renamed "Minispiele").
+- "Spiele & Ranglisten" becomes "Minispiele" everywhere guests see it (page title, "Mehr", the link of the card "Erfolg freigeschaltet"), in the app and the mock.
+- The entry "Erlebniswelt" with its leaderboard: the server counts per guest the completed quests and complete sets and the moment the score was reached; the page shows the ranking and the guest's own row, without totals or names of quests and sets.
+Requirements: GAME-61 (MG-10, MG-13 and 4.6 changed).
+
+## Report
+
+<Added when the epic is complete, from the template in README.md.>
