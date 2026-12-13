@@ -36,6 +36,7 @@ Planned 2026-12-13 at the project owner's request, after release v4.4.0 (epic 7.
 9. **The pickup toast of a set that is left out:** when the item belongs to a quest, the toast shows the quest's title and "x von y erledigt" of its current stage (after the find); otherwise it shows the set's title and "Sammelobjekt gefunden" without the badge. GAME-60 changes.
 10. **The pickup toast is larger and looks like a speech bubble** (white background, not black). It stays on screen for 3 seconds and then closes on a tap; it no longer fades out by itself. GAME-60 changes.
 11. **A set card in Erlebniswelt › Sammelobjekte is saved with a button** (2026-12-13, at the project owner's choice after the mock of 7.4a): the title, the hint and the switch "In den Entdeckungen zeigen" are saved together with a button "Speichern" on each set card, like the other admin forms, as one audit entry; the icon upload keeps saving at once.
+12. **The toast fades out by itself again, and the keyboard closes it** (2026-12-13, the project owner, in the review of the epic; changes decision 10 and answer 3): the toast shows 5 seconds from when it shows, then fades out over 1 second (without the fade with reduced motion); a tap on it closes it at once, also in its first seconds; it is a button that Tab reaches, Enter or Space on it and Escape close it; it is hidden while a guest dialogue is open, as while the game is paused, and its time runs on. Reason: a guest who did not tap kept the toast, and a card «Erfolg freigeschaltet» waiting for it, for good (the card then came only at the next find, or never after a reload), and a keyboard player could not close it at all. GAME-60, ACH-04, the mock and the mocks README changed.
 
 **Open questions** (each with a recommendation). Answered 2026-12-13 by the project owner: **every recommendation is taken** (answers 1 – 5), and the stories are confirmed as sketched; the epic is ready and starts the same day. The answers are written into GAME-59, GAME-60, ACH-04, QST-10 and MAP-41.
 1. **What a quest without progress shows.** Recommended: its icon, its title and its start hint (none when empty). A quest with a start that is not started shows no bar, so that the size of its first stage stays secret until the start talk; a quest without a start shows "0 von y erledigt" of its first stage. Once there is progress, the hint of the current stage replaces the start hint. *Alternative:* both show "0 von y".
@@ -88,6 +89,20 @@ Mock screens: game (toast).
 - The toast larger, in the look of a speech bubble (white), on screen for 3 seconds and then closed by a tap instead of fading out; its order with the card "Erfolg freigeschaltet" (decision 10; questions 3 – 5).
 Requirements: GAME-60 and ACH-04 changed (the card waits for the toast, answer 4).
 
+### Story 7.4g – Review fixes — Done (2026-12-13)
+
+Findings of the review of the epic (2026-12-13), fixed on the branch:
+- The toast: 5 seconds, then a fade of 1 second; a tap, Enter, Space or Escape closes it at once; hidden during a guest dialogue (decision 12; findings: the card could wait for good, no keyboard, the toast over the guest dialogue).
+- The quest editor's task list names a collectible's set by its title (MAP-40), not by its id.
+- A completed quest whose stages have no task left in the package shows a full bar (GAME-59), not an empty one.
+- The find computes the quest of its item only for a set left out of the discoveries (GAME-60), not for every find.
+- The engine's unused moment `onCollectBurst` is removed.
+- The end-to-end test of the card after a restart of the map no longer depends on whether the toast showed before the restart.
+- Spec: sw-architecture.md has the implementation of epic 7.4 (3.10), and its 7.3c and 7.3e notes point to it; the mocks README's toast row counts the stage the find counted for (as GAME-60); the choices made while building are in GAME-60, ACH-04 and the mocks README.
+- The project owner's wish in the review: the text «Wer am meisten abgeschlossen hat, steht oben.» is removed from the entry «Erlebniswelt» of the page «Minispiele» (GAME-61's text does not name it).
+Not changed: the error code of `PUT /api/admin/world/collectible-sets/:set` (`object_not_found`, as the set's reset, not `set_not_found` as its icon).
+Requirements: GAME-60, ACH-04 changed; GAME-59, MAP-40 tested again.
+
 ## Report
 
 ### Epic report (2026-12-13)
@@ -100,12 +115,15 @@ Requirements: GAME-60 and ACH-04 changed (the card waits for the toast, answer 4
 - 7.4c – every quest and set in the log from the start, with hints – done.
 - 7.4d – titles and hints of collectible sets – done.
 - 7.4e – sets left out of the discoveries – done.
-- 7.4f – the pickup toast like a speech bubble, closed by a tap – done.
+- 7.4f – the pickup toast like a speech bubble, closed by a tap – changed in the review: the toast fades out by itself again after 5 seconds (decision 12).
+- 7.4g – review fixes – done (added after the review of the epic).
 Built in three parallel waves (decision of the project owner): the mocks and the data layer, then the log, the admin pages and the toast, then the end-to-end tests.
 
 **Requirements:** 4 of 4 new requirements of the epic (QST-10, MAP-40, MAP-41, MAP-42) implemented, all with passing tests; GAME-58, GAME-59, GAME-60, GAME-61, QST-08 and ACH-04 changed and tested again. Overall: 336 of 380 active requirements implemented (requirement report, 2026-12-13); the 10 failing ones belong to the deployment test, which runs on CI only and whose local results are old.
 
 **Tests:** final run on the last code (2026-12-13): `npm run lint` and `npm run typecheck` clean; Vitest 2649 of 2649 passed; Playwright 115 passed, 33 skipped, 1 failed in the full run and passed when re-run alone after its locator was fixed (the MAP-39 icon test still looked for the single icons card that 7.4d split into one card per set), merged into the saved results. `npm run test:deploy` not run (CI only). Not checked by hand in a browser: the new toast and the set cards were checked by component and end-to-end tests only.
+
+**Review (2026-12-13, story 7.4g):** 14 findings (none critical or high): 6 medium, 7 low, 1 info; 11 fixed, 2 kept (the error code of the set settings, as the set's reset; the fixed wait of 3.2 s in the end-to-end test of the toast, which checks a time), the info (the admin's set card and start hint tested by component tests only, not end to end) stays. Tests after the fixes (targeted, layer 1): Vitest of the changed files 79 of 79 and the tests related to the backend and engine changes 1250 of 1250 passed; Playwright (`game`, `-g "ACH-04|GAME-60"`) 5 of 5 passed; `npm run precommit -- --worktree` passed. The full suites were not run again; CI runs them on the pull request (layer 3).
 
 **Spec changes and deviations:**
 - GAME-58, GAME-59, GAME-60, GAME-61, QST-08 and ACH-04 changed; QST-10 and MAP-40 – MAP-42 new (decisions 3 – 10, answers 1 – 5).
@@ -113,10 +131,9 @@ Built in three parallel waves (decision of the project owner): the mocks and the
 - GAME-60, decided by the project owner the same day: the toast of a left-out set counts the stage the find counted for, so a find that finishes a stage shows "y von y erledigt".
 - GAME-59: a quest without a start counts its first stage with a task that can be done.
 - Precommit (test-strategy 8.2, at the project owner's request): it stops at the first failed step, and `--all` runs every step.
-- Choices made while building, not in the spec:
-  - a new find that replaces a toast whose card was waiting lets that card appear at once;
-  - the toast's 3 seconds run on while a page or dialogue hides it;
-  - the switch's accessible name carries the set's title.
+- Choices made while building, written into the spec in the review (7.4g): a new find that replaces a toast whose card was waiting lets that card appear at once (ACH-04); the toast's time runs on while a page or dialogue hides it (GAME-60); the switch's accessible name carries the set's title (mocks README).
+- Decision 12 (review, 2026-12-13): the toast shows 5 seconds and fades out over 1 second; a tap, Enter, Space or Escape closes it at once; hidden during a guest dialogue (GAME-60, ACH-04).
+- The text «Wer am meisten abgeschlossen hat, steht oben.» is removed from the entry «Erlebniswelt» of the page «Minispiele» (the project owner, in the review).
 
 **Remaining requirements by epic:** 1 → 1, 8 → 2, 9 → 30, 10 → 7, 11 → 1, 12 → 3 (44 not yet implemented).
 

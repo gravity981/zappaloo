@@ -374,9 +374,7 @@ describe("the entry Erlebniswelt (GAME-61)", () => {
     expect(await screen.findByRole("heading", { name: "Minispiele" })).toBeVisible();
     const entry = await screen.findByTestId("games-world");
     expect(entry).toHaveTextContent("Erlebniswelt");
-    expect(entry).toHaveTextContent(
-      "Entdecke die Welt, sammle Fundstücke und löse Aufgaben. Wer am meisten abgeschlossen hat, steht oben.",
-    );
+    expect(entry).toHaveTextContent("Entdecke die Welt, sammle Fundstücke und löse Aufgaben.");
     // Above the first game.
     const game = await screen.findByText("Hochzeitspuzzle");
     expect(entry.compareDocumentPosition(game) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

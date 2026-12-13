@@ -1,8 +1,11 @@
 // The toast of a pickup (GAME-60; UX mock `game`, state "toast"): over the lower part of the game, in the middle, below
 // the item that flies to the middle of the screen, in the look of a speech bubble. It does not pause the game and does
-// not block walking: only the box itself takes a tap, which closes it once it has shown for three seconds (the game
-// tells it to the toast with `onTap`); a tap beside it goes to the game. The live region (`role="status"`) is always
-// there and empty without a toast, so a screen reader announces a toast that appears in it.
+// not block walking: only the box itself takes a tap, which closes it at once (the game tells it to the toast with
+// `onTap`); a tap beside it goes to the game. The box is a button, so the keyboard reaches it with Tab and closes it
+// with Enter or Space, and Escape closes it from anywhere while it shows. In its last second it fades out (`fading`).
+// The live region (`role="status"`) is always there and empty without a toast, so a screen reader announces a toast
+// that appears in it.
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { PickupToastState } from "./pickup-toast.ts";
 
@@ -14,6 +17,17 @@ export default function PickupToast({
   onTap?: () => void;
 }) {
   const { t } = useTranslation();
+  const open = toast !== null;
+  useEffect(() => {
+    if (!open || onTap === undefined) return undefined;
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onTap();
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+    };
+  }, [open, onTap]);
   if (toast === null) return <div className="pickup-toast-live" role="status" />;
   const { set } = toast;
   // A set left out of the discoveries (MAP-42) shows its quest, when the item belongs to one (QST-06, QST-09).
@@ -21,8 +35,9 @@ export default function PickupToast({
   const icon = quest === null ? set.icon : quest.icon;
   return (
     <div className="pickup-toast-live" role="status">
-      <div
-        className="pickup-toast"
+      <button
+        type="button"
+        className={toast.fading ? "pickup-toast fading" : "pickup-toast"}
         onPointerDown={(event) => {
           event.stopPropagation();
         }}
@@ -52,7 +67,7 @@ export default function PickupToast({
             </span>
           )}
         </span>
-      </div>
+      </button>
     </div>
   );
 }

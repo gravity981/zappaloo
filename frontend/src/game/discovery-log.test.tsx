@@ -245,6 +245,12 @@ describe("entries without progress, hints and titles (GAME-59, GAME-58, QST-10, 
     expect(row(0).querySelector(".hint")).toHaveTextContent("Abgeschlossen");
   });
 
+  it("[GAME-59] a completed quest whose stages have no task left in the package still has a full bar", () => {
+    show(log([quest({ complete: true, tasksDone: 0, tasks: 0, hint: null })]));
+    const bar = within(row(0)).getByRole("progressbar");
+    expect(bar.querySelector("i")).toHaveStyle({ width: "100%" });
+  });
+
   it("[GAME-58] an entry without progress carries no diamond, even when the log was never closed", () => {
     render(
       <DiscoveryLog

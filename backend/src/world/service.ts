@@ -863,7 +863,8 @@ export class WorldService {
           rows: this.#achievementInfos(tx),
           questIds: this.#questIds(tx),
           found: this.#foundIn(setInfo?.items ?? [key], userId, tx),
-          quest: this.#questOfItem(active, userId, key, tx),
+          // Only the toast of a set left out of the discoveries shows the quest (GAME-60).
+          quest: setInfo?.shown === false ? this.#questOfItem(active, userId, key, tx) : null,
         };
       },
     );

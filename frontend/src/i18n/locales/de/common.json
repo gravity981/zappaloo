@@ -1793,7 +1793,7 @@
     "failed": "Die Ranglisten konnten nicht geladen werden. Versuch es später nochmals.",
     "world": {
       "title": "Erlebniswelt",
-      "text": "Entdecke die Welt, sammle Fundstücke und löse Aufgaben. Wer am meisten abgeschlossen hat, steht oben.",
+      "text": "Entdecke die Welt, sammle Fundstücke und löse Aufgaben.",
       "column": "Entdeckungen",
       "empty": "Noch niemand hat eine Entdeckung abgeschlossen.",
       "own": "Dein Stand",

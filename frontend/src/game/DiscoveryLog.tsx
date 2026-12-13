@@ -86,7 +86,7 @@ export function DiscoveryRow({ entry, isNew = false }: { entry: Discovery; isNew
               aria-valuenow={done}
               aria-label={caption}
             >
-              <i style={{ width: `${String(all === 0 ? 0 : Math.round((done / all) * 100))}%` }} />
+              <i style={{ width: `${String(barPercent(done, all, entry.complete))}%` }} />
             </div>
             {showCaption && <span className="discovery-caption">{caption}</span>}
           </>
@@ -193,4 +193,10 @@ export default function DiscoveryLog({
       </div>
     </div>
   );
+}
+
+/** The width of a bar in percent: full for a completed entry, also one whose stages have no task left (GAME-59). */
+function barPercent(done: number, all: number, complete: boolean): number {
+  if (all === 0) return complete ? 100 : 0;
+  return Math.round((done / all) * 100);
 }

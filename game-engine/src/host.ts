@@ -114,11 +114,6 @@ export interface GameHost {
   /** The player picked up a collectible (walking onto it, or a tap); the host stores the find (story 6.2e). */
   onCollect?: (collection: GameCollection) => void;
   /**
-   * The picture of a collected item bursts into sparkles, 1.6 s after `onCollect` (0.6 s flight, 1 s at the middle).
-   * Not told with reduced motion, where the picture only fades out in place. The host fades its pickup toast now (GAME-60).
-   */
-  onCollectBurst?: (collection: GameCollection) => void;
-  /**
    * The pickup animation of a collectible is over: the last sparkle of its burst has faded, or the fade of reduced
    * motion has ended. The host shows what waited for it, such as the card of an unlocked achievement (ACH-04).
    */

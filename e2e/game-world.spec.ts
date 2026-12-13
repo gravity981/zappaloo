@@ -1933,8 +1933,9 @@ test("[ACH-04][GAME-47] the card of an unlocked achievement still comes when the
   }).toPass({ timeout: 40_000 });
   // The map starts again while the item's picture is still flying: its timers are gone with the scene.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("kirche", "start"));
-  // The toast goes with the scene, so nothing holds the card back (GAME-60).
-  await expect(card).toBeVisible({ timeout: 10_000 });
+  // A toast that showed before the restart stays and fades out by itself after its six seconds (GAME-60); then, or at
+  // once when the answer came too late for a toast, the card comes.
+  await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card).toContainText("Erfolg freigeschaltet");
 });
 
@@ -1970,7 +1971,8 @@ test("[ACH-04][ACH-01][GAME-47][GAME-60] the find of a set's last item shows the
     );
   }).toPass({ timeout: 40_000 });
   const pickedAt = Date.now();
-  // The toast of the pickup (GAME-60) stands below the item, white like a speech bubble, and stays: the card waits for it.
+  // The toast of the pickup (GAME-60) stands below the item, white like a speech bubble, for five seconds: the card
+  // waits for it.
   const toast = page.getByRole("status").filter({ hasText: "Sammelobjekt gefunden" });
   await expect(toast).toBeVisible({ timeout: 5_000 });
   await expect(toast).toContainText("Ringe");
@@ -1979,11 +1981,10 @@ test("[ACH-04][ACH-01][GAME-47][GAME-60] the find of a set's last item shows the
   await page.waitForTimeout(3_200);
   await expect(toast).toBeVisible();
   await expect(card).toBeHidden();
-  // A tap after the first three seconds closes the toast, and the card comes.
-  await toast.locator(".pickup-toast").click();
-  await expect(toast).toBeHidden();
+  // The toast fades out by itself after five seconds and one second of fading; then the card comes.
+  await expect(toast).toBeHidden({ timeout: 10_000 });
   await expect(card).toBeVisible({ timeout: 10_000 });
-  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(3_000);
+  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(5_000);
   await expect(card).toContainText("Erfolg freigeschaltet");
   // The set's icon from the package is loaded, not a broken picture.
   await expect
@@ -2383,14 +2384,12 @@ async function questIdOf(page: Page, title: string): Promise<string> {
   return quest.id;
 }
 
-/** Closes the pickup toast with a tap: a tap in its first three seconds does nothing (GAME-60), so it is tapped until it is gone. */
+/** Closes the pickup toast with a tap, which closes it at once (GAME-60); it may have faded out by itself first. */
 async function closePickupToast(page: Page): Promise<void> {
   const toast = page.locator(".pickup-toast");
   await expect(toast).toBeVisible({ timeout: 10_000 });
-  await expect(async () => {
-    await toast.click({ timeout: 1_000 });
-    await expect(toast).toBeHidden({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+  await toast.click({ timeout: 2_000 }).catch(() => undefined);
+  await expect(toast).toBeHidden({ timeout: 2_000 });
 }
 
 /** Closes the card "Erfolg freigeschaltet" of the achievement with a tap, once it has settled. */

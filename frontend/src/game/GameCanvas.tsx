@@ -1,6 +1,6 @@
 // Loads the active world and mounts the reusable engine, then destroys it on unmount. This module (and Phaser with
 // it) is loaded lazily with the game route. Without an imported world, the guest is told so.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   applyQuestChanges,
@@ -138,6 +138,9 @@ export default function GameCanvas({
   const [cards, setCards] = useState<UnlockedAchievement[]>([]);
   const [toast, setToast] = useState<PickupToastState | null>(null);
   const pickupToasts = useRef<PickupToasts | null>(null);
+  const tapToast = useCallback(() => {
+    pickupToasts.current?.tap();
+  }, []);
   /** The cards of the minigame before this entry wait until the world is entered, after its flash (ACH-07). */
   const cardsBeforeEntry = useRef<readonly UnlockedAchievement[]>(unlockedBefore ?? []);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
@@ -204,7 +207,8 @@ export default function GameCanvas({
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
     // A find that unlocks an achievement shows its card after the pickup animation and once its toast is closed (ACH-04).
-    // The toast of a pickup (GAME-60) shows what the server answers and stays until a tap or a new find.
+    // The toast of a pickup (GAME-60) shows what the server answers for five seconds and fades out; a tap or a new find
+    // closes it earlier.
     const unlocks = new AchievementCards((achievements) => {
       setCards((waiting) => [...waiting, ...achievements]);
     });
@@ -441,13 +445,9 @@ export default function GameCanvas({
   return (
     <>
       <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
-      {/* The toast is hidden while the game is paused: a dialogue, the log or a page stands in front (GAME-60). */}
-      <PickupToast
-        toast={paused ? null : toast}
-        onTap={() => {
-          pickupToasts.current?.tap();
-        }}
-      />
+      {/* The toast is hidden while the game is paused or a guest dialogue is open: a dialogue, the log or a page
+          stands in front (GAME-60); its time runs on. */}
+      <PickupToast toast={paused || talkingGuest !== undefined ? null : toast} onTap={tapToast} />
       {/* A card waits while a page or a guest dialogue is open (ACH-04, ACH-08). */}
       {card !== undefined && !paused && talkingGuest === undefined && (
         <AchievementCard

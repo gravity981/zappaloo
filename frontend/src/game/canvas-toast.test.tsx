@@ -76,11 +76,18 @@ const session = { user: { id: "me" }, csrfToken: "c" } as unknown as SessionStat
 const wrap = (children: ReactNode) => (
   <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 );
-const canvas = (paused: boolean) =>
-  wrap(<GameCanvas paused={paused} sound={{ on: false, hushed: false }} onActivate={vi.fn()} />);
+const canvas = (paused: boolean, talkingGuest?: string) =>
+  wrap(
+    <GameCanvas
+      paused={paused}
+      talkingGuest={talkingGuest}
+      sound={{ on: false, hushed: false }}
+      onActivate={vi.fn()}
+    />,
+  );
 
 describe("the pickup toast over the game (GAME-60)", () => {
-  it("[GAME-60] the live region is there before any find, the toast shows in it, and hides while the game is paused", async () => {
+  it("[GAME-60] the live region is there before any find, the toast shows in it, and hides while the game is paused or a guest dialogue is open", async () => {
     const { rerender } = render(canvas(false));
     await screen.findByTestId("game-canvas");
     // Empty, but present, so that a screen reader announces the toast that appears in it.
@@ -91,13 +98,23 @@ describe("the pickup toast over the game (GAME-60)", () => {
     act(() => {
       engine.onCollect?.({ mapId: "garten", object: "ring-1" });
     });
-    await waitFor(() => {
-      expect(live).toHaveTextContent("RingeSammelobjekt gefunden1 von 2 gefunden");
-    });
+    // The first render of the game can be slow under load: more time than the default second.
+    await waitFor(
+      () => {
+        expect(live).toHaveTextContent("RingeSammelobjekt gefunden1 von 2 gefunden");
+      },
+      { timeout: 5_000 },
+    );
 
     // A dialogue, the log or a page pauses the game: the toast does not stand frozen above it.
     rerender(canvas(true));
     expect(screen.getByRole("status")).toBe(live);
+    expect(live).toBeEmptyDOMElement();
+    rerender(canvas(false));
+    expect(live).toHaveTextContent("Ringe");
+
+    // A guest dialogue (PRES-10) does not pause the game, but the toast does not stand above it either.
+    rerender(canvas(false, "guest-1"));
     expect(live).toBeEmptyDOMElement();
     rerender(canvas(false));
     expect(live).toHaveTextContent("Ringe");

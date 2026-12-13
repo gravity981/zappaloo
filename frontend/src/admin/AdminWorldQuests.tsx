@@ -329,7 +329,8 @@ function QuestEditor({
       for (const item of map.collectibles) {
         collectibles.set(
           keyOf(map.id, item.name),
-          `${objectLabel(choices, map.id, item.name)} (${item.set})`,
+          // The set by its title, as the admin named it (MAP-40).
+          `${objectLabel(choices, map.id, item.name)} (${item.setLabel})`,
         );
       }
     }

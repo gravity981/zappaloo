@@ -30,8 +30,8 @@ const choices = {
       name: "Garten",
       npcs: [],
       collectibles: [
-        { name: "ring-a", set: "ringe", setLabel: "Ringe" },
-        { name: "ring-b", set: "ringe", setLabel: "Ringe" },
+        { name: "ring-a", set: "ringe", setLabel: "Eheringe" },
+        { name: "ring-b", set: "ringe", setLabel: "Eheringe" },
         { name: "muschel", set: "muscheln", setLabel: "Muscheln" },
       ],
     },
@@ -124,7 +124,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
   });
 
-  it("[QST-01][QST-08] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
+  it("[QST-01][QST-08][MAP-40] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered, and the others show their set by its title", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -149,8 +149,8 @@ describe("game world › Quests (QST-01)", () => {
       .map((option) => option.textContent);
     expect(offered).toEqual([
       "Objekt wählen …",
-      "Garten › ring-b (ringe)",
-      "Garten › muschel (muscheln)",
+      "Garten › ring-b (Eheringe)",
+      "Garten › muschel (Muscheln)",
     ]);
     fireEvent.change(object, { target: { value: "garten/muschel" } });
     user.click(screen.getByRole("button", { name: "+ Aufgabe hinzufügen" }));
