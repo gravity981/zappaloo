@@ -34,3 +34,34 @@ describe("the card of an unlocked achievement", () => {
     expect(show).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the card and the pickup toast (GAME-60)", () => {
+  it("[ACH-04] the card waits until the toast is closed", () => {
+    const show = vi.fn();
+    const cards = new AchievementCards(show);
+    cards.answered("garten/ring-2", [ringe], true);
+    cards.animationEnded("garten/ring-2");
+    expect(show).not.toHaveBeenCalled();
+    cards.toastClosed("garten/ring-2");
+    expect(show).toHaveBeenCalledExactlyOnceWith([ringe]);
+  });
+
+  it("[ACH-04] a toast closed before the animation ended still waits for the animation", () => {
+    const show = vi.fn();
+    const cards = new AchievementCards(show);
+    cards.answered("garten/ring-2", [ringe], true);
+    cards.toastClosed("garten/ring-2");
+    expect(show).not.toHaveBeenCalled();
+    cards.animationEnded("garten/ring-2");
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("[ACH-04] the toast of another find does not hold the card back", () => {
+    const show = vi.fn();
+    const cards = new AchievementCards(show);
+    cards.answered("garten/ring-1", [], true);
+    cards.answered("garten/ring-2", [ringe]);
+    cards.animationEnded("garten/ring-2");
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+});

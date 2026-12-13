@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Discoveries, QuestGuests, QuestRequest } from "@zappaloo/shared";
+import type {
+  CollectResponse,
+  Discoveries,
+  QuestGuests,
+  QuestRequest,
+  QuestsAdmin,
+  WorldCollectiblesAdmin,
+} from "@zappaloo/shared";
 import { createTestApp, signIn } from "../test-support.ts";
 import type { TestContext } from "../test-support.ts";
 import { buildTestWorld } from "../world/build.ts";
@@ -66,6 +73,7 @@ const names = (discoveries: Discoveries) =>
 /** A quest without a start: stage 1 the gardener and ring-1, stage 2 the sexton. */
 const search = (): QuestRequest => ({
   title: "Suche",
+  startHint: "",
   start: null,
   stages: [
     {
@@ -81,6 +89,7 @@ const search = (): QuestRequest => ({
 /** A quest with a start: the sexton starts it, then one stage with ring-2 and the gardener. */
 const started = (): QuestRequest => ({
   title: "Ring zwei",
+  startHint: "",
   start: { map: "kirche", object: "kuester" },
   stages: [{ name: "", hint: "Suche im Garten", tasks: [collectTask("ring-2")] }],
   dialogues: [],
@@ -93,45 +102,63 @@ describe("the discovery log (GAME-59)", () => {
     ctx.event.setSetting("platformOpen", true, "cli");
     expect((await ctx.app.inject({ url: "/api/world/discoveries" })).statusCode).toBe(401);
     const guest = await signIn(ctx, "gast", ["vip"]);
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 0, readAt: null });
+    expect(await log(ctx, guest)).toEqual({ entries: [], readAt: null });
   });
 
-  it("[GAME-59] a quest with a start is in the log once started, with its hint, and the hidden ones are counted", async () => {
+  it("[GAME-59][QST-10] a quest with a start is in the log from the start with its start hint and no bar, and shows its stage after the start talk", async () => {
     const { ctx, admin, guest } = await setup();
-    await createQuest(ctx, admin, started());
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
+    await createQuest(ctx, admin, { ...started(), startHint: "Sprich mit dem Küster" });
+    const before = await log(ctx, guest);
+    expect(before.entries).toMatchObject([
+      {
+        kind: "quest",
+        title: "Ring zwei",
+        hint: "Sprich mit dem Küster",
+        progress: false,
+        tasksDone: 0,
+        tasks: null,
+        changedAt: null,
+      },
+      { kind: "set", label: "Ringe", found: 0, total: 2, progress: false, changedAt: null },
+    ]);
 
     await talk(ctx, guest, "kirche", "kuester");
     const after = await log(ctx, guest);
-    expect(after.hidden).toBe(1);
     expect(after.entries).toEqual([
       {
         kind: "quest",
         id: expect.any(String) as string,
         title: "Ring zwei",
         hint: "Suche im Garten",
-        stagesDone: 0,
-        stages: 1,
+        tasksDone: 0,
+        tasks: 1,
+        progress: true,
         complete: false,
         icon: null,
         changedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string,
       },
+      expect.objectContaining({ kind: "set", progress: false }) as unknown,
     ]);
 
     // The find completes the quest, which stays in the log with no hint, and is in the set "ringe" too.
     await find(ctx, guest, "ring-2");
     const done = await log(ctx, guest);
-    expect(done.hidden).toBe(0);
     expect(done.entries).toMatchObject([
-      { kind: "set", label: "Ringe", found: 1, total: 2, complete: false },
-      { kind: "quest", complete: true, hint: null, stagesDone: 1, stages: 1 },
+      { kind: "set", label: "Ringe", found: 1, total: 2, complete: false, progress: true },
+      { kind: "quest", complete: true, hint: null, tasksDone: 1, tasks: 1 },
     ]);
   });
 
-  it("[GAME-59] a quest without a start is in the log once a task of its first stage is done; its progress counts stages", async () => {
+  it("[GAME-59] a quest without a start is in the log from the start with '0 von y' of its first stage; its bar counts the tasks of the current stage", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, search());
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
+    expect((await log(ctx, guest)).entries[0]).toMatchObject({
+      kind: "quest",
+      progress: false,
+      tasksDone: 0,
+      tasks: 2,
+      changedAt: null,
+    });
 
     await find(ctx, guest, "ring-1");
     const first = (await log(ctx, guest)).entries[0];
@@ -139,19 +166,22 @@ describe("the discovery log (GAME-59)", () => {
       kind: "quest",
       title: "Suche",
       hint: "Sprich mit dem Gärtner",
-      stagesDone: 0,
-      stages: 2,
+      progress: true,
+      tasksDone: 1,
+      tasks: 2,
       complete: false,
     });
 
     await talk(ctx, guest, "garten", "gaertner");
     const second = (await log(ctx, guest)).entries[0];
-    expect(second).toMatchObject({ stagesDone: 1, hint: null, complete: false });
+    // The bar starts again at 0 with the next stage.
+    expect(second).toMatchObject({ tasksDone: 0, tasks: 1, hint: null, complete: false });
     expect(String(second?.changedAt) >= String(first?.changedAt)).toBe(true);
 
     await talk(ctx, guest, "kirche", "kuester");
     expect((await log(ctx, guest)).entries[1]).toMatchObject({
-      stagesDone: 2,
+      tasksDone: 1,
+      tasks: 1,
       hint: null,
       complete: true,
     });
@@ -164,7 +194,7 @@ describe("the discovery log (GAME-59)", () => {
     await createQuest(ctx, admin, search());
     const entries = (await log(ctx, guest)).entries;
     expect(entries.map((entry) => entry.kind)).toEqual(["quest", "set"]);
-    expect(entries[0]).toMatchObject({ stagesDone: 0, complete: false });
+    expect(entries[0]).toMatchObject({ progress: true, tasksDone: 1, tasks: 2, complete: false });
   });
 
   it("[GAME-59][QST-02] reading the log or the world takes the write lock only when there is something new to store", async () => {
@@ -180,6 +210,7 @@ describe("the discovery log (GAME-59)", () => {
     // A quest completed by the earlier find: the first read stores the completion, in one transaction.
     await createQuest(ctx, admin, {
       title: "Früher Fund",
+      startHint: "",
       start: null,
       stages: [{ name: "", hint: "", tasks: [collectTask("ring-1")] }],
       dialogues: [],
@@ -194,18 +225,20 @@ describe("the discovery log (GAME-59)", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it("[GAME-59] a set is in the log after its first find with finds out of all its items; order: open quests, open sets, completed quests, completed sets", async () => {
+  it("[GAME-59] the order: with progress, then without progress, then completed; in each the quests before the sets", async () => {
     const { ctx, admin, guest } = await setup();
     await createQuest(ctx, admin, {
       title: "Gärtner",
+      startHint: "",
       start: null,
       stages: [{ name: "", hint: "", tasks: [talkTask("garten", "gaertner")] }],
       dialogues: [],
     });
     await createQuest(ctx, admin, search());
+    expect(names(await log(ctx, guest))).toEqual(["Gärtner", "Suche", "Ringe"]);
 
     await find(ctx, guest, "ring-1");
-    expect(names(await log(ctx, guest))).toEqual(["Suche", "Ringe"]);
+    expect(names(await log(ctx, guest))).toEqual(["Suche", "Ringe", "Gärtner"]);
     const set = (await log(ctx, guest)).entries[1];
     expect(set).toMatchObject({ kind: "set", found: 1, total: 2, complete: false, icon: null });
 
@@ -217,17 +250,19 @@ describe("the discovery log (GAME-59)", () => {
     const last = await log(ctx, guest);
     expect(names(last)).toEqual(["Suche", "Gärtner", "Ringe"]);
     expect(last.entries[2]).toMatchObject({ found: 2, total: 2, complete: true });
-    expect(last.hidden).toBe(0);
   });
 
-  it("[GAME-59] the log is per guest, and a reset of the finds or of the quest removes the entry", async () => {
+  it("[GAME-59] the log is per guest, and a reset of the finds or of the quest puts the entry back among those without progress", async () => {
     const { ctx, admin, guest } = await setup();
     const other = await signIn(ctx, "andere", ["vip"]);
     const quest = await createQuest(ctx, admin, started());
     await talk(ctx, guest, "kirche", "kuester");
     await find(ctx, guest, "ring-2");
     expect(names(await log(ctx, guest))).toEqual(["Ringe", "Ring zwei"]);
-    expect(await log(ctx, other)).toEqual({ entries: [], hidden: 2, readAt: null });
+    expect((await log(ctx, other)).entries).toMatchObject([
+      { kind: "quest", progress: false },
+      { kind: "set", progress: false },
+    ]);
 
     const userId =
       bodyOf<QuestGuests>(
@@ -239,7 +274,11 @@ describe("the discovery log (GAME-59)", () => {
       headers: admin,
     });
     expect(setReset.statusCode).toBe(200);
-    expect(names(await log(ctx, guest))).toEqual(["Ring zwei"]);
+    // The quest stays complete (its completion is stored), the set has no progress again.
+    expect((await log(ctx, guest)).entries).toMatchObject([
+      { kind: "set", found: 0, progress: false, changedAt: null },
+      { kind: "quest", complete: true },
+    ]);
 
     const questReset = await ctx.app.inject({
       method: "DELETE",
@@ -247,13 +286,187 @@ describe("the discovery log (GAME-59)", () => {
       headers: admin,
     });
     expect(questReset.statusCode).toBe(200);
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 2, readAt: null });
+    expect((await log(ctx, guest)).entries).toMatchObject([
+      { kind: "quest", progress: false, tasks: null, changedAt: null },
+      { kind: "set", progress: false },
+    ]);
   });
 
-  it("[GAME-59] a quest without a stage is never in the log and not counted as hidden", async () => {
+  it("[GAME-59] a quest without a stage is never in the log", async () => {
     const { ctx, admin, guest } = await setup();
-    await createQuest(ctx, admin, { title: "Entwurf", start: null, stages: [], dialogues: [] });
-    expect(await log(ctx, guest)).toEqual({ entries: [], hidden: 1, readAt: null });
+    await createQuest(ctx, admin, {
+      title: "Entwurf",
+      startHint: "",
+      start: null,
+      stages: [],
+      dialogues: [],
+    });
+    expect(names(await log(ctx, guest))).toEqual(["Ringe"]);
+  });
+});
+
+describe("the settings of a collectible set (MAP-40, MAP-41, MAP-42)", () => {
+  const settings = (
+    ctx: TestContext,
+    headers: Headers,
+    payload: { title: string; hint: string; shown: boolean },
+    set = "ringe",
+  ) =>
+    ctx.app.inject({
+      method: "PUT",
+      url: `/api/admin/world/collectible-sets/${set}`,
+      headers,
+      payload,
+    });
+
+  it("[MAP-40][MAP-41] a title and a hint of a set show in the log, the admin pages and the find answer; an empty title is the package's label", async () => {
+    const { ctx, admin, guest } = await setup();
+    const changed = await settings(ctx, admin, {
+      title: "Die Ringe",
+      hint: "Im Garten",
+      shown: true,
+    });
+    expect(changed.statusCode).toBe(200);
+    expect(bodyOf<WorldCollectiblesAdmin>(changed).sets[0]).toMatchObject({
+      id: "ringe",
+      label: "Die Ringe",
+      packageLabel: "Ringe",
+      title: "Die Ringe",
+      hint: "Im Garten",
+      shown: true,
+    });
+    expect((await log(ctx, guest)).entries[0]).toMatchObject({
+      kind: "set",
+      label: "Die Ringe",
+      hint: "Im Garten",
+    });
+    const found = await find(ctx, guest, "ring-1");
+    expect(bodyOf<CollectResponse>(found).set).toMatchObject({
+      label: "Die Ringe",
+      found: 1,
+      total: 2,
+      shown: true,
+      quest: null,
+    });
+    // The quest editor's task list names the set by its title.
+    const choices = bodyOf<QuestsAdmin>(
+      await ctx.app.inject({ url: "/api/admin/world/quests", headers: admin }),
+    ).choices;
+    expect(choices.maps.flatMap((map) => map.collectibles).map((item) => item.setLabel)).toContain(
+      "Die Ringe",
+    );
+
+    const reset = await settings(ctx, admin, { title: "", hint: "", shown: true });
+    expect(bodyOf<WorldCollectiblesAdmin>(reset).sets[0]).toMatchObject({
+      label: "Ringe",
+      title: null,
+      hint: null,
+    });
+    expect((await log(ctx, guest)).entries[0]).toMatchObject({ label: "Ringe", hint: null });
+  });
+
+  it("[MAP-40][MAP-41] the limits, the set and the admin role are checked, and a change is audited with ids only", async () => {
+    const { ctx, admin, guest } = await setup();
+    const ok = { title: "T", hint: "H", shown: false };
+    expect((await settings(ctx, guest, ok)).statusCode).toBe(403);
+    expect((await settings(ctx, admin, { ...ok, title: "x".repeat(61) })).statusCode).toBe(400);
+    expect((await settings(ctx, admin, { ...ok, hint: "x".repeat(201) })).statusCode).toBe(400);
+    expect((await settings(ctx, admin, ok, "gibt-es-nicht")).statusCode).toBe(404);
+    expect((await settings(ctx, admin, { ...ok, title: "x".repeat(60) })).statusCode).toBe(200);
+    const audit = ctx.event
+      .auditEntries()
+      .find((entry) => entry.action === "collectible-set.settings");
+    expect(audit?.details).toEqual({ set: "ringe", shown: false });
+  });
+
+  it("[MAP-40] the settings survive a new world package while the set's id stays", async () => {
+    const { ctx, admin, guest } = await setup();
+    await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: true });
+    const again = await ctx.app.inject({
+      method: "POST",
+      url: "/api/admin/world",
+      headers: { ...admin, "content-type": "application/vnd.zappaloo.world" },
+      payload: buildTestWorld(),
+    });
+    expect(again.statusCode).toBe(200);
+    expect((await log(ctx, guest)).entries[0]).toMatchObject({ label: "Die Ringe" });
+  });
+
+  it("[MAP-42][GAME-59] a set that is left out is not in the log, also when found; the finds stay for the admin (MAP-26) and the log has the other entries", async () => {
+    const { ctx, admin, guest } = await setup();
+    await createQuest(ctx, admin, started());
+    await settings(ctx, admin, { title: "", hint: "", shown: false });
+    await find(ctx, guest, "ring-1");
+    expect(names(await log(ctx, guest))).toEqual(["Ring zwei"]);
+    const collectibles = bodyOf<WorldCollectiblesAdmin>(
+      await ctx.app.inject({ url: "/api/admin/world/collectibles", headers: admin }),
+    );
+    expect(collectibles.sets[0]).toMatchObject({ id: "ringe", shown: false });
+    expect(collectibles.guests[0]?.found).toEqual({ ringe: 1 });
+  });
+
+  it("[MAP-42][GAME-60] the find answer for a set left out gives the quest's progress after the find when the item belongs to a quest, and no quest otherwise", async () => {
+    const { ctx, admin, guest } = await setup();
+    // ring-2 is in a quest with ring-1 and the gardener in its first stage; ring-1 is in no quest.
+    await createQuest(ctx, admin, {
+      title: "Zwei",
+      startHint: "",
+      start: null,
+      stages: [
+        { name: "", hint: "", tasks: [collectTask("ring-2"), talkTask("garten", "gaertner")] },
+      ],
+      dialogues: [],
+    });
+    await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: false });
+    const first = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
+    expect(first.set).toMatchObject({ id: "ringe", label: "Die Ringe", shown: false });
+    expect(first.set.quest).toEqual({
+      id: expect.any(String) as string,
+      title: "Zwei",
+      icon: null,
+      tasksDone: 1,
+      tasks: 2,
+      complete: false,
+    });
+    await talk(ctx, guest, "garten", "gaertner");
+    // The same find again (repeating is harmless) now shows the completed quest.
+    const done = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
+    expect(done.set.quest).toMatchObject({ complete: true, tasksDone: 2, tasks: 2 });
+
+    // A set that is shown never carries the quest.
+    await settings(ctx, admin, { title: "", hint: "", shown: true });
+    expect(bodyOf<CollectResponse>(await find(ctx, guest, "ring-2")).set).toMatchObject({
+      shown: true,
+      quest: null,
+    });
+  });
+
+  it("[GAME-60] a find that finishes a stage of a left-out set's quest reports that stage as done", async () => {
+    const { ctx, admin, guest } = await setup();
+    await createQuest(ctx, admin, {
+      title: "Zwei Stufen",
+      startHint: "",
+      start: null,
+      stages: [
+        { name: "", hint: "", tasks: [collectTask("ring-2")] },
+        {
+          name: "",
+          hint: "",
+          tasks: [talkTask("garten", "gaertner"), talkTask("kirche", "kuester")],
+        },
+      ],
+      dialogues: [],
+    });
+    await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: false });
+    const answer = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
+    expect(answer.set.quest).toMatchObject({ tasksDone: 1, tasks: 1, complete: false });
+  });
+
+  it("[MAP-42][GAME-60] a set left out whose item belongs to no quest gives its title and no quest", async () => {
+    const { ctx, admin, guest } = await setup();
+    await settings(ctx, admin, { title: "Die Ringe", hint: "", shown: false });
+    const answer = bodyOf<CollectResponse>(await find(ctx, guest, "ring-1"));
+    expect(answer.set).toMatchObject({ label: "Die Ringe", shown: false, quest: null });
   });
 });
 

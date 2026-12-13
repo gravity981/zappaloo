@@ -612,6 +612,10 @@ describe("game world › Sammelobjekte", () => {
   const ringe = () => ({
     id: "ringe",
     label: "Ringe",
+    packageLabel: "Ringe",
+    title: null as string | null,
+    hint: null as string | null,
+    shown: true,
     total: 2,
     icon: "/api/world/w1/collectibles/ringe/icon.png",
     logIcon: null as string | null,
@@ -663,7 +667,7 @@ describe("game world › Sammelobjekte", () => {
     expect(calls).toEqual(["reset"]);
   });
 
-  it("[MAP-39] the card «Icons im Entdeckungen-Log» has a row per set: upload, replace and remove, and the finds table stays", async () => {
+  it("[MAP-39] a set card has the icon upload: upload, replace and remove, and the finds table stays", async () => {
     const calls: string[] = [];
     const withIcon = { ...ringe(), logIcon: "/api/world/discovery-icons/set/ringe?v=7" };
     fakeBackend({
@@ -680,10 +684,7 @@ describe("game world › Sammelobjekte", () => {
     });
     renderAt("/admin/world");
     user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
-    const card = await cardOf("Icons im Entdeckungen-Log");
-    expect(
-      within(card).getByText(/Das Bild des Sets im Weltpaket wird dort nicht verwendet/),
-    ).toBeVisible();
+    const card = await setCard("Ringe");
     expect(within(card).getByText("kein Bild")).toBeVisible();
     expect(within(card).getByText("Bild hochladen")).toBeVisible();
     fireEvent.change(within(card).getByLabelText("Icon von Ringe (PNG)"), {
@@ -707,11 +708,82 @@ describe("game world › Sammelobjekte", () => {
     expect(calls).toEqual(["put", "delete"]);
     expect(screen.getByText("Anna Meier")).toBeVisible();
   });
+
+  it("[MAP-40][MAP-41][MAP-42] a set card has the title (placeholder: the package's label), the hint and the switch (on by default); one button saves all three", async () => {
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([]),
+      "PUT /api/admin/world/collectible-sets/ringe": () => ({
+        status: 200,
+        body: {
+          sets: [
+            {
+              ...ringe(),
+              label: "Eheringe",
+              title: "Eheringe",
+              hint: "Am Seeufer.",
+              shown: false,
+            },
+          ],
+          guests: [],
+        },
+      }),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    const card = await setCard("Ringe");
+    expect(within(card).getByText("Im Weltpaket: Ringe")).toBeVisible();
+    const title = within(card).getByLabelText("Titel");
+    expect(title).toHaveAttribute("placeholder", "Ringe");
+    expect(title).toHaveAttribute("maxlength", "60");
+    expect(title).toHaveValue("");
+    const hint = within(card).getByLabelText("Hinweis für Gäste");
+    expect(hint.tagName).toBe("TEXTAREA");
+    expect(hint).toHaveAttribute("maxlength", "200");
+    expect(hint).toHaveAttribute("rows", "2");
+    const toggle = within(card).getByRole("switch", { name: "In den Entdeckungen zeigen: Ringe" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    const save = within(card).getByRole("button", { name: "Speichern" });
+    expect(save).toBeDisabled();
+
+    fireEvent.change(title, { target: { value: "Eheringe" } });
+    fireEvent.change(hint, { target: { value: "Am Seeufer." } });
+    user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(within(card).getByText(/Der Fund zeigt den Toast der Quest/)).toBeVisible();
+    expect(save).toBeEnabled();
+    user.click(save);
+    expect(await within(card).findByText("Gespeichert.")).toBeVisible();
+    expect(backend.filter((call) => call.method === "PUT")).toHaveLength(1);
+    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({
+      title: "Eheringe",
+      hint: "Am Seeufer.",
+      shown: false,
+    });
+    expect(save).toBeDisabled();
+  });
+
+  it("[MAP-40] a failed save shows the error and keeps the entries", async () => {
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([]),
+      "PUT /api/admin/world/collectible-sets/ringe": () => ({
+        status: 400,
+        body: { error: "validation" },
+      }),
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    const card = await setCard("Ringe");
+    fireEvent.change(within(card).getByLabelText("Titel"), { target: { value: "Eheringe" } });
+    user.click(within(card).getByRole("button", { name: "Speichern" }));
+    expect(await within(card).findByRole("alert")).toBeVisible();
+    expect(within(card).getByLabelText("Titel")).toHaveValue("Eheringe");
+    expect(within(card).getByRole("button", { name: "Speichern" })).toBeEnabled();
+  });
 });
 
-/** The card (a section or a block of the page) that has the given heading text. */
-async function cardOf(title: string): Promise<HTMLElement> {
-  const card = (await screen.findByText(title)).closest<HTMLElement>(".card");
-  if (card === null) throw new Error(`no card with ${title}`);
-  return card;
+/** The card of a set on the tab «Sammelobjekte». */
+async function setCard(label: string): Promise<HTMLElement> {
+  return await screen.findByRole("region", { name: label });
 }

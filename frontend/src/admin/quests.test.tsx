@@ -30,9 +30,9 @@ const choices = {
       name: "Garten",
       npcs: [],
       collectibles: [
-        { name: "ring-a", set: "ringe" },
-        { name: "ring-b", set: "ringe" },
-        { name: "muschel", set: "muscheln" },
+        { name: "ring-a", set: "ringe", setLabel: "Eheringe" },
+        { name: "ring-b", set: "ringe", setLabel: "Eheringe" },
+        { name: "muschel", set: "muscheln", setLabel: "Muscheln" },
       ],
     },
   ],
@@ -45,6 +45,7 @@ const choices = {
 const rings = {
   id: "q1",
   title: "Die verlorenen Ringe",
+  startHint: null,
   start: { map: "kirche", object: "braeutigam", missing: false },
   stages: [
     {
@@ -72,6 +73,7 @@ const rings = {
 const greet = {
   id: "q2",
   title: "Alle begrüssen",
+  startHint: null,
   start: null,
   stages: [
     {
@@ -122,7 +124,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText(/^Noch keine Quest\./)).toBeVisible();
   });
 
-  it("[QST-01][QST-08] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered", async () => {
+  it("[QST-01][QST-08][MAP-40] a new quest gets a start talk, a stage with tasks and a dialogue per state; a collectible of another quest is not offered, and the others show their set by its title", async () => {
     const backend = fakeBackend({
       "GET /api/session": asAdmin,
       "GET /api/admin/world/quests": list([rings]),
@@ -147,8 +149,8 @@ describe("game world › Quests (QST-01)", () => {
       .map((option) => option.textContent);
     expect(offered).toEqual([
       "Objekt wählen …",
-      "Garten › ring-b (ringe)",
-      "Garten › muschel (muscheln)",
+      "Garten › ring-b (Eheringe)",
+      "Garten › muschel (Muscheln)",
     ]);
     fireEvent.change(object, { target: { value: "garten/muschel" } });
     user.click(screen.getByRole("button", { name: "+ Aufgabe hinzufügen" }));
@@ -196,6 +198,7 @@ describe("game world › Quests (QST-01)", () => {
     expect(await screen.findByText("Gespeichert.")).toBeVisible();
     expect(backend.find((call) => call.method === "POST")?.body).toEqual({
       title: "Muschelsuche",
+      startHint: "",
       start: { map: "kirche", object: "pfarrer" },
       stages: [
         {
@@ -252,6 +255,37 @@ describe("game world › Quests (QST-01)", () => {
     expect(screen.getByLabelText("Hinweis der Stufe 1")).toHaveValue("Schau im Garten nach.");
     expect(screen.getByLabelText("Hinweis der Stufe 2")).toHaveValue("");
     expect(sent.stages.map((stage) => stage.hint)).toEqual(["Schau im Garten nach.", ""]);
+  });
+
+  it("[QST-10] the quest editor has the field «Start-Hinweis» (200 characters), shows the stored hint and sends the changed one", async () => {
+    const withHint = { ...rings, startHint: "Sprich mit ihm." };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([withHint]),
+      "GET /api/admin/world/quests/q1/guests": () => ({ status: 200, body: { guests: [] } }),
+      "PUT /api/admin/world/quests/q1": list([withHint]),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    expect(
+      await screen.findByText("Gäste sehen den Titel in den Entdeckungen und beim Fund."),
+    ).toBeVisible();
+    const field = screen.getByLabelText("Start-Hinweis");
+    expect(field.tagName).toBe("TEXTAREA");
+    expect(field).toHaveAttribute("maxlength", "200");
+    expect(field).toHaveAttribute("rows", "2");
+    expect(field).toHaveAttribute(
+      "placeholder",
+      "Optional, z. B. Der Bräutigam wirkt bedrückt. Sprich mit ihm.",
+    );
+    expect(field).toHaveValue("Sprich mit ihm.");
+    fireEvent.change(field, { target: { value: "Der Bräutigam sucht etwas." } });
+    user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
+    const sent = backend.find((call) => call.method === "PUT")?.body as { startHint: string };
+    expect(sent.startHint).toBe("Der Bräutigam sucht etwas.");
   });
 
   it("[QST-01] a quest with dialogues for 20 NPCs says so next to the disabled choice of a further one", async () => {

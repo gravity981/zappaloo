@@ -15,7 +15,7 @@ The requirements of Zappaloo, one file per topic (the prefix of their IDs). The 
 | [PRES](pres.md) | Guest presence and seating | 3.8 | 16 | 14 |
 | [HUNT](hunt.md) | Treasure hunt | 3.8 | 7 | 7 |
 | [ACH](ach.md) | Achievements | 3.9 | 9 | 8 |
-| [QST](qst.md) | Quests | 3.10 | 9 | 9 |
+| [QST](qst.md) | Quests | 3.10 | 10 | 10 |
 | [MG](mg.md) | Minigames | 4.9 | 26 | 26 |
 | [WEB](web.md) | Classic website | 5.7 | 16 | 15 |
 | [LANG](lang.md) | Languages | 5.7 | 3 | 3 |
@@ -31,7 +31,7 @@ The requirements of Zappaloo, one file per topic (the prefix of their IDs). The 
 | [PHO](pho.md) | Contributions and gallery | 13.8 | 19 | 18 |
 | [GB](gb.md) | Guestbook (withdrawn) | 13.8 | 4 | 0 |
 | [MOD](mod.md) | Moderation | 13.8 | 5 | 5 |
-| [MAP](map.md) | World packages and maps (Tiled) | 14.6 | 39 | 34 |
+| [MAP](map.md) | World packages and maps (Tiled) | 14.6 | 42 | 37 |
 | [DATA](data.md) | Database and data model | 18.2 | 5 | 5 |
 | [PWA](pwa.md) | Installable app | 19.5 | 8 | 8 |
 | [LIC](lic.md) | Copyright and license notice | 19.6 | 3 | 3 |

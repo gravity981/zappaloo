@@ -1,5 +1,6 @@
 // The leaderboard of the game world (sw-architecture.md 4.6, GAME-61): a guest's score is the number of quests they
-// completed (QST-02, QST-07) and of collectible sets they found completely (MAP-25), one point each; the moment the
+// completed (QST-02, QST-07) and of collectible sets they found completely (MAP-25, not those left out of the discoveries,
+// MAP-42), one point each; the moment the
 // score was reached is the latest of those completions (a quest's completion time, a set's last find). Ranked by score,
 // of equal scores the earlier moment, like a minigame's leaderboard (the same ranking, `rankingOf`). Guests with no
 // point are not listed. The answer names no quest and no set and carries no total, so that it reveals nothing that is
@@ -38,9 +39,17 @@ export class WorldLeaderboardService {
     const eventId = this.#event.eventId;
     const maps = this.#world.activeObjects();
     // The items of each set in the active world; a find of an item that is gone does not count (MAP-26).
+    // A set the admin left out of the discoveries does not count (MAP-42, GAME-61).
+    const left = new Set(
+      this.#world
+        .collectibleSets()
+        .filter((set) => !set.shown)
+        .map((set) => set.id),
+    );
     const items = new Map<string, Set<string>>();
     for (const map of maps ?? []) {
       for (const item of map.collectibles) {
+        if (left.has(item.set)) continue;
         const set = items.get(item.set) ?? new Set<string>();
         set.add(`${map.id}/${item.name}`);
         items.set(item.set, set);

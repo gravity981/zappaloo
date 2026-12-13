@@ -1454,7 +1454,15 @@ describe("the collectibles a guest picked up (GAME-47)", () => {
     const other = await signIn(ctx, "andere", ["vip"]);
     const set = async (headers: Headers, object: string) =>
       bodyOf<{ set: unknown }>(await find(ctx, headers, "garten", object)).set;
-    expect(await set(guest, "ring-1")).toEqual({ id: "ringe", label: "Ringe", found: 1, total: 2 });
+    expect(await set(guest, "ring-1")).toEqual({
+      id: "ringe",
+      label: "Ringe",
+      found: 1,
+      total: 2,
+      icon: null,
+      shown: true,
+      quest: null,
+    });
     // Repeating the find counts nothing twice; the other guest counts for themselves.
     expect(await set(guest, "ring-1")).toMatchObject({ found: 1, total: 2 });
     expect(await set(other, "ring-2")).toMatchObject({ found: 1, total: 2 });
@@ -1690,7 +1698,15 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
       unlocked: [],
       shown: [],
       npcs: [],
-      set: { id: "ringe", label: "Ringe", found: 1, total: 2 },
+      set: {
+        id: "ringe",
+        label: "Ringe",
+        found: 1,
+        total: 2,
+        icon: null,
+        shown: true,
+        quest: null,
+      },
     });
     const last = bodyOf<CollectResponse>(await find(ctx, guest, "ring-2"));
     expect(last.unlocked).toHaveLength(1);
@@ -1710,7 +1726,15 @@ describe("achievements of collectible sets (ACH-01 – ACH-06, stories 6.4d.1, 6
       unlocked: [],
       shown: [],
       npcs: [],
-      set: { id: "ringe", label: "Ringe", found: 2, total: 2 },
+      set: {
+        id: "ringe",
+        label: "Ringe",
+        found: 2,
+        total: 2,
+        icon: null,
+        shown: true,
+        quest: null,
+      },
     });
     const [achievement] = await achievements(ctx, guest);
     expect(achievement).toMatchObject({ id: "collectibles:ringe", text: null, hint: null });

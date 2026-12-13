@@ -1,6 +1,6 @@
 // Loads the active world and mounts the reusable engine, then destroys it on unmount. This module (and Phaser with
 // it) is loaded lazily with the game route. Without an imported world, the guest is told so.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   applyQuestChanges,
@@ -32,7 +32,6 @@ import { guestPhotoUrl } from "./guest-photo.ts";
 import { AchievementCards } from "./achievement-cards.ts";
 import PickupToast from "./PickupToast.tsx";
 import { PickupToasts, type PickupToastState } from "./pickup-toast.ts";
-import { prefersReducedMotion } from "./reduced-motion.ts";
 import { CollectQueue, guestsKey, talksKey } from "./collect-queue.ts";
 import { exposeGame, exposeState, seedRandomForTests } from "./test-hook.ts";
 import { rememberedMap, rememberMap } from "./map-preference.ts";
@@ -138,6 +137,10 @@ export default function GameCanvas({
   /** The cards of unlocked achievements still to show, the first one in view (ACH-04). */
   const [cards, setCards] = useState<UnlockedAchievement[]>([]);
   const [toast, setToast] = useState<PickupToastState | null>(null);
+  const pickupToasts = useRef<PickupToasts | null>(null);
+  const tapToast = useCallback(() => {
+    pickupToasts.current?.tap();
+  }, []);
   /** The cards of the minigame before this entry wait until the world is entered, after its flash (ACH-07). */
   const cardsBeforeEntry = useRef<readonly UnlockedAchievement[]>(unlockedBefore ?? []);
   // The engine keeps the first callbacks it gets; these refs let it call the latest ones.
@@ -203,12 +206,16 @@ export default function GameCanvas({
           };
     const figureId = status.figure ?? status.world.figures[0]?.id;
     seedRandomForTests();
-    // A find that unlocks an achievement shows its card after the pickup animation (ACH-04).
-    // The toast of a pickup (GAME-60) follows the animation and shows what the server answers.
-    const toasts = new PickupToasts(setToast, prefersReducedMotion);
+    // A find that unlocks an achievement shows its card after the pickup animation and once its toast is closed (ACH-04).
+    // The toast of a pickup (GAME-60) shows what the server answers for five seconds and fades out; a tap or a new find
+    // closes it earlier.
     const unlocks = new AchievementCards((achievements) => {
       setCards((waiting) => [...waiting, ...achievements]);
     });
+    const toasts = new PickupToasts(setToast, (key) => {
+      unlocks.toastClosed(key);
+    });
+    pickupToasts.current = toasts;
     // The finds go to the server in the background and are sent again until it has them (GAME-47). A find the last
     // game of this tab could not send waits in the tab: it is sent now, and its item stays gone meanwhile.
     const tab = tabStorage();
@@ -221,8 +228,9 @@ export default function GameCanvas({
         );
         const parsed = collectResponseSchema.safeParse(result.body);
         if (result.ok && parsed.success) {
-          unlocks.answered(`${find.mapId}/${find.object}`, parsed.data.unlocked);
-          toasts.answered(`${find.mapId}/${find.object}`, parsed.data.set);
+          const key = `${find.mapId}/${find.object}`;
+          const toast = toasts.answered(key, parsed.data.set);
+          unlocks.answered(key, parsed.data.unlocked, toast);
           // A find can complete a stage: items appear and NPCs say something else without a reload (QST-04, QST-06).
           if (game.current) applyQuestChanges(game.current, parsed.data);
           progress.current?.();
@@ -316,9 +324,6 @@ export default function GameCanvas({
           toasts.started(`${collection.mapId}/${collection.object}`);
           finds.add({ mapId: collection.mapId, object: collection.object });
         },
-        onCollectBurst: (collection) => {
-          toasts.burst(`${collection.mapId}/${collection.object}`);
-        },
         onCollectEnd: (collection) => {
           toasts.ended(`${collection.mapId}/${collection.object}`);
           unlocks.animationEnded(`${collection.mapId}/${collection.object}`);
@@ -389,6 +394,7 @@ export default function GameCanvas({
     return () => {
       finds.stop();
       toasts.stop();
+      pickupToasts.current = null;
       talks.stop();
       meetings.stop();
       exposeGame(null);
@@ -439,8 +445,9 @@ export default function GameCanvas({
   return (
     <>
       <div ref={parent} className="game-canvas game-tap-layer" data-testid="game-canvas" />
-      {/* The toast is hidden while the game is paused: a dialogue, the log or a page stands in front (GAME-60). */}
-      <PickupToast toast={paused ? null : toast} />
+      {/* The toast is hidden while the game is paused or a guest dialogue is open: a dialogue, the log or a page
+          stands in front (GAME-60); its time runs on. */}
+      <PickupToast toast={paused || talkingGuest !== undefined ? null : toast} onTap={tapToast} />
       {/* A card waits while a page or a guest dialogue is open (ACH-04, ACH-08). */}
       {card !== undefined && !paused && talkingGuest === undefined && (
         <AchievementCard

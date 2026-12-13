@@ -56,6 +56,7 @@ async function setup() {
     headers: admin,
     payload: {
       title: "Suche",
+      startHint: "",
       start: null,
       stages: [
         {

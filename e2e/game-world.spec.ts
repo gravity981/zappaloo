@@ -1933,7 +1933,9 @@ test("[ACH-04][GAME-47] the card of an unlocked achievement still comes when the
   }).toPass({ timeout: 40_000 });
   // The map starts again while the item's picture is still flying: its timers are gone with the scene.
   await page.evaluate(() => window.__zappaloo?.game?.selectSpawn("kirche", "start"));
-  await expect(card).toBeVisible({ timeout: 10_000 });
+  // A toast that showed before the restart stays and fades out by itself after its six seconds (GAME-60); then, or at
+  // once when the answer came too late for a toast, the card comes.
+  await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card).toContainText("Erfolg freigeschaltet");
 });
 
@@ -1969,15 +1971,20 @@ test("[ACH-04][ACH-01][GAME-47][GAME-60] the find of a set's last item shows the
     );
   }).toPass({ timeout: 40_000 });
   const pickedAt = Date.now();
-  // The toast of the pickup (GAME-60) stands below the item during the animation and is gone with the card.
+  // The toast of the pickup (GAME-60) stands below the item, white like a speech bubble, for five seconds: the card
+  // waits for it.
   const toast = page.getByRole("status").filter({ hasText: "Sammelobjekt gefunden" });
   await expect(toast).toBeVisible({ timeout: 5_000 });
   await expect(toast).toContainText("Ringe");
   await expect(toast).toContainText("2 von 2 gefunden");
+  // The animation is over after about three seconds, but the card does not come while the toast stays.
+  await page.waitForTimeout(3_200);
+  await expect(toast).toBeVisible();
+  await expect(card).toBeHidden();
+  // The toast fades out by itself after five seconds and one second of fading; then the card comes.
+  await expect(toast).toBeHidden({ timeout: 10_000 });
   await expect(card).toBeVisible({ timeout: 10_000 });
-  await expect(toast).toBeHidden();
-  // The flight (0.6 s), the second at the middle and the burst (1 s) come first (decided 2026-12-01).
-  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(2_000);
+  expect(Date.now() - pickedAt).toBeGreaterThanOrEqual(5_000);
   await expect(card).toContainText("Erfolg freigeschaltet");
   // The set's icon from the package is loaded, not a broken picture.
   await expect
@@ -2055,6 +2062,7 @@ test("[ACH-06][ACH-03][ACH-04][ACH-01] the admin makes an achievement for the se
       );
     }).toPass({ timeout: 40_000 });
     const card = page.getByRole("dialog", { name: "Eheringe" });
+    await closePickupToast(page);
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText("Erfolg freigeschaltet");
     await expect(page.getByTestId("achievement-layer")).toHaveAttribute("data-settled", "true");
@@ -2376,6 +2384,14 @@ async function questIdOf(page: Page, title: string): Promise<string> {
   return quest.id;
 }
 
+/** Closes the pickup toast with a tap, which closes it at once (GAME-60); it may have faded out by itself first. */
+async function closePickupToast(page: Page): Promise<void> {
+  const toast = page.locator(".pickup-toast");
+  await expect(toast).toBeVisible({ timeout: 10_000 });
+  await toast.click({ timeout: 2_000 }).catch(() => undefined);
+  await expect(toast).toBeHidden({ timeout: 2_000 });
+}
+
 /** Closes the card "Erfolg freigeschaltet" of the achievement with a tap, once it has settled. */
 async function closeAchievementCard(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("dialog", { name: title })).toBeVisible({ timeout: 10_000 });
@@ -2453,6 +2469,7 @@ test("[QST-05][ACH-04] the achievement of the rings' quest unlocks when the ring
   await pickUp(page, "ring-2");
   expect((await second).ok()).toBe(true);
   // The pickup animation runs on game time, which the test plays by hand.
+  await closePickupToast(page);
   await advanceUntil(page, () => page.getByRole("dialog", { name: "Ringe" }).isVisible(), 10_000);
   // The find completes the set "Ringe" (its card) but not the quest: only the groom's talk does.
   await closeAchievementCard(page, "Ringe");
@@ -2832,7 +2849,7 @@ test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe unde
   try {
     await page.goto("/admin/world");
     await page.getByRole("button", { name: de.admin.world.tabCollectibles }).click();
-    const card = page.locator(".card", { hasText: "Icons im Entdeckungen-Log" }).first();
+    const card = page.getByRole("region", { name: "Ringe", exact: true });
     await expect(card.getByText("kein Bild")).toBeVisible();
     await card.getByLabel("Icon von Ringe (PNG)").setInputFiles({
       name: "ringe.png",
@@ -2864,5 +2881,88 @@ test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe unde
     await expect(log).toBeHidden();
   } finally {
     await page.request.delete("/api/admin/world/collectible-sets/ringe/icon", { headers });
+  }
+});
+
+/** Sets the title, the hint and the switch of the set Ringe (MAP-40 – MAP-42). */
+async function setRingeSettings(
+  page: Page,
+  settings: { title: string; hint: string; shown: boolean },
+): Promise<void> {
+  const result = await page.request.put("/api/admin/world/collectible-sets/ringe", {
+    headers: await csrfHeaders(page),
+    data: settings,
+  });
+  if (!result.ok()) throw new Error(`the set was refused: ${await result.text()}`);
+}
+
+test("[GAME-59][QST-10][MAP-40][MAP-41] before any progress the log shows a quest with its start hint and the set with the admin's title and hint, both without a diamond", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  const session = (await (await page.request.get("/api/session")).json()) as {
+    user: { id: number };
+  };
+  expect(
+    (
+      await page.request.delete(`/api/admin/world/collectibles/${String(session.user.id)}/ringe`, {
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  const normal = await ensureDialogue(page, "Küster Fritz", "");
+  await assignAction(page, "kirche", "kuester", { kind: "dialog", dialogId: normal });
+  await createQuest(page, {
+    title: "Den Küster suchen",
+    start: { map: "kirche", object: "kuester" },
+    startHint: "Frag in der Kirche nach.",
+    stages: [{ name: "", tasks: [{ kind: "talk", map: "kirche", object: "kuester" }] }],
+    dialogues: [],
+  });
+  try {
+    await setRingeSettings(page, {
+      title: "Eheringe suchen",
+      hint: "Sie liegen im Garten.",
+      shown: true,
+    });
+    await enterGame(page);
+    await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Entdeckungen/ })
+      .click();
+    const log = page.getByRole("dialog", { name: "Entdeckungen" });
+    const quest = log.getByTestId("discovery-row").filter({ hasText: "Den Küster suchen" });
+    await expect(quest).toContainText("Frag in der Kirche nach.");
+    await expect(quest.getByRole("img", { name: "Neu" })).toHaveCount(0);
+    const set = log.getByTestId("discovery-row").filter({ hasText: "Eheringe suchen" });
+    await expect(set).toContainText("Sie liegen im Garten.");
+    await expect(set.getByRole("img", { name: "Neu" })).toHaveCount(0);
+    await expect(log).not.toContainText("versteckte");
+  } finally {
+    await setRingeSettings(page, { title: "", hint: "", shown: true });
+  }
+});
+
+test("[MAP-42][GAME-59] a set the admin leaves out is not in the log", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  await setRingeSettings(page, { title: "", hint: "", shown: false });
+  try {
+    await enterGame(page);
+    await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Entdeckungen/ })
+      .click();
+    const log = page.getByRole("dialog", { name: "Entdeckungen" });
+    await expect(log).toBeVisible();
+    await expect(log.getByTestId("discovery-row").filter({ hasText: "Ringe" })).toHaveCount(0);
+  } finally {
+    await setRingeSettings(page, { title: "", hint: "", shown: true });
   }
 });

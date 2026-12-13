@@ -1019,6 +1019,8 @@ export const quests = sqliteTable(
     title: text("title").notNull(),
     startMapId: text("start_map_id"),
     startNpcName: text("start_npc_name"),
+    /** The hint for guests while the quest has no progress (QST-10); null is none. */
+    startHint: text("start_hint"),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
@@ -1214,6 +1216,27 @@ export const discoveryIcons = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.eventId, table.kind, table.targetId] })],
+);
+
+/**
+ * The admin's settings of a collectible set (MAP-40, MAP-41, MAP-42, epic 7.4), by the set's id, so they survive a new
+ * world package while the id stays: an optional title (null: the package's label), an optional hint for the discovery
+ * log, and whether the set is in the discoveries. A set without a row has the defaults (no title, no hint, shown). A
+ * row of its own and not columns of `discovery_icons`, because that table's icon is required.
+ */
+export const collectibleSetSettings = sqliteTable(
+  "collectible_set_settings",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    setId: text("set_id").notNull(),
+    title: text("title"),
+    hint: text("hint"),
+    shown: integer("shown", { mode: "boolean" }).notNull().default(true),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.setId] })],
 );
 
 /** Data steps that migrations cannot do in SQL (they need files): a row per event and step once it has run. */

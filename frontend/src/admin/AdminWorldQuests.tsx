@@ -44,6 +44,8 @@ type RowKey = "start" | number | "done";
 const START_ROW: RowKey = "start";
 interface Draft {
   title: string;
+  /** The start hint (QST-10). */
+  startHint: string;
   /** The start NPC as `<map>/<object>`; null for "Sofort aktiv", "" while none is picked. */
   start: string | null;
   stages: StageDraft[];
@@ -57,7 +59,8 @@ let nextKey = 1;
 const newKey = () => nextKey++;
 
 function draftOf(quest: QuestAdmin | undefined): Draft {
-  if (quest === undefined) return { title: "", start: null, stages: [], columns: [], cells: {} };
+  if (quest === undefined)
+    return { title: "", startHint: "", start: null, stages: [], columns: [], cells: {} };
   const stages = quest.stages.map((stage) => ({
     key: newKey(),
     name: stage.name ?? "",
@@ -79,6 +82,7 @@ function draftOf(quest: QuestAdmin | undefined): Draft {
   }
   return {
     title: quest.title,
+    startHint: quest.startHint ?? "",
     start: quest.start === null ? null : keyOf(quest.start.map, quest.start.object),
     stages,
     columns,
@@ -105,6 +109,7 @@ function requestOf(draft: Draft): QuestRequest {
         : draft.stages.findIndex((stage) => stage.key === row) + 1;
   return {
     title: draft.title,
+    startHint: draft.startHint,
     start: draft.start === null || draft.start === "" ? null : split(draft.start),
     stages: draft.stages.map((stage) => ({
       name: stage.name,
@@ -324,7 +329,8 @@ function QuestEditor({
       for (const item of map.collectibles) {
         collectibles.set(
           keyOf(map.id, item.name),
-          `${objectLabel(choices, map.id, item.name)} (${item.set})`,
+          // The set by its title, as the admin named it (MAP-40).
+          `${objectLabel(choices, map.id, item.name)} (${item.setLabel})`,
         );
       }
     }
@@ -589,6 +595,22 @@ function QuestEditor({
             }}
           />
           <small className="hint">{t("admin.world.quests.titleHint")}</small>
+        </label>
+        <label className="field">
+          <span>{t("admin.world.quests.startHintLabel")}</span>
+          <textarea
+            className="input"
+            rows={2}
+            value={draft.startHint}
+            aria-label={t("admin.world.quests.startHintLabel")}
+            maxLength={QUEST_LIMITS.startHint}
+            placeholder={t("admin.world.quests.startHintPlaceholder")}
+            onChange={(event) => {
+              const startHint = event.target.value;
+              change((current) => ({ ...current, startHint }));
+            }}
+          />
+          <small className="hint">{t("admin.world.quests.startHintHelp")}</small>
         </label>
       </div>
 
