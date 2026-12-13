@@ -1865,7 +1865,7 @@ add({
       return admin("admin-world", `${head("quests")}
         <div class="m-card"><div class="m-row2"><span class="m-eyebrow grow" style="flex:1">Quests (${qs.length})</span><button class="m-btn soft sm" data-go="admin-world" data-variant="quest-new">${ic("plus")} Quest</button></div>
           ${qs.length ? `<div class="m-list">${qs.map(li).join("")}</div>` : '<p class="m-muted" style="padding:8px">Noch keine Quest. Eine Quest ist eine Reihe von Aufgaben in der Erlebniswelt: Sammelobjekte finden und mit Figuren sprechen.</p>'}
-          <span class="m-hint">Die Reihenfolge bestimmt, welcher Dialog zuerst gilt, wenn eine Figur in mehreren Quests vorkommt. Offene Quests haben Priorität vor abgeschlossenen. Gäste sehen kein Quest-Protokoll, nur die Figuren sagen etwas anderes. Den Erfolg einer Quest legst du unter «Erfolge» an. Höchstens 20 Quests.</span></div>`);
+          <span class="m-hint">Die Reihenfolge bestimmt, welcher Dialog zuerst gilt, wenn eine Figur in mehreren Quests vorkommt. Offene Quests haben Priorität vor abgeschlossenen. Gäste sehen ihre begonnenen Quests in den Entdeckungen, mit dem Hinweis der aktuellen Stufe. Den Erfolg einer Quest legst du unter «Erfolge» an. Höchstens 20 Quests.</span></div>`);
     }
     if (v === "quest" || v === "quest-unknown" || v === "quest-nostart" || v === "quest-new") {
       const npcs = ["Kirche & Garten › braeutigam", "Kirche & Garten › pfarrer", "Landgasthof Linde › koch"];

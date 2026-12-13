@@ -2818,3 +2818,48 @@ test("[GAME-58][GAME-14][GAME-57] after a find the button Entdeckungen carries t
   await expect(log.getByRole("img", { name: "Neu" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
+
+test("[MAP-39][QST-09][GAME-59] the admin uploads an icon for the set Ringe under Sammelobjekte and the guest's discovery log shows it", async ({
+  page,
+  context,
+}) => {
+  await signInAsAdmin(page, context);
+  const headers = await csrfHeaders(page);
+  expect((await page.request.post("/api/world/collectibles/garten/ring-1", { headers })).ok()).toBe(
+    true,
+  );
+  try {
+    await page.goto("/admin/world");
+    await page.getByRole("button", { name: de.admin.world.tabCollectibles }).click();
+    const card = page.locator(".card", { hasText: "Icons im Entdeckungen-Log" }).first();
+    await expect(card.getByText("kein Bild")).toBeVisible();
+    await card.getByLabel("Icon von Ringe (PNG)").setInputFiles({
+      name: "ringe.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(PIXEL_PNG, "base64"),
+    });
+    await expect(card.locator("img")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Entfernen" })).toBeVisible();
+
+    await enterGame(page);
+    await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 20_000 });
+    await page.waitForFunction(() => window.__zappaloo?.openDiscoveries !== undefined);
+    await page.evaluate(() => window.__zappaloo?.openDiscoveries?.());
+    const log = page.getByRole("dialog", { name: "Entdeckungen" });
+    const row = log.getByTestId("discovery-row").filter({ hasText: "Ringe" });
+    await expect(row.locator("img.discovery-icon")).toHaveAttribute(
+      "src",
+      /\/api\/world\/discovery-icons\/set\/ringe\?v=\d+$/,
+    );
+    // The browser loads the picture.
+    await expect
+      .poll(() =>
+        row.locator("img.discovery-icon").evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(log).toBeHidden();
+  } finally {
+    await page.request.delete("/api/admin/world/collectible-sets/ringe/icon", { headers });
+  }
+});

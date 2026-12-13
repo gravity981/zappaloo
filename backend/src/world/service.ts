@@ -81,6 +81,8 @@ import {
 } from "../minigame/achievements.ts";
 import { unlockGuestAchievements } from "./guests-met.ts";
 import { discoveries } from "./discoveries.ts";
+import { discoveryIcon, discoveryIconAddresses } from "./discovery-icons.ts";
+import type { DiscoveryIconKind } from "./discovery-icons.ts";
 import {
   listAchievements,
   unlockedByFinds,
@@ -621,14 +623,17 @@ export class WorldService {
         .all()
         .map((row) => [row.id, row.title]),
     );
+    const questIcons = discoveryIconAddresses(db, this.#event.eventId, "quest");
+    const setIcons = discoveryIconAddresses(db, this.#event.eventId, "set");
     const log = discoveries(
       definitions.map((definition) => ({
         definition,
         title: titles.get(definition.id) ?? definition.id,
+        icon: questIcons.get(definition.id) ?? null,
         hints: stages.filter((stage) => stage.questId === definition.id).map((stage) => stage.hint),
       })),
       questStates(definitions, facts),
-      this.#setsOf(active),
+      this.#setsOf(active).map((set) => ({ ...set, icon: setIcons.get(set.id) ?? null })),
       facts,
     );
     return { ...log, readAt: readAt?.toISOString() ?? null };
@@ -1062,6 +1067,16 @@ export class WorldService {
       : `/api/achievements/${encodeURIComponent(item.id)}/icon?v=${String(item.iconVersion)}`;
   }
 
+  /** The icon of a quest or a set in the discovery log (QST-09, MAP-39), or undefined without one. */
+  discoveryIcon(kind: DiscoveryIconKind, id: string): { bytes: Buffer; mime: string } | undefined {
+    return discoveryIcon(this.#database.db, this.#event.eventId, kind, id);
+  }
+
+  /** The ids of the collectible sets of the active world; empty without one. */
+  collectibleSetIds(): string[] {
+    return this.collectibleSets().map((set) => set.id);
+  }
+
   /** The picture of an achievement, or undefined without one. */
   achievementIcon(id: string): { bytes: Buffer; mime: string } | undefined {
     const row = this.#database.db
@@ -1280,6 +1295,7 @@ export class WorldService {
     const active = this.active();
     if (active === undefined) return { sets: [], guests: [] };
     const sets = this.#setsOf(active);
+    const logIcons = discoveryIconAddresses(this.#database.db, this.#event.eventId, "set");
     const setOf = new Map<string, string>();
     for (const map of this.#objectsOf(active)) {
       for (const item of map.collectibles) setOf.set(`${map.id}/${item.name}`, item.set);
@@ -1315,6 +1331,7 @@ export class WorldService {
         label: set.label,
         total: set.items.length,
         icon: set.icon === null ? null : this.#fileAddress(active, set.icon),
+        logIcon: logIcons.get(set.id) ?? null,
       })),
       guests: [...guests.values()].sort(
         (a, b) => sum(b) - sum(a) || a.displayName.localeCompare(b.displayName),

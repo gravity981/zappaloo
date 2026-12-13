@@ -423,7 +423,10 @@ body {
   top: -3px;
   right: -3px;
 }
+/* The square turned by 45° reaches about 2.7 px beyond its box on every side, and the list of the log clips what leaves
+   it: 3 px of room on the left keep the diamond whole, also for a row without an icon at the very edge. */
 .discovery-text b .game-diamond {
+  margin-left: 3px;
   margin-right: 8px;
   vertical-align: 2px;
 }

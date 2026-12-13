@@ -614,6 +614,7 @@ describe("game world › Sammelobjekte", () => {
     label: "Ringe",
     total: 2,
     icon: "/api/world/w1/collectibles/ringe/icon.png",
+    logIcon: null as string | null,
   });
   const overview = (guests: unknown[]) => ({
     status: 200,
@@ -661,4 +662,56 @@ describe("game world › Sammelobjekte", () => {
     expect(await screen.findByText("Noch hat niemand ein Sammelobjekt gefunden.")).toBeVisible();
     expect(calls).toEqual(["reset"]);
   });
+
+  it("[MAP-39] the card «Icons im Entdeckungen-Log» has a row per set: upload, replace and remove, and the finds table stays", async () => {
+    const calls: string[] = [];
+    const withIcon = { ...ringe(), logIcon: "/api/world/discovery-icons/set/ringe?v=7" };
+    fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/collectibles": () => overview([anna2]),
+      "PUT /api/admin/world/collectible-sets/ringe/icon": () => {
+        calls.push("put");
+        return { status: 200, body: { sets: [withIcon], guests: [anna2] } };
+      },
+      "DELETE /api/admin/world/collectible-sets/ringe/icon": () => {
+        calls.push("delete");
+        return overview([anna2]);
+      },
+    });
+    renderAt("/admin/world");
+    user.click(await screen.findByRole("button", { name: "Sammelobjekte" }));
+    const card = await cardOf("Icons im Entdeckungen-Log");
+    expect(
+      within(card).getByText(/Das Bild des Sets im Weltpaket wird dort nicht verwendet/),
+    ).toBeVisible();
+    expect(within(card).getByText("kein Bild")).toBeVisible();
+    expect(within(card).getByText("Bild hochladen")).toBeVisible();
+    fireEvent.change(within(card).getByLabelText("Icon von Ringe (PNG)"), {
+      target: {
+        files: [
+          new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "icon.png", { type: "image/png" }),
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(card.querySelector("img")).toHaveAttribute(
+        "src",
+        "/api/world/discovery-icons/set/ringe?v=7",
+      );
+    });
+    expect(within(card).getByText("Bild ersetzen")).toBeVisible();
+    user.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => {
+      expect(within(card).getByText("kein Bild")).toBeVisible();
+    });
+    expect(calls).toEqual(["put", "delete"]);
+    expect(screen.getByText("Anna Meier")).toBeVisible();
+  });
 });
+
+/** The card (a section or a block of the page) that has the given heading text. */
+async function cardOf(title: string): Promise<HTMLElement> {
+  const card = (await screen.findByText(title)).closest<HTMLElement>(".card");
+  if (card === null) throw new Error(`no card with ${title}`);
+  return card;
+}

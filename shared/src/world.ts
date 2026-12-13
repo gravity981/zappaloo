@@ -891,6 +891,8 @@ export const worldCollectiblesAdminSchema = z.object({
       total: z.number().int(),
       /** The address of the set's icon, null when the package has none (story 6.2j). */
       icon: z.string().nullable(),
+      /** The address of the icon the admin uploaded for the discovery log (MAP-39); null without one. */
+      logIcon: z.string().nullable(),
     }),
   ),
   guests: z.array(

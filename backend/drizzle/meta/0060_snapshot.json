@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3eb155b5-da15-4e19-bd60-65ec04f19d16",
-  "prevId": "850db083-b44c-4cbb-9899-58d7d9b39834",
+  "id": "8a20bcd2-a8fe-4323-bba5-f78dcc9fb73e",
+  "prevId": "3eb155b5-da15-4e19-bd60-65ec04f19d16",
   "tables": {
     "access_releases": {
       "name": "access_releases",
@@ -1241,6 +1241,73 @@
         "dialogues_event_id_id_pk": {
           "columns": ["event_id", "id"],
           "name": "dialogues_event_id_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "discovery_icons": {
+      "name": "discovery_icons",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "icon": {
+          "name": "icon",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "icon_mime": {
+          "name": "icon_mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "discovery_icons_event_id_events_id_fk": {
+          "name": "discovery_icons_event_id_events_id_fk",
+          "tableFrom": "discovery_icons",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "discovery_icons_event_id_kind_target_id_pk": {
+          "columns": ["event_id", "kind", "target_id"],
+          "name": "discovery_icons_event_id_kind_target_id_pk"
         }
       },
       "uniqueConstraints": {},

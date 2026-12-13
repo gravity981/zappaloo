@@ -212,6 +212,7 @@ describe("data model", () => {
       "content_texts",
       "data_steps",
       "dialogues",
+      "discovery_icons",
       "event_features",
       "event_settings",
       "footer_notice",

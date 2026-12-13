@@ -9,6 +9,8 @@ export interface DiscoveryQuest {
   definition: QuestDefinition;
   title: string;
   hints: (string | null)[];
+  /** The address of the quest's uploaded icon (QST-09), null without one. */
+  icon: string | null;
 }
 
 /** A collectible set of the active world with all its items, as `<map>/<object>`. */
@@ -16,6 +18,8 @@ export interface DiscoverySet {
   id: string;
   label: string;
   items: string[];
+  /** The address of the set's uploaded icon (MAP-39, not the package's), null without one. */
+  icon: string | null;
 }
 
 const keyOf = (map: string, object: string): string => `${map}/${object}`;
@@ -69,7 +73,7 @@ function questEntry(
     stagesDone,
     stages: state.stages,
     complete: state.complete,
-    icon: null,
+    icon: quest.icon,
     changedAt: (changedAt ?? new Date(0)).toISOString(),
   };
 }
@@ -88,7 +92,7 @@ function setEntry(set: DiscoverySet, facts: QuestFacts): Discovery | undefined {
     found: times.length,
     total: set.items.length,
     complete: times.length >= set.items.length,
-    icon: null,
+    icon: set.icon,
     changedAt: (latest(times) ?? new Date(0)).toISOString(),
   };
 }

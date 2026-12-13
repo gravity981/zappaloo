@@ -1,4 +1,6 @@
 // The discovery log of the game (GAME-59, story 7.3c): the panel over the paused game.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Discoveries, Discovery } from "@zappaloo/shared";
@@ -148,5 +150,33 @@ describe("the golden diamonds of the log (GAME-58)", () => {
   it("[GAME-58] every row is new when the log was never closed", () => {
     render(<DiscoveryLog discoveries={log([quest(), set()])} readAt={null} onClose={vi.fn()} />);
     expect(screen.getAllByRole("img", { name: "Neu" })).toHaveLength(2);
+  });
+});
+
+describe("the icons and the diamond of the log (GAME-59)", () => {
+  it("[GAME-59] a quest and a set show their uploaded icon, pixelated in a fixed box; an entry without one has no image and no placeholder", () => {
+    show(log([quest({ icon: "/api/world/discovery-icons/quest/q1?v=1" }), set()]));
+    const [first, second] = screen.getAllByTestId("discovery-row");
+    const img = first?.querySelector("img");
+    expect(img).toHaveAttribute("src", "/api/world/discovery-icons/quest/q1?v=1");
+    expect(img).toHaveClass("discovery-icon");
+    expect(second?.querySelector("img")).toBeNull();
+    expect(second?.firstElementChild).toHaveClass("discovery-text");
+    const css = readFileSync(join(import.meta.dirname, "../app/ui.css"), "utf8");
+    expect(css).toMatch(/\.discovery-icon \{[^}]*width: 40px;[^}]*height: 40px;/);
+    expect(css).toMatch(/\.discovery-icon \{[^}]*image-rendering: pixelated;/);
+  });
+
+  it("[GAME-59] the golden diamond before a title keeps room on the left for its turned corner, so the list does not cut it off", () => {
+    const css = readFileSync(join(import.meta.dirname, "../app/styles.css"), "utf8");
+    const rule = /\.discovery-text b \.game-diamond \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    // A 10 px square with a 1.5 px border, turned by 45°, reaches about 2.7 px beyond its box; the list clips there.
+    const left = /margin-left:\s*(\d+(?:\.\d+)?)px/.exec(rule)?.[1];
+    expect(Number(left)).toBeGreaterThanOrEqual(3);
+    // The button's diamond sits 3 px beyond the button, inside the bar's padding, which clips nothing.
+    expect(css).toMatch(
+      /\.game-bar \.game-bar-log \.game-diamond \{[^}]*top: -3px;[^}]*right: -3px;/,
+    );
+    expect(css).not.toMatch(/\.game-bar \{[^}]*overflow:/);
   });
 });

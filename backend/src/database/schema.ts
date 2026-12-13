@@ -1195,6 +1195,27 @@ export const achievements = sqliteTable(
   ],
 );
 
+/**
+ * The optional icons of the discovery log (QST-09, MAP-39, story 7.3g): one PNG per quest or per collectible set, by the
+ * quest's or the set's id, so a set's icon survives a new world package while the id stays. Kept as uploaded (like an
+ * achievement's icon, ACH-06, but a row of its own); a deleted quest takes its icon with it.
+ */
+export const discoveryIcons = sqliteTable(
+  "discovery_icons",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id),
+    /** `quest` or `set`. */
+    kind: text("kind", { enum: ["quest", "set"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    icon: blob("icon", { mode: "buffer" }).notNull(),
+    iconMime: text("icon_mime").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.kind, table.targetId] })],
+);
+
 /** Data steps that migrations cannot do in SQL (they need files): a row per event and step once it has run. */
 export const dataSteps = sqliteTable(
   "data_steps",

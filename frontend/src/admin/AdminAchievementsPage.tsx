@@ -28,6 +28,7 @@ import type {
   GuestsMetPerson,
 } from "@zappaloo/shared";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import { readBase64 } from "./readBase64.ts";
 import { HoldButton } from "./ui.tsx";
 
 const PATH = "/api/admin/achievements";
@@ -197,25 +198,6 @@ function GuestsReset() {
 
 function Picture({ src }: { src: string | null }) {
   return <div className="achievement-picture">{src !== null && <img src={src} alt="" />}</div>;
-}
-
-/** The Base64 of a file, without the `data:…;base64,` start. */
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result !== "string") {
-        reject(new Error("unreadable"));
-        return;
-      }
-      resolve(result.replace(/^data:[^,]*,/, ""));
-    };
-    reader.onerror = () => {
-      reject(new Error("unreadable"));
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function AdminAchievementsPage() {

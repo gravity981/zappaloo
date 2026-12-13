@@ -97,6 +97,8 @@ export const questAdminSchema = z.object({
   ),
   /** Whether the start or a task names an object the active world does not have. */
   missing: z.boolean(),
+  /** The address of the quest's icon in the discovery log (QST-09); null without one. */
+  icon: z.string().nullable(),
   /** How many guests completed the quest (decided 2026-12-02, mock question 74). */
   completed: z.number().int(),
 });

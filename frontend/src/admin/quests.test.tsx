@@ -66,6 +66,7 @@ const rings = {
     { stage: 3, map: "kirche", object: "braeutigam", dialogue: "danke" },
   ],
   missing: true,
+  icon: null,
   completed: 12,
 };
 const greet = {
@@ -81,6 +82,7 @@ const greet = {
   ],
   dialogues: [],
   missing: false,
+  icon: null,
   completed: 1,
 };
 const list = (quests: unknown[]) => () => ({ status: 200, body: { quests, choices } });
@@ -445,3 +447,83 @@ describe("game world › Dialoge › used by quests (QST-01)", () => {
     ).toBeVisible();
   });
 });
+
+describe("game world › Quests: icon in the discovery log (QST-09)", () => {
+  const png = () =>
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "icon.png", { type: "image/png" });
+
+  it("[QST-09] a quest without an icon says «kein Bild» and offers the upload; the file goes as Base64 and the preview shows the answer", async () => {
+    const withIcon = { ...rings, icon: "/api/world/discovery-icons/quest/q1?v=5" };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([rings]),
+      "PUT /api/admin/world/quests/q1/icon": list([withIcon]),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    expect(within(card).getByText("kein Bild")).toBeVisible();
+    expect(within(card).getByText(/Nicht das Bild eines Erfolgs/)).toBeVisible();
+    expect(within(card).getByText("Bild hochladen")).toBeVisible();
+    expect(within(card).queryByRole("button", { name: "Entfernen" })).toBeNull();
+    fireEvent.change(within(card).getByLabelText("Icon der Quest (PNG)"), {
+      target: { files: [png()] },
+    });
+    await waitFor(() => {
+      expect(card.querySelector("img")).toHaveAttribute(
+        "src",
+        "/api/world/discovery-icons/quest/q1?v=5",
+      );
+    });
+    expect(backend.find((call) => call.method === "PUT")?.body).toEqual({ icon: "iVBORw==" });
+    expect(within(card).getByText("Bild ersetzen")).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Entfernen" })).toBeVisible();
+  });
+
+  it("[QST-09] «Entfernen» deletes the icon, and a refused file shows the server's reason in words", async () => {
+    const withIcon = { ...rings, icon: "/api/world/discovery-icons/quest/q1?v=5" };
+    const backend = fakeBackend({
+      "GET /api/session": asAdmin,
+      "GET /api/admin/world/quests": list([withIcon]),
+      "DELETE /api/admin/world/quests/q1/icon": list([rings]),
+      "PUT /api/admin/world/quests/q1/icon": () => ({
+        status: 413,
+        body: { error: { code: "icon_too_large", message: "too large" } },
+      }),
+    });
+    await openQuests();
+    user.click(
+      await screen.findByRole("button", { name: "Quest Die verlorenen Ringe bearbeiten" }),
+    );
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    fireEvent.change(within(card).getByLabelText("Icon der Quest (PNG)"), {
+      target: { files: [png()] },
+    });
+    expect(
+      await within(card).findByText("Das Icon ist zu gross: höchstens 128 × 128 Pixel und 100 KB."),
+    ).toBeVisible();
+    user.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => {
+      expect(within(card).getByText("kein Bild")).toBeVisible();
+    });
+    expect(backend.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("[QST-09] a new quest cannot take an icon before it is saved", async () => {
+    fakeBackend({ "GET /api/session": asAdmin, "GET /api/admin/world/quests": list([rings]) });
+    await openQuests();
+    user.click(await screen.findByRole("button", { name: "+ Quest" }));
+    const card = await cardOf("Icon im Entdeckungen-Log");
+    expect(within(card).getByLabelText("Icon der Quest (PNG)")).toBeDisabled();
+    expect(within(card).getByText(/Speichere die Quest zuerst/)).toBeVisible();
+  });
+});
+
+/** The card (a section or a block of the page) that has the given heading text. */
+async function cardOf(title: string): Promise<HTMLElement> {
+  const card = (await screen.findByText(title)).closest<HTMLElement>(".card");
+  if (card === null) throw new Error(`no card with ${title}`);
+  return card;
+}

@@ -30,6 +30,8 @@ import { ProfileService } from "./profile/service.ts";
 import { worldRoutes } from "./api/world.ts";
 import { achievementRoutes } from "./api/achievements.ts";
 import { questRoutes } from "./api/quests.ts";
+import { discoveryIconRoutes } from "./api/discovery-icons.ts";
+import { DiscoveryIconService } from "./world/discovery-icons.ts";
 import { AchievementService } from "./world/achievement-service.ts";
 import { QuestService } from "./world/quest-service.ts";
 import { GuestsMetService } from "./world/guests-met.ts";
@@ -163,8 +165,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       minigames,
     ),
   });
-  await app.register(questRoutes, {
-    quests: new QuestService(options.database, options.event, options.auth.world),
+  const questService = new QuestService(options.database, options.event, options.auth.world);
+  await app.register(questRoutes, { quests: questService });
+  await app.register(discoveryIconRoutes, {
+    icons: new DiscoveryIconService(options.database, options.event, () =>
+      options.auth.world.collectibleSetIds(),
+    ),
+    quests: questService,
+    world: options.auth.world,
   });
   const profile = new ProfileService(options.database, options.event);
   await app.register(avatarRoutes, {

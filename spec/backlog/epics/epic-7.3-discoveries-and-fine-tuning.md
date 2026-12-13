@@ -110,12 +110,20 @@ Decisions in the story (2026-12-13):
 - `available` is true when an active world has a quest or a set with an item (also with nobody scoring yet; the page then says that nobody has completed a discovery). The page hides the entry when `available` is false or the call fails.
 - The i18n keys keep their names; only the value of `games.title` changed; the entry's texts are `games.world.*`. The button leads to `/game` with a full page load, like the other links into the game.
 
-### Story 7.3g – Icons for quests and sets
+### Story 7.3g – Icons for quests and sets — Done (2026-12-13)
 
 Mock screens: Erlebniswelt › Quests, Erlebniswelt › Sammelobjekte, game (log).
 - An optional icon upload per quest in the quest editor and per set in Sammelobjekte (PNG up to 128 × 128 px, kept as uploaded, like an achievement's icon but stored on its own; migration), audited.
 - The log entries of 7.3c show the icon when there is one (the field `icon` that 7.3c answers as null until this story).
+- Fix (the project owner, 2026-12-13, after trying 7.3d): the golden diamond before an entry's title in the log is cut off on its left side (the square turned by 45° reaches about 2 px beyond its box, and the list clips it); it must show whole.
 Requirements: QST-09, MAP-39 (decision 11).
+
+Decisions in the story (2026-12-13):
+- One table `discovery_icons` (migration `0060_discovery_icons`) for both kinds, keyed by event, kind and id; a set's icon is by set id (survives a new package while the id stays), a deleted quest takes its icon with it. The validation is the achievement's (PNG, 128 × 128 px, 100 KB, kept as uploaded) but in its own module (`backend/src/world/discovery-icons.ts`); the achievement service is unchanged.
+- API: `PUT`/`DELETE /api/admin/world/quests/:id/icon` and `/api/admin/world/collectible-sets/:set/icon` (body `{ icon: Base64 }`, the answer is the list as the page shows it); quest list `icon`, collectibles `sets[].logIcon` (`icon` stays the package's); guests load `/api/world/discovery-icons/<quest|set>/<id>?v=`. Audit `quest.icon` / `collectible-set.icon`, ids only (`removed: true` for a removal). Written into sw-architecture.md 3.10.
+- A new quest (not saved yet) cannot take an icon: the card is shown with a disabled upload and the line «Speichere die Quest zuerst …» (the mock draws the card for saved quests only). A set that the active world no longer has cannot get an icon (404); an icon of such a set stays stored and is used again when the id returns.
+- Diamond fix: `margin-left: 3px` on `.discovery-text b .game-diamond`; the bar's diamond at the button needed none (the bar clips nothing and has 12 px of padding). CSS check in `discovery-log.test.tsx`.
+- `readBase64` moved from the achievements page to `frontend/src/admin/readBase64.ts`; `DiscoveryIconField.tsx` is the field both new cards share.
 
 ### Story 7.3h – Requirements in files of their own — Done (2026-12-13)
 

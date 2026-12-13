@@ -10,6 +10,7 @@ import { QUEST_LIMITS, questGuestsSchema, questsAdminSchema } from "@zappaloo/sh
 import type { QuestAdmin, QuestChoices, QuestRequest, QuestsAdmin } from "@zappaloo/shared";
 import { apiRequest } from "../app/api.ts";
 import { useAdminCall, useAdminData, useErrorText } from "./data.ts";
+import DiscoveryIconField from "./DiscoveryIconField.tsx";
 import { useQuestStateLabel } from "./quest-labels.ts";
 import { HoldButton } from "./ui.tsx";
 
@@ -589,6 +590,28 @@ function QuestEditor({
           />
           <small className="hint">{t("admin.world.quests.titleHint")}</small>
         </label>
+      </div>
+
+      <div className="card" role="group" aria-labelledby="quest-icon">
+        <span id="quest-icon" className="eyebrow">
+          {t("admin.world.quests.iconTitle")}
+        </span>
+        <DiscoveryIconField
+          icon={quest?.icon ?? null}
+          path={`${PATH}/${quest?.id ?? ""}/icon`}
+          parser={questsAdminSchema}
+          onChanged={(list) => {
+            if (quest !== undefined) onSaved(list, quest.id);
+          }}
+          inputLabel={t("admin.world.quests.iconInput")}
+          disabled={quest === undefined}
+        >
+          <span className="hint">
+            {quest === undefined
+              ? t("admin.world.quests.iconSaveFirst")
+              : t("admin.world.quests.iconHint")}
+          </span>
+        </DiscoveryIconField>
       </div>
 
       <div className="card" role="group" aria-labelledby="quest-start">
