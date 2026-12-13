@@ -1,6 +1,6 @@
 # Zappaloo – Backlog
 
-The backlog plans how the spec ([sw-architecture.md](../sw-architecture.md)) is built.
+The backlog plans how the spec ([requirements/](../requirements/README.md) and [sw-architecture.md](../sw-architecture.md)) is built.
 
 | File | Content |
 |---|---|
@@ -26,7 +26,7 @@ Two rules from CLAUDE.md shape everything below:
 ### 1. Before an epic starts (refinement)
 
 1. **The epic is refined with the project owner.** The agent reads the epic file, the requirements it lists, the related sections of the spec and the mocks. It then proposes the stories, preconditions and open questions, each with a concrete recommendation.
-2. **Refinement goes into the epic file.** The preconditions go under "Before the epic starts", the decisions under "Decisions" (each with its date), and the stories under "Stories". A decision that changes a requirement or the architecture is also written into sw-architecture.md (CLAUDE.md, "Working with the spec").
+2. **Refinement goes into the epic file.** The preconditions go under "Before the epic starts", the decisions under "Decisions" (each with its date), and the stories under "Stories". A decision that changes a requirement is also written into its file in `spec/requirements/`, and one that changes the architecture into sw-architecture.md (CLAUDE.md, "Working with the spec").
 3. **Dependencies are decided.** The epics that must be done before this one go into "Depends on" in the header of the epic file and in the roadmap. A dependency of a single story is written into that story (roadmap.md, "Dependencies").
 4. **Every story names its requirements.** A story has a line `Requirements: <IDs>` with the requirements it implements. Requirements it only checks again go on a line `Re-verified: <IDs>`. Each active requirement is planned in exactly one epic. `npm run req-report` reads the `Requirements:` lines of the "Stories" section of every epic file to group the requirements by epic.
 5. **The project owner confirms** the preconditions, the dependencies and the stories. The epic then becomes **ready** if every precondition is met and every epic it depends on is done, and **refined** otherwise, with a line in the refinement saying what it waits for. The status is set in the epic file and in the roadmap.

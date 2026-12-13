@@ -19,11 +19,11 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 - **The card "Erfolg freigeschaltet"** (ACH-04) appears after the pickup animation when a find unlocks an achievement.
 
 **Before the epic starts:**
-- The project owner answers the open questions. Done 2026-12-13 (decisions 1 – 10; 11 – 13 added after the mock).
+- The project owner answers the open questions. Done 2026-12-13 (decisions 1 – 10; 11 – 15 added after the mock).
 - The project owner confirms the stories. Done 2026-12-13.
 - Epic 7.2 is done. Done (v4.3.0).
 
-**How the epic is built** (2026-12-13, the project owner): the stories run in parallel waves, one commit per wave: 1: 7.3a, 7.3b; 2: 7.3c, 7.3e, 7.3f; 3: 7.3d; 4: 7.3g (added the same day, decision 11). Database migrations are kept to different waves (7.3b, 7.3d, 7.3g), so that Drizzle numbers them in order. The open points of the mock are decided as recommended below (the project owner confirmed the epic as written).
+**How the epic is built** (2026-12-13, the project owner): the stories run in parallel waves, one commit per wave: 1: 7.3a, 7.3b; then 7.3h (decision 15); 2: 7.3c, 7.3e, 7.3f; 3: 7.3d; 4: 7.3g (added the same day, decision 11). Database migrations are kept to different waves (7.3b, 7.3d, 7.3g), so that Drizzle numbers them in order. The open points of the mock are decided as recommended below (the project owner confirmed the epic as written).
 
 **Decisions** (2026-12-13, with the project owner):
 1. **Release: the Opening**, before epic 8 in the roadmap. The epic depends on 7.2 (the game bar of GAME-57). Release v4.3.0 (epics 7.1 and 7.2) is added to the roadmap as "Highscores and feedback".
@@ -39,17 +39,19 @@ Planned 2026-12-13 at the project owner's request. Guests get a discovery log in
 11. **Icons in the log are optional and uploaded by the admin** (2026-12-13, the project owner, after the mock of 7.3a): an optional icon per quest (quest editor) and per collectible set (Erlebniswelt › Sammelobjekte), a PNG up to 128 × 128 px like an achievement's icon but separate from it; the set's `icon` of `collectibles.json` is not used in the log. An entry without an icon shows none. GAME-59 changes; new requirements QST-09 and MAP-39 (story 7.3g, wave 4, with its own migration).
 12. **"Es gibt noch X versteckte Entdeckungen"** at the bottom of the log (2026-12-13, the project owner): X counts the quests and sets that have not appeared in the guest's log yet; the line shows while X > 0, also in the empty log, and disappears once every quest and set has appeared, even if some are still open. The website still shows no total (decision 10). GAME-59 changes.
 13. **The game bar's right column** (2026-12-13, the project owner): Webseite on top; below it, in this order, Info (only with a welcome dialogue), Entdeckungen and the speaker button, aligned right. When Webseite is narrower than that row, it is stretched to the row's width (two or three buttons). GAME-14, GAME-57 and GAME-58 change (story 7.3d).
+14. **The pickup toast appears with the pickup, below the item** (2026-12-13, the project owner, after the mock): in the lower part of the view, in the middle, from the moment the item's picture starts to fly to the middle of the screen, so that it stands below the item; when the item bursts, the toast fades out over 1 second, slower than the item, and is gone when the card "Erfolg freigeschaltet" appears (1 s after the burst). With reduced motion it appears at the find and disappears after 2.6 s. Replaces the place and timing decided in the mock (top, after the animation, 3 s). GAME-60 changed.
+15. **The requirements get files of their own** (2026-12-13, the project owner): the requirement tables move out of sw-architecture.md into `spec/requirements/`, one file per prefix with an index; the prose stays in sw-architecture.md, which links to them. Story 7.3h, its own commit before wave 2.
 
 **Decided in the mock (story 7.3a)**, as recommended (2026-12-13):
 - *The log's place and look:* a panel over the paused game in the box of the NPC dialogues, with a close ×, scrolling when long. Recommended: like the dialogue box, so phone and desktop work alike.
-- *The toast's place and timing:* at the top in the middle, below the game bar, for 3 seconds, after the pickup animation and before the card "Erfolg freigeschaltet" (with reduced motion right after the find). A new find replaces an open toast. Recommended as written.
+- *The toast's place and timing:* at the top in the middle, below the game bar, for 3 seconds, after the pickup animation and before the card "Erfolg freigeschaltet" (with reduced motion right after the find). A new find replaces an open toast. Recommended as written. Changed the same day by decision 14.
 - *The length of a stage's hint:* at most 200 characters, plain text. Recommended.
 - *The icon of a quest entry:* the Lucide icon `scroll-text` (a set has its own icon). Recommended.
 - *The entry "Erlebniswelt" on "Minispiele":* first on the page, above the games, with a short text and a link into the game; a guest with score 0 is not in the leaderboard (like a game without a result), and the guest's own score is shown as "Deine abgeschlossenen Entdeckungen: n". Without quests and sets in the world the entry is not shown. Recommended.
 
 ## Stories
 
-The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3h onwards when the project owner defines them.
+The order is proposed; 7.3a comes first because the stories with a "Mock" line follow it. The fine-tuning stories are added as 7.3i onwards when the project owner defines them.
 
 ### Story 7.3a – UX mocks: the button "Entdeckungen", the discovery log, the pickup toast, the stage hint — Done (2026-12-13)
 
@@ -86,7 +88,7 @@ Requirements: GAME-58 (GAME-14 and GAME-57 changed).
 ### Story 7.3e – The pickup toast
 
 Mock screens: game (toast).
-- The toast after a pickup with the set's label, "Sammelobjekt gefunden" and "x von y gefunden", in the order with the pickup animation and the card "Erfolg freigeschaltet" decided in 7.3a.
+- The toast after a pickup with the set's label, "Sammelobjekt gefunden" and "x von y gefunden", below the item from the moment of the pickup, fading out over 1 s when the item bursts (decision 14).
 Requirements: GAME-60 (GAME-47 changed).
 
 ### Story 7.3f – The page "Minispiele" with the leaderboard of the game world
@@ -102,6 +104,13 @@ Mock screens: Erlebniswelt › Quests, Erlebniswelt › Sammelobjekte, game (log
 - An optional icon upload per quest in the quest editor and per set in Sammelobjekte (PNG up to 128 × 128 px, kept as uploaded, like an achievement's icon but stored on its own; migration), audited.
 - The log entries of 7.3c show the icon when there is one (the field `icon` that 7.3c answers as null until this story).
 Requirements: QST-09, MAP-39 (decision 11).
+
+### Story 7.3h – Requirements in files of their own — Done (2026-12-13)
+
+- The requirement tables of sw-architecture.md move into `spec/requirements/`, one file per prefix (`game.md`, `qst.md`, …, 30 files, 418 IDs) with the index `README.md` (prefix, topic, sections, IDs, active); each file links to its sections of sw-architecture.md, and each section links to its files where its table was (decision 15).
+- The requirement report reads the folder (`parseRequirementFiles`): a row outside the file of its prefix and an ID in two files are errors; the consistency test checks that sw-architecture.md has no requirement row left and that the index lists every prefix. The schema test reads the requirement IDs of the package rules from the folder.
+- CLAUDE.md, spec/README.md, test-strategy.md, the backlog policy, the pull request template and the issue templates point to the folder.
+Requirements: none new.
 
 ## Report
 

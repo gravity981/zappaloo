@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: How could it work? Which requirements in spec/sw-architecture.md would change?
+      description: How could it work? Which requirements in spec/requirements/ would change?
     validations:
       required: true
   - type: textarea
